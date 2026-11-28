@@ -28,6 +28,7 @@
 
 import { nip19 } from 'nostr-tools'
 import { generateSecretKey, getPublicKey, finalizeEvent } from 'nostr-tools/pure'
+import { encrypt as nip49Encrypt, decrypt as nip49Decrypt } from 'nostr-tools/nip49'
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { storeSecretAt, readSecretAt, hasSecretAt, dropSecretAt } from './secretAtRest.js'
 
@@ -81,29 +82,69 @@ export function backupCodeOf(secret) {
   return nip19.nsecEncode(hexToBytes(secret))
 }
 
+// ── The password-locked key (NIP-49, `ncryptsec`) ────────────────────────
+//
+// Reed's call, 2026-11-28: the backup is password-protected by default. The
+// lock is NIP-49, the standard other Nostr apps read (Sidecar prints the same
+// thing): scrypt at log_n 16 (about a third of a second on a laptop, a second
+// or two on a phone) and XChaCha20-Poly1305. The password is the only secret
+// and there is no recovery from a forgotten one; the onboarding says so.
+
+export const MIN_PASSWORD_CHARS = 8
+
+/** Lock a hex secret under `password`. Synchronous and CPU-bound; callers
+ *  yield a frame first so a spinner can paint. */
+export function lockKey(secret, password) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_CHARS) {
+    throw new Error(`Use at least ${MIN_PASSWORD_CHARS} characters.`)
+  }
+  return nip49Encrypt(hexToBytes(secret), password.normalize('NFKC'))
+}
+
+/** Open a locked key. Throws the restore screen's own copy on a wrong
+ *  password or a damaged code. */
+export function unlockKey(ncryptsec, password) {
+  let bytes
+  try {
+    bytes = nip49Decrypt(ncryptsec, String(password || '').normalize('NFKC'))
+  } catch (err) {
+    if (/invalid tag|tag/i.test(err?.message || '')) throw new Error('That password does not open this backup.')
+    throw new Error('That locked key does not check out. A character may be missing or mistyped.')
+  }
+  const secret = bytesToHex(bytes)
+  const pubkey = getPublicKey(bytes)
+  return { secret, pubkey, npub: nip19.npubEncode(pubkey) }
+}
+
 /**
- * Read a pasted or scanned backup code. Accepts the nsec form, any case and
- * with stray whitespace or a `nostr:` prefix (phones capitalise the first
- * letter, and a sheet typed in by hand arrives in groups). Throws with copy
- * the restore screen can show as is.
+ * Read a pasted or scanned backup code. Accepts the plain key (nsec) or the
+ * locked one (ncryptsec), any case and with stray whitespace or a `nostr:`
+ * prefix (phones capitalise the first letter, and a sheet typed in by hand
+ * arrives in groups). A locked key comes back as `{ locked: true, ncryptsec }`
+ * for the caller to ask its password. Throws with copy the restore screen can
+ * show as is.
  */
 export function decodeBackupCode(text) {
   const cleaned = String(text || '')
     .replace(/\s+/g, '')
     .replace(/^nostr:/i, '')
     .toLowerCase()
-  if (!cleaned) throw new Error('Paste or type the code from your backup.')
+  if (!cleaned) throw new Error('Paste or type the key from your backup.')
   if (cleaned.startsWith('npub1')) {
-    throw new Error('That is the public address on the sheet. The backup code is the longer one, starting with nsec1.')
+    throw new Error('That is the public address on the sheet. The key is the longer code above it.')
+  }
+  if (cleaned.startsWith('ncryptsec1')) {
+    if (cleaned.length < 150) throw new Error('That locked key looks cut short. Check that the whole code was copied.')
+    return { locked: true, ncryptsec: cleaned }
   }
   if (!cleaned.startsWith('nsec1')) {
-    throw new Error('A backup code starts with nsec1. Check that the whole code was copied.')
+    throw new Error('A Nostr key starts with nsec1, or ncryptsec1 when it is locked with a password. Check that the whole code was copied.')
   }
   let decoded
   try { decoded = nip19.decode(cleaned) } catch {
     throw new Error('That code does not check out. A character may be missing or mistyped.')
   }
-  if (decoded.type !== 'nsec') throw new Error('A backup code starts with nsec1.')
+  if (decoded.type !== 'nsec') throw new Error('A Nostr key starts with nsec1.')
   const secret = bytesToHex(decoded.data)
   const pubkey = getPublicKey(decoded.data)
   return { secret, pubkey, npub: nip19.npubEncode(pubkey) }
@@ -207,7 +248,7 @@ export function isBackedUp(pubkey) {
 /** Trim, collapse, strip control and bidi characters, cap. */
 export function cleanName(s) {
   return String(s || '')
-    .replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '')
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, MAX_NAME_CHARS)
@@ -215,7 +256,7 @@ export function cleanName(s) {
 
 export function cleanAbout(s) {
   return String(s || '')
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f‪-‮⁦-⁩]/g, '')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
     .slice(0, MAX_ABOUT_CHARS)
@@ -287,11 +328,12 @@ export function clearUnpublished(ids) {
   writeQueue(readQueue().filter((e) => !drop.has(e.id)))
 }
 
-/** A file name for the backup sheet: `onlyboosts-backup-<name>.pdf`. */
-export function backupFileName(name) {
+/** A file name for the backup sheet: `nostr-key-backup-<name>.pdf`, with
+ *  `-plain` on a sheet carrying the unlocked key. */
+export function backupFileName(name, { plain = false } = {}) {
   const slug = cleanName(name)
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
     .slice(0, 40)
-  return `onlyboosts-backup${slug ? '-' + slug : ''}.pdf`
+  return `nostr-key-backup${slug ? '-' + slug : ''}${plain ? '-plain' : ''}.pdf`
 }

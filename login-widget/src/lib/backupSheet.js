@@ -55,12 +55,12 @@ const HELV_BOLD = [
 /** Fold to printable ASCII: curly quotes and dashes to plain, accents dropped. */
 export function ascii(s) {
   return String(s == null ? '' : s)
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[–—]/g, '-')
-    .replace(/…/g, '...')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\x20-\x7e]/g, '')
 }
 
@@ -109,9 +109,13 @@ export function qrFromSvg(svg) {
   return qrFromPath(svg.getAttribute('viewBox'), dark?.getAttribute('d'))
 }
 
-/** The code in seven-character groups, three groups a line (an nsec is 63). */
+/** The code in even groups, three a line: an nsec (63 characters) in nines
+ *  of seven, an ncryptsec (162) in eighteen of nine. Both divide exactly, so
+ *  no line ends on a stray character. */
 export function groupCode(code) {
-  const groups = String(code || '').match(/.{1,7}/g) || []
+  const str = String(code || '')
+  const size = str.startsWith('ncryptsec1') ? 9 : 7
+  const groups = str.match(new RegExp(`.{1,${size}}`, 'g')) || []
   const lines = []
   for (let i = 0; i < groups.length; i += 3) lines.push(groups.slice(i, i + 3).join(' '))
   return lines
@@ -124,18 +128,23 @@ function formatDate(ms) {
 }
 
 /**
- * The sheet's PDF bytes.
+ * The sheet's PDF bytes. A locked key (ncryptsec, the default since Reed's
+ * call on 2026-11-28) prints with the password caveats; a plain key (nsec)
+ * prints with the "anyone holding this" ones. The words are Nostr's own,
+ * on purpose (Reed, same day): the member must know this is a Nostr private
+ * key that other apps log in with, not a site password.
  *
  * @param {object} a
  * @param {string} a.name       the account's display name
- * @param {string} a.code       the backup code (nsec)
+ * @param {string} a.code       the key: ncryptsec (locked) or nsec (plain)
  * @param {string} a.npub       the public address, printed small
- * @param {{size:number, runs:number[][]}} a.qr  from qrFromSvg
+ * @param {{size:number, runs:number[][]}} a.qr  from qrFromSvg, of `code`
  * @param {number} [a.createdAt]
  * @returns {Uint8Array}
  */
 export function buildBackupSheet({ name, code, npub, qr, createdAt = Date.now() }) {
-  if (!/^nsec1[02-9ac-hj-np-z]{58}$/.test(code || '')) throw new Error('not a backup code')
+  const locked = /^ncryptsec1[02-9ac-hj-np-z]{150,}$/.test(code || '')
+  if (!locked && !/^nsec1[02-9ac-hj-np-z]{58}$/.test(code || '')) throw new Error('not a backup code')
   if (!qr || !qr.size || !qr.runs?.length) throw new Error('no QR')
   const who = ascii(name).trim() || 'your account'
   const ops = []
@@ -146,29 +155,36 @@ export function buildBackupSheet({ name, code, npub, qr, createdAt = Date.now() 
   const rule = (top, color = LINE, w = 0.75) => {
     ops.push(`${color} RG ${w} w ${MARGIN} ${y(top)} m ${PAGE_W - MARGIN} ${y(top)} l S`)
   }
-  const para = (top, str, size, maxW, x = MARGIN, color = INK, lead = 1.38) => {
+  const para = (top, str, size, maxW, x = MARGIN, color = INK, lead = 1.36) => {
     const lines = wrap(str, size, maxW)
     lines.forEach((l, i) => text(x, top + i * size * lead, l, size, 'F1', color))
     return top + lines.length * size * lead
+  }
+  const bullets = (top, items, size = 10.5) => {
+    for (const c of items) {
+      ops.push(`${BRAND} rg ${MARGIN + 2} ${(PAGE_H - top + 3).toFixed(2)} 4 4 re f`)
+      top = para(top, c, size, PAGE_W - 2 * MARGIN - 20, MARGIN + 20) + 5
+    }
+    return top
   }
 
   // The band and the letterhead.
   ops.push(`${BRAND} rg 0 ${PAGE_H - 10} ${PAGE_W} 10 re f`)
   text(MARGIN, 64, 'OnlyBoosts', 22, 'F2', BRAND)
-  const label = 'ACCOUNT BACKUP'
-  ops.push(`${MUTED} rg BT /F2 9 Tf 2 Tc ${(PAGE_W - MARGIN - widthOf(label, 9, HELV_BOLD) - 2 * (label.length - 1)).toFixed(2)} ${y(60)} Td (${label}) Tj ET`)
+  const label = 'NOSTR KEY BACKUP'
+  ops.push(`${MUTED} rg BT /F2 9 Tf 2 Tc ${(PAGE_W - MARGIN - widthOf(label, 9, HELV_BOLD) - 2 * label.length).toFixed(2)} ${y(60)} Td (${label}) Tj ET`)
   ops.push('0 Tc')
 
-  // Whose sheet it is.
-  text(MARGIN, 108, 'This sheet logs you back in to', 11, 'F1', MUTED)
+  // Whose key it is.
+  text(MARGIN, 104, 'The Nostr account of', 11, 'F1', MUTED)
   const nameSize = widthOf(who, 28, HELV_BOLD) > PAGE_W - 2 * MARGIN ? 20 : 28
-  text(MARGIN, 108 + nameSize + 8, who, nameSize, 'F2')
+  text(MARGIN, 104 + nameSize + 8, who, nameSize, 'F2')
   const dateLine = formatDate(createdAt)
-  text(MARGIN, 108 + nameSize + 30, dateLine ? `on OnlyBoosts. Made ${dateLine}.` : 'on OnlyBoosts.', 11, 'F1', MUTED)
-  rule(200)
+  text(MARGIN, 104 + nameSize + 30, dateLine ? `Created on OnlyBoosts, ${dateLine}.` : 'Created on OnlyBoosts.', 11, 'F1', MUTED)
+  rule(192)
 
-  // The QR on the left, the code on the right.
-  const qrTop = 226
+  // The QR on the left, the key on the right.
+  const qrTop = 214
   const qrSide = 180
   const mod = qrSide / qr.size
   ops.push(`${INK} rg`)
@@ -176,45 +192,61 @@ export function buildBackupSheet({ name, code, npub, qr, createdAt = Date.now() 
     ops.push(`${(MARGIN + mx * mod).toFixed(3)} ${(PAGE_H - qrTop - (my + 1) * mod).toFixed(3)} ${(mw * mod).toFixed(3)} ${mod.toFixed(3)} re`)
   }
   ops.push('f')
-  const colX = MARGIN + qrSide + 32
+  const colX = MARGIN + qrSide + 28
   const colW = PAGE_W - MARGIN - colX
-  text(colX, qrTop + 12, 'Your backup code', 12, 'F2')
-  groupCode(code).forEach((l, i) => text(colX, qrTop + 44 + i * 24, l, 15, 'F3'))
-  para(qrTop + 132, 'The square holds the same code. Spaces between the groups are only there to make it easier to read.', 10, colW, colX, MUTED)
-  rule(qrTop + qrSide + 26)
+  text(colX, qrTop + 12, locked ? 'Your locked Nostr key (ncryptsec)' : 'Your Nostr secret key (nsec)', 12, 'F2')
+  const codeLines = groupCode(code)
+  const codeSize = locked ? 12 : 15
+  const codeLead = locked ? 18 : 24
+  codeLines.forEach((l, i) => text(colX, qrTop + 38 + i * codeLead, l, codeSize, 'F3'))
+  const afterCode = qrTop + 38 + codeLines.length * codeLead + 2
+  para(afterCode, locked
+    ? 'It opens only with your backup password, which is not on this sheet. The square holds the same key.'
+    : 'This is the key itself: anyone holding it can use the account. The square holds the same key.', 9.5, colW, colX, MUTED)
+  rule(qrTop + qrSide + 22)
 
   // How to log back in.
-  let top = qrTop + qrSide + 54
-  text(MARGIN, top, 'Logging Back In', 13, 'F2')
-  top += 24
+  let top = qrTop + qrSide + 50
+  text(MARGIN, top, 'Logging Back In to OnlyBoosts', 13, 'F2')
+  top += 22
   const steps = [
     'Go to onlyboosts.social and press Log in.',
     'Choose Log in with your backup.',
-    'Type the backup code exactly as printed. Apps that can scan a login code can read the square instead.',
+    locked
+      ? 'Type the key exactly as printed (the spaces do not matter), then your backup password.'
+      : 'Type the key exactly as printed. The spaces do not matter.',
   ]
   steps.forEach((s, i) => {
-    text(MARGIN, top, `${i + 1}.`, 11, 'F2', BRAND)
-    top = para(top, s, 11, PAGE_W - 2 * MARGIN - 20, MARGIN + 20) + 2
+    text(MARGIN, top, `${i + 1}.`, 10.5, 'F2', BRAND)
+    top = para(top, s, 10.5, PAGE_W - 2 * MARGIN - 20, MARGIN + 20) + 2
   })
 
-  // Why it is private.
-  top += 10
-  text(MARGIN, top, 'Keeping This Sheet Safe', 13, 'F2')
-  top += 24
-  const cautions = [
-    'Anyone holding this code can use your account: post as you, boost as you, and change your profile. Keep the sheet with your passport or your bank papers, not on the fridge.',
-    'OnlyBoosts does not have a copy and cannot reset it. If this sheet and your browser are both lost, the account is gone, and the boosts and stats attached to it with it.',
-    'Type the code only on the OnlyBoosts log in screen, or in an app you already trust. Nobody from OnlyBoosts will ever ask you for it.',
-  ]
-  for (const c of cautions) {
-    ops.push(`${BRAND} rg ${MARGIN + 2} ${(PAGE_H - top + 3).toFixed(2)} 4 4 re f`)
-    top = para(top, c, 11, PAGE_W - 2 * MARGIN - 20, MARGIN + 20) + 6
-  }
+  // Using it elsewhere.
+  top += 12
+  text(MARGIN, top, 'Using It in Other Nostr Apps', 13, 'F2')
+  top += 22
+  top = para(top, locked
+    ? 'This is a standard Nostr key, so the account works in any Nostr app: Boost Me Bitch, Primal and Fountain, and signer apps such as Amber, Clave and Sidecar, which hold the key and log you in to the rest. An app that accepts a locked key asks for the password; one that wants the plain key (nsec) can be given it from the OnlyBoosts account menu while you are logged in.'
+    : 'This is a standard Nostr key, so the account works in any Nostr app: Boost Me Bitch, Primal and Fountain, and signer apps such as Amber, Clave and Sidecar, which hold the key and log you in to the rest.', 10.5, PAGE_W - 2 * MARGIN) + 4
 
-  // The footnote for the reader who later meets Nostr elsewhere.
-  rule(PAGE_H - 92)
-  para(PAGE_H - 74, 'Your OnlyBoosts account is a Nostr account, so it works in other Nostr apps too. Those apps call the backup code an "nsec" and accept it as a login.', 8.5, PAGE_W - 2 * MARGIN, MARGIN, MUTED, 1.35)
-  text(MARGIN, PAGE_H - 46, `Public address: ${npub || ''}`, 8, 'F3', MUTED)
+  // Why it is private.
+  top += 12
+  text(MARGIN, top, 'Keeping It Safe', 13, 'F2')
+  top += 22
+  bullets(top, locked
+    ? [
+        'This is a private key, not a password. It cannot be reset or changed, and whoever opens it is you.',
+        'Keep the password apart from this sheet. Without it the backup cannot be opened, and nobody can reset it.',
+        'OnlyBoosts keeps no copy of the key or the password, and will never ask you for either.',
+      ]
+    : [
+        'This is a private key, not a password. It cannot be reset or changed, and anyone holding this sheet can use the account.',
+        'Store it like a passport, not on the fridge. OnlyBoosts keeps no copy and cannot recover it.',
+        'Type it only into apps you trust. OnlyBoosts will never ask you for it.',
+      ])
+
+  rule(PAGE_H - 62)
+  text(MARGIN, PAGE_H - 44, `Public address (npub): ${npub || ''}`, 8, 'F3', MUTED)
 
   const stream = ops.join('\n')
   const objects = [
@@ -225,7 +257,7 @@ export function buildBackupSheet({ name, code, npub, qr, createdAt = Date.now() 
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>',
     `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    '<< /Title (OnlyBoosts account backup) /Producer (OnlyBoosts) >>',
+    '<< /Title (Nostr key backup) /Producer (OnlyBoosts) >>',
   ]
   let out = '%PDF-1.4\n'
   const offsets = []

@@ -16,9 +16,9 @@
  * page to be complete and legible; it adds the interactive half and every
  * function degrades to what the server rendered.
  */
-import { copyNpub, copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v323'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v323'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v323'
+import { copyNpub, copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v324'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v324'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v324'
 
 // ── copy-npub ────────────────────────────────────────────────────────
 /* Delegated rather than per-element: the community wall can hold 500 cards, and
@@ -39,7 +39,7 @@ export function initCopyNpub() {
  * is 156KB of thread machinery it has no other use for. The handler is generic
  * and scoped to the button's own <section>, so the same one still serves the two
  * podroll grids on /show. The three detail pages import it from here unchanged. */
-export { initShowMore } from "./supporter-wall.js?v=ob-v323";
+export { initShowMore } from "./supporter-wall.js?v=ob-v324";
 
 // ── share ────────────────────────────────────────────────────────────
 /* The canonical URL, not location.href: the hash spy below rewrites the hash as

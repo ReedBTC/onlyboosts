@@ -38,7 +38,7 @@ finds the paragraph that used to explain any name.
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
-| Sign-up, the created account, its backup, log in with a backup | `docs/onboarding.md` |
+| Creating a Nostr account, its password-locked backup, Drive, log in with a backup | `docs/onboarding.md` |
 
 ## Pages
 
@@ -163,7 +163,8 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 ## Conventions
 
 - **CSP meta tag on every page, one shared policy.** `img-src` allows `data:` and
-  `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon.
+  `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon and
+  Google's sign-in script (the Drive backup, `docs/onboarding.md`).
 - **Shared nav/footer are generated**: edit `partials/nav.html` /
   `partials/footer.html`, run `sync-partials.js`; never edit the copies between
   the markers. A new edge-rendered page needs an `EDGE_PAGES` entry. The nav

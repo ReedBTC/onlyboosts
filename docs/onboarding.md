@@ -1,54 +1,80 @@
-# Onboarding: Sign-Up, The Created Account, And Its Backup
+# Onboarding: The Nostr Account Created Here, And Its Backup
 
-Begun 2026-11-28 on branch `onboarding`. This is the authority for the account
-OnlyBoosts creates for a newcomer; `boost-login.md` (Phase 9, parked 2026-08-23)
-holds the original reasoning as working notes.
+Begun 2026-11-28 on branch `onboarding`. This is the authority for the Nostr
+account OnlyBoosts creates for a newcomer; `boost-login.md` (Phase 9, parked
+2026-08-23) holds the original reasoning as working notes.
 
 ## Scope And Assumptions
 
 Until this branch the site only logged in an existing Nostr identity
 (extension, pasted nsec, NIP-46). A visitor with none could boost, but the note
 went out under the site's bot key and they had no profile, no page and no
-favorites. Reed reopened the decision on 2026-11-28, chose to build the
+favorites. Reed reopened the decision on 2026-11-28 and chose to build the
 onboarding in the site rather than link out (he tried nstart.me and did not
-like it), and named Sidecar (`dmnyc/sidecar`) as the flow he liked.
+like it), following Sidecar (`dmnyc/sidecar`).
 
-What is built: sign-up (name, photo, bio, backup, done), log in with a backup,
-and the account menu's backup and sign-out. What is deliberately not built yet:
-the wallet step Sidecar ends on (Reed: "let's hold off on the wallet"), and
-camera scanning of the backup sheet's QR.
+Built: create a Nostr account (name, photo, bio, a password-locked backup, the
+apps it works in), log in with that backup (pasted or from Google Drive), and
+the account menu's backup and sign-out. Not built yet: the wallet step Sidecar
+ends on (Reed: "let's hold off on the wallet"; Sidecar uses Rizful, BMB uses
+Spark), and camera scanning of the backup sheet's QR.
 
-## The Vocabulary Rule
+**The existing login is out of scope** (Reed, 2026-11-28: "our existing login
+with Amber and stuff... has been working so well... I don't want to mess that
+up"). The login modal's three ways in are unchanged; the sign-up is one card
+below them.
 
-User-facing copy says **sign up, log in, account, backup**. Never nsec, npub,
-key, relay or signer (`no-nostr-vocabulary-for-newcomers`). Two deliberate
-exceptions: the restore screen says the code "starts with nsec1", because that
-is literally what is printed; and the backup sheet's footnote says the account
-is a Nostr account whose code other apps call an "nsec", for the reader who
-later meets another Nostr app. The login modal's existing three methods keep
-their own names; the sign-up card above them does not use them.
+## The Vocabulary: Nostr, Named
+
+The first preview hid Nostr (the August rule: "call them accounts and
+backups"). Reed reversed that for the sign-up the same day: the member must
+know they are getting a Nostr account and a private key that other apps log in
+with, "not a password", or the account's portability reads as a strange
+cross-site login. So the copy says **Nostr account** and **Nostr secret key
+(nsec)**, explains once that it is a private key, not a password (it cannot be
+reset or changed, whoever holds it is you, OnlyBoosts keeps no copy), and ends
+on the other apps it works in. It still avoids jargon that means nothing to a
+newcomer: relays, NIP numbers, kinds, bunkers. The boost modal's own copy
+("From / Your name", "Log in", "Private Boost") was not part of the revision.
+
+## The Login Modal
+
+The three existing ways in (extension, key, Nostr Connect) stay on top, as
+they were. Below them, after an "or" rule, one card: **New to Nostr?** with a
+**Create a Nostr account** button and **Made one here before? Log in with your
+backup**. Reed's reasoning for the order: most people pressing Log in already
+have a Nostr login, and a newcomer creates an account once and logs in every
+time after.
 
 ## The Flow
 
 The order is Sidecar's: the profile comes before the backup so the sheet
-carries the name.
+carries the name. Five steps.
 
-1. **Create Your Account.** A name, required. Prefilled from the boost modal's
-   "From" field when the sign-up started at that modal's Log in button.
+1. **Create Your Nostr Account.** A name, required; prefilled from the boost
+   modal's "From" field when the sign-up started at that modal's Log in.
 2. **Add a Photo.** Optional. Centre-cropped to 512px and re-encoded as JPEG in
    a canvas (`squareImage.js`), which also strips EXIF and with it any GPS
    position, then uploaded to `blossom.primal.net` signed by the new key.
 3. **About You.** Optional bio, 300 characters. "Create account" is pressed here.
-4. **Save Your Backup.** Download the backup sheet (a one-page PDF), copy the
-   code, or show it with its QR. Skipping asks once more and says what is lost.
-5. **Welcome to OnlyBoosts.** Then the site's sign-in lands.
+4. **Protect Your Nostr Key.** What the key is, then a backup password (at
+   least 8 characters, typed twice) that locks the backup. "Back up without a
+   password instead" is a small link under the button.
+5. **Save Your Backup.** Download the backup sheet (PDF), save to Google Drive
+   (when configured, locked backups only), copy or show the key. Then **Keep
+   Your Key in a Signer App**, chosen by device, with the plain secret key one
+   press away because most signer apps ask for it.
+
+Then **Your Nostr Account Is Ready**, with the apps it works in, and the site's
+sign-in lands. Skipping the backup, by its button or by the X on either backup
+step, asks once and says what is lost.
 
 **The account exists from the Create press and not before.** Until then the key
 lives only in the component and signs nothing but the photo upload; closing the
-modal discards it. After the press the key is kept, the session is saved and
-the profile is published, so closing at the backup step finishes the sign-up.
+modal discards it. After the press the key is kept, the session is saved and the
+profile is published, so closing on a backup step finishes the sign-up.
 `setUser` waits for the modal to close, so the imported-podcasts offer, the
-feeds and any queued action react after the member has seen the backup step.
+feeds and any queued action react after the member has seen the backup steps.
 
 **What the account publishes**: a kind 0 with only the filled fields (`name`
 and `display_name` from the one name field), and a kind 10002 listing
@@ -59,75 +85,142 @@ acknowledges waits in `lb_local_unpublished_v1` and is offered again on each
 page load that restores the account. No kind 3 is published; nobody is
 followed on the member's behalf.
 
-## Where The Key Lives
+## The Backup Is Password-Locked By Default
 
-A new session method, `local`: `{ method, pubkey, npub }` in `lb_nostr_session`,
-and the key in `lib/localAccount.js` under the same browser lock as the NIP-46
+Reed's call, 2026-11-28. The lock is NIP-49 (`ncryptsec`, scrypt at log_n 16,
+XChaCha20-Poly1305), via `nostr-tools/nip49`; Sidecar prints the same format.
+Measured on this machine: about 0.33 s to lock and the same to open; a phone
+takes a second or two, so the step yields a frame for its spinner. A locked
+key is 162 characters. The onboarding opens the lock once with the password
+before offering it, so a backup that does not open is never handed out.
+
+The trade, stated on the step: a lost sheet or file is useless to whoever finds
+it, and a forgotten password loses the backup for good. The plain key (nsec)
+remains available, because most signer apps import it; it is shown only on a
+press, under a warning.
+
+## Where The Key Lives In The Browser
+
+A session method, `local`: `{ method, pubkey, npub }` in `lb_nostr_session`, and
+the key in `lib/localAccount.js` under the same browser lock as the NIP-46
 phone fix (`secretAtRest.js`): AES-GCM under a non-extractable WebCrypto key in
 IndexedDB, ciphertext in localStorage at `lb_local_key_v1:<pubkey>`, one slot
 per account. A dump of either store is useless on its own; a script running
 live on the origin can unwrap it. That is the trade any login that survives a
-page load makes on a website, and it is the same class of exposure the NIP-46
-secret already carries. When the browser refuses the lock (an old WebView, a
-private window that refuses IndexedDB) the key lasts the tab in sessionStorage
-and the backup step says so.
+page load makes on a website, and the NIP-46 secret already carries it. When
+the browser refuses the lock (an old WebView, a private window that refuses
+IndexedDB) the key lasts the tab in sessionStorage and the backup steps say so.
 
-**⚠️ Only an explicit, confirmed sign-out removes the key.** For this method the
-key is the account, so `forgetAccountKey` has one caller, `api.logout()`, which
-the account menu reaches only after a second press that says whether a backup
-exists. A restore that cannot read the key answers `permanent` (signing the
-member out with "Log in with your backup to get it back") only when the key is
+**⚠️ Only an explicit, confirmed sign-out removes the key.** `forgetAccountKey`
+has one caller, `api.logout()`, which the account menu reaches only after a
+second press that says whether a backup exists. A restore that cannot read the
+key answers `permanent` (a toast: log in with your backup) only when the key is
 truly gone: no copy (`missing`), a lost lock (`no-key`) or a copy that does not
-open (`bad`). Storage that failed this once (`error`) is `transient`, and the
-account is intact on the next page load. `clearSession` and the forced logout
-never touch the key.
+open (`bad`). Storage that failed this once (`error`) is `transient`.
+`clearSession` and the forced logout never touch the key.
 
 **The lock's own fix, 2026-11-28.** `wrappingKey` used to await `generateKey`
 between its IndexedDB get and put. The spec lets a transaction commit once a
 turn of the event loop passes with no pending request, so the put could land on
 a finished transaction. Chromium tolerated it (measured: a fresh profile stored
 and reopened the key); Safari was not measured. The candidate key is now made
-before the transaction opens. This also covers the NIP-46 phone sign-in, which
-uses the same function.
+before the transaction opens. This also covers the NIP-46 phone sign-in.
 
 ## The Backup Sheet
 
 `lib/backupSheet.js` writes the PDF by hand: PDF 1.4 with the standard
 Helvetica, Helvetica-Bold and Courier, ruled lines, and the QR as vector
-rectangles read off the QR the modal already renders (qrcode.react's SVG path).
-No PDF library, because the bundle loads on every page and this is the one file
-that ever holds a member's key. Every string is folded to ASCII; a name with
-nothing left after folding prints as "your account". The QR uses error
-correction level M. Measured 2026-11-28: the rendered sheet's QR decodes (OpenCV)
-to exactly the printed code.
+rectangles read off the QR the modal already renders (qrcode.react's SVG path,
+error correction M). No PDF library, because the bundle loads on every page and
+this is the one file that ever holds a member's key. Every string is folded to
+ASCII; a name with nothing left after folding prints as "your account".
 
-The sheet carries the name, the date, the QR, the code in seven-character
-groups, how to log back in, three plain cautions, and the public address in
-small type. Nothing is uploaded; the PDF is built in memory and downloaded.
+Two variants. **Locked** (the default): the ncryptsec in six lines of three
+nine-character groups, "opens only with your backup password, which is not on
+this sheet", and caveats about keeping the password apart. **Plain**: the nsec
+in three lines of three sevens, and "anyone holding this sheet can use the
+account". Both carry how to log back in, a paragraph naming the other apps and
+signer apps the key works in, and the public address. Measured 2026-11-28: both
+QRs decode (OpenCV) to exactly the printed key. Nothing is uploaded; the PDF is
+built in memory and downloaded.
+
+## Signer Apps And Other Apps
+
+`lib/nostrApps.js`, every link opened on 2026-11-28.
+
+| Device (from the user agent) | Signers, in order |
+|---|---|
+| Android | Amber (its GitHub page: no longer on Google Play, which answered 404; Zapstore, F-Droid and releases are linked there) |
+| iPhone, iPad | Clave (clave.casa; a TestFlight beta, and the copy says so), then Primal. Reed: lead with Clave |
+| Chrome, Brave, Edge | Sidecar (Chrome Web Store), nos2x |
+| Firefox | Sidecar (Firefox Add-ons), nos2x-fox |
+| Desktop Safari | Sidecar for Chrome and for Firefox, since Safari has neither |
+
+The apps the account works in, Reed's order: **Boost Me Bitch** first (the same
+favorites list, so the favorites are already there; its website logs in with a
+signer app, not a pasted key, which only its iOS app takes), **V4V Music**
+(v4vmusic.com; its login method was not verified, it is closed source),
+**Fountain** (imports a key in its Nostr settings), **Primal**.
 
 ## Log In With A Backup
 
-From the login modal ("Made one here before? Log in with your backup"), the
-sign-up's first step, and the sheet's instructions. The code is read however it
-arrives (grouped, uppercased, `nostr:`), the account's profile is shown for
-confirmation, and on "Log in" it is kept under the lock like a created account
-and marked backed up. **This persists a pasted key**, where the login modal's
-existing "Login with Key" still holds one in memory only; see Open Questions.
+From the login modal's card, the sign-up's first step, and the sheet's
+instructions. The key is read however it arrives (grouped, uppercased,
+`nostr:`); a locked key asks for its password; the account's profile is shown
+for confirmation; on "Log in" the key is kept under the lock like a created
+account and marked backed up. **This persists a pasted key**, where the login
+modal's existing "Login with Key" still holds one in memory only.
+
+## Google Drive
+
+`lib/googleDrive.js`, modelled on BMB's (`lib/nostr/drive-backup.ts`, itself
+ported from Wisp). The browser asks Google for a short-lived token for one
+scope, `drive.appdata`, and writes one small file to the account's hidden
+per-app folder: `{ v: 1, ncryptsec, savedAt }` under an opaque name. Only a
+locked key is ever written; the plain key is refused before any request. The
+restore lists the folder, asks for the password, and offers every account that
+password opens.
+
+**⚠️ The folder belongs to the Google Cloud project, not the domain.** A backup
+saved through OnlyBoosts can be restored only through OnlyBoosts; Boost Me
+Bitch's Google sign-in cannot see it. It is a recovery route for this site, not
+a way to carry the account elsewhere; the key itself does that. (Sharing BMB's
+OAuth client would make one backup serve both sites, at the cost of the
+consent screen saying "BoostMeBitch"; that is Chad's project and was not
+pursued.)
+
+**⚠️ It is off until `GOOGLE_CLIENT_ID` in `googleDrive.js` is set**; every
+Drive button reads `driveConfigured()`. The CSP's `script-src` admits
+`https://accounts.google.com` on every page (the eight shells and the five
+edge-rendered pages) so Google's sign-in script can load on demand; the share
+card frames keep their own stricter policy.
+
+**Setup, Reed's to do** (BMB's `docs/ops.md` has the measured path):
+
+1. In Google Cloud Console, a project for OnlyBoosts; the Google Auth Platform
+   (consent screen) with the app name, logo, home page and privacy policy URL.
+2. Data Access: add the scope `.../auth/drive.appdata`. It is non-sensitive
+   (BMB, 2026-07-29), so only brand verification applies: no security review.
+3. Clients: a Web application client. Authorized JavaScript origins
+   `https://onlyboosts.social`, `https://preview.onlyboosts.social`,
+   `http://localhost:8788`. No redirect URIs.
+4. While unverified, add test users (the Audience page) or publish; Google's
+   brand verification wants a privacy policy page on the domain, linked from
+   the homepage, and a homepage line saying what the Google access is for.
+   OnlyBoosts has no `/privacy` page yet.
+5. Put the client id in `GOOGLE_CLIENT_ID`, rebuild the widget.
 
 ## The Account Menu
 
-For a `local` account only: an Account Backup section (backup saved, or "Not
-backed up" in the warning colour with the cost) and a button that reopens the
-backup step; and a two-press sign-out whose first press says what signing out
-costs, with "Back up first" when there is no backup.
+For a `local` account only: a Nostr Key Backup section (backup saved, or "Not
+backed up" in the warning colour) and a button that opens the protect and save
+steps; and a two-press sign-out whose first press says what signing out costs,
+with "Back up first" when there is no backup.
 
 ## Open Questions
 
-- Whether the existing "Login with Key" should also offer to stay logged in,
-  now that the same storage exists. Today a pasted nsec there lasts one page.
-- The wallet step, last, per Reed. Sidecar uses Rizful; BMB uses Spark.
-- Whether the nav gets its own Sign up beside Log in, or the login modal's
-  card is enough.
-- Camera scanning of the sheet's QR on the restore screen (BarcodeDetector
-  where it exists; a decoder library otherwise).
-- A nudge on the nav pill while an account has no backup.
+- Whether the existing "Login with Key" should also offer to stay logged in.
+  Today a pasted nsec there lasts one page.
+- The wallet step, last.
+- Camera scanning of the sheet's QR on the restore screen.
+- A `/privacy` page, which Google's verification needs before Drive is public.

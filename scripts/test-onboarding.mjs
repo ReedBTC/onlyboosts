@@ -99,6 +99,8 @@ freshBrowser()
 const acct = await import('../login-widget/src/lib/localAccount.js')
 const rest = await import('../login-widget/src/lib/secretAtRest.js')
 const sheet = await import('../login-widget/src/lib/backupSheet.js')
+const apps = await import('../login-widget/src/lib/nostrApps.js')
+const gdrive = await import('../login-widget/src/lib/googleDrive.js')
 const require = createRequire(new URL('../login-widget/package.json', import.meta.url))
 const { verifyEvent } = require('nostr-tools/pure')
 
@@ -132,6 +134,22 @@ await test('a backup code reads back however it was typed or pasted', () => {
   assert.throws(() => acct.decodeBackupCode('hello'), /starts with nsec1/)
   const flipped = k.nsec.slice(0, 20) + (k.nsec[20] === 'q' ? 'p' : 'q') + k.nsec.slice(21)
   assert.throws(() => acct.decodeBackupCode(flipped), /does not check out/)
+})
+
+await test('a password locks the key (NIP-49) and only that password opens it', () => {
+  const k = acct.newAccountKey()
+  const locked = acct.lockKey(k.secret, 'correct horse battery')
+  assert.match(locked, /^ncryptsec1[02-9ac-hj-np-z]{150,}$/)
+  assert.equal(locked.length, 162)
+  assert.ok(!locked.includes(k.secret.slice(0, 16)))
+  assert.deepEqual(acct.unlockKey(locked, 'correct horse battery'), { secret: k.secret, pubkey: k.pubkey, npub: k.npub })
+  assert.throws(() => acct.unlockKey(locked, 'Correct horse battery'), /does not open this backup/)
+  assert.throws(() => acct.lockKey(k.secret, 'short'), /at least 8/)
+  // Read back the way a sheet arrives: grouped, uppercased, on several lines.
+  const typed = sheet.groupCode(locked).join('\n').toUpperCase()
+  assert.deepEqual(acct.decodeBackupCode(typed), { locked: true, ncryptsec: locked })
+  assert.throws(() => acct.decodeBackupCode(locked.slice(0, 100)), /cut short/)
+  assert.throws(() => acct.unlockKey(locked.slice(0, 160) + 'qq', 'correct horse battery'), /does not check out|does not open/)
 })
 
 // ── The key at rest ────────────────────────────────────────────────────────
@@ -207,7 +225,7 @@ await test('forgetting an account removes its key, its record and its queue', as
 // ── The events a new account starts with ───────────────────────────────────
 await test('the profile publishes only what was filled in, cleaned', () => {
   const k = acct.newAccountKey()
-  const [k0, k10002] = acct.signNewAccountEvents(k.secret, { name: '  Gats‮by  ', picture: '', about: '' })
+  const [k0, k10002] = acct.signNewAccountEvents(k.secret, { name: '  Gats\u202eby  ', picture: '', about: '' })
   assert.ok(verifyEvent(k0) && verifyEvent(k10002))
   assert.equal(k0.kind, 0)
   assert.equal(k0.pubkey, k.pubkey)
@@ -258,7 +276,7 @@ await test("the QR is read off qrcode.react's own path, both run shapes", () => 
 
 await test('the sheet is a well-formed one-page PDF carrying the code and the name', () => {
   const k = acct.newAccountKey()
-  const bytes = sheet.buildBackupSheet({ name: 'André the Booster', code: k.nsec, npub: k.npub, qr: qrFor(k.nsec), createdAt: Date.UTC(2026, 10, 28) })
+  const bytes = sheet.buildBackupSheet({ name: 'Andr\u00e9 the Booster', code: k.nsec, npub: k.npub, qr: qrFor(k.nsec), createdAt: Date.UTC(2026, 10, 28) })
   assert.ok(bytes.every((b) => b < 0x80), 'ASCII only, so string offsets are byte offsets')
   const pdf = Buffer.from(bytes).toString('latin1')
   assert.ok(pdf.startsWith('%PDF-1.4\n') && pdf.endsWith('%%EOF\n'))
@@ -274,8 +292,27 @@ await test('the sheet is a well-formed one-page PDF carrying the code and the na
   assert.equal(sheet.groupCode(k.nsec).join('').replace(/ /g, ''), k.nsec)
   assert.ok(pdf.includes('(Andre the Booster)'), 'accents folded, not dropped')
   assert.ok(pdf.includes(k.npub))
-  assert.ok(pdf.includes('(Logging Back In)') && pdf.includes('(Keeping This Sheet Safe)'))
-  assert.ok(!/[—]/.test(pdf))
+  assert.ok(pdf.includes('(Logging Back In to OnlyBoosts)') && pdf.includes('(Using It in Other Nostr Apps)') && pdf.includes('(Keeping It Safe)'))
+  assert.ok(!/[\u2014]/.test(pdf))
+})
+
+await test('the locked sheet carries the locked key in even groups and the password caveats', () => {
+  const k = acct.newAccountKey()
+  const locked = acct.lockKey(k.secret, 'correct horse battery')
+  const lines = sheet.groupCode(locked)
+  assert.equal(lines.length, 6)
+  assert.ok(lines.every((l) => /^\S{9} \S{9} \S{9}$/.test(l)), 'six lines of three nines')
+  assert.equal(lines.join('').replace(/ /g, ''), locked)
+  const pdf = Buffer.from(sheet.buildBackupSheet({ name: 'Locked', code: locked, npub: k.npub, qr: qrFor(locked) })).toString('latin1')
+  const startxref = Number(pdf.match(/startxref\n(\d+)\n%%EOF\n$/)[1])
+  assert.equal(pdf.slice(startxref, startxref + 4), 'xref')
+  for (const line of lines) assert.ok(pdf.includes(`(${line})`))
+  assert.ok(pdf.includes('(Your locked Nostr key \\(ncryptsec\\))'))
+  assert.ok(pdf.includes('backup password'))
+  assert.ok(!pdf.includes(k.nsec), 'the plain key is not on a locked sheet')
+  const plain = Buffer.from(sheet.buildBackupSheet({ name: 'Plain', code: k.nsec, npub: k.npub, qr: qrFor(k.nsec) })).toString('latin1')
+  assert.ok(plain.includes('(Your Nostr secret key \\(nsec\\))'))
+  assert.ok(plain.includes('This is a private key, not a password.'))
 })
 
 await test('a sheet refuses anything but a backup code, and names a nameless account', () => {
@@ -285,8 +322,73 @@ await test('a sheet refuses anything but a backup code, and names a nameless acc
   assert.throws(() => sheet.buildBackupSheet({ name: 'x', code: k.nsec, npub: k.npub, qr: null }), /no QR/)
   const pdf = Buffer.from(sheet.buildBackupSheet({ name: '\u{1F3A7}\u{1F3A7}', code: k.nsec, npub: k.npub, qr })).toString('latin1')
   assert.ok(pdf.includes('(your account)'))
-  assert.equal(acct.backupFileName('André & Co.'), 'onlyboosts-backup-andre-co.pdf')
-  assert.equal(acct.backupFileName('\u{1F3A7}'), 'onlyboosts-backup.pdf')
+  assert.equal(acct.backupFileName('Andr\u00e9 & Co.'), 'nostr-key-backup-andre-co.pdf')
+  assert.equal(acct.backupFileName('x', { plain: true }), 'nostr-key-backup-x-plain.pdf')
+  assert.equal(acct.backupFileName('\u{1F3A7}'), 'nostr-key-backup.pdf')
+})
+
+// ── The apps the onboarding names ──────────────────────────────────────
+await test('the signer list follows the device, Clave first on an iPhone', () => {
+  const ua = {
+    android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+    iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    ipad: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+    firefox: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    chrome: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    edge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0',
+    safari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+  }
+  assert.equal(apps.detectPlatform({ userAgent: ua.android }), 'android')
+  assert.equal(apps.detectPlatform({ userAgent: ua.iphone }), 'ios')
+  assert.equal(apps.detectPlatform({ userAgent: ua.ipad, maxTouchPoints: 5 }), 'ios')
+  assert.equal(apps.detectPlatform({ userAgent: ua.safari, maxTouchPoints: 0 }), 'safari')
+  assert.equal(apps.detectPlatform({ userAgent: ua.firefox }), 'firefox')
+  assert.equal(apps.detectPlatform({ userAgent: ua.chrome }), 'chromium')
+  assert.equal(apps.detectPlatform({ userAgent: ua.edge }), 'chromium')
+  assert.equal(apps.signersFor('android')[0].name, 'Amber')
+  assert.deepEqual(apps.signersFor('ios').map((a) => a.name), ['Clave', 'Primal'])
+  assert.match(apps.signersFor('firefox')[0].href, /addons\.mozilla\.org/)
+  assert.equal(apps.signersFor('firefox')[1].name, 'nos2x-fox')
+  assert.match(apps.signersFor('chromium')[0].href, /chromewebstore\.google\.com/)
+  assert.equal(apps.signersFor('chromium')[1].name, 'nos2x')
+  assert.equal(apps.ELSEWHERE[0].name, 'Boost Me Bitch', "Reed's order: BMB first")
+  for (const p of ['android', 'ios', 'firefox', 'chromium', 'safari', 'other']) {
+    for (const a of apps.signersFor(p)) assert.match(a.href, /^https:\/\//)
+  }
+  for (const a of apps.ELSEWHERE) assert.match(a.href, /^https:\/\//)
+})
+
+await test('Drive stays off without a client id and holds only a locked key', async () => {
+  assert.equal(gdrive.driveConfigured(), gdrive.GOOGLE_CLIENT_ID !== '')
+  const k = acct.newAccountKey()
+  let fetched = 0
+  globalThis.fetch = async () => { fetched++; return new Response('{}') }
+  await assert.rejects(gdrive.saveToDrive('token', k.nsec), /Only a password-locked key/)
+  assert.equal(fetched, 0, 'a plain key never reaches the network')
+  const src = read('login-widget/src/lib/googleDrive.js')
+  const body = src.slice(src.indexOf('export async function saveToDrive'), src.indexOf('export async function readDriveBackups'))
+  assert.match(body, /JSON\.stringify\(\{ v: 1, ncryptsec, savedAt: [^}]+\}\)/, 'the file carries the lock and a date, no npub')
+  assert.match(src, /const SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.appdata'/)
+  assert.ok(!/auth\/drive['.]|drive\.file|drive\.readonly/.test(src.replace("auth/drive.appdata", '')), 'no broader Drive scope')
+  const modal = read('login-widget/src/components/OnboardingModal.jsx')
+  assert.match(modal, /\{driveOn && !plainMode && \(/, 'the Drive button is for a locked key only')
+})
+
+await test("every page's CSP admits Google's sign-in script, and the card frames do not", () => {
+  const pages = ['404.html', 'about.html', 'charts.html', 'charts-year.html', 'discover.html', 'index.html', 'search.html', 'stats.html',
+    'functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js', 'functions/hpw/[[path]].js', 'functions/artist/[guid].js']
+  for (const p of pages) {
+    assert.ok(read(p).includes("script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;"), p)
+  }
+  assert.ok(!read('functions/_shared/card-frame.js').includes('accounts.google.com'))
+})
+
+await test('the login screen keeps its three ways in on top and the sign-up card last', () => {
+  const src = read('login-widget/src/components/LoginScreen.jsx')
+  const render = src.slice(src.indexOf('// ─── Render'))
+  const card = render.indexOf('Create a Nostr account')
+  assert.ok(card > render.indexOf('{/* Error display */}'), 'the card comes after the methods and the error line')
+  assert.ok(card > render.indexOf('{renderNostrConnectSection()}'))
 })
 
 // ── The wiring ─────────────────────────────────────────────────────────────
@@ -333,7 +435,7 @@ await test('the onboarding finishes on close once the account exists, and has no
 
 await test('the built widget carries the sign-up', () => {
   const built = read('assets/widgets/login-widget.js')
-  for (const s of ['lb_local_key_v1', 'lb_local_accounts_v1', 'Create an account', 'Log in with your backup', 'Save Your Backup', 'Back up your account']) {
+  for (const s of ['lb_local_key_v1', 'lb_local_accounts_v1', 'Create a Nostr account', 'Log in with your backup', 'Protect Your Nostr Key', 'Save Your Backup', 'Your Nostr Account Is Ready', 'Back up your Nostr key', 'Keep Your Key in a Signer App']) {
     assert.ok(built.includes(s), s)
   }
 })

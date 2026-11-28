@@ -175,7 +175,7 @@ let signerVerified = false
 
 // The account OnlyBoosts created for this member is gone from this browser
 // (its storage was cleared). Said in what it costs and how to get it back.
-const LOST_ACCOUNT_MESSAGE = 'This browser no longer has your account. Log in with your backup to get it back.'
+const LOST_ACCOUNT_MESSAGE = 'This browser no longer has your Nostr key. Log in with your backup to get the account back.'
 
 // A created account's first events (its profile and relay list) that no
 // relay took at sign-up wait in this browser; each page load that restores
@@ -812,7 +812,7 @@ const api = {
     if (!currentUser || saved?.method !== 'local') return
     const { secret } = await readAccountKey(saved.pubkey)
     if (!secret) {
-      try { pushToast({ kind: 'error', message: 'The account could not be opened to back it up. Reload the page and try again.' }) } catch {}
+      try { pushToast({ kind: 'error', message: 'Your Nostr key could not be opened to back it up. Reload the page and try again.' }) } catch {}
       return
     }
     const meta = accountMeta(saved.pubkey)

@@ -155,7 +155,7 @@ export default function IdentityDropdown({
           nothing. */}
       {localAccount && (
         <div className="px-4 py-3 border-b border-[var(--modal-line,#b9d4e6)] space-y-2">
-          <p className="text-[11px] text-[var(--muted,#5a7488)] uppercase tracking-wide">Account Backup</p>
+          <p className="text-[11px] text-[var(--muted,#5a7488)] uppercase tracking-wide">Nostr Key Backup</p>
           {backedUp ? (
             <p className="text-xs text-[var(--ink,#0f2733)]">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--ok,#0b7a4b)] mr-1.5 align-middle" />
@@ -164,7 +164,7 @@ export default function IdentityDropdown({
           ) : (
             <p className="text-xs text-[var(--warn,#b45309)] leading-snug">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--warn,#b45309)] mr-1.5 align-middle" />
-              Not backed up. If this browser&rsquo;s data is cleared, the account is lost.
+              Not backed up. If this browser&rsquo;s data is cleared, the account is lost with its key.
             </p>
           )}
           <button
@@ -175,7 +175,7 @@ export default function IdentityDropdown({
               ? 'w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors'
               : 'w-full px-3 py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-xs font-medium text-white transition-colors'}
           >
-            {backedUp ? 'Get the backup again' : 'Back up your account'}
+            {backedUp ? 'Back up again or show my key' : 'Back up your Nostr key'}
           </button>
         </div>
       )}
@@ -325,8 +325,8 @@ export default function IdentityDropdown({
           <div className="space-y-2">
             <p className={`text-xs leading-snug ${backedUp ? 'text-[var(--ink,#0f2733)]' : 'text-[var(--danger,#b3261e)]'}`}>
               {backedUp
-                ? 'Signing out removes this account from this browser. You will need your backup to log back in.'
-                : 'This account has no backup. Signing out removes it from this browser for good, with its boosts and stats.'}
+                ? 'Signing out removes your Nostr key from this browser. You will need your backup to log back in.'
+                : 'Your Nostr key has no backup. Signing out removes it from this browser for good, and the account with it.'}
             </p>
             <div className="flex gap-2">
               {!backedUp && (
