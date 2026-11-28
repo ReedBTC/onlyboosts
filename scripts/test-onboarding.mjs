@@ -328,7 +328,7 @@ await test('a sheet refuses anything but a backup code, and names a nameless acc
 })
 
 // ── The apps the onboarding names ──────────────────────────────────────
-await test('the signer list follows the device, Clave first on an iPhone', () => {
+await test('the signer list follows the device (Clave first on an iPhone); the app-store rows have icons on disk', () => {
   const ua = {
     android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
     iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
@@ -352,11 +352,29 @@ await test('the signer list follows the device, Clave first on an iPhone', () =>
   assert.equal(apps.signersFor('firefox')[1].name, 'nos2x-fox')
   assert.match(apps.signersFor('chromium')[0].href, /chromewebstore\.google\.com/)
   assert.equal(apps.signersFor('chromium')[1].name, 'nos2x')
-  assert.equal(apps.ELSEWHERE[0].name, 'Boost Me Bitch', "Reed's order: BMB first")
+  // The companion: Boost Me Bitch everywhere, Boost Me Buddy (its Android
+  // app, on Zapstore) on Android only (Reed, 2026-11-28).
+  assert.deepEqual(apps.companionsFor('android').map((a) => a.name), ['Boost Me Bitch', 'Boost Me Buddy'])
+  assert.match(apps.companionsFor('android')[1].href, /^https:\/\/zapstore\.dev\/apps\/com\.boostmebuddy$/)
+  assert.match(apps.companionsFor('android')[1].kind, /Android app/)
+  assert.equal(apps.companionsFor('android')[0].kind, 'Website')
+  for (const p of ['ios', 'firefox', 'chromium', 'safari', 'other']) {
+    assert.deepEqual(apps.companionsFor(p).map((a) => a.name), ['Boost Me Bitch'], `${p}: no Android app`)
+  }
+  assert.ok(apps.COMPANION_POINTS.length >= 2)
+  assert.deepEqual(apps.MORE_APPS.map((a) => a.name), ['V4V Music', 'Fountain', 'Primal'], "Reed's order")
   for (const p of ['android', 'ios', 'firefox', 'chromium', 'safari', 'other']) {
     for (const a of apps.signersFor(p)) assert.match(a.href, /^https:\/\//)
   }
-  for (const a of apps.ELSEWHERE) assert.match(a.href, /^https:\/\//)
+  // Every store row has an https link, a kind, a button word, and an icon
+  // that is a real PNG on disk (a missing one renders a broken image).
+  for (const a of [...apps.companionsFor('android'), ...apps.MORE_APPS]) {
+    assert.match(a.href, /^https:\/\//)
+    assert.ok(a.kind && /^(Open|Get)$/.test(a.action), `${a.name}: kind and action`)
+    assert.match(a.icon, /^\/assets\/apps\/[a-z0-9]+\.png$/, `${a.name}: icon path`)
+    const png = readFileSync(new URL(`..${a.icon}`, import.meta.url))
+    assert.equal(png.subarray(1, 4).toString(), 'PNG', `${a.name}: icon is a PNG`)
+  }
 })
 
 await test('Drive stays off without a client id and holds only a locked key', async () => {

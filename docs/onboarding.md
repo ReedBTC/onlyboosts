@@ -65,8 +65,8 @@ carries the name. Five steps.
    Your Key in a Signer App**, chosen by device, with the plain secret key one
    press away because most signer apps ask for it.
 
-Then **Your Nostr Account Is Ready**, with the apps it works in, and the site's
-sign-in lands. Skipping the backup, by its button or by the X on either backup
+Then **Your Nostr Account Is Ready**, with the apps it works in drawn as an app
+store's rows, and the site's sign-in lands. Skipping the backup, by its button or by the X on either backup
 step, asks once and says what is lost.
 
 **The account exists from the Create press and not before.** Until then the key
@@ -156,11 +156,27 @@ built in memory and downloaded.
 | Firefox | Sidecar (Firefox Add-ons), nos2x-fox |
 | Desktop Safari | Sidecar for Chrome and for Firefox, since Safari has neither |
 
-The apps the account works in, Reed's order: **Boost Me Bitch** first (the same
-favorites list, so the favorites are already there; its website logs in with a
-signer app, not a pasted key, which only its iOS app takes), **V4V Music**
-(v4vmusic.com; its login method was not verified, it is closed source),
-**Fountain** (imports a key in its Nostr settings), **Primal**.
+The last step shows the apps the account works in as an app store would
+(Reed, 2026-11-28): a rounded-square icon, the name, what it is (website,
+Android app), a line on what it does, and an Open or Get button. The icons are
+168px PNGs in `assets/apps/`, each taken from the app's own site that day and
+flattened onto its own ground; CSS rounds the corners.
+
+**Boost Me Bitch is set apart as the Companion App**, in a card with the
+accent border, because it is how Reed uses the site: favorite on OnlyBoosts,
+play and boost in Boost Me Bitch. The card lists what the pairing gives (the
+favorites are already there; it plays podcasts and music and boosts as you
+listen; its boosts show on OnlyBoosts, which indexes them as `boostmebitch`)
+and says to log in there with a signer app, since its website takes no pasted
+key. **On Android only, Boost Me Buddy sits beside it**: the same player as an
+Android app (package `com.boostmebuddy`, a Trusted Web Activity around
+boostmebuddy.com), linked to its Zapstore page. Boost Me Bitch itself has no
+store listing; its APK ships from GitHub releases alone (BMB's
+`docs/android.md`).
+
+**Other Apps With Nostr Login**, Reed's order: **V4V Music** (website; its login
+method was not verified, it is closed source), **Fountain** (iPhone and Android;
+imports a key in its Nostr settings), **Primal** (iPhone, Android and web).
 
 ## Log In With A Backup
 

@@ -52,7 +52,7 @@ import {
 } from '../lib/localAccount.js'
 import { buildBackupSheet, qrFromSvg, groupCode, downloadBytes } from '../lib/backupSheet.js'
 import { driveConfigured, preloadGoogle, requestDriveToken, saveToDrive, readDriveBackups } from '../lib/googleDrive.js'
-import { detectPlatform, signersFor, ELSEWHERE } from '../lib/nostrApps.js'
+import { detectPlatform, signersFor, companionsFor, COMPANION_POINTS, MORE_APPS } from '../lib/nostrApps.js'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { withTimeout } from '../lib/utils.js'
@@ -562,6 +562,36 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     </ul>
   )
 
+  // The last step's rows look like an app store's (Reed, 2026-11-28: "a nice
+  // square with rounded corners logo, like an app store would have it"): the
+  // icon, the name, what it is, and a button word. The whole row is the link.
+  const storeRow = (a, size) => (
+    <a
+      href={a.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group flex items-center gap-3 no-underline"
+    >
+      <img
+        src={a.icon}
+        alt=""
+        width={size}
+        height={size}
+        decoding="async"
+        className="block shrink-0 rounded-[22%] border border-[var(--modal-line,#b9d4e6)]"
+        style={{ width: size, height: size }}
+      />
+      <span className="flex-1 min-w-0">
+        <span className="block text-[15px] font-semibold leading-tight text-[var(--ink,#0f2733)]">{a.name}</span>
+        <span className="block text-xs text-[var(--muted,#5a7488)] mt-0.5">{a.kind}</span>
+        {a.note && <span className="block text-xs text-[var(--muted,#5a7488)] leading-snug mt-1">{a.note}</span>}
+      </span>
+      <span className="shrink-0 rounded-full bg-[var(--brand-tint,rgba(0,175,240,0.12))] group-hover:bg-[var(--brand-dd,#0a6fa8)] text-[var(--brand-dd,#0a6fa8)] group-hover:text-white text-xs font-bold uppercase tracking-wide px-3.5 py-1.5 transition-colors">
+        {a.action}
+      </span>
+    </a>
+  )
+
   // ── Steps ──────────────────────────────────────────────────────────────
   const renderName = () => (
     <div className="space-y-5">
@@ -868,11 +898,48 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
           <p className="font-semibold text-[var(--ink,#0f2733)]">{account?.name || cleanName(nameText)}</p>
         </div>
         <p className={leadClass}>
-          Your boosts on OnlyBoosts now go out under this account. It is a Nostr account, so it works
-          in other apps too:
+          Your boosts on OnlyBoosts now go out under this account. It is a Nostr account, so it
+          also logs you in to other apps that support Nostr.
         </p>
       </div>
-      {appList(ELSEWHERE)}
+
+      {/* Boost Me Bitch is set apart: favorite here, play there (Reed). */}
+      <section className="rounded-xl border border-[var(--brand,#00aff0)] bg-[var(--modal-field,#ffffff)] p-4 space-y-4">
+        <div className="space-y-1.5">
+          <span className="inline-block rounded-full bg-[var(--brand-tint,rgba(0,175,240,0.12))] text-[var(--brand-dd,#0a6fa8)] text-[11px] font-bold uppercase tracking-wider px-2.5 py-1">
+            Companion App
+          </span>
+          <p className="text-sm text-[var(--ink,#0f2733)] leading-snug">
+            Favorite shows and songs on OnlyBoosts, then play and boost them in Boost Me Bitch.
+          </p>
+        </div>
+        <div className="space-y-3">
+          {companionsFor(platform).map((a) => <div key={a.href}>{storeRow(a, 56)}</div>)}
+        </div>
+        <ul className="list-none m-0 p-0 pt-3 space-y-1.5 border-t border-[var(--modal-line,#b9d4e6)]">
+          {COMPANION_POINTS.map((line) => (
+            <li key={line} className="flex items-start gap-2 text-xs text-[var(--ink,#0f2733)] leading-snug">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 mt-px text-[var(--brand-dd,#0a6fa8)]"><path d="M5 12l5 5L20 7" /></svg>
+              <span>{line}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-[var(--muted,#5a7488)] leading-snug">
+          Log in there with a signer app, such as the one the backup step named for this device.
+        </p>
+      </section>
+
+      <section className="space-y-1">
+        <h3 className={subheadingClass}>Other Apps With Nostr Login</h3>
+        <ul className="list-none m-0 p-0">
+          {MORE_APPS.map((a, i) => (
+            <li key={a.href} className={i ? 'py-3 border-t border-[var(--modal-line,#b9d4e6)]' : 'py-3'}>
+              {storeRow(a, 48)}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <button type="button" onClick={close} className={primaryClass}>Done</button>
     </div>
   )
