@@ -9,9 +9,10 @@
 // first because the favorites list is shared.
 //
 // Every link was opened on 2026-11-28. Amber is no longer on Google Play
-// (the listing answered 404), so it links to its own page, which carries the
-// Zapstore, F-Droid and release downloads. Clave's install link lives on
-// clave.casa. Re-check a link before changing a line here.
+// (the listing answered 404); it installs from Zapstore, the Nostr app store
+// for Android (Reed's pick), so it links to its Zapstore page, and Zapstore
+// itself follows for anyone who has to install that first. Clave's install
+// link lives on clave.casa. Re-check a link before changing a line here.
 
 /** 'android' | 'ios' | 'firefox' | 'chromium' | 'safari' | 'other' */
 export function detectPlatform(nav = (typeof navigator !== 'undefined' ? navigator : null)) {
@@ -26,7 +27,8 @@ export function detectPlatform(nav = (typeof navigator !== 'undefined' ? navigat
   return 'other'
 }
 
-const AMBER = { name: 'Amber', href: 'https://github.com/greenart7c3/Amber', note: 'Android signer. Holds your key and approves logins from other apps.' }
+const AMBER = { name: 'Amber', href: 'https://zapstore.dev/apps/com.greenart7c3.nostrsigner', note: 'Android signer. Holds your key and approves logins from other apps. Installs from Zapstore.' }
+const ZAPSTORE = { name: 'Zapstore', href: 'https://zapstore.dev/download', note: 'The Nostr app store for Android, where Amber comes from. Install it first if you do not have it.' }
 const CLAVE = { name: 'Clave', href: 'https://clave.casa', note: 'iPhone signer, in beta on TestFlight. Holds your key and approves logins.' }
 const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', note: 'A Nostr social app that can also approve logins on other sites.' }
 const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', note: 'Browser extension for Chrome, Brave and Edge. Logs you in to Nostr sites with one click.' }
@@ -37,7 +39,7 @@ const NOS2X_FOX = { name: 'nos2x-fox', href: 'https://addons.mozilla.org/firefox
 /** Signer apps for this device, best first. */
 export function signersFor(platform) {
   switch (platform) {
-    case 'android': return [AMBER]
+    case 'android': return [AMBER, ZAPSTORE]
     case 'ios': return [CLAVE, PRIMAL_SIGNER]
     case 'firefox': return [SIDECAR_FIREFOX, NOS2X_FOX]
     case 'chromium': return [SIDECAR_CHROME, NOS2X]

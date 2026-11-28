@@ -150,7 +150,7 @@ built in memory and downloaded.
 
 | Device (from the user agent) | Signers, in order |
 |---|---|
-| Android | Amber (its GitHub page: no longer on Google Play, which answered 404; Zapstore, F-Droid and releases are linked there) |
+| Android | Amber, on its Zapstore page (no longer on Google Play, which answered 404), then Zapstore's own download for anyone who must install the store first (Reed's pick) |
 | iPhone, iPad | Clave (clave.casa; a TestFlight beta, and the copy says so), then Primal. Reed: lead with Clave |
 | Chrome, Brave, Edge | Sidecar (Chrome Web Store), nos2x |
 | Firefox | Sidecar (Firefox Add-ons), nos2x-fox |
