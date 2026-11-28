@@ -77,7 +77,9 @@ carries the name. Five steps.
 4. **Protect Your Nostr Key.** What the key is, then a backup password (at
    least 8 characters, typed twice) that locks the backup. "Back up without a
    password instead" is a small link under the button.
-5. **Save Your Backup.** Download the backup sheet (PDF), save to Google Drive
+5. **Save Your Backup.** Kept short enough to scroll comfortably on a phone
+   (Reed, 2026-11-28); the card's height is capped so only the card scrolls,
+   never the overlay behind it. Download the backup sheet (PDF), save to Google Drive
    (when configured, locked backups only), copy or show the key. Then **Keep
    Your Key in a Signer App**, chosen by device, with the plain secret key one
    press away because most signer apps ask for it.
@@ -183,12 +185,15 @@ from the app's own site or source repository and flattened onto its own
 ground; nos2x and nos2x-fox, whose marks have no ground, sit on white. CSS
 rounds the corners.
 
-**Boost Me Bitch is set apart, under a pill reading Other PC 2.0 Favorites
-Apps**, in a card with the accent border, because it is how Reed uses the site:
+**Boost Me Bitch is set apart, under a pill reading Kind 10333 Compatible**,
+in a card with the accent border, because it is how Reed uses the site:
 favorite on OnlyBoosts, play and boost in Boost Me Bitch. The pill names the
-spec the apps share (kind 10333, `docs/favorites.md`), not a role: Reed's first
-label, Companion App, was his own and never agreed with Chad, and a spec name
-lets any app that implements the list join. "Other" because OnlyBoosts is one.
+protocol the apps share, the event the PC 2.0 Favorites spec defines
+(`docs/favorites.md`), not a role. Two labels came before it the same day:
+Companion App, which Reed withdrew because he had never agreed it with Chad,
+and Other PC 2.0 Favorites Apps, which read as people's favorite apps. Reed
+asked for something technical and short that says the apps share a common
+language; a protocol name also lets any app that implements the list join.
 StableKraft also reads and writes the list and is not on it yet. The card
 lists what the pairing gives (the
 favorites are already there; it plays podcasts and music and boosts as you

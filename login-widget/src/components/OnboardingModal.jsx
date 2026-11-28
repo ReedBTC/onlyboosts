@@ -801,14 +801,14 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   )
 
   const renderSave = () => (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {progress()}
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <h2 className={headingClass}>Save Your Backup</h2>
         <p className={leadClass}>
           {plainMode
-            ? 'This backup is your secret key itself, with no password. Anyone who finds it can use your account, so keep it private.'
-            : 'Your key is locked with your password. Save it somewhere you won’t lose; more than one place is better.'}
+            ? 'This is your secret key itself, with no password; anyone who finds it can use your account.'
+            : 'Locked with your password. Keep it in more than one place.'}
         </p>
       </div>
       {storageWarning()}
@@ -835,17 +835,16 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       {saved.drive && checkLine('Saved to Google Drive, in a hidden app folder that only OnlyBoosts can open.')}
       {backedUp && !saved.sheet && !saved.drive && checkLine('Backup taken. Keep it somewhere only you can reach.')}
 
-      <div className="space-y-3 pt-1 border-t border-[var(--modal-line,#b9d4e6)]">
-        <h3 className={`${subheadingClass} pt-4`}>Keep Your Key in a Signer App</h3>
+      <div className="space-y-2 pt-4 border-t border-[var(--modal-line,#b9d4e6)]">
         <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-          A signer app holds your Nostr key and approves logins to other Nostr apps, so you never paste
-          the key into each one. For this device:
+          <strong className="font-semibold text-[var(--ink,#0f2733)]">Keep Your Key in a Signer App.</strong>{' '}
+          It holds your key and logs you in to other Nostr apps without pasting it. For this device:
         </p>
         {storeList(signersFor(platform))}
         {!plainMode && (
           <div className="space-y-2">
             <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-              Most signer apps ask for the secret key itself (nsec) when you add the account.
+              Signer apps ask for the unlocked secret key (nsec).
             </p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setShowPlain((v) => !v)} className={`${ghostClass} flex-1 py-2 text-xs`}>
@@ -909,12 +908,14 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
         'It is a Nostr account, so it logs you in to other apps that support Nostr.',
       ], 'text-sm')}
 
-      {/* The apps that share the favorites list, named by the spec they
-          implement (Reed: not "companion", which was never agreed with Chad).
-          "Other" because OnlyBoosts is one of them. */}
+      {/* The apps that share the favorites list, named by the protocol they
+          implement (Reed, 2026-11-28): not "Companion App", never agreed with
+          Chad, and not "Other PC 2.0 Favorites Apps", which read as people's
+          favorite apps. Kind 10333 is the event the PC 2.0 Favorites spec
+          defines; "compatible" says these apps speak it, as OnlyBoosts does. */}
       <section className="rounded-xl border border-[var(--brand,#00aff0)] bg-[var(--modal-field,#ffffff)] p-4 space-y-4">
         <span className="inline-block rounded-full bg-[var(--brand-tint,rgba(0,175,240,0.12))] text-[var(--brand-dd,#0a6fa8)] text-[11px] font-bold uppercase tracking-wider px-2.5 py-1">
-          Other PC 2.0 Favorites Apps
+          Kind 10333 Compatible
         </span>
         <div className="space-y-3">
           {favoritesAppsFor(platform).map((a) => <div key={a.href}>{storeRow(a, 56)}</div>)}
@@ -1094,6 +1095,12 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     // is where a sign-up started from the boost's Log in button lands.
     // ⚠️ NO CLOSE ON A SCRIM CLICK: a stray tap beside the card would throw
     // away a name, a photo and a bio. The X and Escape still close.
+    //
+    // ⚠️ THE CARD'S MAX HEIGHT IS THE VIEWPORT LESS THE OVERLAY'S PADDING AND
+    // THE CARD'S MARGINS (phone: pt-16 + pb-3; wider: p-4 + my-8), so a tall
+    // step scrolls inside the card and the overlay never scrolls behind it.
+    // It used to allow 100dvh - 2rem inside 6.75rem of padding and margin, so
+    // on a phone the card and the overlay both scrolled (Reed, 2026-11-28).
     <div
       className={`fixed inset-0 bg-[var(--scrim,rgba(11,58,82,0.55))] flex items-start sm:items-center justify-center z-[80] p-3 pt-16 sm:p-4 overflow-y-auto overflow-x-hidden transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`}
       role="dialog"
@@ -1101,7 +1108,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       aria-label={restoreSteps ? 'Log in with your backup' : 'Create a Nostr account'}
     >
       <div
-        className={`relative bg-[var(--modal-bg,#f4fafd)] border border-[var(--modal-line,#b9d4e6)] rounded-lg shadow-[0_24px_60px_-12px_rgba(11,58,82,0.28),0_0_0_1px_rgba(11,58,82,0.06)] w-full max-w-md my-4 sm:my-8 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden transition-[opacity,transform] duration-200 ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'}`}
+        className={`relative bg-[var(--modal-bg,#f4fafd)] border border-[var(--modal-line,#b9d4e6)] rounded-lg shadow-[0_24px_60px_-12px_rgba(11,58,82,0.28),0_0_0_1px_rgba(11,58,82,0.06)] w-full max-w-md my-0 sm:my-8 max-h-[calc(100dvh-4.75rem)] sm:max-h-[calc(100dvh-6rem)] flex flex-col overflow-hidden transition-[opacity,transform] duration-200 ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'}`}
       >
         <button
           type="button"
@@ -1115,7 +1122,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
             <line x1="18" y1="6" x2="6" y2="18" />
           </svg>
         </button>
-        <div className="px-6 py-7 flex-1 min-h-0 overflow-y-auto">
+        <div className="px-5 py-6 sm:px-6 sm:py-7 flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {body()}
         </div>
       </div>

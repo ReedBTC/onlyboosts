@@ -19,9 +19,9 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v327'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v327'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v327'
+} from '/assets/js/boosts-thread.js?v=ob-v328'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v328'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v328'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {

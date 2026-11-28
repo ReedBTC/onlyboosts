@@ -41,12 +41,12 @@ export function detectPlatform(nav = (typeof navigator !== 'undefined' ? navigat
 
 const icon = (file) => `/assets/apps/${file}`
 
-const AMBER = { name: 'Amber', href: 'https://zapstore.dev/apps/com.greenart7c3.nostrsigner', icon: icon('amber.png'), kind: 'Android app on Zapstore', action: 'Get', note: 'Holds your key and approves logins from other apps.' }
-const ZAPSTORE = { name: 'Zapstore', href: 'https://zapstore.dev/download', icon: icon('zapstore.png'), kind: 'Android app store', action: 'Get', note: 'The Nostr app store, where Amber comes from. Install it first if you do not have it.' }
-const CLAVE = { name: 'Clave', href: 'https://clave.casa', icon: icon('clave.png'), kind: 'iPhone app, in beta on TestFlight', action: 'Get', note: 'Holds your key and approves logins.' }
-const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'A Nostr social app that can also approve logins on other sites.' }
-const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', icon: icon('sidecar.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'Logs you in to Nostr sites with one click.' }
-const SIDECAR_FIREFOX = { name: 'Sidecar', href: 'https://addons.mozilla.org/firefox/addon/sidecar-a-classy-nostr-signer/', icon: icon('sidecar.png'), kind: 'Firefox add-on', action: 'Get', note: 'Logs you in to Nostr sites with one click.' }
+const AMBER = { name: 'Amber', href: 'https://zapstore.dev/apps/com.greenart7c3.nostrsigner', icon: icon('amber.png'), kind: 'Android app on Zapstore', action: 'Get' }
+const ZAPSTORE = { name: 'Zapstore', href: 'https://zapstore.dev/download', icon: icon('zapstore.png'), kind: 'Android app store', action: 'Get', note: 'Amber installs from it; get it first if you do not have it.' }
+const CLAVE = { name: 'Clave', href: 'https://clave.casa', icon: icon('clave.png'), kind: 'iPhone app, in beta on TestFlight', action: 'Get' }
+const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'A Nostr social app that also approves logins.' }
+const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', icon: icon('sidecar.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get' }
+const SIDECAR_FIREFOX = { name: 'Sidecar', href: 'https://addons.mozilla.org/firefox/addon/sidecar-a-classy-nostr-signer/', icon: icon('sidecar.png'), kind: 'Firefox add-on', action: 'Get' }
 const NOS2X = { name: 'nos2x', href: 'https://chromewebstore.google.com/detail/nos2x/kpgefcfmnafjgpblomihpgmejjdanjjp', icon: icon('nos2x.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'A minimal signer.' }
 const NOS2X_FOX = { name: 'nos2x-fox', href: 'https://addons.mozilla.org/firefox/addon/nos2x-fox/', icon: icon('nos2x-fox.png'), kind: 'Firefox add-on', action: 'Get', note: 'A minimal signer.' }
 
