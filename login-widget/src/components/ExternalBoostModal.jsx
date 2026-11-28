@@ -1811,7 +1811,9 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       {!signedIn && onRequestSignIn && (
                         <>
                           <span className="self-center text-[10px] uppercase tracking-wider text-[var(--muted,#5a7488)] shrink-0" aria-hidden="true">or</span>
-                          <LoginButton variant="checkout" onClick={onRequestSignIn} className="shrink-0" />
+                          {/* The typed name travels with the press, so a newcomer who
+                              goes on to create an account starts with it filled in. */}
+                          <LoginButton variant="checkout" onClick={() => onRequestSignIn({ suggestedName: typedName })} className="shrink-0" />
                         </>
                       )}
                     </div>

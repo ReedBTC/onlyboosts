@@ -19,7 +19,7 @@ async function sha256Hex(buffer) {
     .join('')
 }
 
-async function buildAuthEvent(fileHash) {
+async function buildAuthEvent(fileHash, signer) {
   const ndk = getNDK()
   const expiration = Math.floor(Date.now() / 1000) + 60 * 5
 
@@ -31,14 +31,17 @@ async function buildAuthEvent(fileHash) {
     ['x', fileHash],
     ['expiration', String(expiration)],
   ]
-  await signWithTimeout(event)
+  // An explicit signer is the onboarding's: the new account's key signs
+  // its own photo upload before the account is the session's signer.
+  if (signer) await event.sign(signer)
+  else await signWithTimeout(event)
   return JSON.stringify(await event.toNostrEvent())
 }
 
-export async function uploadToBlossom(file) {
+export async function uploadToBlossom(file, { signer } = {}) {
   const buffer = await file.arrayBuffer()
   const hash = await sha256Hex(buffer)
-  const authEventJson = await buildAuthEvent(hash)
+  const authEventJson = await buildAuthEvent(hash, signer)
   const authHeader = 'Nostr ' + btoa(authEventJson)
 
   const res = await fetch(`${BLOSSOM_SERVER}/upload`, {

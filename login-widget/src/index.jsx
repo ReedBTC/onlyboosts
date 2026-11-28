@@ -12,6 +12,7 @@ import WalletConnectModal from './components/WalletConnectModal.jsx'
 import ToastHost from './components/ToastHost.jsx'
 import BoostProgressBanner from './components/BoostProgressBanner.jsx'
 import BugReportModal from './components/BugReportModal.jsx'
+import OnboardingModal from './components/OnboardingModal.jsx'
 import {
   loadSession, restoreSession, clearSession,
   saveProfile, loadCachedProfile, clearProfile,
@@ -20,7 +21,11 @@ import {
 import { markStubUser, isStubUser } from './lib/stubUser.js'
 import { getNDK, resetNDK, connectAndWait, signWithTimeout } from './lib/ndk.js'
 import * as wallet from './lib/wallet.js'
-import { bolt11PaymentHash, confirmInvoiceSettled, RECIPIENT_LUD16 } from './lib/boostagram.js'
+import { bolt11PaymentHash, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
+import {
+  readAccountKey, accountMeta, isBackedUp, forgetAccountKey,
+  unpublishedFor, clearUnpublished,
+} from './lib/localAccount.js'
 import { isCleanPaymentDecline } from './lib/utils.js'
 import { applyRecipientOverrides } from './lib/recipientOverrides.js'
 import { pushToast } from './lib/toast.js'
@@ -168,6 +173,22 @@ let stubRestoreAttempts = 0
 // the signer instance changes.
 let signerVerified = false
 
+// The account OnlyBoosts created for this member is gone from this browser
+// (its storage was cleared). Said in what it costs and how to get it back.
+const LOST_ACCOUNT_MESSAGE = 'This browser no longer has your account. Log in with your backup to get it back.'
+
+// A created account's first events (its profile and relay list) that no
+// relay took at sign-up wait in this browser; each page load that restores
+// the account offers them again, until one relay acknowledges each.
+function republishLocalAccount(record) {
+  if (record?.method !== 'local') return
+  const pending = unpublishedFor(record.pubkey)
+  if (!pending.length) return
+  Promise.all(pending.map((ev) => publishSignedEvent(ev).then((r) => (r.published ? ev.id : null)).catch(() => null)))
+    .then((ids) => clearUnpublished(ids.filter(Boolean)))
+    .catch(() => {})
+}
+
 // Force a clean logout from any code path that detects the saved session
 // can no longer be honored (permanent restore failure, signer/account
 // mismatch). Mirrors api.logout()'s teardown plus a user-facing toast
@@ -226,6 +247,7 @@ function ensureRealRestore() {
       if (result?.kind === 'ok' && result.user) {
         stubRestoreAttempts = 0
         setUser(result.user)
+        republishLocalAccount(saved)
         // Pre-warm wallet: NWC opens its relay socket + handshake; WebLN
         // re-enables silently against the browser extension. Either
         // path makes the next boost publish instantly instead of
@@ -233,6 +255,8 @@ function ensureRealRestore() {
         // idempotent and short-circuits when nothing is configured.
         wallet.prewarm(result.user).catch(() => {})
         consumePendingAction()
+      } else if (result?.kind === 'permanent' && result.lostAccount) {
+        forceLogoutWithMessage(LOST_ACCOUNT_MESSAGE)
       } else if (result?.kind === 'permanent') {
         forceLogoutWithMessage('Session expired — please sign in again.')
       } else {
@@ -353,6 +377,8 @@ function LoginPromptHost() {
   if (!open) return null
   return createPortal(
     <div className="lb-w"><LoginModal
+      onCreateAccount={() => api.openSignup()}
+      onRestoreBackup={() => api.openBackupLogin()}
       onLogin={(u) => {
         abortRestore()
         // Fresh login — pubkey came from the signer itself, so we can
@@ -384,6 +410,75 @@ function LoginPromptHost() {
         if (!walletConnectIsOpen) cancelPendingAction()
       }}
     /></div>,
+    document.body,
+  )
+}
+
+// ── Onboarding host (sign up, log in with a backup, back up) ─────────────
+// Since 2026-11-28; docs/onboarding.md. State: null when closed, else
+// { startAt, suggestedName, existing, seq }.
+//
+// ⚠️ THE SITE'S SIGN-IN LANDS WHEN THE MODAL CLOSES, NOT WHEN THE ACCOUNT IS
+// MADE. The account exists (key kept, session saved, profile published) from
+// the Create press, and a page load after that restores it like any session;
+// but setUser waits for onFinish so nothing reacts to the login (the
+// imported-podcasts offer, the feeds repainting, a queued action opening a
+// modal) while the member is still on the backup step.
+const onboardingListeners = new Set()
+let onboardingState = null
+let onboardingSeq = 0
+function setOnboardingState(v) {
+  onboardingState = v ? { ...v, seq: ++onboardingSeq } : null
+  for (const fn of onboardingListeners) {
+    try { fn(onboardingState) } catch {}
+  }
+}
+// The name typed in the boost modal when its Log in was pressed, carried
+// into a sign-up started from the login modal that press opened.
+let loginSuggestedName = ''
+
+function OnboardingHost() {
+  const [state, setLocalState] = useState(onboardingState)
+  useEffect(() => {
+    const fn = (v) => setLocalState(v)
+    onboardingListeners.add(fn)
+    return () => { onboardingListeners.delete(fn) }
+  }, [])
+  if (!state) return null
+  const backupOnly = state.startAt === 'backup'
+  return createPortal(
+    <div className="lb-w"><ModalErrorBoundary label="OnboardingModal" onClose={() => setOnboardingState(null)}>
+      <OnboardingModal
+        key={state.seq}
+        startAt={state.startAt}
+        suggestedName={state.suggestedName || ''}
+        existing={state.existing || null}
+        onSwitchToLogin={backupOnly ? null : () => { setOnboardingState(null); setLoginOpen(true) }}
+        onFinish={(user, how) => {
+          setOnboardingState(null)
+          if (backupOnly) return
+          if (user) {
+            abortRestore()
+            // The pubkey came from a key this page holds, so there is no
+            // signer to cross-check on the first action.
+            signerVerified = true
+            stubRestoreAttempts = 0
+            loginSuggestedName = ''
+            setUser(user)
+            wallet.prewarm(user).catch(() => {})
+            if (how === 'restored') {
+              const n = user.profile?.displayName || user.profile?.name
+              try { pushToast({ kind: 'info', message: n ? `Logged in as ${n}.` : 'Logged in.' }) } catch {}
+            }
+            consumePendingAction()
+          } else if (!walletConnectIsOpen) {
+            // Cancelled before an account existed: same as backing out of
+            // the login modal, and the same exception for a wallet flow.
+            cancelPendingAction()
+          }
+        }}
+      />
+    </ModalErrorBoundary></div>,
     document.body,
   )
 }
@@ -481,7 +576,7 @@ function ExternalBoostHost() {
     <div className="lb-w"><ModalErrorBoundary label="ExternalBoostModal" onClose={() => setExternalBoostState(null)}>
       <ExternalBoostModal
         user={user || null}
-        onRequestSignIn={() => api.requestLogin()}
+        onRequestSignIn={(opts) => api.requestLogin(opts)}
         onRequestWallet={() => api.requestWalletForBoost()}
         onClose={() => setExternalBoostState(null)}
         episode={state.episode}
@@ -528,10 +623,20 @@ function IdentityHost() {
   const user = useSharedUser()
   const [walletStatus, setWalletStatus] = useState(() => wallet.getStatus())
   useEffect(() => wallet.onChange(setWalletStatus), [])
+  // Re-read the backup state when a backup is taken (localAccount.js fires it).
+  const [, setBackupTick] = useState(0)
+  useEffect(() => {
+    const fn = () => setBackupTick((n) => n + 1)
+    window.addEventListener('lb:local-backup', fn)
+    return () => window.removeEventListener('lb:local-backup', fn)
+  }, [])
+  const account = api.getAccountInfo()
 
   return (
     <IdentityWidget
       user={user}
+      account={account}
+      onBackup={() => api.openAccountBackup()}
       walletStatus={walletStatus}
       onSignInClick={() => api.requestLogin()}
       onConnectWallet={() => api.openWalletConnect()}
@@ -587,6 +692,7 @@ const api = {
     createRoot(makeHost('lb-login-prompt-host')).render(<LoginPromptHost />)
     createRoot(makeHost('lb-external-boost-host')).render(<ExternalBoostHost />)
     createRoot(makeHost('lb-wallet-connect-host')).render(<WalletConnectHost />)
+    createRoot(makeHost('lb-onboarding-host')).render(<OnboardingHost />)
     createRoot(makeHost('lb-bug-report-host')).render(<BugReportHost />)
     createRoot(makeHost('lb-toast-host')).render(<ToastHost />)
     createRoot(makeHost('lb-boost-progress-host')).render(<BoostProgressBanner />)
@@ -619,8 +725,9 @@ const api = {
             // Pre-warm wallet — see the equivalent call in
             // ensureRealRestore for the rationale.
             wallet.prewarm(result.user).catch(() => {})
+            republishLocalAccount(saved)
           } else if (result?.kind === 'permanent') {
-            forceLogoutWithMessage('Your sign-in ended. Use Sign in at the top when you need it.', { openLogin: false })
+            forceLogoutWithMessage(result.lostAccount ? LOST_ACCOUNT_MESSAGE : 'Your sign-in ended. Use Sign in at the top when you need it.', { openLogin: false })
           }
           consumePendingAction()
         })
@@ -656,10 +763,69 @@ const api = {
   /**
    * Open the standalone login modal. No-op if already logged in.
    */
-  requestLogin() {
+  requestLogin(opts) {
     if (currentUser && currentUser !== undefined) return
+    // Callers pass a click event as often as options; only a string counts.
+    loginSuggestedName = typeof opts?.suggestedName === 'string' ? opts.suggestedName : ''
     abortRestore()
     setLoginOpen(true)
+  },
+
+  /**
+   * Open the sign-up (docs/onboarding.md). From the login modal's Create an
+   * account, or from anywhere that wants a newcomer to make one. Closes the
+   * login modal WITHOUT its onClose, so an action queued behind the login
+   * survives into the sign-up and runs when the account lands.
+   */
+  openSignup(opts) {
+    if (currentUser && currentUser !== undefined) return
+    abortRestore()
+    const suggestedName = typeof opts?.suggestedName === 'string' ? opts.suggestedName : loginSuggestedName
+    setLoginOpen(false)
+    setOnboardingState({ startAt: 'name', suggestedName })
+  },
+
+  /** Open "Log in with your backup", the way back into a created account. */
+  openBackupLogin() {
+    if (currentUser && currentUser !== undefined) return
+    abortRestore()
+    setLoginOpen(false)
+    setOnboardingState({ startAt: 'restore' })
+  },
+
+  /**
+   * The signed-in member's account, as the account menu needs it: whether
+   * it is one this site created (`local`), so it has a backup to take and a
+   * sign-out that removes it, and whether a backup has been taken here.
+   */
+  getAccountInfo() {
+    const saved = loadSession()
+    if (!currentUser || saved?.method !== 'local' || saved.pubkey !== currentUser.pubkey) {
+      return { local: false, backedUp: false }
+    }
+    return { local: true, backedUp: isBackedUp(saved.pubkey) }
+  },
+
+  /** Open the backup step for the signed-in created account. */
+  async openAccountBackup() {
+    const saved = loadSession()
+    if (!currentUser || saved?.method !== 'local') return
+    const { secret } = await readAccountKey(saved.pubkey)
+    if (!secret) {
+      try { pushToast({ kind: 'error', message: 'The account could not be opened to back it up. Reload the page and try again.' }) } catch {}
+      return
+    }
+    const meta = accountMeta(saved.pubkey)
+    setOnboardingState({
+      startAt: 'backup',
+      existing: {
+        pubkey: saved.pubkey,
+        npub: saved.npub,
+        secret,
+        name: currentUser.profile?.displayName || currentUser.profile?.name || meta?.name || '',
+        createdAt: meta?.createdAt || Date.now(),
+      },
+    })
   },
 
   /**
@@ -722,7 +888,12 @@ const api = {
    */
   logout() {
     if (!currentUser || currentUser === undefined) return
+    const saved = loadSession()
     clearSession()
+    // ⚠️ A CREATED ACCOUNT LEAVES THE BROWSER ON SIGN-OUT, AND ONLY HERE. The
+    // account menu confirms first and says whether a backup exists; nothing
+    // else (a failed restore, a forced logout) ever removes the key.
+    if (saved?.method === 'local' && saved.pubkey) forgetAccountKey(saved.pubkey)
     resetNDK()
     wallet.lockOnLogout()
     cancelPendingAction()

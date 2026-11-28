@@ -92,15 +92,15 @@ function clearPendingNip46() {
  * three unrelated ways in, not two halves of one choice, so the break is the
  * information rather than noise.
  */
-const Divider = () => (
+const Divider = ({ label = 'or' }) => (
   <div className="flex items-center gap-3" aria-hidden="true">
     <div className="flex-1 h-px bg-[var(--modal-line,#b9d4e6)]" />
-    <span className="text-[10px] uppercase tracking-wider text-[var(--muted,#5a7488)]">or</span>
+    <span className="text-[10px] uppercase tracking-wider text-[var(--muted,#5a7488)]">{label}</span>
     <div className="flex-1 h-px bg-[var(--modal-line,#b9d4e6)]" />
   </div>
 )
 
-export default function LoginScreen({ onLogin, embedded = false }) {
+export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup, embedded = false }) {
   const isMobile = useIsMobile()
   const [nsecValue, setNsecValue] = useState('')
   const [bunkerValue, setBunkerValue] = useState('')
@@ -988,6 +988,46 @@ export default function LoginScreen({ onLogin, embedded = false }) {
               mechanism from someone already looking at it. */}
           <h2 className="mt-3 text-lg font-semibold text-[var(--ink,#0f2733)] font-[family-name:var(--font-display,'Playfair_Display',Georgia,serif)]">Log in to OnlyBoosts</h2>
         </div>
+
+        {/* ⚠️ THE SIGN-UP DOOR COMES FIRST (2026-11-28, docs/onboarding.md).
+            A newcomer pressed "Log in" because it was the only door; this is
+            where they find out they can make an account, in about a minute,
+            with nothing to install. A returning Nostr user skips one card.
+            The sign-up and the backup login are OnlyBoosts accounts and say
+            so in plain words; the three ways in below keep their own names. */}
+        {onCreateAccount && (
+          <>
+            <div className="rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-field,#ffffff)] p-4 space-y-3">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-[var(--ink,#0f2733)]">New to OnlyBoosts?</p>
+                <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+                  Make an account in about a minute. No email or password needed, and your boosts go out under your own name.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onCreateAccount}
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold transition-colors"
+              >
+                Create an account
+              </button>
+              {onRestoreBackup && (
+                <p className="text-xs text-center text-[var(--muted,#5a7488)]">
+                  Made one here before?{' '}
+                  <button
+                    type="button"
+                    onClick={onRestoreBackup}
+                    className="bg-transparent p-0 text-xs text-[var(--brand-dd,#0a6fa8)] underline underline-offset-2 hover:text-[var(--brand-ddd,#095e90)]"
+                  >
+                    Log in with your backup
+                  </button>
+                </p>
+              )}
+            </div>
+            <Divider label="or log in with Nostr" />
+          </>
+        )}
 
         {isMobile ? (
           <>

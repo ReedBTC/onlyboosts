@@ -38,6 +38,7 @@ finds the paragraph that used to explain any name.
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
+| Sign-up, the created account, its backup, log in with a backup | `docs/onboarding.md` |
 
 ## Pages
 
@@ -111,9 +112,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Thirty-seven test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Thirty-eight test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all thirty-seven before a merge.
+all thirty-eight before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`

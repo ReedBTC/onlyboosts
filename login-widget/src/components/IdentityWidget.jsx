@@ -23,6 +23,8 @@ import { onIdentityOpenRequest } from '../lib/identitySignal.js'
  */
 export default function IdentityWidget({
   user,                 // null = logged out, undefined = restoring, object = logged in
+  account,              // { local, backedUp }: an account this site created, and its backup
+  onBackup,
   walletStatus,         // { connected, alias }
   onSignInClick,
   onConnectWallet,
@@ -187,6 +189,8 @@ export default function IdentityWidget({
           triggerRect={triggerRect}
           triggerRef={triggerRef}
           user={user}
+          account={account}
+          onBackup={onBackup}
           walletStatus={walletStatus || { connected: false }}
           onConnectWallet={onConnectWallet}
           onDisconnectWallet={onDisconnectWallet}

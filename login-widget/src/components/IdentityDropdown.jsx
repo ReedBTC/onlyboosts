@@ -40,9 +40,16 @@ export default function IdentityDropdown({
   onDisconnectWallet,
   onSignIn,             // only used on the signed-out branch
   onSignOut,
+  account,              // { local, backedUp } — see the backup section below
+  onBackup,
   onClose,
 }) {
   const menuRef = useRef(null)
+  // A created account's sign-out is two presses: the first says what
+  // signing out costs, the second does it.
+  const [confirmOut, setConfirmOut] = useState(false)
+  const localAccount = !!account?.local
+  const backedUp = !!account?.backedUp
   const profile = user?.profile
   const npub = user?.npub || ''
   const displayName = profile?.displayName || profile?.name || 'Anonymous'
@@ -138,6 +145,39 @@ export default function IdentityDropdown({
           </div>
           <span className="text-[var(--muted,#5a7488)] text-xs" aria-hidden="true">›</span>
         </a>
+      )}
+
+      {/* ⚠️ A CREATED ACCOUNT'S BACKUP LIVES HERE (2026-11-28,
+          docs/onboarding.md). The account exists only in this browser until
+          its owner takes a backup, so the menu says which state it is in
+          and offers the step, in the onboarding's own words. A Nostr login
+          (extension, signer app) has nothing to back up here and shows
+          nothing. */}
+      {localAccount && (
+        <div className="px-4 py-3 border-b border-[var(--modal-line,#b9d4e6)] space-y-2">
+          <p className="text-[11px] text-[var(--muted,#5a7488)] uppercase tracking-wide">Account Backup</p>
+          {backedUp ? (
+            <p className="text-xs text-[var(--ink,#0f2733)]">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--ok,#0b7a4b)] mr-1.5 align-middle" />
+              Backup saved
+            </p>
+          ) : (
+            <p className="text-xs text-[var(--warn,#b45309)] leading-snug">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--warn,#b45309)] mr-1.5 align-middle" />
+              Not backed up. If this browser&rsquo;s data is cleared, the account is lost.
+            </p>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => { onClose(); onBackup?.() }}
+            className={backedUp
+              ? 'w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors'
+              : 'w-full px-3 py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-xs font-medium text-white transition-colors'}
+          >
+            {backedUp ? 'Get the backup again' : 'Back up your account'}
+          </button>
+        </div>
       )}
 
       {/* Wallet section */}
@@ -281,10 +321,47 @@ export default function IdentityDropdown({
         </div>
       ) : (
       <div className="px-4 py-3">
+        {confirmOut ? (
+          <div className="space-y-2">
+            <p className={`text-xs leading-snug ${backedUp ? 'text-[var(--ink,#0f2733)]' : 'text-[var(--danger,#b3261e)]'}`}>
+              {backedUp
+                ? 'Signing out removes this account from this browser. You will need your backup to log back in.'
+                : 'This account has no backup. Signing out removes it from this browser for good, with its boosts and stats.'}
+            </p>
+            <div className="flex gap-2">
+              {!backedUp && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onBackup?.() }}
+                  className="flex-1 px-3 py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-xs font-medium text-white transition-colors"
+                >
+                  Back up first
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { onClose(); onSignOut() }}
+                className="flex-1 px-3 py-2 rounded-lg border border-[var(--danger,#b3261e)] bg-transparent text-xs font-medium text-[var(--danger,#b3261e)] hover:bg-[rgba(179,38,30,0.08)] transition-colors"
+              >
+                {backedUp ? 'Sign out' : 'Sign out anyway'}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setConfirmOut(false)}
+                className="px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
         <button
           type="button"
           role="menuitem"
-          onClick={() => { onClose(); onSignOut() }}
+          onClick={() => { if (localAccount) { setConfirmOut(true); return } onClose(); onSignOut() }}
           className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
         >
           <svg
@@ -304,6 +381,7 @@ export default function IdentityDropdown({
           </svg>
           Sign out
         </button>
+        )}
       </div>
       )}
     </div></div>,
