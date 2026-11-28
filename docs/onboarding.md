@@ -19,10 +19,10 @@ the account menu's backup and sign-out. Not built yet: the wallet step Sidecar
 ends on (Reed: "let's hold off on the wallet"; Sidecar uses Rizful, BMB uses
 Spark), and camera scanning of the backup sheet's QR.
 
-**The existing login is out of scope** (Reed, 2026-11-28: "our existing login
-with Amber and stuff... has been working so well... I don't want to mess that
-up"). The login modal's three ways in are unchanged; the sign-up is one card
-below them.
+**The existing login's behaviour is out of scope** (Reed, 2026-11-28: "our
+existing login with Amber and stuff... has been working so well... I don't
+want to mess that up"). Later the same day he asked for its layout to change
+(below); every way in still behaves as it did.
 
 ## The Vocabulary: Nostr, Named
 
@@ -39,12 +39,29 @@ newcomer: relays, NIP numbers, kinds, bunkers. The boost modal's own copy
 
 ## The Login Modal
 
-The three existing ways in (extension, key, Nostr Connect) stay on top, as
-they were. Below them, after an "or" rule, one card: **New to Nostr?** with a
-**Create a Nostr account** button and **Made one here before? Log in with your
-backup**. Reed's reasoning for the order: most people pressing Log in already
-have a Nostr login, and a newcomer creates an account once and logs in every
-time after.
+Reed, 2026-11-28, reviewing it on his phone: Nostr Connect is how nearly
+everyone logs in, and a newcomer had to scroll a long way to reach the sign-up.
+So, from the top:
+
+1. **Nostr Connect.** On a phone, the Open in Signer App button, the waiting
+   line and the "didn't see your approval" retry, then two closed drawers:
+   **Other options** (copy the connection link; paste a bunker string) and
+   **Troubleshooting** (which signer the link opens; the Amber notes, which
+   point at the bunker URL under Other options). On a desktop, the Scan QR and
+   Paste string tabs as before; they were already compact.
+2. **The extension**, on a desktop always and on a phone only when one is
+   there.
+3. **Paste your nsec**, a closed drawer.
+4. After an "or" rule, the sign-up card: **Don't have an account?**, a
+   **Create an account** button, and **Made one here before? Log in with your
+   backup**.
+
+**The card does not say Nostr** (Reed, the same day). On the login screen it
+reads like any site's sign-up; the onboarding names the Nostr account from its
+first step on. Reed's reasoning for the card's place: most people pressing Log
+in already have a Nostr login, and a newcomer creates an account once and logs
+in every time after. `test-onboarding.mjs` pins the order, the closed drawers
+and the card's wording.
 
 ## The Flow
 
@@ -65,8 +82,10 @@ carries the name. Five steps.
    Your Key in a Signer App**, chosen by device, with the plain secret key one
    press away because most signer apps ask for it.
 
-Then **Your Nostr Account Is Ready**, with the apps it works in drawn as an app
-store's rows, and the site's sign-in lands. Skipping the backup, by its button or by the X on either backup
+Then **Your Nostr Account Is Ready**: two checked lines (the boosts go out
+under this account; it logs in to other apps that support Nostr; Reed asked
+for lines, not a paragraph), the apps it works in drawn as an app store's
+rows, and the site's sign-in lands. Skipping the backup, by its button or by the X on either backup
 step, asks once and says what is lost.
 
 **The account exists from the Create press and not before.** Until then the key
@@ -156,15 +175,22 @@ built in memory and downloaded.
 | Firefox | Sidecar (Firefox Add-ons), nos2x-fox |
 | Desktop Safari | Sidecar for Chrome and for Firefox, since Safari has neither |
 
-The last step shows the apps the account works in as an app store would
-(Reed, 2026-11-28): a rounded-square icon, the name, what it is (website,
-Android app), a line on what it does, and an Open or Get button. The icons are
-168px PNGs in `assets/apps/`, each taken from the app's own site that day and
-flattened onto its own ground; CSS rounds the corners.
+Every app the onboarding names, the signers included, is a row like an app
+store's (Reed, 2026-11-28): a rounded-square icon, the name, what it is
+(website, Android app, Firefox add-on), a line on what it does, and an Open or
+Get button. The icons are 168px PNGs in `assets/apps/`, each taken that day
+from the app's own site or source repository and flattened onto its own
+ground; nos2x and nos2x-fox, whose marks have no ground, sit on white. CSS
+rounds the corners.
 
-**Boost Me Bitch is set apart as the Companion App**, in a card with the
-accent border, because it is how Reed uses the site: favorite on OnlyBoosts,
-play and boost in Boost Me Bitch. The card lists what the pairing gives (the
+**Boost Me Bitch is set apart, under a pill reading Other PC 2.0 Favorites
+Apps**, in a card with the accent border, because it is how Reed uses the site:
+favorite on OnlyBoosts, play and boost in Boost Me Bitch. The pill names the
+spec the apps share (kind 10333, `docs/favorites.md`), not a role: Reed's first
+label, Companion App, was his own and never agreed with Chad, and a spec name
+lets any app that implements the list join. "Other" because OnlyBoosts is one.
+StableKraft also reads and writes the list and is not on it yet. The card
+lists what the pairing gives (the
 favorites are already there; it plays podcasts and music and boosts as you
 listen; its boosts show on OnlyBoosts, which indexes them as `boostmebitch`)
 and says to log in there with a signer app, since its website takes no pasted

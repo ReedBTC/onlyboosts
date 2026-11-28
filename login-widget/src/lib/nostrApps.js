@@ -1,28 +1,31 @@
 // The Nostr apps the onboarding names (since 2026-11-28, Reed's list and
 // order; docs/onboarding.md).
 //
-// Three lists. SIGNERS hold the key and log the member in elsewhere without
-// pasting it, chosen by device: Amber on Android, Clave on iPhone (Reed:
-// "lead with Clave, not Primal"; Clave is a TestFlight beta, which the copy
-// says), Sidecar on a desktop browser that has it, nos2x as the small
-// alternative. The COMPANION is Boost Me Bitch, set apart on the last step
-// because it is how Reed uses the site (favorite here, play there; the
-// favorites list is shared), with Boost Me Buddy beside it on Android: the
-// same player as an Android app, on Zapstore. MORE_APPS are the other apps
-// that log in with Nostr, in Reed's order.
+// Three lists, each drawn as app-store rows (an icon, the name, what it is,
+// a line on what it does, an Open or Get button):
 //
-// The last step draws these as app-store rows, so each carries an icon (a
-// 168px square in /assets/apps/, taken from the app's own site on 2026-11-28
-// and flattened onto its own ground; the corners are rounded in CSS), what it
-// is (`kind`) and the word on its button (`action`: Open for a website, Get
-// for something installed).
+// SIGNERS hold the key and log the member in elsewhere without pasting it,
+// shown at the backup step and chosen by device: Amber on Android, Clave on
+// iPhone (Reed: "lead with Clave, not Primal"; Clave is a TestFlight beta,
+// which the copy says), Sidecar on a desktop browser that has it, nos2x as
+// the small alternative.
 //
-// Every link was opened on 2026-11-28. Amber is no longer on Google Play
-// (the listing answered 404); it installs from Zapstore, the Nostr app store
-// for Android (Reed's pick), so it links to its Zapstore page, and Zapstore
-// itself follows for anyone who has to install that first. Clave's install
-// link lives on clave.casa. Re-check a link before changing a line here.
-
+// FAVORITES APPS share the member's favorites list with OnlyBoosts, the PC 2.0
+// Favorites list (kind 10333, docs/favorites.md): Boost Me Bitch, and on
+// Android Boost Me Buddy beside it, the same player as an Android app on
+// Zapstore. The last step sets them apart because that is how Reed uses the
+// site (favorite here, play there). It names the spec, not a "companion"
+// (Reed, 2026-11-28: the label was his own and not agreed with Chad), so any
+// app that implements the list could join.
+//
+// MORE_APPS are the other apps that log in with Nostr, in Reed's order.
+//
+// Each icon is a 168px square in /assets/apps/, taken on 2026-11-28 from the
+// app's own site or source repository and flattened onto its own ground (a
+// mark with no ground of its own, nos2x and nos2x-fox, sits on white); CSS
+// rounds the corners. `kind` says what it is, and `action` is the button
+// word: Open for a website, Get for anything installed.
+//
 /** 'android' | 'ios' | 'firefox' | 'chromium' | 'safari' | 'other' */
 export function detectPlatform(nav = (typeof navigator !== 'undefined' ? navigator : null)) {
   const ua = String(nav?.userAgent || '')
@@ -36,14 +39,16 @@ export function detectPlatform(nav = (typeof navigator !== 'undefined' ? navigat
   return 'other'
 }
 
-const AMBER = { name: 'Amber', href: 'https://zapstore.dev/apps/com.greenart7c3.nostrsigner', note: 'Android signer. Holds your key and approves logins from other apps. Installs from Zapstore.' }
-const ZAPSTORE = { name: 'Zapstore', href: 'https://zapstore.dev/download', note: 'The Nostr app store for Android, where Amber comes from. Install it first if you do not have it.' }
-const CLAVE = { name: 'Clave', href: 'https://clave.casa', note: 'iPhone signer, in beta on TestFlight. Holds your key and approves logins.' }
-const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', note: 'A Nostr social app that can also approve logins on other sites.' }
-const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', note: 'Browser extension for Chrome, Brave and Edge. Logs you in to Nostr sites with one click.' }
-const SIDECAR_FIREFOX = { name: 'Sidecar', href: 'https://addons.mozilla.org/firefox/addon/sidecar-a-classy-nostr-signer/', note: 'Firefox add-on. Logs you in to Nostr sites with one click.' }
-const NOS2X = { name: 'nos2x', href: 'https://chromewebstore.google.com/detail/nos2x/kpgefcfmnafjgpblomihpgmejjdanjjp', note: 'A minimal signer extension for Chrome, Brave and Edge.' }
-const NOS2X_FOX = { name: 'nos2x-fox', href: 'https://addons.mozilla.org/firefox/addon/nos2x-fox/', note: 'A minimal signer add-on for Firefox.' }
+const icon = (file) => `/assets/apps/${file}`
+
+const AMBER = { name: 'Amber', href: 'https://zapstore.dev/apps/com.greenart7c3.nostrsigner', icon: icon('amber.png'), kind: 'Android app on Zapstore', action: 'Get', note: 'Holds your key and approves logins from other apps.' }
+const ZAPSTORE = { name: 'Zapstore', href: 'https://zapstore.dev/download', icon: icon('zapstore.png'), kind: 'Android app store', action: 'Get', note: 'The Nostr app store, where Amber comes from. Install it first if you do not have it.' }
+const CLAVE = { name: 'Clave', href: 'https://clave.casa', icon: icon('clave.png'), kind: 'iPhone app, in beta on TestFlight', action: 'Get', note: 'Holds your key and approves logins.' }
+const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'A Nostr social app that can also approve logins on other sites.' }
+const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', icon: icon('sidecar.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'Logs you in to Nostr sites with one click.' }
+const SIDECAR_FIREFOX = { name: 'Sidecar', href: 'https://addons.mozilla.org/firefox/addon/sidecar-a-classy-nostr-signer/', icon: icon('sidecar.png'), kind: 'Firefox add-on', action: 'Get', note: 'Logs you in to Nostr sites with one click.' }
+const NOS2X = { name: 'nos2x', href: 'https://chromewebstore.google.com/detail/nos2x/kpgefcfmnafjgpblomihpgmejjdanjjp', icon: icon('nos2x.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'A minimal signer.' }
+const NOS2X_FOX = { name: 'nos2x-fox', href: 'https://addons.mozilla.org/firefox/addon/nos2x-fox/', icon: icon('nos2x-fox.png'), kind: 'Firefox add-on', action: 'Get', note: 'A minimal signer.' }
 
 /** Signer apps for this device, best first. */
 export function signersFor(platform) {
@@ -58,8 +63,6 @@ export function signersFor(platform) {
   }
 }
 
-const icon = (file) => `/assets/apps/${file}`
-
 const BOOST_ME_BITCH = {
   name: 'Boost Me Bitch', href: 'https://www.boostmebitch.com', icon: icon('boostmebitch.png'),
   kind: 'Website', action: 'Open',
@@ -71,13 +74,13 @@ const BOOST_ME_BUDDY = {
   kind: 'Android app on Zapstore', action: 'Get', note: 'The same player, as an Android app.',
 }
 
-/** The companion player for this device: Boost Me Buddy is offered on Android only (Reed, 2026-11-28). */
-export function companionsFor(platform) {
+/** The PC 2.0 Favorites apps for this device: Boost Me Buddy is offered on Android only (Reed, 2026-11-28). */
+export function favoritesAppsFor(platform) {
   return platform === 'android' ? [BOOST_ME_BITCH, BOOST_ME_BUDDY] : [BOOST_ME_BITCH]
 }
 
-/** What the companion does with this account, one line each. */
-export const COMPANION_POINTS = [
+/** What those apps do with this account, one line each. */
+export const FAVORITES_APP_POINTS = [
   'Your OnlyBoosts favorites are already there.',
   'Plays podcasts and music, and boosts as you listen.',
   'Boosts you send there show on OnlyBoosts too.',

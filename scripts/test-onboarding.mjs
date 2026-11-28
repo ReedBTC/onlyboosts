@@ -352,26 +352,27 @@ await test('the signer list follows the device (Clave first on an iPhone); the a
   assert.equal(apps.signersFor('firefox')[1].name, 'nos2x-fox')
   assert.match(apps.signersFor('chromium')[0].href, /chromewebstore\.google\.com/)
   assert.equal(apps.signersFor('chromium')[1].name, 'nos2x')
-  // The companion: Boost Me Bitch everywhere, Boost Me Buddy (its Android
-  // app, on Zapstore) on Android only (Reed, 2026-11-28).
-  assert.deepEqual(apps.companionsFor('android').map((a) => a.name), ['Boost Me Bitch', 'Boost Me Buddy'])
-  assert.match(apps.companionsFor('android')[1].href, /^https:\/\/zapstore\.dev\/apps\/com\.boostmebuddy$/)
-  assert.match(apps.companionsFor('android')[1].kind, /Android app/)
-  assert.equal(apps.companionsFor('android')[0].kind, 'Website')
+  // The PC 2.0 Favorites apps: Boost Me Bitch everywhere, Boost Me Buddy
+  // (its Android app, on Zapstore) on Android only (Reed, 2026-11-28).
+  assert.deepEqual(apps.favoritesAppsFor('android').map((a) => a.name), ['Boost Me Bitch', 'Boost Me Buddy'])
+  assert.match(apps.favoritesAppsFor('android')[1].href, /^https:\/\/zapstore\.dev\/apps\/com\.boostmebuddy$/)
+  assert.match(apps.favoritesAppsFor('android')[1].kind, /Android app/)
+  assert.equal(apps.favoritesAppsFor('android')[0].kind, 'Website')
   for (const p of ['ios', 'firefox', 'chromium', 'safari', 'other']) {
-    assert.deepEqual(apps.companionsFor(p).map((a) => a.name), ['Boost Me Bitch'], `${p}: no Android app`)
+    assert.deepEqual(apps.favoritesAppsFor(p).map((a) => a.name), ['Boost Me Bitch'], `${p}: no Android app`)
   }
-  assert.ok(apps.COMPANION_POINTS.length >= 2)
+  assert.ok(apps.FAVORITES_APP_POINTS.length >= 2)
   assert.deepEqual(apps.MORE_APPS.map((a) => a.name), ['V4V Music', 'Fountain', 'Primal'], "Reed's order")
   for (const p of ['android', 'ios', 'firefox', 'chromium', 'safari', 'other']) {
     for (const a of apps.signersFor(p)) assert.match(a.href, /^https:\/\//)
   }
   // Every store row has an https link, a kind, a button word, and an icon
   // that is a real PNG on disk (a missing one renders a broken image).
-  for (const a of [...apps.companionsFor('android'), ...apps.MORE_APPS]) {
+  const signers = ['android', 'ios', 'firefox', 'chromium', 'safari', 'other'].flatMap((p) => apps.signersFor(p))
+  for (const a of [...apps.favoritesAppsFor('android'), ...apps.MORE_APPS, ...signers]) {
     assert.match(a.href, /^https:\/\//)
     assert.ok(a.kind && /^(Open|Get)$/.test(a.action), `${a.name}: kind and action`)
-    assert.match(a.icon, /^\/assets\/apps\/[a-z0-9]+\.png$/, `${a.name}: icon path`)
+    assert.match(a.icon, /^\/assets\/apps\/[a-z0-9-]+\.png$/, `${a.name}: icon path`)
     const png = readFileSync(new URL(`..${a.icon}`, import.meta.url))
     assert.equal(png.subarray(1, 4).toString(), 'PNG', `${a.name}: icon is a PNG`)
   }
@@ -402,12 +403,31 @@ await test("every page's CSP admits Google's sign-in script, and the card frames
   assert.ok(!read('functions/_shared/card-frame.js').includes('accounts.google.com'))
 })
 
-await test('the login screen keeps its three ways in on top and the sign-up card last', () => {
+await test('the login screen: Nostr Connect first, the fallbacks in closed drawers, the sign-up card last and plain', () => {
   const src = read('login-widget/src/components/LoginScreen.jsx')
   const render = src.slice(src.indexOf('// ─── Render'))
-  const card = render.indexOf('Create a Nostr account')
+  // Reed, 2026-11-28: Nostr Connect is how nearly everyone logs in.
+  const nc = render.indexOf('{renderNostrConnectSection()}')
+  const ext = render.indexOf('{renderExtensionSection()}')
+  const key = render.indexOf('{renderKeySection()}')
+  assert.ok(nc > 0 && nc < ext && ext < key, 'Nostr Connect, then the extension, then the nsec')
+  const card = render.indexOf('Create an account')
   assert.ok(card > render.indexOf('{/* Error display */}'), 'the card comes after the methods and the error line')
-  assert.ok(card > render.indexOf('{renderNostrConnectSection()}'))
+  assert.ok(card > key)
+  // Every drawer starts closed.
+  for (const name of ['ncMore', 'ncHelp', 'keyOpen']) {
+    assert.match(src, new RegExp(`const \\[${name}, set\\w+\\] = useState\\(false\\)`), `${name} starts closed`)
+  }
+  // The copy link and the bunker string sit behind Other options; the nsec
+  // input behind its own drawer.
+  const more = src.slice(src.indexOf('{ncMore && ('), src.indexOf('{ncHelp && ('))
+  assert.ok(more.includes('Copy connection link') && more.includes('id="bunker-input-mobile"'))
+  const keySection = src.slice(src.indexOf('const renderKeySection'), src.indexOf('const renderExtensionSection'))
+  assert.ok(keySection.indexOf('{keyOpen && (') < keySection.indexOf('id="nsec-input"'))
+  // The card reads like any site's sign-up; Nostr is named from the
+  // onboarding's first step on.
+  const cardJsx = render.slice(render.indexOf('{onCreateAccount && ('))
+  assert.ok(!/Nostr/.test(cardJsx.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')), 'no "Nostr" on the sign-up card')
 })
 
 // ── The wiring ─────────────────────────────────────────────────────────────
@@ -454,7 +474,7 @@ await test('the onboarding finishes on close once the account exists, and has no
 
 await test('the built widget carries the sign-up', () => {
   const built = read('assets/widgets/login-widget.js')
-  for (const s of ['lb_local_key_v1', 'lb_local_accounts_v1', 'Create a Nostr account', 'Log in with your backup', 'Protect Your Nostr Key', 'Save Your Backup', 'Your Nostr Account Is Ready', 'Back up your Nostr key', 'Keep Your Key in a Signer App']) {
+  for (const s of ['lb_local_key_v1', 'lb_local_accounts_v1', 'Create an account', 'Log in with your backup', 'Protect Your Nostr Key', 'Save Your Backup', 'Your Nostr Account Is Ready', 'Back up your Nostr key', 'Keep Your Key in a Signer App']) {
     assert.ok(built.includes(s), s)
   }
 })

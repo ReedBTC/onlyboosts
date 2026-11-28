@@ -29,13 +29,13 @@
 // is computed over the whole week's corpus (peers_* from week-charts.js),
 // never over the visible ten.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v326';
-import { httpsUrl } from './cover-art.js?v=ob-v326';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v326';
-import { boosterPageHref } from './booster-link.js?v=ob-v326';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v326';
-import { weekDateString } from './pacific-week.js?v=ob-v326';
-import { initials } from './hpw-board.js?v=ob-v326';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v327';
+import { httpsUrl } from './cover-art.js?v=ob-v327';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v327';
+import { boosterPageHref } from './booster-link.js?v=ob-v327';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v327';
+import { weekDateString } from './pacific-week.js?v=ob-v327';
+import { initials } from './hpw-board.js?v=ob-v327';
 
 const esc = htmlEscape;
 
