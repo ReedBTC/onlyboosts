@@ -38,6 +38,7 @@ export default function IdentityDropdown({
   walletStatus,         // { connected, kind, alias, sessionOnly }
   onConnectWallet,
   onDisconnectWallet,
+  onStarterWallet,
   onSignIn,             // only used on the signed-out branch
   onSignOut,
   account,              // { local, backedUp } — see the backup section below
@@ -194,6 +195,26 @@ export default function IdentityDropdown({
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--ok,#0b7a4b)] mr-1.5 align-middle" />
               {walletKindLabel(walletStatus)}
             </p>
+            {/* The starter wallet (docs/onboarding.md): its window holds
+                adding sats, moving them out and the 12 words. At 35,000 sats
+                the line says it is time to move them (Reed's number). */}
+            {isStarterKind(walletStatus) && onStarterWallet && (
+              <>
+                {starterNudge(walletStatus) && (
+                  <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
+                    That is a lot for a starter wallet. Time to move it to a wallet of your own.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onStarterWallet('manage') }}
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-xs font-medium text-white transition-colors"
+                >
+                  Add or move sats
+                </button>
+              </>
+            )}
             {/* Said once, here, where the user can act on it. A saved
                 connection is encrypted to the user's own Nostr key, so
                 without an account there is nothing to encrypt to and the
@@ -246,6 +267,24 @@ export default function IdentityDropdown({
               Connect Lightning Wallet
             </button>
           </>
+        )}
+        {/* ⚠️ A RETIRED STARTER WALLET'S SATS ARE NEVER HIDDEN. Whatever it
+            held when another wallet took over stays on this line until it is
+            moved (docs/onboarding.md, "Replacing It Without It Coming Back"). */}
+        {starterLeftover(walletStatus) > 0 && onStarterWallet && (
+          <div className="rounded-lg border border-[var(--modal-line,#b9d4e6)] px-3 py-2 space-y-1.5">
+            <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
+              Your starter wallet still holds {Math.round(starterLeftover(walletStatus)).toLocaleString('en-US')} sats.
+            </p>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { onClose(); onStarterWallet('move') }}
+              className="text-[11px] font-medium text-[var(--brand-dd,#0a6fa8)] underline underline-offset-2 bg-transparent p-0"
+            >
+              Move them
+            </button>
+          </div>
         )}
       </div>
 
@@ -529,11 +568,25 @@ function SettingsRows({ signedOut }) {
   )
 }
 
+function isStarterKind(status) {
+  return (status.kind || (status.remembered ? status.rememberedKind : null)) === 'spark'
+}
+function starterNudge(status) {
+  return Number(status.balance) >= 35000
+}
+function starterLeftover(status) {
+  const n = Number(status?.starter?.leftover)
+  return Number.isFinite(n) ? n : 0
+}
+
 function walletKindLabel(status) {
   const alias = sanitizeAlias(status.alias)
   // A remembered-but-not-yet-engaged wallet has no live `kind` (nothing is
   // active) — fall back to what we remember it was.
   const kind = status.kind || (status.remembered ? status.rememberedKind : null)
+  if (kind === 'spark') {
+    return Number.isFinite(status.balance) ? `Starter wallet · ${Math.round(status.balance).toLocaleString('en-US')} sats` : 'Starter wallet'
+  }
   if (kind === 'webln') {
     return alias ? `Browser extension · ${alias}` : 'Browser extension'
   }

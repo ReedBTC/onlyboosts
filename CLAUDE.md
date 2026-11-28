@@ -85,16 +85,18 @@ What a change elsewhere would break (reasoning in `docs/site-structure.md`):
 
 Vanilla HTML + ES modules, no build step for the site itself. Cloudflare Pages +
 Pages Functions. The one thing that builds is `login-widget/` (Vite + React),
-three targets: `assets/widgets/login-widget.js`, `assets/widgets/nostr-tools.js`,
-and `functions/_shared/nostr-sign.js` (the edge signer; the Functions have no npm
-dependencies and import relative paths only).
+four targets: `assets/widgets/login-widget.js`, `assets/widgets/nostr-tools.js`,
+`functions/_shared/nostr-sign.js` (the edge signer; the Functions have no npm
+dependencies and import relative paths only), and `assets/widgets/spark-wallet.js`
+(the starter wallet's Spark SDK, 2.8 MB gzipped, loaded only when one opens;
+`docs/onboarding.md`).
 
 ```
 cd login-widget && npm install && npm run build
 ```
 
 **On Reed's .2 box `npm run build` fails**; from `login-widget/` run
-`node node_modules/vite/bin/vite.js build && node node_modules/vite/bin/vite.js build --config vite.nostr-tools.config.js && node node_modules/vite/bin/vite.js build --config vite.nostr-sign.config.js`.
+`node node_modules/vite/bin/vite.js build && node node_modules/vite/bin/vite.js build --config vite.nostr-tools.config.js && node node_modules/vite/bin/vite.js build --config vite.nostr-sign.config.js && node node_modules/vite/bin/vite.js build --config vite.spark.config.js`.
 **`login-widget/src/` edits change nothing until built.**
 
 Local dev: `wrangler pages dev .`
@@ -112,9 +114,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Thirty-eight test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Thirty-nine test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all thirty-eight before a merge.
+all thirty-nine before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`

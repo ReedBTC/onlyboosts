@@ -54,6 +54,8 @@ import { buildBackupSheet, qrFromSvg, groupCode, downloadBytes } from '../lib/ba
 import { driveConfigured, preloadGoogle, requestDriveToken, saveToDrive, readDriveBackups } from '../lib/googleDrive.js'
 import { detectPlatform, signersFor, favoritesAppsFor, FAVORITES_APP_POINTS, MORE_APPS, WALLETS_EVERY_SPLIT, WALLETS_QUICK_START } from '../lib/nostrApps.js'
 import * as wallet from '../lib/wallet.js'
+import * as starter from '../lib/starterWallet.js'
+import StarterWalletPanel from './StarterWalletPanel.jsx'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { withTimeout } from '../lib/utils.js'
@@ -130,7 +132,15 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const [walletBusy, setWalletBusy] = useState(false)
   const [walletError, setWalletError] = useState('')
   const [weblnHere] = useState(() => wallet.isWeblnAvailable())
+  const [starterBusy, setStarterBusy] = useState(false)
+  const [ownWalletOpen, setOwnWalletOpen] = useState(false)
+  const [walletListOpen, setWalletListOpen] = useState(false)
   useEffect(() => wallet.onChange(setWalletSnap), [])
+  // The starter wallet serves the account being created; the host's own
+  // sign-in lands only when this modal closes, so tell it here.
+  useEffect(() => {
+    if (step === 'wallet' && account?.pubkey) starter.setAccount(account.pubkey, { local: true })
+  }, [step, account?.pubkey])
 
   // The new account's key, made once and only when first needed (the photo
   // upload or the create press). A Back press never makes a second one.
@@ -376,6 +386,19 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       setWalletError(walletMessage(e, 'Couldn\u2019t connect to your wallet. Check the connection string and that your wallet is online.'))
     } finally {
       setWalletBusy(false)
+    }
+  }
+
+  async function makeStarterHere() {
+    setWalletError('')
+    setStarterBusy(true)
+    try {
+      starter.setAccount(account.pubkey, { local: true })
+      await starter.create(account.pubkey)
+    } catch (e) {
+      setWalletError(walletMessage(e, 'The starter wallet did not open. Check your connection and try again.'))
+    } finally {
+      setStarterBusy(false)
     }
   }
 
@@ -937,66 +960,122 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   )
 
   const walletSaved = walletSnap.connected && !walletSnap.sessionOnly
+  const usingStarter = walletSnap.connected && walletSnap.kind === 'spark'
 
+  const chevron = (open) => (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}><path d="M6 9l6 6 6-6" /></svg>
+  )
+
+  const ownWalletForm = () => (
+    <div className="space-y-2">
+      {weblnHere && (
+        <button type="button" onClick={connectWeblnHere} disabled={walletBusy} className={primaryClass}>
+          Use my browser extension
+        </button>
+      )}
+      <label htmlFor="ob-nwc-uri" className="block text-sm text-[var(--muted,#5a7488)]">Connection string (Nostr Wallet Connect)</label>
+      <textarea
+        id="ob-nwc-uri"
+        rows={2}
+        value={nwcUri}
+        onChange={(e) => setNwcUri(e.target.value)}
+        placeholder="nostr+walletconnect://…"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        className={`${inputClass} font-mono text-xs`}
+      />
+      <button type="button" onClick={connectNwcHere} disabled={walletBusy || !nwcUri.trim()} className={weblnHere ? secondaryClass : primaryClass}>
+        {walletBusy ? 'Connecting…' : 'Connect wallet'}
+      </button>
+      {walletSnap.connected && walletSnap.sessionOnly && (
+        <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+          The wallet you connected before signing up lasts this tab only. Paste its connection string here to keep it.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={() => setWalletListOpen((v) => !v)}
+        aria-expanded={walletListOpen}
+        className="inline-flex items-center gap-1 bg-transparent p-0 text-xs text-[var(--brand-dd,#0a6fa8)] hover:text-[var(--brand-ddd,#095e90)]"
+      >
+        Wallets you can connect {chevron(walletListOpen)}
+      </button>
+      {walletListOpen && (
+        <div className="space-y-2">
+          <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+            Each gives you a connection string: find Nostr Wallet Connect (or NWC) in the wallet, create a connection, and paste it above.
+          </p>
+          <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Pays Every Split</p>
+          {storeList(WALLETS_EVERY_SPLIT)}
+          <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Quick to Start</p>
+          <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+            These may not pay a split sent to a node address, which some podcasts use.
+          </p>
+          {storeList(WALLETS_QUICK_START)}
+        </div>
+      )}
+    </div>
+  )
+
+  // ⚠️ THE STARTER WALLET COMES FIRST HERE, because a newcomer has no wallet
+  // (Reed, 2026-11-28; docs/onboarding.md "The Starter Wallet"). It is named a
+  // starter wallet everywhere, and what it cannot do is said before it is made.
   const renderWallet = () => (
     <div className="space-y-4">
       {progress()}
       <div className="space-y-1.5">
         <h2 className={headingClass}>Connect a Wallet</h2>
         <p className={leadClass}>
-          Boosts are paid from a Lightning wallet of your own. Connect one now, or later from your account menu.
+          Boosts are paid from a Lightning wallet. Start with a starter wallet here, or connect one of your own.
         </p>
       </div>
-      {walletSaved ? (
+
+      {walletSaved && !usingStarter ? (
         checkLine(walletSnap.alias ? `Wallet connected: ${walletSnap.alias}.` : 'Wallet connected.')
       ) : (
-        <div className="space-y-2">
-          {weblnHere && (
-            <button type="button" onClick={connectWeblnHere} disabled={walletBusy} className={primaryClass}>
-              Use my browser extension
-            </button>
-          )}
-          <label htmlFor="ob-nwc-uri" className="block text-sm text-[var(--muted,#5a7488)]">Connection string (Nostr Wallet Connect)</label>
-          <textarea
-            id="ob-nwc-uri"
-            rows={2}
-            value={nwcUri}
-            onChange={(e) => setNwcUri(e.target.value)}
-            placeholder="nostr+walletconnect://…"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            className={`${inputClass} font-mono text-xs`}
-          />
-          <button type="button" onClick={connectNwcHere} disabled={walletBusy || !nwcUri.trim()} className={weblnHere ? secondaryClass : primaryClass}>
-            {walletBusy ? 'Connecting…' : 'Connect wallet'}
-          </button>
-          {walletSnap.connected && walletSnap.sessionOnly && (
-            <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-              The wallet you connected before signing up lasts this tab only. Paste its connection string here to keep it.
-            </p>
-          )}
-          {walletError && <p className="text-sm text-[var(--danger,#b3261e)]" role="alert">{walletError}</p>}
-        </div>
-      )}
+        <>
+          <section className="rounded-xl border border-[var(--brand,#00aff0)] bg-[var(--modal-field,#ffffff)] p-4 space-y-3">
+            <p className="text-sm font-semibold text-[var(--ink,#0f2733)]">Starter Wallet</p>
+            {usingStarter ? (
+              <StarterWalletPanel pubkey={account?.pubkey} purpose="fund" />
+            ) : (
+              <>
+                {checkList([
+                  'Ready in seconds, inside OnlyBoosts. Your backup sheet recovers it.',
+                  'Pays most splits. A split sent to a node address needs a wallet of your own.',
+                  'Move your sats to a wallet of your own whenever you are ready.',
+                ])}
+                {starter.starterAvailable() ? (
+                  <button type="button" onClick={makeStarterHere} disabled={starterBusy || walletBusy} className={primaryClass}>
+                    {starterBusy ? 'Opening your starter wallet…' : 'Make a starter wallet'}
+                  </button>
+                ) : (
+                  <p className="text-xs text-[var(--muted,#5a7488)]">The starter wallet does not work in Firefox yet. Connect a wallet of your own below, or make one later in another browser.</p>
+                )}
+              </>
+            )}
+          </section>
 
-      <div className="space-y-2 pt-4 border-t border-[var(--modal-line,#b9d4e6)]">
-        <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-          <strong className="font-semibold text-[var(--ink,#0f2733)]">Getting a Wallet.</strong>{' '}
-          Each of these gives you a connection string: find Nostr Wallet Connect (or NWC) in the wallet, create a connection, and paste it above.
-        </p>
-        <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Pays Every Split</p>
-        {storeList(WALLETS_EVERY_SPLIT)}
-        <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Quick to Start</p>
-        <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-          These may not pay a split sent to a node address, which some podcasts use.
-        </p>
-        {storeList(WALLETS_QUICK_START)}
-      </div>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setOwnWalletOpen((v) => !v)}
+              aria-expanded={ownWalletOpen}
+              className="w-full flex items-center justify-between gap-2 py-2.5 px-4 rounded-lg bg-transparent border border-[var(--modal-line,#b9d4e6)] text-sm text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
+            >
+              <span>{usingStarter ? 'Use a wallet of your own instead' : 'Connect a wallet of your own'}</span>
+              {chevron(ownWalletOpen)}
+            </button>
+            {ownWalletOpen && ownWalletForm()}
+          </div>
+        </>
+      )}
+      {walletError && <p className="text-sm text-[var(--danger,#b3261e)]" role="alert">{walletError}</p>}
 
       <div className="flex gap-3">
-        <button type="button" onClick={() => setStep('save')} disabled={walletBusy} className={ghostClass}>Back</button>
-        <button type="button" onClick={() => setStep('done')} disabled={walletBusy} className={walletSnap.connected ? `${primaryClass} flex-1` : `${ghostClass} flex-1`}>
+        <button type="button" onClick={() => setStep('save')} disabled={walletBusy || starterBusy} className={ghostClass}>Back</button>
+        <button type="button" onClick={() => setStep('done')} disabled={walletBusy || starterBusy} className={walletSnap.connected ? `${primaryClass} flex-1` : `${ghostClass} flex-1`}>
           {walletSnap.connected ? 'Continue' : 'Skip for now'}
         </button>
       </div>

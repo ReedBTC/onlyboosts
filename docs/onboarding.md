@@ -275,9 +275,12 @@ backed up" in the warning colour) and a button that opens the protect and save
 steps; and a two-press sign-out whose first press says what signing out costs,
 with "Back up first" when there is no backup.
 
-## The Starter Wallet (Decided, Not Built)
+## The Starter Wallet
 
-The wallet step's second half, for a newcomer with no wallet at all. Reed's
+For a newcomer with no wallet at all: offered first on the onboarding's wallet
+step, and in the Connect Wallet modal for any account created here. Built
+2026-11-28 (`lib/starterWallet.js`, `src/spark-entry.js`,
+`components/StarterWalletPanel.jsx`, `StarterWalletModal.jsx`). Reed's
 decisions, 2026-11-28:
 
 - **Spark, as Boost Me Bitch does it** (`@buildonspark/spark-sdk`), rather
@@ -303,8 +306,28 @@ decisions, 2026-11-28:
 Limits it carries, stated before it was built: no keysend (the measurement in
 `docs/money-paths.md`); 0.25% plus routing per Lightning send, free to receive
 (Spark's docs); no send-max in the SDK, so emptying it means paying an invoice
-for the balance less the estimated fee; the SDK chunk is 153 KB gzipped and
-loads only when the wallet opens.
+for the balance less the estimated fee.
+
+**The SDK is its own file, and it is large.** The widget is one IIFE with
+every dynamic import inlined, so the SDK is a fourth build target,
+`assets/widgets/spark-wallet.js` (`vite.spark.config.js`, an ES module), which
+`starterWallet.js` imports at runtime with the widget's own `?v=` (read off
+the widget's script tag), only when a starter wallet opens. Measured
+2026-11-28: **6.9 MB, 2.8 MB gzipped**, nearly all of it two WASM signing
+modules the SDK inlines as base64 (BMB's docs say 153 KB gzipped, which leaves
+them out). It is the same SDK BMB ships; the cost lands only on a member who
+uses a starter wallet, and the service worker caches it on first use (it is
+not precached). **Each site version is a new URL**, so a starter wallet
+downloads it again after a deploy; a name hashed from the chunk's own content
+would spare that, and is the step to take if it starts to matter. In headless Chromium against the live
+operators it opened a fresh wallet in 1.3 s and returned a mainnet invoice.
+
+**What the wallet does**: make it (derive, open, mark active, back it up for
+BMB), add sats (an invoice and its QR, polled until paid), move sats out
+(everything to the wallet that now pays, through NWC `make_invoice` or WebLN
+`makeInvoice`; or to a pasted Lightning address; or pay a pasted invoice),
+show the 12 words on a press, and the nudge at 35,000 sats in the panel and
+the account menu.
 
 ### Replacing It Without It Coming Back
 
@@ -316,9 +339,14 @@ wallet comes back from the account's backup on the relays. Any other browser,
 a cleared one, or a phone restores it at sign-in, and with no NWC connection
 on that device it pays. The rules here:
 
-1. **Retirement is recorded on the account**, in the account settings event
-   every device already reads (NIP-78, `assets/js/account-settings.js`), never
-   in one browser. A retired starter wallet does not open by itself anywhere.
+1. **Retirement is recorded on the account**, never in one browser: kind
+   30078 `onlyboosts:wallet:starter`, NIP-44 to self, `{ v, state, leftover,
+   at }`, the newer record winning over the device's copy (its own event
+   rather than the settings event, which the site's settings code merges on
+   its own rules). It is read from five relays once a session for an account
+   created here, and **a payment waits for that read** (up to 6 s) before the
+   starter wallet may open, so a wallet retired on another device never pays
+   here. A record this device could not publish is retried on the next load.
 2. **One wallet pays.** Connecting another wallet while the starter wallet is
    in use starts the switch; it never leaves two live.
 3. **The switch moves the sats first.** One button, "Move N sats to your new
@@ -334,6 +362,12 @@ on that device it pays. The rules here:
    the account-level one, a retired starter wallet can still open there. To
    raise with Chad with the shared address. This site never overwrites or
    deletes BMB's backup.
+
+Connecting a wallet of one's own retires an active starter wallet inside
+`wallet.connectNwc` / `connectWebln`, and the Connect Wallet modal then shows
+the move screen instead of closing. "Disconnect wallet" on the starter wallet
+retires it the same way. A retired one opened in the background reads its
+balance, so the leftover line is a number.
 
 ## Open Questions
 

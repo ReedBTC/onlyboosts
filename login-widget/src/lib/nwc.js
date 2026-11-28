@@ -99,6 +99,23 @@ function closeActive() {
   activeClient = null
 }
 
+/**
+ * Ask the connected wallet for an invoice it will receive, in sats. Used only
+ * to move a starter wallet's sats into this one (starterWallet.js#moveAll).
+ * Rejects when the connection does not grant make_invoice; the caller then
+ * offers a pasted Lightning address or invoice instead.
+ */
+export async function makeInvoice(sats, description) {
+  if (!activeClient) throw new Error('NWC not connected')
+  const tx = await withTimeout(
+    activeClient.makeInvoice({ amount: Math.floor(sats) * 1000, description: description || '' }),
+    20000,
+    'Your wallet did not answer with an invoice.',
+  )
+  if (!tx?.invoice) throw new Error('Your wallet did not return an invoice.')
+  return tx.invoice
+}
+
 /** The unwrapped client. Throws if not unlocked — call ensureReady() first. */
 export function getClient() {
   if (!activeClient) throw new Error('NWC not connected')

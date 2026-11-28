@@ -1264,6 +1264,33 @@ the same arithmetic `distributeSats` pays by. **Nothing about the payment
 changes**: the node legs are still attempted and fail cleanly, as before.
 `test-keysend-upgrade.mjs` pins the tri-state and the note's place.
 
+### The Starter Wallet Pays Last, And Only What Spark Says Was Paid
+
+The starter wallet (`lib/starterWallet.js`, `docs/onboarding.md`) is the third
+payer in `wallet.js`, after NWC and the extension, and pays only while the
+account's state says active. Its `payInvoice` starts the send and then reads
+the SSP's send request until it is decided:
+
+- **Paid** only on `LIGHTNING_PAYMENT_SUCCEEDED`, `PREIMAGE_PROVIDED` or
+  `TRANSFER_COMPLETED`.
+- **Failed**, with a message `isCleanPaymentDecline` reads as clean, only on a
+  status that says the Lightning payment failed: `LIGHTNING_PAYMENT_FAILED`,
+  `USER_TRANSFER_VALIDATION_FAILED` and the three swap-return states.
+- **Unconfirmed** for everything else at the 60 s deadline, **including
+  `TRANSFER_FAILED` and `PREIMAGE_PROVIDING_FAILED`**, either of which can
+  follow a payment that reached the recipient. `lookupPayment` asks the SSP
+  again by the request id this session recorded against the invoice's hash.
+- Of the SDK's own errors, only three are thrown before anything moves and
+  are worded as clean: not enough balance, a fee above the cap (the SDK checks
+  its estimate first), and an invoice with no amount. "Failed to contact SSP"
+  comes after the swap and stays unconfirmed.
+
+A node split is refused in `payKeysendLeg` before its WebLN branch, so a
+starter-wallet member with an extension installed never pays a node split from
+the extension by surprise; the boost modal has already said, before Send, which
+splits the starter wallet cannot reach. `test-starter-wallet.mjs` pins every
+status the installed SDK names.
+
 ### The Wallet Gate Is Behind The Boost Button
 
 **Compose first, pay second.** `openExternalBoost` ran the wallet gate before

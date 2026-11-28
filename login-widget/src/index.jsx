@@ -9,6 +9,7 @@ import ExternalBoostModal from './components/ExternalBoostModal.jsx'
 import ModalErrorBoundary from './components/ModalErrorBoundary.jsx'
 import IdentityWidget from './components/IdentityWidget.jsx'
 import WalletConnectModal from './components/WalletConnectModal.jsx'
+import StarterWalletModal from './components/StarterWalletModal.jsx'
 import ToastHost from './components/ToastHost.jsx'
 import BoostProgressBanner from './components/BoostProgressBanner.jsx'
 import BugReportModal from './components/BugReportModal.jsx'
@@ -21,6 +22,7 @@ import {
 import { markStubUser, isStubUser } from './lib/stubUser.js'
 import { getNDK, resetNDK, connectAndWait, signWithTimeout } from './lib/ndk.js'
 import * as wallet from './lib/wallet.js'
+import * as starter from './lib/starterWallet.js'
 import { bolt11PaymentHash, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
 import {
   readAccountKey, accountMeta, isBackedUp, forgetAccountKey,
@@ -95,6 +97,17 @@ let currentUser = initialUser()
 // otherwise the identity dot can't see a remembered wallet until the
 // background restore finishes.
 wallet.setUserContext(currentUser || null)
+syncStarterAccount(currentUser)
+
+// The starter wallet serves an account created here and nothing else
+// (docs/onboarding.md). Told on every identity change, it reads the
+// account's starter state from the relays once per session.
+function syncStarterAccount(u) {
+  try {
+    const saved = loadSession()
+    starter.setAccount(u?.pubkey || null, { local: !!u?.pubkey && saved?.method === 'local' && saved.pubkey === u.pubkey })
+  } catch {}
+}
 
 // Last pubkey broadcast on `lb:session-change` (see setUser). Seeded from
 // the restored session so a stub→real upgrade on page boot isn't announced
@@ -108,6 +121,7 @@ function setUser(u) {
   // The WebLN at-rest flag is per-pubkey, so the wallet facade needs to
   // know who's signed in before it can report a remembered extension.
   wallet.setUserContext(currentUser || null)
+  syncStarterAccount(currentUser)
   for (const fn of listeners) {
     try { fn(currentUser) } catch {}
   }
@@ -505,6 +519,7 @@ function WalletConnectHost() {
   return createPortal(
     <div className="lb-w"><WalletConnectModal
       user={user || null}
+      localAccount={!!user?.pubkey && api.getAccountInfo().local}
       onRequestSignIn={() => api.requestLogin()}
       onConnected={() => {
         // NWC successfully connected. Run any pending action that was
@@ -518,6 +533,37 @@ function WalletConnectHost() {
         // queued action so a stray click later doesn't surprise them.
         cancelPendingAction()
       }}
+    /></div>,
+    document.body,
+  )
+}
+
+// ── Starter wallet host ──────────────────────────────────────────────────
+// The account menu's window onto the starter wallet (docs/onboarding.md).
+const starterOpenListeners = new Set()
+let starterOpenPurpose = null
+function setStarterOpen(purpose) {
+  starterOpenPurpose = purpose || null
+  for (const fn of starterOpenListeners) {
+    try { fn(starterOpenPurpose) } catch {}
+  }
+}
+
+function StarterWalletHost() {
+  const user = useSharedUser()
+  const [purpose, setPurpose] = useState(starterOpenPurpose)
+  useEffect(() => {
+    const fn = (v) => setPurpose(v)
+    starterOpenListeners.add(fn)
+    return () => { starterOpenListeners.delete(fn) }
+  }, [])
+  if (!purpose || !user?.pubkey) return null
+  return createPortal(
+    <div className="lb-w"><StarterWalletModal
+      pubkey={user.pubkey}
+      purpose={purpose}
+      onConnectOwn={() => api.openWalletConnect()}
+      onClose={() => setStarterOpen(null)}
     /></div>,
     document.body,
   )
@@ -641,6 +687,7 @@ function IdentityHost() {
       onSignInClick={() => api.requestLogin()}
       onConnectWallet={() => api.openWalletConnect()}
       onDisconnectWallet={() => api.disconnectWallet()}
+      onStarterWallet={(purpose) => api.openStarterWallet(purpose)}
       onSignOut={() => api.logout()}
     />
   )
@@ -692,6 +739,7 @@ const api = {
     createRoot(makeHost('lb-login-prompt-host')).render(<LoginPromptHost />)
     createRoot(makeHost('lb-external-boost-host')).render(<ExternalBoostHost />)
     createRoot(makeHost('lb-wallet-connect-host')).render(<WalletConnectHost />)
+    createRoot(makeHost('lb-starter-wallet-host')).render(<StarterWalletHost />)
     createRoot(makeHost('lb-onboarding-host')).render(<OnboardingHost />)
     createRoot(makeHost('lb-bug-report-host')).render(<BugReportHost />)
     createRoot(makeHost('lb-toast-host')).render(<ToastHost />)
@@ -841,6 +889,13 @@ const api = {
    * The gates below still run for a user who IS signed in: the encrypted
    * path needs the real signer, and it must be the right one.
    */
+  /** Open the starter wallet's window: 'manage' while it pays, 'move' to
+   *  empty a retired one. Only for an account created here. */
+  openStarterWallet(purpose = 'manage') {
+    if (!currentUser?.pubkey || !api.getAccountInfo().local) return
+    setStarterOpen(purpose === 'move' ? 'move' : 'manage')
+  },
+
   async openWalletConnect() {
     if (currentUser === undefined) {
       // Restore in flight — we don't yet know whether this is a signed-in
@@ -1063,7 +1118,9 @@ const api = {
     if (status.remembered) {
       const msg = status.rememberedKind === 'nwc'
         ? 'Couldn\'t unlock your saved wallet connection. Press Boost to try again.'
-        : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then press Boost again.'
+        : status.rememberedKind === 'spark'
+          ? 'Your starter wallet didn\'t open. Check your connection, then press Boost again.'
+          : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then press Boost again.'
       try { pushToast({ kind: 'error', message: msg }) } catch {}
       return false
     }

@@ -38,6 +38,7 @@
 import { NDKNip07Signer } from '@nostr-dev-kit/ndk'
 import * as nwc from './nwc.js'
 import * as webln from './webln.js'
+import * as starter from './starterWallet.js'
 import { getNDK } from './ndk.js'
 
 // One-shot migration of legacy globals from before the shared-browser
@@ -76,9 +77,11 @@ export function setUserContext(user) {
   notify()
 }
 
+let unsubStarter = null
 function ensureWiring() {
   if (!unsubNwc) unsubNwc = nwc.onChange(notify)
   if (!unsubWebln) unsubWebln = webln.onChange(notify)
+  if (!unsubStarter) unsubStarter = starter.onChange(notify)
 }
 
 function notify() {
@@ -118,6 +121,10 @@ export function onChange(fn) {
  * (see the prewarm() note).
  */
 export function getStatus() {
+  return { ...walletSnapshot(), starter: starter.getStatus() }
+}
+
+function walletSnapshot() {
   if (nwc.isReady()) {
     const s = nwc.getStatus()
     return {
@@ -142,6 +149,19 @@ export function getStatus() {
       keysend: typeof window !== 'undefined' && typeof window.webln?.keysend === 'function' ? 'unknown' : 'no',
     }
   }
+  // ⚠️ THE STARTER WALLET PAYS LAST, AND ONLY WHILE THE ACCOUNT SAYS ACTIVE
+  // (docs/onboarding.md). It is Spark: it can never keysend.
+  if (starter.isPaying()) {
+    return {
+      connected: true,
+      kind: 'spark',
+      alias: 'Starter wallet',
+      ownerNpub: currentNpub,
+      sessionOnly: false,
+      keysend: 'no',
+      balance: starter.getStatus().balance,
+    }
+  }
   const nwcSnap = nwc.getStatus()
   // `remembered` covers both at-rest shapes: a WebLN extension this user
   // enabled here before (still installed), or an NWC blob saved under
@@ -150,11 +170,12 @@ export function getStatus() {
   // prewarm()). Either engages on the next boost tap without a re-connect.
   const weblnRemembered = !!(currentPubkey && webln.hasStoredFlag(currentPubkey) && webln.isAvailable())
   const nwcRemembered = !!(nwcSnap.hasStoredBlob && currentNpub && nwcSnap.ownerNpub === currentNpub)
+  const starterRemembered = !!(currentPubkey && starter.isActiveFor(currentPubkey) && starter.starterAvailable())
   return {
     connected: false,
     kind: null,
-    remembered: weblnRemembered || nwcRemembered,
-    rememberedKind: weblnRemembered ? 'webln' : (nwcRemembered ? 'nwc' : 'webln'),
+    remembered: weblnRemembered || nwcRemembered || starterRemembered,
+    rememberedKind: weblnRemembered ? 'webln' : (nwcRemembered ? 'nwc' : (starterRemembered ? 'spark' : 'webln')),
     hasStoredBlob: !!nwcSnap.hasStoredBlob,
     ownerNpub: nwcSnap.ownerNpub || null,
     sessionOnly: false,
@@ -164,7 +185,7 @@ export function getStatus() {
 /** Quick check used by the boost button + payAllLegs to decide whether
  *  to show "boost" vs "connect wallet first". */
 export function isReady() {
-  return nwc.isReady() || webln.isReady()
+  return nwc.isReady() || webln.isReady() || starter.isPaying()
 }
 
 /**
@@ -194,7 +215,32 @@ export function getActiveWallet() {
       lookupPayment: null,
     }
   }
+  if (starter.isPaying()) {
+    return {
+      kind: 'spark',
+      payInvoice: (args) => starter.payInvoice(args),
+      lookupPayment: (hash) => starter.lookupPayment(hash),
+    }
+  }
   throw new Error('No wallet connected')
+}
+
+/**
+ * An invoice-maker for the wallet that now pays, to move a starter wallet's
+ * sats into it: NWC make_invoice, or WebLN makeInvoice. Null when neither is
+ * connected; a wallet that refuses is reported when the move asks.
+ */
+export function receivingInvoicer() {
+  const description = 'From your OnlyBoosts starter wallet'
+  if (nwc.isReady()) return (sats) => nwc.makeInvoice(sats, description)
+  if (webln.isReady() && typeof window !== 'undefined' && typeof window.webln?.makeInvoice === 'function') {
+    return async (sats) => {
+      const r = await window.webln.makeInvoice({ amount: Math.floor(sats), defaultMemo: description })
+      if (!r?.paymentRequest) throw new Error('Your wallet extension did not return an invoice.')
+      return r.paymentRequest
+    }
+  }
+  return null
 }
 
 // ── Connect helpers ──────────────────────────────────────────────────────
@@ -214,7 +260,15 @@ export async function connectNwc(uri, currentUser) {
   if (webln.isReady() || webln.hasStoredFlag(pubkey)) {
     webln.disconnect(pubkey)
   }
+  await retireStarterFor(pubkey)
   return result
+}
+
+/** One wallet pays: a wallet connected over an active starter wallet
+ *  retires it, on the account, with what it still holds recorded. */
+async function retireStarterFor(pubkey) {
+  if (!pubkey || !starter.isActiveFor(pubkey)) return
+  try { await starter.retire(pubkey) } catch (e) { console.warn('[lb-wallet] starter retire failed', e?.message || e) }
 }
 
 /** WebLN enable path. `currentUser` scopes the at-rest flag to the right
@@ -236,6 +290,7 @@ export async function connectWebln(currentUser) {
   } else if (nwc.isReady()) {
     nwc.disconnect()
   }
+  await retireStarterFor(pubkey)
   return result
 }
 
@@ -284,6 +339,17 @@ export async function ensureReady(currentUser) {
       return true
     } catch (e) {
       console.warn('[lb-wallet] webln re-enable failed', e?.message || e)
+    }
+  }
+
+  // The starter wallet, last, and only when the account's state (read from
+  // the relays this session) says it is active.
+  if (currentUser?.pubkey && starter.isActiveFor(currentUser.pubkey)) {
+    try {
+      if (await starter.ensureOpenForPayment(currentUser.pubkey)) return true
+    } catch (e) {
+      console.warn('[lb-wallet] starter wallet open failed', e?.message || e)
+      throw e
     }
   }
 
@@ -344,6 +410,12 @@ export async function prewarm(currentUser) {
 export function disconnect(currentUser) {
   if (nwc.isReady()) { nwc.disconnect(); return }
   if (webln.isReady()) { webln.disconnect(currentUser?.pubkey); return }
+  // Disconnecting the starter wallet retires it; its sats stay reachable
+  // from the account menu ("Reopen starter wallet", "Move them").
+  if (starter.isPaying() || (currentUser?.pubkey && starter.isActiveFor(currentUser.pubkey))) {
+    retireStarterFor(currentUser?.pubkey)
+    return
+  }
   // Defensive cleanup for orphaned at-rest state — but only state that
   // belongs to THIS user. An NWC blob saved under a different npub (shared
   // browser, other account) is inert without that user's signer; wiping it

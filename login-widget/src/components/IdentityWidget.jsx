@@ -29,6 +29,7 @@ export default function IdentityWidget({
   onSignInClick,
   onConnectWallet,
   onDisconnectWallet,
+  onStarterWallet,
   onSignOut,
 }) {
   const [open, setOpen] = useState(false)
@@ -129,6 +130,7 @@ export default function IdentityWidget({
             walletStatus={walletStatus || { connected: false }}
             onConnectWallet={onConnectWallet}
             onDisconnectWallet={onDisconnectWallet}
+            onStarterWallet={onStarterWallet}
             onSignIn={onSignInClick}
             onSignOut={onSignOut}
             onClose={() => setOpen(false)}
@@ -194,6 +196,7 @@ export default function IdentityWidget({
           walletStatus={walletStatus || { connected: false }}
           onConnectWallet={onConnectWallet}
           onDisconnectWallet={onDisconnectWallet}
+            onStarterWallet={onStarterWallet}
           onSignOut={onSignOut}
           onClose={() => setOpen(false)}
         />

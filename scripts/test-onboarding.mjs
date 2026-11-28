@@ -443,9 +443,13 @@ await test('the sign-up ends on a wallet step, after the backup and before the f
   assert.match(leave, /setStep\('wallet'\)/, 'Continue from the backup goes to the wallet step')
   assert.doesNotMatch(leave, /setStep\('done'\)/)
   assert.ok(!/onClick=\{\(\) => setStep\('done'\)\} className=\{`\$\{ghostClass\} py-2\.5 text-sm`\}>Skip anyway/.test(src), 'skipping the backup still reaches the wallet step')
-  const step = src.slice(src.indexOf('const renderWallet = () => ('), src.indexOf('const renderDone = () => ('))
-  assert.match(step, /wallet\.connectNwc\(|connectNwcHere/)
+  const step = src.slice(src.indexOf('const walletSaved = '), src.indexOf('const renderDone = () => ('))
+  assert.match(step, /connectNwcHere/)
   assert.match(step, /setStep\('done'\)/, 'the wallet step can always be skipped')
+  // The starter wallet is offered first, and says what it cannot do before it is made.
+  assert.ok(step.indexOf('Starter Wallet') < step.indexOf('Connect a wallet of your own'))
+  assert.match(step, /A split sent to a node address needs a wallet of your own/)
+  assert.match(step, /starter\.starterAvailable\(\)/, 'Firefox is told, not tried')
   assert.match(src, /wallet\.connectNwc\(trimmed, account\?\.user \|\| null\)/, 'the connection is saved to the new account')
 })
 

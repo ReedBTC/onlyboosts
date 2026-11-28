@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
 import * as wallet from '../lib/wallet.js'
+import * as starter from '../lib/starterWallet.js'
+import StarterWalletPanel from './StarterWalletPanel.jsx'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { scrubSecrets } from '../lib/utils.js'
@@ -23,12 +25,21 @@ import { scrubSecrets } from '../lib/utils.js'
  * credential with a spend budget. The copy states the trade before the
  * paste rather than letting the user discover it by reloading.
  */
-export default function WalletConnectModal({ user, onClose, onConnected, onRequestSignIn }) {
+export default function WalletConnectModal({ user, localAccount = false, onClose, onConnected, onRequestSignIn }) {
   const { visible, requestClose } = useModalTransition(onClose)
 
   const [uri, setUri] = useState('')
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
+  // The starter wallet (docs/onboarding.md), for an account created here.
+  // 'move' is the screen after a wallet of their own replaced an active one:
+  // the sats move across in one press, rather than the modal just closing.
+  const [phase, setPhase] = useState('connect')
+  const [starterSnap, setStarterSnap] = useState(() => starter.getStatus())
+  const [starterBusy, setStarterBusy] = useState(false)
+  useEffect(() => starter.onChange(setStarterSnap), [])
+  const starterHere = localAccount && !!user?.pubkey
+  const starterActiveBefore = starterHere && starter.isActiveFor(user.pubkey)
   // window.webln is provided by browser extensions like Alby and
   // Mutiny. Surfacing this option only when the extension is actually
   // installed avoids a dead button on every other browser.
@@ -48,6 +59,7 @@ export default function WalletConnectModal({ user, onClose, onConnected, onReque
     try {
       await wallet.connectWebln(user)
       onConnected?.()
+      if (starterActiveBefore) { setPhase('move'); return }
       requestClose()
     } catch (e) {
       console.warn('[lb-webln] enable failed', scrubSecrets(String(e?.message || e)))
@@ -69,6 +81,7 @@ export default function WalletConnectModal({ user, onClose, onConnected, onReque
       await wallet.connectNwc(trimmed, user)
       setUri('')
       onConnected?.()
+      if (starterActiveBefore) { setPhase('move'); return }
       requestClose()
     } catch (e) {
       // Log full error to console; surface a clean message. nwc.connect
@@ -83,6 +96,30 @@ export default function WalletConnectModal({ user, onClose, onConnected, onReque
       setConnecting(false)
     }
   }
+
+  async function chooseStarter() {
+    setError('')
+    setStarterBusy(true)
+    try {
+      if (starterSnap.state === 'retired') {
+        // One wallet pays: going back to the starter wallet lets go of the
+        // other one first.
+        if (wallet.getStatus().connected) wallet.disconnect(user)
+        await starter.reactivate(user.pubkey)
+      } else {
+        await starter.create(user.pubkey)
+      }
+      onConnected?.()
+      requestClose()
+    } catch (e) {
+      setError(e?.message || 'The starter wallet did not open. Check your connection and try again.')
+    } finally {
+      setStarterBusy(false)
+    }
+  }
+
+  const status = wallet.getStatus()
+  const newWalletName = status.alias || (status.kind === 'webln' ? 'your browser extension' : 'your new wallet')
 
   return (
     <>
@@ -100,7 +137,7 @@ export default function WalletConnectModal({ user, onClose, onConnected, onReque
 
           {/* Header */}
           <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-[var(--modal-line,#b9d4e6)]">
-            <h2 className="text-base font-semibold text-[var(--ink,#0f2733)] font-[family-name:var(--font-display,'Playfair_Display',Georgia,serif)]">⚡ Connect Lightning Wallet</h2>
+            <h2 className="text-base font-semibold text-[var(--ink,#0f2733)] font-[family-name:var(--font-display,'Playfair_Display',Georgia,serif)]">{phase === 'move' ? 'Move Your Starter Wallet\u2019s Sats' : '⚡ Connect Lightning Wallet'}</h2>
             <button
               onClick={requestClose}
               disabled={connecting}
@@ -111,6 +148,30 @@ export default function WalletConnectModal({ user, onClose, onConnected, onReque
             </button>
           </div>
 
+          {phase === 'move' && (
+            <div className="px-4 sm:px-6 py-5 space-y-4 flex-1">
+              <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
+                {newWalletName} now pays your boosts, and the starter wallet has stopped. Move what it holds across:
+              </p>
+              <StarterWalletPanel
+                pubkey={user.pubkey}
+                purpose="move"
+                invoicer={wallet.receivingInvoicer()}
+                destinationLabel={newWalletName}
+              />
+              <button
+                type="button"
+                onClick={requestClose}
+                className="w-full py-2.5 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-sm font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
+              >
+                Done
+              </button>
+              <p className="text-[10px] text-[var(--muted,#5a7488)] leading-snug">
+                Sats left behind stay on a line in your account menu until you move them.
+              </p>
+            </div>
+          )}
+          {phase === 'connect' && (
           <div className="px-4 sm:px-6 py-5 space-y-4 flex-1">
             {/* ⚠️ ONE LINE, AND IT SAYS THE ONLY THING THIS SCREEN HAS TO
                 SAY. It ran to three lines explaining that an episode boost
@@ -214,7 +275,33 @@ export default function WalletConnectModal({ user, onClose, onConnected, onReque
             >
               {connecting ? 'Connecting…' : 'Connect via NWC'}
             </button>
+
+            {/* The starter wallet, for an account created here that has no
+                wallet running: make one, or reopen the one it retired. */}
+            {starterHere && !starterSnap.active && (
+              <div className="pt-4 border-t border-[var(--modal-line,#b9d4e6)] space-y-2">
+                <p className="text-xs text-[var(--ink,#0f2733)] leading-snug">
+                  <strong className="font-semibold">Starter Wallet.</strong>{' '}
+                  {starterSnap.state === 'retired'
+                    ? 'Your starter wallet is still here; reopen it to boost from it again.'
+                    : 'A starter wallet lives in OnlyBoosts and is ready in seconds. It pays most splits; a split sent to a node address needs a wallet of your own.'}
+                </p>
+                {starter.starterAvailable() ? (
+                  <button
+                    type="button"
+                    onClick={chooseStarter}
+                    disabled={starterBusy || connecting}
+                    className="w-full py-2.5 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-sm font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] disabled:opacity-40 transition-colors"
+                  >
+                    {starterBusy ? 'Opening…' : starterSnap.state === 'retired' ? 'Reopen starter wallet' : 'Make a starter wallet'}
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-[var(--muted,#5a7488)]">The starter wallet does not work in Firefox yet.</p>
+                )}
+              </div>
+            )}
           </div>
+          )}
         </div>
       </div>
     </>
