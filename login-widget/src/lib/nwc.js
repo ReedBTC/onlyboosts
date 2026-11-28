@@ -26,6 +26,7 @@ import {
 import { getNDK } from './ndk.js'
 import { withTimeout, scrubSecrets } from './utils.js'
 import { classifyLookup, classifyLookupError } from './paymentLookup.js'
+import { keysendSupportOf } from './walletCaps.js'
 
 // In-memory client + the npub it belongs to. Reset on logout or wrong
 // account. We hold the NWCClient instead of the URI so once it's open
@@ -33,6 +34,9 @@ import { classifyLookup, classifyLookupError } from './paymentLookup.js'
 let activeClient = null
 let activeOwnerNpub = null
 let activeWalletAlias = null  // optional, from getInfo()
+// The NIP-47 methods the wallet listed in get_info, or null when it listed
+// none. Read only through keysendSupportOf (walletCaps.js).
+let activeWalletMethods = null
 // True when this URI was pasted by a visitor with no Nostr identity.
 // ⚠️ Nothing was written to localStorage and nothing may be: the URI is a
 // bearer credential with a spend budget, and the at-rest scheme encrypts
@@ -69,6 +73,7 @@ export function getStatus() {
       ownerNpub: activeOwnerNpub,
       alias: activeWalletAlias || null,
       sessionOnly: activeSessionOnly,
+      keysend: keysendSupportOf(activeWalletMethods),
     }
   }
   const blob = loadEncrypted()
@@ -159,13 +164,15 @@ async function probe(nwcUri) {
     try { client.close() } catch {}
     throw e
   }
-  // Best-effort alias lookup (some wallets don't implement get_info).
+  // Best-effort alias and method list (some wallets don't implement get_info).
   let alias = null
+  let methods = null
   try {
     const info = await withTimeout(client.getInfo(), 6000, 'info-timeout')
     if (info && typeof info.alias === 'string') alias = info.alias
+    if (Array.isArray(info?.methods)) methods = info.methods
   } catch {}
-  return { client, alias }
+  return { client, alias, methods }
 }
 
 /**
@@ -183,7 +190,7 @@ export async function connect(nwcUri, currentUser) {
     throw new Error('That doesn\'t look like a NWC connection string. It should start with nostr+walletconnect://')
   }
 
-  const { client, alias } = await probe(nwcUri)
+  const { client, alias, methods } = await probe(nwcUri)
 
   // Session-only path: no Nostr identity, so no signer, so nothing to
   // encrypt the URI to. The client is live for this page and the URI
@@ -194,6 +201,7 @@ export async function connect(nwcUri, currentUser) {
     activeClient = client
     activeOwnerNpub = null
     activeWalletAlias = alias
+    activeWalletMethods = methods
     activeSessionOnly = true
     notify()
     return { alias, sessionOnly: true }
@@ -234,6 +242,7 @@ export async function connect(nwcUri, currentUser) {
   activeClient = client
   activeOwnerNpub = ownerNpub
   activeWalletAlias = alias
+  activeWalletMethods = methods
   activeSessionOnly = false
   notify()
   return { alias, sessionOnly: false }
@@ -321,8 +330,10 @@ export async function ensureReady(currentUser) {
   try {
     const info = await withTimeout(client.getInfo(), 5000, 'info-timeout')
     activeWalletAlias = info?.alias || null
+    activeWalletMethods = Array.isArray(info?.methods) ? info.methods : null
   } catch {
     activeWalletAlias = null
+    activeWalletMethods = null
   }
   console.info('[lb-nwc] ensureReady: connected')
   notify()
@@ -344,6 +355,7 @@ export function disconnect() {
   activeClient = null
   activeOwnerNpub = null
   activeWalletAlias = null
+  activeWalletMethods = null
   activeSessionOnly = false
   if (!wasSessionOnly) clearEncrypted()
   notify()
@@ -360,6 +372,7 @@ export function lockOnLogout() {
   activeClient = null
   activeOwnerNpub = null
   activeWalletAlias = null
+  activeWalletMethods = null
   activeSessionOnly = false
   notify()
 }

@@ -126,6 +126,7 @@ export function getStatus() {
       alias: s.alias || null,
       ownerNpub: s.ownerNpub || null,
       sessionOnly: !!s.sessionOnly,
+      keysend: s.keysend || 'unknown',
     }
   }
   if (webln.isReady()) {
@@ -135,6 +136,10 @@ export function getStatus() {
       kind: 'webln',
       alias: s.alias || null,
       sessionOnly: !!s.sessionOnly,
+      // On WebLN the method's ABSENCE is an answer and its presence is not:
+      // the Alby extension defines keysend whatever the account behind it
+      // can do (BMB, docs/money-boosts.md). So 'no' or 'unknown', never 'yes'.
+      keysend: typeof window !== 'undefined' && typeof window.webln?.keysend === 'function' ? 'unknown' : 'no',
     }
   }
   const nwcSnap = nwc.getStatus()

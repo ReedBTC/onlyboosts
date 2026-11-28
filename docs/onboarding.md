@@ -13,11 +13,12 @@ favorites. Reed reopened the decision on 2026-11-28 and chose to build the
 onboarding in the site rather than link out (he tried nstart.me and did not
 like it), following Sidecar (`dmnyc/sidecar`).
 
-Built: create a Nostr account (name, photo, bio, a password-locked backup, the
-apps it works in), log in with that backup (pasted or from Google Drive), and
-the account menu's backup and sign-out. Not built yet: the wallet step Sidecar
-ends on (Reed: "let's hold off on the wallet"; Sidecar uses Rizful, BMB uses
-Spark), and camera scanning of the backup sheet's QR.
+Built: create a Nostr account (name, photo, bio, a password-locked backup, a
+wallet to connect, the apps it works in), log in with that backup (pasted or
+from Google Drive), and the account menu's backup and sign-out. Not built
+yet: the starter wallet, a Spark wallet for a newcomer with none (decided
+2026-11-28, below; Reed had first held the wallet back, then took it on), and
+camera scanning of the backup sheet's QR.
 
 **The existing login's behaviour is out of scope** (Reed, 2026-11-28: "our
 existing login with Amber and stuff... has been working so well... I don't
@@ -83,6 +84,16 @@ carries the name. Five steps.
    (when configured, locked backups only), copy or show the key. Then **Keep
    Your Key in a Signer App**, chosen by device, with the plain secret key one
    press away because most signer apps ask for it.
+
+6. **Connect a Wallet.** A newcomer is here to boost, and a boost needs a
+   wallet (Reed, 2026-11-28). The browser extension when there is one, a
+   Nostr Wallet Connect string otherwise, through the same `wallet.js` facade
+   as the account menu; the new account's signer is already on the NDK, so
+   the connection is encrypted to the account and kept like any other. Under
+   it, **Getting a Wallet**: Alby Hub under "Pays Every Split" (it keysends),
+   and Primal, Rizful, Coinos, Minibits and Cashu.me under "Quick to Start",
+   which "may not pay a split sent to a node address". Skippable; Back returns
+   to the backup step, and skipping the backup still lands here.
 
 Then **Your Nostr Account Is Ready**: two checked lines (the boosts go out
 under this account; it logs in to other apps that support Nostr; Reed asked
@@ -264,10 +275,70 @@ backed up" in the warning colour) and a button that opens the protect and save
 steps; and a two-press sign-out whose first press says what signing out costs,
 with "Back up first" when there is no backup.
 
+## The Starter Wallet (Decided, Not Built)
+
+The wallet step's second half, for a newcomer with no wallet at all. Reed's
+decisions, 2026-11-28:
+
+- **Spark, as Boost Me Bitch does it** (`@buildonspark/spark-sdk`), rather
+  than Sidecar's Rizful: the sats stay with the member, and neither can
+  keysend, so that does not separate them.
+- **Shared with Boost Me Bitch.** The same derivation (HMAC-SHA256 keyed
+  `bmb-spark-wallet` over the secret key, the first 16 bytes as a 12-word
+  phrase, opened at the SDK's default account, 1 on mainnet) and the same
+  backup address (kind 30078, `d` `boostmebitch:wallet:spark`, NIP-44 to
+  self). The same account opens the same wallet on both sites, and the 12
+  words open it in Primal and Blitz. BMB's rules for that backup bind here
+  too: publish only the seed derived this session, and only when a
+  trustworthy relay read shows none (BMB `docs/wallets.md`), because the
+  event is replaceable and a wrong publish destroys a funded backup.
+- **Accounts created here only**, since only for them does the site hold the
+  key to derive from. A signer login gets the wallet list.
+- **Named a starter wallet throughout**: for getting going, with a move to a
+  wallet of one's own expected. A nudge to move the sats appears at **35,000
+  sats**; nothing is capped.
+- **Not in Firefox**, accepted: one of Spark's three operators
+  (`2.spark.flashnet.xyz`) sends a CORS header Firefox refuses (BMB #304).
+
+Limits it carries, stated before it was built: no keysend (the measurement in
+`docs/money-paths.md`); 0.25% plus routing per Lightning send, free to receive
+(Spark's docs); no send-max in the SDK, so emptying it means paying an invoice
+for the balance less the estimated fee; the SDK chunk is 153 KB gzipped and
+loads only when the wallet opens.
+
+### Replacing It Without It Coming Back
+
+Reed's requirement, from Boost Me Bitch: there the starter wallet kept
+loading at login after he had replaced it with his own NWC wallet. The cause,
+read in BMB's code on 2026-11-28: the "do not restore" mark
+(`bmb:spark:opted_out:<npub>`) lives in one browser's storage, while the
+wallet comes back from the account's backup on the relays. Any other browser,
+a cleared one, or a phone restores it at sign-in, and with no NWC connection
+on that device it pays. The rules here:
+
+1. **Retirement is recorded on the account**, in the account settings event
+   every device already reads (NIP-78, `assets/js/account-settings.js`), never
+   in one browser. A retired starter wallet does not open by itself anywhere.
+2. **One wallet pays.** Connecting another wallet while the starter wallet is
+   in use starts the switch; it never leaves two live.
+3. **The switch moves the sats first.** One button, "Move N sats to your new
+   wallet": when the new connection grants `make_invoice`, the new wallet is
+   asked for an invoice for the balance less the fee estimate and the starter
+   wallet pays it; otherwise a Lightning address or an invoice is pasted.
+4. **A balance is never hidden.** Sats left behind (a remainder, or a move
+   that failed) keep a line in the account menu, "Starter wallet: N sats
+   left", until it is empty.
+5. **Nothing is deleted.** The seed derives from the key, so the backup sheet
+   always reopens it; "Reopen starter wallet" stays in the account menu.
+6. **Boost Me Bitch reads its own mark, not ours**, so until BMB also reads
+   the account-level one, a retired starter wallet can still open there. To
+   raise with Chad with the shared address. This site never overwrites or
+   deletes BMB's backup.
+
 ## Open Questions
 
 - Whether the existing "Login with Key" should also offer to stay logged in.
   Today a pasted nsec there lasts one page.
-- The wallet step, last.
+- The starter wallet (decided above, not built).
 - Camera scanning of the sheet's QR on the restore screen.
 - A `/privacy` page, which Google's verification needs before Drive is public.

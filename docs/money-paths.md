@@ -1240,6 +1240,30 @@ ordinary donor nothing** — they are not a recipient of the show they boost —
 it means this phase cannot be verified on such a leg, by keysend or by
 descriptor.
 
+### A Split The Wallet Cannot Reach Is Said Before Send
+
+A split addressed to a node is paid by keysend, and a wallet that cannot
+keysend cannot pay it. Measured 2026-11-28 on the one-year chart, through
+`/api/value`: on the top 40 podcasts, 58% of a boost by sats goes to node
+addresses and 17 of 39 blocks pay nodes only (This Week in Bitcoin, the top
+show, is 98% node); on the top 40 music feeds, 31%, with 14 node-only. The
+wallets a newcomer can get in a minute (Spark-based ones such as Primal's,
+Rizful, the Cashu wallets) cannot keysend. Alby Hub can.
+
+So the boost modal says it before the press (Reed, 2026-11-28), above the
+Boost button: "Your wallet can't pay N of M splits (X% of this boost): they go
+to node addresses, which need a wallet that can keysend, such as Alby Hub. The
+rest will be sent." **Only a wallet that has said no is named**:
+`walletCaps.js#keysendSupportOf` reads the NWC wallet's `get_info` method list
+and answers `'no'` only on a non-empty list without `pay_keysend`; a wallet
+that listed nothing is `'unknown'` and still attempts the keysend. A WebLN
+extension is `'no'` only without a `keysend` function, never `'yes'` (the
+Alby extension defines it whatever the account behind it can do; BMB found
+that live). The share is each node split's weight over the block's total,
+the same arithmetic `distributeSats` pays by. **Nothing about the payment
+changes**: the node legs are still attempted and fail cleanly, as before.
+`test-keysend-upgrade.mjs` pins the tri-state and the note's place.
+
 ### The Wallet Gate Is Behind The Boost Button
 
 **Compose first, pay second.** `openExternalBoost` ran the wallet gate before

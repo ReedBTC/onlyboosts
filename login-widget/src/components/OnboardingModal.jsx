@@ -52,12 +52,13 @@ import {
 } from '../lib/localAccount.js'
 import { buildBackupSheet, qrFromSvg, groupCode, downloadBytes } from '../lib/backupSheet.js'
 import { driveConfigured, preloadGoogle, requestDriveToken, saveToDrive, readDriveBackups } from '../lib/googleDrive.js'
-import { detectPlatform, signersFor, favoritesAppsFor, FAVORITES_APP_POINTS, MORE_APPS } from '../lib/nostrApps.js'
+import { detectPlatform, signersFor, favoritesAppsFor, FAVORITES_APP_POINTS, MORE_APPS, WALLETS_EVERY_SPLIT, WALLETS_QUICK_START } from '../lib/nostrApps.js'
+import * as wallet from '../lib/wallet.js'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { withTimeout } from '../lib/utils.js'
 
-const SIGNUP_STEPS = ['name', 'photo', 'about', 'protect', 'save']
+const SIGNUP_STEPS = ['name', 'photo', 'about', 'protect', 'save', 'wallet']
 
 const inputClass = 'w-full px-4 py-3 rounded-lg bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] placeholder-[var(--muted,#5a7488)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]'
 const primaryClass = 'w-full py-3 px-4 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold transition-colors'
@@ -120,6 +121,16 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const [restoring, setRestoring] = useState(null)   // { secret, pubkey, npub, profile }
   const [choices, setChoices] = useState(null)       // several Drive backups opened by one password
   const [platform] = useState(() => detectPlatform())
+  // The wallet step (Reed, 2026-11-28: a newcomer is here to boost, and a
+  // boost needs a wallet). It connects through the same facade as the
+  // account menu's Connect Wallet, with the new account's signer already on
+  // the NDK, so the connection is saved to the account like any other.
+  const [walletSnap, setWalletSnap] = useState(() => wallet.getStatus())
+  const [nwcUri, setNwcUri] = useState('')
+  const [walletBusy, setWalletBusy] = useState(false)
+  const [walletError, setWalletError] = useState('')
+  const [weblnHere] = useState(() => wallet.isWeblnAvailable())
+  useEffect(() => wallet.onChange(setWalletSnap), [])
 
   // The new account's key, made once and only when first needed (the photo
   // upload or the create press). A Back press never makes a second one.
@@ -344,7 +355,40 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   function leaveSave() {
     if (backupOnly) { close(); return }
     if (!backedUp && !confirmSkip) { setConfirmSkip(true); return }
-    setStep('done')
+    setStep('wallet')
+  }
+
+  // ── Wallet ─────────────────────────────────────────────────────────────
+  function walletMessage(e, fallback) {
+    const msg = String(e?.message || '')
+    return msg.length > 0 && msg.length < 200 && !/Error:|stack|undefined/i.test(msg) ? msg : fallback
+  }
+
+  async function connectNwcHere() {
+    setWalletError('')
+    const trimmed = nwcUri.trim()
+    if (!trimmed) { setWalletError('Paste the connection string from your wallet.'); return }
+    setWalletBusy(true)
+    try {
+      await wallet.connectNwc(trimmed, account?.user || null)
+      setNwcUri('')
+    } catch (e) {
+      setWalletError(walletMessage(e, 'Couldn\u2019t connect to your wallet. Check the connection string and that your wallet is online.'))
+    } finally {
+      setWalletBusy(false)
+    }
+  }
+
+  async function connectWeblnHere() {
+    setWalletError('')
+    setWalletBusy(true)
+    try {
+      await wallet.connectWebln(account?.user || null)
+    } catch (e) {
+      setWalletError(walletMessage(e, 'Couldn\u2019t enable your browser extension. Make sure it\u2019s unlocked and try again.'))
+    } finally {
+      setWalletBusy(false)
+    }
   }
 
   // ── Restore ────────────────────────────────────────────────────────────
@@ -873,7 +917,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
           </p>
           <div className="flex gap-3">
             <button type="button" onClick={downloadSheet} disabled={!code} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Back up now</button>
-            <button type="button" onClick={() => setStep('done')} className={`${ghostClass} py-2.5 text-sm`}>Skip anyway</button>
+            <button type="button" onClick={() => setStep('wallet')} className={`${ghostClass} py-2.5 text-sm`}>Skip anyway</button>
           </div>
         </div>
       )}
@@ -888,6 +932,73 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       {/* The sheet's QR, drawn off-screen for the PDF writer to read. */}
       <div ref={qrHolderRef} className="hidden" aria-hidden="true">
         {code && <QRCodeSVG value={code} level="M" />}
+      </div>
+    </div>
+  )
+
+  const walletSaved = walletSnap.connected && !walletSnap.sessionOnly
+
+  const renderWallet = () => (
+    <div className="space-y-4">
+      {progress()}
+      <div className="space-y-1.5">
+        <h2 className={headingClass}>Connect a Wallet</h2>
+        <p className={leadClass}>
+          Boosts are paid from a Lightning wallet of your own. Connect one now, or later from your account menu.
+        </p>
+      </div>
+      {walletSaved ? (
+        checkLine(walletSnap.alias ? `Wallet connected: ${walletSnap.alias}.` : 'Wallet connected.')
+      ) : (
+        <div className="space-y-2">
+          {weblnHere && (
+            <button type="button" onClick={connectWeblnHere} disabled={walletBusy} className={primaryClass}>
+              Use my browser extension
+            </button>
+          )}
+          <label htmlFor="ob-nwc-uri" className="block text-sm text-[var(--muted,#5a7488)]">Connection string (Nostr Wallet Connect)</label>
+          <textarea
+            id="ob-nwc-uri"
+            rows={2}
+            value={nwcUri}
+            onChange={(e) => setNwcUri(e.target.value)}
+            placeholder="nostr+walletconnect://…"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className={`${inputClass} font-mono text-xs`}
+          />
+          <button type="button" onClick={connectNwcHere} disabled={walletBusy || !nwcUri.trim()} className={weblnHere ? secondaryClass : primaryClass}>
+            {walletBusy ? 'Connecting…' : 'Connect wallet'}
+          </button>
+          {walletSnap.connected && walletSnap.sessionOnly && (
+            <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+              The wallet you connected before signing up lasts this tab only. Paste its connection string here to keep it.
+            </p>
+          )}
+          {walletError && <p className="text-sm text-[var(--danger,#b3261e)]" role="alert">{walletError}</p>}
+        </div>
+      )}
+
+      <div className="space-y-2 pt-4 border-t border-[var(--modal-line,#b9d4e6)]">
+        <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+          <strong className="font-semibold text-[var(--ink,#0f2733)]">Getting a Wallet.</strong>{' '}
+          Each of these gives you a connection string: find Nostr Wallet Connect (or NWC) in the wallet, create a connection, and paste it above.
+        </p>
+        <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Pays Every Split</p>
+        {storeList(WALLETS_EVERY_SPLIT)}
+        <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Quick to Start</p>
+        <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+          These may not pay a split sent to a node address, which some podcasts use.
+        </p>
+        {storeList(WALLETS_QUICK_START)}
+      </div>
+
+      <div className="flex gap-3">
+        <button type="button" onClick={() => setStep('save')} disabled={walletBusy} className={ghostClass}>Back</button>
+        <button type="button" onClick={() => setStep('done')} disabled={walletBusy} className={walletSnap.connected ? `${primaryClass} flex-1` : `${ghostClass} flex-1`}>
+          {walletSnap.connected ? 'Continue' : 'Skip for now'}
+        </button>
       </div>
     </div>
   )
@@ -1079,6 +1190,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       case 'restoring': return renderBusy()
       case 'protect': return renderProtect()
       case 'save': return renderSave()
+      case 'wallet': return renderWallet()
       case 'done': return renderDone()
       case 'restore': return renderRestore()
       case 'restore-password': return renderRestorePassword()

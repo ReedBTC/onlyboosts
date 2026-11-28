@@ -198,7 +198,7 @@ export default function WalletConnectModal({ user, onClose, onConnected, onReque
                   restatement of the storage rule, which the box above
                   makes for a signed-out reader. */}
               <p className="mt-1.5 text-[10px] text-[var(--muted,#5a7488)] leading-snug">
-                From Alby Hub, Primal, Mutiny, Coinos or any NIP-47 wallet.{' '}
+                From Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect.{' '}
                 {user ? 'Encrypted before saving.' : 'Never written to storage.'}
               </p>
             </div>

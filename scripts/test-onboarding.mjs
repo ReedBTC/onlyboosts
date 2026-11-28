@@ -369,7 +369,13 @@ await test('the signer list follows the device (Clave first on an iPhone); the a
   // Every store row has an https link, a kind, a button word, and an icon
   // that is a real PNG on disk (a missing one renders a broken image).
   const signers = ['android', 'ios', 'firefox', 'chromium', 'safari', 'other'].flatMap((p) => apps.signersFor(p))
-  for (const a of [...apps.favoritesAppsFor('android'), ...apps.MORE_APPS, ...signers]) {
+  // The wallet step's lists: only a wallet that keysends sits under "Pays
+  // Every Split", and Alby Hub is the one measured to.
+  assert.deepEqual(apps.WALLETS_EVERY_SPLIT.map((a) => a.name), ['Alby Hub'])
+  assert.ok(apps.WALLETS_QUICK_START.some((a) => a.name === 'Primal'), 'Primal named by Reed')
+  assert.ok(apps.WALLETS_QUICK_START.some((a) => a.name === 'Minibits'), 'Minibits named by Reed')
+  assert.ok(!apps.WALLETS_QUICK_START.some((a) => /Alby/.test(a.name)), 'Alby Hub keysends; it belongs in the other list')
+  for (const a of [...apps.favoritesAppsFor('android'), ...apps.MORE_APPS, ...signers, ...apps.WALLETS_EVERY_SPLIT, ...apps.WALLETS_QUICK_START]) {
     assert.match(a.href, /^https:\/\//)
     assert.ok(a.kind && /^(Open|Get)$/.test(a.action), `${a.name}: kind and action`)
     assert.match(a.icon, /^\/assets\/apps\/[a-z0-9-]+\.png$/, `${a.name}: icon path`)
@@ -428,6 +434,19 @@ await test('the login screen: Nostr Connect first, the fallbacks in closed drawe
   // onboarding's first step on.
   const cardJsx = render.slice(render.indexOf('{onCreateAccount && ('))
   assert.ok(!/Nostr/.test(cardJsx.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')), 'no "Nostr" on the sign-up card')
+})
+
+await test('the sign-up ends on a wallet step, after the backup and before the finish', () => {
+  const src = read('login-widget/src/components/OnboardingModal.jsx')
+  assert.match(src, /const SIGNUP_STEPS = \['name', 'photo', 'about', 'protect', 'save', 'wallet'\]/)
+  const leave = src.slice(src.indexOf('function leaveSave()'), src.indexOf('// ── Wallet'))
+  assert.match(leave, /setStep\('wallet'\)/, 'Continue from the backup goes to the wallet step')
+  assert.doesNotMatch(leave, /setStep\('done'\)/)
+  assert.ok(!/onClick=\{\(\) => setStep\('done'\)\} className=\{`\$\{ghostClass\} py-2\.5 text-sm`\}>Skip anyway/.test(src), 'skipping the backup still reaches the wallet step')
+  const step = src.slice(src.indexOf('const renderWallet = () => ('), src.indexOf('const renderDone = () => ('))
+  assert.match(step, /wallet\.connectNwc\(|connectNwcHere/)
+  assert.match(step, /setStep\('done'\)/, 'the wallet step can always be skipped')
+  assert.match(src, /wallet\.connectNwc\(trimmed, account\?\.user \|\| null\)/, 'the connection is saved to the new account')
 })
 
 // ── The wiring ─────────────────────────────────────────────────────────────

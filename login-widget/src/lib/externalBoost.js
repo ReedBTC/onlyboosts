@@ -170,7 +170,8 @@ const KEYSEND_UNSUPPORTED_RE = /not_implemented|not implemented|unsupported|meth
 function friendlyError(msg) {
   const s = String(msg || '')
   if (KEYSEND_UNSUPPORTED_RE.test(s)) {
-    return 'Your wallet doesn\'t support keysend payments. Try connecting Alby or Mutiny.'
+    // Mutiny named here until 2026-11-28; it shut down in 2024.
+    return 'Your wallet can\'t pay node addresses (keysend). A wallet such as Alby Hub can.'
   }
   if (/rejected|denied|declined/i.test(s)) return 'Payment declined in your wallet.'
   if (/insufficient|not enough|no funds|balance too low/i.test(s)) return 'Not enough balance in your wallet.'

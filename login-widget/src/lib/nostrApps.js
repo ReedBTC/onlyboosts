@@ -92,3 +92,25 @@ export const MORE_APPS = [
   { name: 'Fountain', href: 'https://fountain.fm', icon: icon('fountain.png'), kind: 'iPhone and Android app', action: 'Get', note: 'A podcast and music app. Connect this account in its Nostr settings by importing your key.' },
   { name: 'Primal', href: 'https://primal.net', icon: icon('primal.png'), kind: 'iPhone, Android and web', action: 'Open', note: 'A Nostr social app: follow people, post, and see their boosts.' },
 ]
+
+// Wallets that hand out a Nostr Wallet Connect string, for the onboarding's
+// wallet step (Reed, 2026-11-28; he named Alby Hub, Alby Go, Minibits and
+// Primal). Split by the one thing that decides a boost: whether the wallet
+// can pay a split addressed to a node (keysend). On the top 40 podcasts 58%
+// of a boost by sats goes to node addresses (measured 2026-11-28).
+//
+// Alby Hub keysends (it is a node; Rizful's developer points keysend users
+// to it). Rizful does not (its developer, on Nostr). Primal's wallet runs on
+// Spark, which cannot. The rest were not measured, so their group says
+// "may not" rather than "cannot". Alby Go is not a wallet: it spends from
+// one (Alby Hub) over NWC, so it rides in Alby Hub's line.
+export const WALLETS_EVERY_SPLIT = [
+  { name: 'Alby Hub', href: 'https://albyhub.com', icon: icon('albyhub.png'), kind: 'Your own node, or hosted on Alby Cloud', action: 'Get', note: 'Pays node addresses too. Pair it with Alby Go on your phone.' },
+]
+export const WALLETS_QUICK_START = [
+  { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'The wallet inside the Primal app.' },
+  { name: 'Rizful', href: 'https://rizful.com', icon: icon('rizful.png'), kind: 'Website', action: 'Open', note: 'A wallet you sign up for on the web.' },
+  { name: 'Coinos', href: 'https://coinos.io', icon: icon('coinos.png'), kind: 'Website', action: 'Open', note: 'Custodial: Coinos holds the sats.' },
+  { name: 'Minibits', href: 'https://www.minibits.cash', icon: icon('minibits.png'), kind: 'Phone app, Cashu ecash', action: 'Get', note: 'Ecash: a mint holds the sats.' },
+  { name: 'Cashu.me', href: 'https://cashu.me', icon: icon('cashu.png'), kind: 'Web app, Cashu ecash', action: 'Open', note: 'Ecash: a mint holds the sats.' },
+]
