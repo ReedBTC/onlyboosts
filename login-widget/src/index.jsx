@@ -99,13 +99,13 @@ let currentUser = initialUser()
 wallet.setUserContext(currentUser || null)
 syncStarterAccount(currentUser)
 
-// The starter wallet serves an account created here and nothing else
-// (docs/onboarding.md). Told on every identity change, it reads the
-// account's starter state from the relays once per session.
+// The starter wallet serves whoever is signed in (docs/onboarding.md). Told
+// on every identity change; for an account created here it reads the saved
+// wallet's state at once, for anyone else when Connect Wallet opens.
 function syncStarterAccount(u) {
   try {
     const saved = loadSession()
-    starter.setAccount(u?.pubkey || null, { local: !!u?.pubkey && saved?.method === 'local' && saved.pubkey === u.pubkey })
+    starter.setAccount(u?.pubkey || null, { eager: !!u?.pubkey && saved?.method === 'local' && saved.pubkey === u.pubkey })
   } catch {}
 }
 
@@ -890,9 +890,9 @@ const api = {
    * path needs the real signer, and it must be the right one.
    */
   /** Open the starter wallet's window: 'manage' while it pays, 'move' to
-   *  empty a retired one. Only for an account created here. */
+   *  empty a retired one. Any signed-in account. */
   openStarterWallet(purpose = 'manage') {
-    if (!currentUser?.pubkey || !api.getAccountInfo().local) return
+    if (!currentUser?.pubkey) return
     setStarterOpen(purpose === 'move' ? 'move' : 'manage')
   },
 
@@ -949,6 +949,9 @@ const api = {
     // account menu confirms first and says whether a backup exists; nothing
     // else (a failed restore, a forced logout) ever removes the key.
     if (saved?.method === 'local' && saved.pubkey) forgetAccountKey(saved.pubkey)
+    // This device's copy of the starter wallet's words goes with a sign-out;
+    // the wallet itself stays saved on Nostr, to open again after a sign-in.
+    if (saved?.pubkey) starter.forgetDevice(saved.pubkey)
     resetNDK()
     wallet.lockOnLogout()
     cancelPendingAction()

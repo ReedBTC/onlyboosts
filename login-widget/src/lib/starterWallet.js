@@ -1,54 +1,55 @@
 /**
- * The starter wallet: a Spark wallet for a member who signed up here and has
- * no wallet of their own (Reed, 2026-11-28). docs/onboarding.md, "The Starter
- * Wallet", is the authority; the rules a change here would break:
+ * The starter wallet: a Spark wallet this site can open for any signed-in
+ * account, offered first to a newcomer and, for everyone else, as the option
+ * after a wallet of their own (Reed, 2026-11-28/29). docs/onboarding.md, "The
+ * Starter Wallet", is the authority; the rules a change here would break:
  *
- * ⚠️ IT IS BOOST ME BITCH'S WALLET, SHARED ON PURPOSE. Same derivation
- * (starterDerive.js) and the same backup address (kind 30078,
- * `boostmebitch:wallet:spark`, NIP-44 to self), so the account opens the same
- * wallet on both sites. The backup is replaceable, and a wrong publish
- * destroys a funded backup for good: it is published only when a trustworthy
- * read (two or more relays answered) found none, and never over a backup
- * that holds any other seed.
+ * ⚠️ IT IS THE WALLET SAVED ON THE ACCOUNT, SHARED WITH BOOST ME BITCH. The
+ * words live at Boost Me Bitch's backup address (kind 30078,
+ * `boostmebitch:wallet:spark`, NIP-44 to self, the bare words), which any app
+ * following its lead reads. Which words: the ones saved there if any (so a
+ * wallet made on Boost Me Bitch opens here); else, when this site holds the
+ * key, the ones the key derives (BMB's derivation, starterDerive.js); else new
+ * ones. The backup is replaceable, and a wrong publish destroys a funded
+ * backup for good: new words are written only when a trustworthy read (two or
+ * more relays answered) found none, and a saved backup is only ever
+ * republished with its own content.
  *
- * ⚠️ RETIRED MEANS RETIRED ON EVERY DEVICE. Boost Me Bitch keeps its "do not
- * restore" mark in one browser, so the replaced wallet came back on the next
- * device (Reed's report). Here the state lives on the account (kind 30078
- * `onlyboosts:wallet:starter`, NIP-44 to self), and the wallet is never
- * opened for a payment until this session has asked the relays for it.
+ * ⚠️ RETIRED IS A TAG ON THAT BACKUP, `["status","retired"]`, SO EVERY DEVICE
+ * AND EVERY APP SEES IT. Boost Me Bitch keeps its "do not restore" mark in one
+ * browser, so the replaced wallet came back on the next one (Reed's report).
+ * The tag is readable without decrypting, so checking it asks no signer; a
+ * payment waits for this session's read of it. Reactivating republishes the
+ * backup without it. The leftover balance stays on the device: a balance does
+ * not belong on a public relay.
  *
  * ⚠️ ONE WALLET PAYS. The facade (wallet.js) asks NWC, then the extension,
- * then this, and this only while the account's state is `active`. Connecting
+ * then this, and this only while the device record says active. Connecting
  * another wallet retires it; the sats left in it stay on screen until moved.
  *
- * ⚠️ IT CANNOT KEYSEND. A split paid at a node address fails cleanly here,
- * before anything is sent (externalBoost.js#payKeysendLeg), and the boost
- * modal says so before Send.
+ * ⚠️ IT CANNOT KEYSEND. A split paid at a node address fails cleanly before
+ * anything is sent (externalBoost.js#payKeysendLeg); the boost modal says so
+ * before Send.
  *
- * Money semantics follow docs/money-paths.md: a send counts as paid only on
- * a status that says the recipient was paid, as failed only on one that says
- * the Lightning payment failed, and everything else stays unconfirmed. Only
- * an explicit failure may ever be offered again.
+ * Money semantics follow docs/money-paths.md: a send counts as paid only on a
+ * status that says the recipient was paid, as failed only on one that says
+ * the Lightning payment failed, and everything else stays unconfirmed.
  */
-import { finalizeEvent, getPublicKey, nip44 } from 'nostr-tools'
-import { hexToBytes } from '@noble/hashes/utils.js'
-import { readAccountKey } from './localAccount.js'
+import { storeTextAt, readTextAt, hasSecretAt, dropSecretAt } from './secretAtRest.js'
 import { publishSignedEvent, bolt11PaymentHash, bolt11AmountMsats, fetchLnurlMeta, fetchLnurlInvoice } from './boostagram.js'
+import { identityFor, encryptSelf, decryptSelf, signTemplate, readBackup, queryRelays as queryRelaysImpl, APP_DATA_KIND as KIND, WALLET_BACKUP_RELAYS } from './nostrSelf.js'
 
 export const STARTER_NUDGE_SATS = 35_000
-export const STATE_D_TAG = 'onlyboosts:wallet:starter'
 /** Boost Me Bitch's backup address. NOT per-brand there and never edited. */
 export const BMB_BACKUP_D_TAG = 'boostmebitch:wallet:spark'
-export const APP_DATA_KIND = 30078
-/** Where the account's state and BMB's backup are READ from: relays in this
- *  site's publish set (where both are written, through publishSignedEvent)
- *  and in BMB's defaults (where its own backups land). Five sockets, once a
- *  session, for an account created here; two answers make an absence
- *  trustworthy. */
-export const STARTER_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.fountain.fm', 'wss://relay.damus.io']
+export const APP_DATA_KIND = KIND
+export const STARTER_RELAYS = WALLET_BACKUP_RELAYS
+export const RETIRED_TAG = Object.freeze(['status', 'retired'])
+export const queryRelays = queryRelaysImpl
 
 const PAY_WAIT_MS = 60_000
-const STATE_KEY = (pk) => `lb_starter_v1:${pk}`
+const STATE_KEY = (pk) => `lb_starter_v2:${pk}`      // { state, at, leftover, eventId, eventContent }
+const SEED_KEY = (pk) => `lb_starter_seed_v1:${pk}`  // the words, under the browser lock
 
 // ── Pure: what a Spark answer means ────────────────────────────────────────
 
@@ -96,93 +97,64 @@ export function guessFee(sats) {
   return Math.ceil(n * 0.0025) + Math.max(5, Math.ceil(n * 0.0017)) + 1
 }
 
-/** The newer of the device's record and the account's. */
-export function mergeState(device, remote) {
-  if (!remote?.state) return device || null
-  if (!device?.state) return { ...remote, synced: true }
-  return Number(remote.at || 0) > Number(device.at || 0) ? { ...remote, synced: true } : device
+// ── Pure: the backup event ─────────────────────────────────────────────────
+
+export function isRetiredEvent(ev) {
+  return !!ev?.tags?.some((t) => t[0] === RETIRED_TAG[0] && t[1] === RETIRED_TAG[1])
 }
 
-// ── Pure: the two events ───────────────────────────────────────────────────
-
-function selfKey(secretHex) {
-  const sk = hexToBytes(secretHex)
-  const pk = getPublicKey(sk)
-  return { sk, pk, ck: nip44.v2.utils.getConversationKey(sk, pk) }
-}
-
-export function buildStateEvent(secretHex, record, nowSec = Math.floor(Date.now() / 1000)) {
-  const { sk, ck } = selfKey(secretHex)
-  const body = JSON.stringify({ v: 1, state: record.state, leftover: record.leftover ?? null, at: record.at })
-  return finalizeEvent({ kind: APP_DATA_KIND, created_at: nowSec, tags: [['d', STATE_D_TAG]], content: nip44.v2.encrypt(body, ck) }, sk)
-}
-
-export function readStateEvent(secretHex, ev) {
-  try {
-    const { ck } = selfKey(secretHex)
-    const d = JSON.parse(nip44.v2.decrypt(ev.content, ck))
-    if (d?.state !== 'active' && d?.state !== 'retired') return null
-    return { state: d.state, leftover: Number.isFinite(d.leftover) ? d.leftover : null, at: Number(d.at) || ev.created_at * 1000 }
-  } catch { return null }
-}
-
-/** BMB's exact shape: `[['d', ...]]`, content the NIP-44 ciphertext of the words. */
-export function buildBackupEvent(secretHex, mnemonic, nowSec = Math.floor(Date.now() / 1000)) {
-  const { sk, ck } = selfKey(secretHex)
-  return finalizeEvent({ kind: APP_DATA_KIND, created_at: nowSec, tags: [['d', BMB_BACKUP_D_TAG]], content: nip44.v2.encrypt(mnemonic, ck) }, sk)
+/** The backup as a state: null when there is none (or BMB's empty "removed"). */
+export function remoteStateOf(ev) {
+  if (!ev || !ev.content) return null
+  return { state: isRetiredEvent(ev) ? 'retired' : 'active', at: Number(ev.created_at) * 1000, eventId: ev.id, eventContent: ev.content }
 }
 
 /**
- * May the backup be published? Only on a trustworthy absence, or when what is
- * there already holds this very seed (then there is nothing to do).
- * @returns {'publish'|'present'|'refuse'}
+ * Is this backup the wallet this device knows? A restamp republishes the
+ * same ciphertext under a new id, so the content is what identifies it.
  */
-export function backupDecision({ answered, events }, secretHex, mnemonic) {
-  const list = (events || []).filter(Boolean)
-  if (list.length === 0) return answered >= 2 ? 'publish' : 'refuse'
-  const newest = list.reduce((a, b) => (b.created_at > a.created_at ? b : a))
-  try {
-    const { ck } = selfKey(secretHex)
-    return nip44.v2.decrypt(newest.content, ck).trim() === mnemonic ? 'present' : 'refuse'
-  } catch { return 'refuse' }
+export function isOurBackup(ev, rec) {
+  if (!ev?.content || !rec) return false
+  return ev.id === rec.eventId || (!!rec.eventContent && ev.content === rec.eventContent)
+}
+
+/** The backup event's template: BMB's exact shape, plus the tag when retired. */
+export function backupTemplate(content, { retired = false, nowSec = Math.floor(Date.now() / 1000) } = {}) {
+  return { kind: APP_DATA_KIND, created_at: nowSec, tags: [['d', BMB_BACKUP_D_TAG], ...(retired ? [[...RETIRED_TAG]] : [])], content }
 }
 
 /**
- * Ask each relay for events, counting the relays that finished answering
- * (EOSE). `answered` is what makes an absence trustworthy. Never rejects.
+ * The newer of the device's record and the account's. A device that cannot
+ * open the wallet unattended (no seed here, no key held) never takes `active`
+ * from the account: that would need a signer prompt with no press behind it.
  */
-export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = globalThis.WebSocket } = {}) {
-  return new Promise((resolve) => {
-    const events = new Map()
-    let answered = 0
-    let open = relays.length
-    const sockets = []
-    const done = () => {
-      for (const ws of sockets) { try { ws.close() } catch {} }
-      resolve({ events: [...events.values()], answered })
-    }
-    const timer = setTimeout(done, timeoutMs)
-    const finish = () => { open--; if (open <= 0) { clearTimeout(timer); done() } }
-    if (!WebSocketImpl || open === 0) { clearTimeout(timer); done(); return }
-    for (const url of relays) {
-      let ws
-      let settled = false
-      const settle = () => { if (!settled) { settled = true; finish() } }
-      try { ws = new WebSocketImpl(url) } catch { settle(); continue }
-      sockets.push(ws)
-      const sub = 'st' + Math.random().toString(36).slice(2, 8)
-      ws.onopen = () => { try { ws.send(JSON.stringify(['REQ', sub, filter])) } catch { settle() } }
-      ws.onmessage = (m) => {
-        let msg
-        try { msg = JSON.parse(m.data) } catch { return }
-        if (msg[0] === 'EVENT' && msg[1] === sub && msg[2]?.id) events.set(msg[2].id, msg[2])
-        if (msg[0] === 'EOSE' && msg[1] === sub) { answered++; settle() }
-        if (msg[0] === 'CLOSED' && msg[1] === sub) settle()
-      }
-      ws.onerror = settle
-      ws.onclose = settle
-    }
-  })
+export function mergeState(device, remote, { canActivate = true } = {}) {
+  if (!remote) return device || null
+  const newer = !device || Number(remote.at || 0) > Number(device.at || 0)
+  if (!newer) return device
+  if (remote.state === 'active' && !canActivate) return device || null
+  return { ...(device || {}), state: remote.state, at: remote.at, eventId: remote.eventId, eventContent: remote.eventContent, leftover: device?.leftover ?? null }
+}
+
+/**
+ * Which words to open, in Boost Me Bitch's order:
+ *   'cached'  this device's copy;
+ *   'saved'   the wallet saved on Nostr (a wallet made on BMB opens here);
+ *   'derive'  the key's derivation, when this site holds the key;
+ *   'new'     new words, only when making one and only over an absence two
+ *             relays vouched for;
+ *   'refuse'  making one, but the absence is not trustworthy;
+ *   'none'    nothing to open without asking (unattended, key not held).
+ * Called twice: first without the backup (is a read needed?), then with it.
+ */
+export function wordsPlan({ cachedValid = false, keyHeld = false, interactive = false, backupHasContent, answered = 0, create = false }) {
+  if (cachedValid) return 'cached'
+  if (!keyHeld && !interactive) return 'none'
+  if (backupHasContent === undefined) return 'read'
+  if (backupHasContent) return 'saved'
+  if (keyHeld) return 'derive'
+  if (!create) return 'none'
+  return answered >= 2 ? 'new' : 'refuse'
 }
 
 // ── The chunk ──────────────────────────────────────────────────────────────
@@ -207,12 +179,14 @@ function loadChunk() {
 
 // ── State ──────────────────────────────────────────────────────────────────
 
-let owner = null           // the local account's pubkey this session serves
+let owner = null           // the signed-in pubkey this session serves
 let handle = null          // the open wallet
 let opening = null
 let balance = null
 let unsubBalance = null
-let remoteChecked = null   // a promise: this session's read of the account state
+let remoteChecked = null   // a promise: this session's read of the backup
+let saved = null           // { retired } when a wallet is saved on Nostr that this device has not taken up
+let openedEvent = null     // the backup the open wallet's words came from or were written to
 const sendIds = new Map()  // payment hash → send request id
 const listeners = new Set()
 
@@ -240,10 +214,13 @@ export function getStatus() {
     open: !!handle,
     balance,
     leftover: rec?.state === 'retired' ? (rec.leftover ?? null) : null,
+    // A wallet saved on Nostr that this device has not taken up: offered,
+    // never opened unasked (it would cost a signer prompt).
+    savedOnNostr: !rec && saved ? saved : null,
   }
 }
 
-/** True when this session's account has an active starter wallet. */
+/** True when this session's account has an active starter wallet here. */
 export function isActiveFor(pubkey) {
   return !!pubkey && pubkey === owner && readDevice(pubkey)?.state === 'active'
 }
@@ -253,145 +230,229 @@ export function isPaying() {
 }
 
 /**
- * Called by the host on every sign-in and sign-out. For an account created
- * here it reads the account's state from the relays once per session, and
- * republishes a state this device holds but never got out.
+ * Called by the host on every sign-in and sign-out. The backup's state is
+ * read (no decrypt, so no signer prompt) at once when it can matter here:
+ * `eager` (an account whose key the site holds) or a starter wallet this
+ * device already uses. Anyone else is read when Connect Wallet asks
+ * (`checkSaved`), so a page load costs most members no relay sockets.
  */
-export function setAccount(pubkey, { local = false } = {}) {
-  const next = local && pubkey ? pubkey : null
+export function setAccount(pubkey, { eager = false } = {}) {
+  const next = pubkey || null
   if (next === owner) return
   if (handle) close()
   owner = next
   balance = null
+  saved = null
+  openedEvent = null
   sendIds.clear()
-  remoteChecked = next ? syncFromAccount(next) : null
+  remoteChecked = null
+  if (next && (eager || readDevice(next) || hasSecretAt(SEED_KEY(next)))) remoteChecked = syncFromAccount(next)
   notify()
+}
+
+/** Read the backup's state now if this session has not. For Connect Wallet. */
+export function checkSaved() {
+  if (owner && !remoteChecked) remoteChecked = syncFromAccount(owner)
+  return remoteChecked || Promise.resolve()
 }
 
 async function syncFromAccount(pk) {
   try {
-    const { secret } = await readAccountKey(pk)
-    if (!secret || pk !== owner) return
-    const res = await queryRelays(STARTER_RELAYS, { kinds: [APP_DATA_KIND], authors: [pk], '#d': [STATE_D_TAG] })
-    const newest = res.events.filter((e) => e.pubkey === pk).sort((a, b) => b.created_at - a.created_at)[0]
-    const remote = newest ? readStateEvent(secret, newest) : null
+    const { event } = await readBackup(pk, BMB_BACKUP_D_TAG)
+    if (pk !== owner) return
+    const remote = remoteStateOf(event)
     const device = readDevice(pk)
-    const merged = mergeState(device, remote)
+    const id = await identityFor(pk)
+    const canActivate = id.keyHeld || hasSecretAt(SEED_KEY(pk))
+    const merged = mergeState(device, remote, { canActivate })
     if (merged && merged !== device) writeDevice(pk, merged)
-    if (merged && merged.synced === false) await publishState(pk, secret, merged)
-    if (pk === owner && merged?.state === 'retired' && handle && !opening) {
-      // Another device retired it while this one had it open: stop paying.
-      notify()
-    }
+    if (!merged && remote) saved = { retired: remote.state === 'retired' }
   } catch (e) {
-    console.warn('[starter] account state read failed', e?.message || e)
+    console.warn('[starter] account read failed', e?.message || e)
   } finally {
     notify()
   }
 }
 
-async function publishState(pk, secret, rec) {
-  const ev = buildStateEvent(secret, rec)
-  const r = await publishSignedEvent(ev).catch(() => ({ published: false }))
-  writeDevice(pk, { ...rec, synced: !!r.published })
-  return !!r.published
+// ── Which words ────────────────────────────────────────────────────────────
+
+/**
+ * The words to open, in Boost Me Bitch's order: this device's copy; the
+ * wallet saved on Nostr; the key's derivation; new words (only when
+ * `create`). Unattended (`interactive: false`) it never asks a signer.
+ * Returns `{ words, event }` (the backup it came from or wrote), or null.
+ */
+async function resolveWords(pk, { interactive = false, create = false } = {}) {
+  const cached = await readTextAt(SEED_KEY(pk))
+  const chunk = await loadChunk()
+  const id = await identityFor(pk)
+  let plan = wordsPlan({ cachedValid: !!cached && chunk.wordsValid(cached), keyHeld: id.keyHeld, interactive })
+  if (plan === 'cached') return { words: cached, event: null }
+  if (plan === 'none') return null
+
+  const { event, answered } = await readBackup(pk, BMB_BACKUP_D_TAG)
+  plan = wordsPlan({ keyHeld: id.keyHeld, interactive, backupHasContent: !!event?.content, answered, create })
+  if (plan === 'saved') {
+    let words = null
+    try { words = String(await decryptSelf(id, event.content)).trim() } catch {}
+    if (!words || !chunk.wordsValid(words)) {
+      throw new Error('A wallet is saved to your Nostr account, but it could not be opened here.')
+    }
+    await storeTextAt(SEED_KEY(pk), words)
+    return { words, event }
+  }
+  if (plan === 'refuse') throw new Error('Could not reach enough relays to check your Nostr account for a saved wallet. Try again in a moment.')
+  if (plan === 'none') return null
+
+  const words = plan === 'derive' ? chunk.deriveWords(id.secret) : chunk.newWords()
+  let written = null
+  if (answered >= 2) {
+    try {
+      written = await signTemplate(id, backupTemplate(await encryptSelf(id, words)))
+      const r = await publishSignedEvent(written)
+      if (!r.published) written = null
+    } catch (e) {
+      console.warn('[starter] backup not saved', e?.message || e)
+      written = null
+    }
+  }
+  // New words that reached no relay would exist only on this device: say so
+  // rather than hand out a wallet nobody could recover. (Derived words need
+  // no backup to be recovered: the key derives them again.)
+  if (plan === 'new' && !written) throw new Error('Your new wallet could not be saved to your Nostr account. Nothing was created; try again.')
+  await storeTextAt(SEED_KEY(pk), words)
+  return { words, event: written }
 }
 
-async function setState(pk, state, leftover = null) {
-  const { secret } = await readAccountKey(pk)
-  const rec = { state, leftover, at: Date.now(), synced: false }
-  writeDevice(pk, rec)
-  notify()
-  if (secret) await publishState(pk, secret, rec)
-  notify()
-}
+// ── Open, use, retire ──────────────────────────────────────────────────────
 
-// ── Open, create, retire ───────────────────────────────────────────────────
-
-async function openFor(pk) {
+async function openFor(pk, opts = {}) {
   if (handle) return handle
   if (opening) return opening
   opening = (async () => {
-    const { secret } = await readAccountKey(pk)
-    if (!secret) throw new Error('This browser no longer holds your Nostr key, so the starter wallet cannot open. Log in with your backup.')
-    const mod = await loadChunk()
-    const h = await mod.openStarterWallet(secret)
+    const got = await resolveWords(pk, opts)
+    if (!got) throw new Error('Open your starter wallet from Connect Wallet first.')
+    const chunk = await loadChunk()
+    const h = await chunk.openWallet(got.words)
     if (pk !== owner) { await h.close(); throw new Error('The account changed while the wallet was opening.') }
     handle = h
     unsubBalance = h.onBalance((b) => { balance = b; notify() })
     h.balance().then((b) => { balance = b; notify() }).catch(() => {})
+    if (got.event) {
+      openedEvent = got.event
+      const rec = readDevice(pk)
+      if (rec) writeDevice(pk, { ...rec, eventId: got.event.id, eventContent: got.event.content })
+    }
     return h
   })()
   try { return await opening } finally { opening = null; notify() }
 }
 
 /**
- * Make the starter wallet for the signed-in created account: open it, mark it
- * active on the account, and back it up where Boost Me Bitch reads it.
+ * Use the starter wallet: open the one saved on Nostr (or make it), mark it
+ * active here, and clear a retired tag from the backup. A press is behind it,
+ * so a signer may be asked.
  */
-export async function create(pk) {
-  if (!pk || pk !== owner) throw new Error('Only an account created here can have a starter wallet.')
-  if (!starterAvailable()) throw new Error('The starter wallet does not work in Firefox yet. Open OnlyBoosts in another browser to make one.')
-  const h = await openFor(pk)
-  await setState(pk, 'active')
-  backUpForBmb(pk, h.mnemonic).catch((e) => console.warn('[starter] backup skipped', e?.message || e))
+export async function activate(pk) {
+  if (!pk || pk !== owner) throw new Error('Log in to use a starter wallet.')
+  if (!starterAvailable()) throw new Error('The starter wallet does not work in Firefox yet. Open OnlyBoosts in another browser to use one.')
+  await openFor(pk, { interactive: true, create: true })
+  const prev = readDevice(pk) || {}
+  writeDevice(pk, {
+    ...prev,
+    state: 'active',
+    at: Date.now(),
+    leftover: null,
+    eventId: openedEvent?.id || prev.eventId || null,
+    eventContent: openedEvent?.content || prev.eventContent || null,
+  })
+  saved = null
+  notify()
+  restamp(pk, { retired: false }).catch((e) => console.warn('[starter] backup not restamped', e?.message || e))
   return getStatus()
 }
-
-/** Reopen a retired starter wallet as the paying wallet (the caller
- *  disconnects the other wallet first: one wallet pays). */
-export async function reactivate(pk) {
-  await openFor(pk)
-  await setState(pk, 'active')
-  return getStatus()
-}
+// The names the UI used before; kept as the same act.
+export const create = activate
+export const reactivate = activate
 
 /**
- * Open for a payment, only if the account's state says active. Waits for this
- * session's read of the account state first, so a wallet retired on another
- * device never pays here.
+ * Open for a payment, only if this device's record says active. Waits for
+ * this session's read of the backup first, so a wallet retired on another
+ * device (or app) never pays here. Never asks a signer.
  */
 export async function ensureOpenForPayment(pk) {
   if (!pk || pk !== owner) return false
   if (remoteChecked) await Promise.race([remoteChecked, new Promise((r) => setTimeout(r, 6000))])
   if (readDevice(pk)?.state !== 'active') return false
   if (!starterAvailable()) return false
-  await openFor(pk)
+  await openFor(pk, { interactive: false })
   return isPaying()
 }
 
-/** Open without making it the paying wallet: to move sats out of a retired one. */
+/** Open without making it the paying wallet: to move sats out of a retired
+ *  one, or to look at it. A press is behind it. */
 export async function openForMove(pk) {
-  if (!pk || pk !== owner) throw new Error('Sign in to the account that owns this starter wallet.')
-  return openFor(pk)
+  if (!pk || pk !== owner) throw new Error('Log in to the account that owns this starter wallet.')
+  return openFor(pk, { interactive: true })
 }
 
 /**
- * Another wallet now pays. Records what was left in this one. A wallet that
+ * Another wallet now pays. The device records what was left; the backup
+ * gains the retired tag (in the background: on a phone signer it is a prompt,
+ * and the wallet that replaced this one must not wait on it). A wallet that
  * was not open is opened in the background to read its balance, so the
- * leftover line is a number, not a guess (a balance is never hidden).
+ * leftover line is a number, not a guess.
  */
 export async function retire(pk) {
   if (!pk || pk !== owner) return
-  if (readDevice(pk)?.state !== 'active') return
+  const rec = readDevice(pk)
+  if (rec?.state !== 'active') return
   let left = balance
   if (handle) { try { left = await handle.balance() } catch {} }
-  await setState(pk, 'retired', Number.isFinite(left) ? left : null)
+  writeDevice(pk, { ...rec, state: 'retired', at: Date.now(), leftover: Number.isFinite(left) ? left : null })
+  notify()
+  restamp(pk, { retired: true }).catch((e) => console.warn('[starter] retired tag not saved', e?.message || e))
   if (!handle && starterAvailable()) {
-    openFor(pk)
+    openFor(pk, { interactive: false })
       .then((h) => h.balance())
-      .then((b) => (pk === owner && readDevice(pk)?.state === 'retired' ? setState(pk, 'retired', b) : null))
+      .then((b) => { const r = readDevice(pk); if (pk === owner && r?.state === 'retired') { writeDevice(pk, { ...r, leftover: b }); notify() } })
       .catch(() => {})
   }
+}
+
+/**
+ * Republish the backup with the same content and the tag set (or cleared).
+ * Only the backup this device opened, or one whose words match the open
+ * wallet's: a backup someone replaced since is left alone.
+ */
+async function restamp(pk, { retired }) {
+  const { event } = await readBackup(pk, BMB_BACKUP_D_TAG)
+  if (!event?.content) return 'absent'
+  if (isRetiredEvent(event) === retired) return 'same'
+  let ours = isOurBackup(event, readDevice(pk))
+  if (!ours && handle) {
+    const id = await identityFor(pk)
+    if (id.keyHeld) { try { ours = String(await decryptSelf(id, event.content)).trim() === handle.mnemonic } catch {} }
+  }
+  if (!ours) return 'not-ours'
+  const id = await identityFor(pk)
+  const signed = await signTemplate(id, backupTemplate(event.content, { retired }))
+  const r = await publishSignedEvent(signed)
+  if (r.published) {
+    const rec = readDevice(pk)
+    if (rec) writeDevice(pk, { ...rec, eventId: signed.id, eventContent: signed.content })
+  }
+  return r.published ? 'stamped' : 'unsent'
 }
 
 /** After a move, record what is left (0 clears the leftover line). */
 export async function recordLeftover(pk) {
   if (!pk || pk !== owner || !handle) return
-  if (readDevice(pk)?.state !== 'retired') return
+  const rec = readDevice(pk)
+  if (rec?.state !== 'retired') return
   let left = null
   try { left = await handle.balance() } catch {}
-  if (Number.isFinite(left)) await setState(pk, 'retired', left)
+  if (Number.isFinite(left)) { writeDevice(pk, { ...rec, leftover: left }); notify() }
 }
 
 export function close() {
@@ -404,18 +465,22 @@ export function close() {
   notify()
 }
 
+/**
+ * Forget this device's copy of the words and its record (an explicit
+ * sign-out). The wallet stays saved on Nostr; after the next sign-in Connect
+ * Wallet offers it again, rather than this device claiming a wallet it can no
+ * longer open without asking the signer.
+ */
+export function forgetDevice(pk) {
+  if (!pk) return
+  dropSecretAt(SEED_KEY(pk))
+  try { localStorage.removeItem(STATE_KEY(pk)) } catch {}
+  if (pk === owner) { close(); saved = null; remoteChecked = null; notify() }
+}
+
 export async function revealWords() {
   if (!handle) throw new Error('Open the starter wallet first.')
   return handle.mnemonic
-}
-
-async function backUpForBmb(pk, mnemonic) {
-  const { secret } = await readAccountKey(pk)
-  if (!secret) return 'refuse'
-  const res = await queryRelays(STARTER_RELAYS, { kinds: [APP_DATA_KIND], authors: [pk], '#d': [BMB_BACKUP_D_TAG] })
-  const decision = backupDecision({ answered: res.answered, events: res.events.filter((e) => e.pubkey === pk) }, secret, mnemonic)
-  if (decision === 'publish') await publishSignedEvent(buildBackupEvent(secret, mnemonic))
-  return decision
 }
 
 // ── Paying ─────────────────────────────────────────────────────────────────
@@ -515,7 +580,7 @@ export async function moveAll(getInvoice) {
     if (!invoice) throw new Error('The other wallet did not return an invoice.')
     const fee = await h.feeEstimate(invoice, amount).catch(() => guessFee(amount))
     if (amount + fee <= bal) {
-      const res = await sendFrom(h, invoice, bal - amount)
+      await sendFrom(h, invoice, bal - amount)
       const after = await h.balance().catch(() => null)
       balance = after
       notify()
@@ -547,7 +612,7 @@ export function lnAddressInvoicer(address) {
   }
 }
 
-/** Shown once per session at or above the nudge. */
+/** At or above the nudge. */
 export function shouldNudge(b = balance) { return Number.isFinite(b) && b >= STARTER_NUDGE_SATS }
 
 /** Test seams: scripts/test-starter-wallet.mjs drives the money rules with a

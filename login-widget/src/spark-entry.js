@@ -14,18 +14,40 @@
 // scripts/test-starter-wallet.mjs's derivation check against the SDK.
 
 import { SparkWallet, SparkWalletEvent } from '@buildonspark/spark-sdk'
-import { starterMnemonicFromKey, STARTER_ACCOUNT_MAINNET } from './lib/starterDerive.js'
+import { generateMnemonic } from '@scure/bip39'
+import { wordlist } from '@scure/bip39/wordlists/english.js'
+import { starterMnemonicFromKey, STARTER_ACCOUNT_MAINNET, isValidMnemonic } from './lib/starterDerive.js'
 
 const toSats = (v) => {
   try { return Number(typeof v === 'bigint' ? v : BigInt(v ?? 0)) } catch { return 0 }
 }
 
-/**
- * Open the starter wallet for an account's secret key. Returns a handle; the
- * key itself never leaves this call (only the derived seed reaches the SDK).
- */
+/** The words a key derives (Boost Me Bitch's derivation). */
+export function deriveWords(secretHex) {
+  return starterMnemonicFromKey(secretHex)
+}
+
+/** Twelve new words, for an account whose key this site does not hold. */
+export function newWords() {
+  return generateMnemonic(wordlist, 128)
+}
+
+export function wordsValid(words) {
+  return isValidMnemonic(words)
+}
+
+/** Open the wallet for an account's secret key (the derived words). */
 export async function openStarterWallet(secretHex) {
-  const mnemonic = starterMnemonicFromKey(secretHex)
+  return openWallet(starterMnemonicFromKey(secretHex))
+}
+
+/**
+ * Open the wallet these words name, at the SDK's default account (1 on
+ * mainnet), as Boost Me Bitch, Primal and Blitz do. Returns a handle.
+ */
+export async function openWallet(words) {
+  const mnemonic = String(words || '').trim().toLowerCase().split(/\s+/).join(' ')
+  if (!isValidMnemonic(mnemonic)) throw new Error('Those are not valid wallet words.')
   const { wallet } = await SparkWallet.initialize({
     mnemonicOrSeed: mnemonic,
     accountNumber: STARTER_ACCOUNT_MAINNET,

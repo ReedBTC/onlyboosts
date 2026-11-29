@@ -13,11 +13,14 @@
  *   2. **Only an explicit Lightning failure is a failure.** A status that can
  *      follow a paid send (TRANSFER_FAILED, PREIMAGE_PROVIDING_FAILED) stays
  *      unconfirmed, because a failure licenses a re-pay.
- *   3. **The backup at BMB's address is never written over another seed**, and
- *      never on an absence fewer than two relays vouched for.
- *   4. **Retired is retired on every device**: the newer record wins, and the
- *      wallet waits for this session's read before it pays.
- *   5. **One wallet pays, and the starter wallet pays last.**
+ *   3. **The backup at BMB's address**: a saved wallet opens before any
+ *      derivation, new words are written only over an absence two relays
+ *      vouched for, and a restamp republishes the same words.
+ *   4. **Retired is a tag on that backup**, so every device and app sees it;
+ *      the newer record wins, and a payment waits for this session's read.
+ *   5. **A wallet connection saved on Nostr is read, never written**, and a
+ *      disconnect here is not undone by the next page load.
+ *   6. **One wallet pays, and the starter wallet pays last.**
  */
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
@@ -155,43 +158,103 @@ await test('moving everything sends the balance less the quoted fee, and asks ag
 })
 
 // ── 3. The backup at BMB's address ────────────────────────────────────────
-await test("the backup is BMB's shape and is written only over a trustworthy absence", () => {
+await test("the backup is BMB's shape, and retired is a plain tag on it", () => {
+  const plain = sw.backupTemplate('CIPHERTEXT', { nowSec: 100 })
+  assert.deepEqual(plain, { kind: 30078, created_at: 100, tags: [['d', 'boostmebitch:wallet:spark']], content: 'CIPHERTEXT' })
+  const retired = sw.backupTemplate('CIPHERTEXT', { retired: true, nowSec: 101 })
+  assert.deepEqual(retired.tags, [['d', 'boostmebitch:wallet:spark'], ['status', 'retired']])
+  assert.equal(retired.content, 'CIPHERTEXT', 'a restamp republishes the same words, never new ones')
+  assert.equal(sw.isRetiredEvent(retired), true)
+  assert.equal(sw.isRetiredEvent(plain), false)
+  // BMB's "removed" (empty content) is no backup at all.
+  assert.equal(sw.remoteStateOf({ ...plain, content: '' }), null)
+  assert.deepEqual(sw.remoteStateOf({ ...retired, id: 'e2' }), { state: 'retired', at: 101000, eventId: 'e2', eventContent: 'CIPHERTEXT' })
+  // The words BMB writes there: NIP-44 to self, bare, as written by the shipped path.
   const words = derive.starterMnemonicFromKey(SK)
-  const ev = sw.buildBackupEvent(SK, words)
-  assert.ok(verifyEvent(ev))
-  assert.equal(ev.kind, 30078)
-  assert.deepEqual(ev.tags, [['d', 'boostmebitch:wallet:spark']])
   const ck = nip44.v2.utils.getConversationKey(hexToBytes(SK), PK)
-  assert.equal(nip44.v2.decrypt(ev.content, ck), words, 'NIP-44 to self, the bare words, as BMB writes them')
+  assert.equal(nip44.v2.decrypt(nip44.v2.encrypt(words, ck), ck), words)
+  const src = read('login-widget/src/lib/nostrSelf.js')
+  assert.doesNotMatch(src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /nip04|NIP-04/, 'NIP-44 only: other apps read these')
+})
 
-  assert.equal(sw.backupDecision({ answered: 2, events: [] }, SK, words), 'publish')
-  assert.equal(sw.backupDecision({ answered: 1, events: [] }, SK, words), 'refuse', 'one relay is not a trustworthy absence')
-  assert.equal(sw.backupDecision({ answered: 0, events: [] }, SK, words), 'refuse')
-  assert.equal(sw.backupDecision({ answered: 5, events: [ev] }, SK, words), 'present')
-  const other = sw.buildBackupEvent(SK, derive.starterMnemonicFromKey('22'.repeat(32)))
-  assert.equal(sw.backupDecision({ answered: 5, events: [other] }, SK, words), 'refuse', 'never over another seed')
-  assert.equal(sw.backupDecision({ answered: 5, events: [{ ...ev, content: 'garbage', created_at: ev.created_at + 1 }] }, SK, words), 'refuse', 'an unreadable backup is not an absence')
+await test("the words come in BMB's order, and new ones only over a trustworthy absence", () => {
+  const P = (o) => sw.wordsPlan(o)
+  assert.equal(P({ cachedValid: true }), 'cached')
+  assert.equal(P({ keyHeld: false, interactive: false }), 'none', 'never a signer prompt unasked')
+  assert.equal(P({ keyHeld: true }), 'read')
+  assert.equal(P({ keyHeld: true, backupHasContent: true }), 'saved', 'a wallet saved on Nostr (made on BMB) opens here, even over the derivation')
+  assert.equal(P({ keyHeld: true, backupHasContent: false, answered: 0 }), 'derive', 'the key derives them again, so no backup is needed to recover them')
+  assert.equal(P({ interactive: true, backupHasContent: true }), 'saved')
+  assert.equal(P({ interactive: true, backupHasContent: false, answered: 2, create: true }), 'new')
+  assert.equal(P({ interactive: true, backupHasContent: false, answered: 1, create: true }), 'refuse', 'one relay is not a trustworthy absence')
+  assert.equal(P({ interactive: true, backupHasContent: false, answered: 5, create: false }), 'none')
+  // New words that reached no relay are refused, not handed out.
+  const src = read('login-widget/src/lib/starterWallet.js')
+  assert.match(src, /if \(plan === 'new' && !written\) throw/)
 })
 
 // ── 4. Retired is retired on every device ─────────────────────────────────
-await test('the account state round-trips, and the newer record wins', () => {
-  const ev = sw.buildStateEvent(SK, { state: 'retired', leftover: 1234, at: 2000 })
-  assert.ok(verifyEvent(ev))
-  assert.deepEqual(ev.tags, [['d', 'onlyboosts:wallet:starter']])
-  assert.deepEqual(sw.readStateEvent(SK, ev), { state: 'retired', leftover: 1234, at: 2000 })
-  assert.equal(sw.readStateEvent('22'.repeat(32), ev), null, 'another key cannot read it')
-  const device = { state: 'active', at: 1000 }
-  assert.equal(sw.mergeState(device, { state: 'retired', at: 2000 }).state, 'retired', 'another device retired it later')
+await test('the newer record wins, and a device that cannot open it never takes "active" unasked', () => {
+  const device = { state: 'active', at: 1000, leftover: 5 }
+  assert.equal(sw.mergeState(device, { state: 'retired', at: 2000, eventId: 'x' }).state, 'retired', 'another device or app retired it later')
+  assert.equal(sw.mergeState(device, { state: 'retired', at: 2000 }).leftover, 5, 'the leftover stays the device\'s')
   assert.equal(sw.mergeState({ state: 'active', at: 3000 }, { state: 'retired', at: 2000 }).state, 'active')
+  assert.equal(sw.mergeState(null, { state: 'active', at: 1 }, { canActivate: false }), null, 'offered as saved, not opened')
+  assert.equal(sw.mergeState(null, { state: 'active', at: 1 }, { canActivate: true }).state, 'active')
   assert.equal(sw.mergeState(null, null), null)
+  // A restamp gets a new id and keeps the content, so content recognises it.
+  assert.equal(sw.isOurBackup({ id: 'new', content: 'C' }, { eventId: 'old', eventContent: 'C' }), true)
+  assert.equal(sw.isOurBackup({ id: 'new', content: 'OTHER' }, { eventId: 'old', eventContent: 'C' }), false, 'a backup someone replaced is left alone')
+  assert.equal(sw.isOurBackup({ id: 'x', content: '' }, { eventId: 'x' }), false)
 })
 
-await test('the wallet waits for this session\'s account read before it pays', () => {
+await test('the wallet waits for this session\'s read before it pays, and a retire stamps the backup', () => {
   const src = read('login-widget/src/lib/starterWallet.js')
   const fn = src.slice(src.indexOf('export async function ensureOpenForPayment'), src.indexOf('export async function openForMove'))
   assert.ok(fn.indexOf('await Promise.race([remoteChecked') < fn.indexOf("readDevice(pk)?.state !== 'active'"), 'the read comes before the check')
-  assert.ok(fn.indexOf("readDevice(pk)?.state !== 'active'") < fn.indexOf('await openFor(pk)'))
+  assert.ok(fn.indexOf("readDevice(pk)?.state !== 'active'") < fn.indexOf('await openFor(pk'))
+  assert.match(fn, /openFor\(pk, \{ interactive: false \}\)/, 'a payment never asks a signer')
   assert.match(src, /export function isPaying\(\) \{\s*return !!handle && !!owner && readDevice\(owner\)\?\.state === 'active'/)
+  const retire = src.slice(src.indexOf('export async function retire('), src.indexOf('async function restamp('))
+  assert.match(retire, /restamp\(pk, \{ retired: true \}\)/)
+  const restamp = src.slice(src.indexOf('async function restamp('), src.indexOf('export async function recordLeftover'))
+  assert.match(restamp, /backupTemplate\(event\.content, \{ retired \}\)/, 'the same content, republished')
+  assert.ok(restamp.indexOf("return 'not-ours'") < restamp.indexOf('signTemplate'), 'never over a backup that is not ours')
+})
+
+// ── A wallet connection saved on Nostr ────────────────────────────────────
+const nb = await import('../login-widget/src/lib/nwcBackup.js')
+await test('a saved connection is read in both of BMB\'s forms, and never written here', () => {
+  const uri = 'nostr+walletconnect://abc?relay=wss%3A%2F%2Frelay.getalby.com&secret=00'
+  const json = JSON.stringify({ uri })
+  assert.equal(nb.uriFromPlaintext(json), uri, 'bare JSON, as written before the Amber-safe form')
+  const b64url = Buffer.from(json, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  assert.equal(nb.uriFromPlaintext('bmb1.' + b64url), uri, 'bmb1. + base64url, as written now')
+  assert.equal(nb.uriFromPlaintext('{"uri":"https://not-nwc"}'), null)
+  assert.equal(nb.uriFromPlaintext('garbage'), null)
+  assert.equal(nb.uriFromPlaintext('bmb1.%%%'), null)
+  assert.equal(nb.NWC_BACKUP_D_TAG, 'boostmebitch:wallet:nwc')
+  const src = read('login-widget/src/lib/nwcBackup.js')
+  assert.doesNotMatch(src, /publish|signTemplate|encryptSelf/, 'this site reads that backup and never writes one')
+})
+
+await test('a disconnect declines the saved connection on this device, and unattended takes respect it', () => {
+  const store = new Map()
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }
+  nb.markImported(PK, 'ev1')
+  assert.equal(nb.isDeclined(PK, 'ev1'), false)
+  nb.declineIfImported(PK)
+  assert.equal(nb.isDeclined(PK, 'ev1'), true)
+  assert.equal(nb.isDeclined(PK, 'ev2'), false, 'a changed backup is offered again')
+  const w = read('login-widget/src/lib/wallet.js')
+  const take = w.slice(w.indexOf('export async function takeSavedConnection'), w.indexOf('export async function savedConnectionState'))
+  for (const guard of ['hasStoredBlob', 'webln.hasStoredFlag(pk)', 'starter.isActiveFor(pk)', 'canTakeUnattended(pk)']) {
+    assert.ok(take.indexOf(guard) > 0 && take.indexOf(guard) < take.indexOf('nwcBackup.readSaved(pk)'), `unattended guard before any read: ${guard}`)
+  }
+  assert.ok(take.indexOf('isDeclined') < take.indexOf('openSaved'))
+  const disc = w.slice(w.indexOf('export function disconnect('), w.indexOf('export function lockOnLogout'))
+  assert.match(disc, /nwcBackup\.declineIfImported/)
+  delete globalThis.localStorage
 })
 
 await test('the relay read counts only relays that finished answering', async () => {

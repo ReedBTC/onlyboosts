@@ -39,6 +39,7 @@ import { NDKNip07Signer } from '@nostr-dev-kit/ndk'
 import * as nwc from './nwc.js'
 import * as webln from './webln.js'
 import * as starter from './starterWallet.js'
+import * as nwcBackup from './nwcBackup.js'
 import { getNDK } from './ndk.js'
 
 // One-shot migration of legacy globals from before the shared-browser
@@ -395,7 +396,45 @@ export async function prewarm(currentUser) {
   } catch (e) {
     console.warn('[lb-wallet] nwc prewarm failed', e?.message || e)
   }
+  // A connection saved on Nostr, taken without a press only when the site
+  // holds the key (nwcBackup.js).
+  try {
+    if (await takeSavedConnection(currentUser, { unattended: true })) return true
+  } catch (e) {
+    console.warn('[lb-wallet] saved connection not taken', e?.message || e)
+  }
   return false
+}
+
+/**
+ * Use a wallet connection saved on Nostr (nwcBackup.js): read, decrypt,
+ * connect, and keep it on this device like any other. Unattended it never
+ * asks a signer, never runs over a wallet this device has (an NWC blob, an
+ * extension, an active starter wallet), and never takes one this device
+ * declined. On a press (Connect Wallet) it may ask the signer once.
+ */
+export async function takeSavedConnection(currentUser, { unattended = false } = {}) {
+  const pk = currentUser?.pubkey
+  if (!pk || isReady()) return false
+  if (unattended) {
+    if (nwc.getStatus().hasStoredBlob) return false
+    if (webln.hasStoredFlag(pk)) return false
+    if (starter.isActiveFor(pk)) return false
+    if (!(await nwcBackup.canTakeUnattended(pk))) return false
+  }
+  const { state, event } = await nwcBackup.readSaved(pk)
+  if (state !== 'present') return false
+  if (unattended && nwcBackup.isDeclined(pk, event.id)) return false
+  const uri = await nwcBackup.openSaved(pk, event)
+  await connectNwc(uri, currentUser)
+  nwcBackup.markImported(pk, event.id)
+  return true
+}
+
+/** Is a wallet connection saved on Nostr for this account? No decrypt. */
+export async function savedConnectionState(currentUser) {
+  if (!currentUser?.pubkey) return 'none'
+  try { return (await nwcBackup.readSaved(currentUser.pubkey)).state } catch { return 'none' }
 }
 
 /** Disconnect whichever wallet is active. NWC wipes the encrypted
@@ -408,7 +447,9 @@ export async function prewarm(currentUser) {
  *  before the connect handshake completed), wipe it defensively so
  *  the next ensureReady doesn't pick up a stale config. */
 export function disconnect(currentUser) {
-  if (nwc.isReady()) { nwc.disconnect(); return }
+  // A connection that came from the one saved on Nostr is declined on this
+  // device, or the next page load would take it straight back.
+  if (nwc.isReady()) { nwc.disconnect(); if (currentUser?.pubkey) nwcBackup.declineIfImported(currentUser.pubkey); return }
   if (webln.isReady()) { webln.disconnect(currentUser?.pubkey); return }
   // Disconnecting the starter wallet retires it; its sats stay reachable
   // from the account menu ("Reopen starter wallet", "Move them").

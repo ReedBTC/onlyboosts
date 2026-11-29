@@ -227,3 +227,44 @@ export function hasSecretAt(blobKey) {
 export function dropSecretAt(blobKey) {
   try { localStorage.removeItem(blobKey) } catch {}
 }
+
+// ── Text under the same lock ───────────────────────────────────────────────
+// The starter wallet's seed words (12 or 24 of them), for an account whose key
+// this site does not hold: they came from the wallet saved on Nostr, or were
+// made here, and the device keeps them so a page load asks no signer to
+// decrypt (docs/onboarding.md, "The Starter Wallet"). Same wrapping key and
+// the same trade as the Nostr Connect secret; a `v: 2` blob so the 32-byte
+// readers above can never mistake one for a key.
+
+/** Encrypt UTF-8 text under the wrapping key into slot `blobKey`. */
+export async function storeTextAt(blobKey, text) {
+  try {
+    if (typeof text !== 'string' || !text || text.length > 4096) return false
+    const key = await wrappingKey(true)
+    if (!key) return false
+    const s = subtle()
+    const iv = new Uint8Array(12)
+    globalThis.crypto.getRandomValues(iv)
+    const ct = await s.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text))
+    localStorage.setItem(blobKey, JSON.stringify({ v: 2, iv: b64(iv), ct: b64(new Uint8Array(ct)) }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The text in slot `blobKey`, or null for a missing, foreign or failed one. */
+export async function readTextAt(blobKey) {
+  try {
+    const raw = localStorage.getItem(blobKey)
+    if (!raw) return null
+    const blob = JSON.parse(raw)
+    if (!blob || blob.v !== 2 || typeof blob.iv !== 'string' || typeof blob.ct !== 'string') return null
+    const key = await wrappingKey(false)
+    if (!key) return null
+    const pt = await subtle().decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, key, unb64(blob.ct))
+    return new TextDecoder('utf-8', { fatal: true }).decode(pt)
+  } catch {
+    return null
+  }
+}

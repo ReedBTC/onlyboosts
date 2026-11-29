@@ -139,7 +139,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   // The starter wallet serves the account being created; the host's own
   // sign-in lands only when this modal closes, so tell it here.
   useEffect(() => {
-    if (step === 'wallet' && account?.pubkey) starter.setAccount(account.pubkey, { local: true })
+    if (step === 'wallet' && account?.pubkey) starter.setAccount(account.pubkey, { eager: true })
   }, [step, account?.pubkey])
 
   // The new account's key, made once and only when first needed (the photo
@@ -393,7 +393,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     setWalletError('')
     setStarterBusy(true)
     try {
-      starter.setAccount(account.pubkey, { local: true })
+      starter.setAccount(account.pubkey, { eager: true })
       await starter.create(account.pubkey)
     } catch (e) {
       setWalletError(walletMessage(e, 'The starter wallet did not open. Check your connection and try again.'))

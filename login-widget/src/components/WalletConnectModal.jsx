@@ -38,8 +38,22 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
   const [starterSnap, setStarterSnap] = useState(() => starter.getStatus())
   const [starterBusy, setStarterBusy] = useState(false)
   useEffect(() => starter.onChange(setStarterSnap), [])
-  const starterHere = localAccount && !!user?.pubkey
+  // Any signed-in account may use a starter wallet (Reed, 2026-11-29): put
+  // first for an account created here, offered after a wallet of one's own
+  // for everyone else.
+  const starterHere = !!user?.pubkey
   const starterActiveBefore = starterHere && starter.isActiveFor(user.pubkey)
+  // A wallet connection saved to the account on Nostr (nwcBackup.js): read
+  // without decrypting when the modal opens, offered as one press.
+  const [savedNwc, setSavedNwc] = useState('none')
+  const [savedBusy, setSavedBusy] = useState(false)
+  useEffect(() => {
+    if (!user?.pubkey) return undefined
+    let live = true
+    starter.checkSaved()
+    wallet.savedConnectionState(user).then((st) => { if (live) setSavedNwc(st) }).catch(() => {})
+    return () => { live = false }
+  }, [user?.pubkey])
   // window.webln is provided by browser extensions like Alby and
   // Mutiny. Surfacing this option only when the extension is actually
   // installed avoids a dead button on every other browser.
@@ -97,18 +111,29 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
     }
   }
 
+  async function takeSaved() {
+    setError('')
+    setSavedBusy(true)
+    try {
+      await wallet.takeSavedConnection(user)
+      onConnected?.()
+      if (starterActiveBefore) { setPhase('move'); return }
+      requestClose()
+    } catch (e) {
+      setError(e?.message || 'The saved wallet connection did not open. Try again, or paste a connection string.')
+    } finally {
+      setSavedBusy(false)
+    }
+  }
+
   async function chooseStarter() {
     setError('')
     setStarterBusy(true)
     try {
-      if (starterSnap.state === 'retired') {
-        // One wallet pays: going back to the starter wallet lets go of the
-        // other one first.
-        if (wallet.getStatus().connected) wallet.disconnect(user)
-        await starter.reactivate(user.pubkey)
-      } else {
-        await starter.create(user.pubkey)
-      }
+      // One wallet pays: going back to the starter wallet lets go of the
+      // other one first.
+      if (wallet.getStatus().connected) wallet.disconnect(user)
+      await starter.activate(user.pubkey)
       onConnected?.()
       requestClose()
     } catch (e) {
@@ -173,6 +198,23 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
           )}
           {phase === 'connect' && (
           <div className="px-4 sm:px-6 py-5 space-y-4 flex-1">
+            {/* Saved on Nostr, not "on Boost Me Bitch" (Reed): the account is
+                where it lives, and any app following that lead may write it. */}
+            {savedNwc === 'present' && !status.connected && (
+              <div className="rounded-lg border border-[var(--brand,#00aff0)] bg-[var(--modal-field,#ffffff)] px-3 py-2.5 space-y-2">
+                <p className="text-xs text-[var(--ink,#0f2733)] leading-snug">
+                  A wallet connection is saved to your Nostr account.
+                </p>
+                <button
+                  type="button"
+                  onClick={takeSaved}
+                  disabled={savedBusy || connecting}
+                  className="w-full py-2.5 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-40 text-sm font-medium text-white transition-colors"
+                >
+                  {savedBusy ? 'Connecting…' : 'Use the wallet saved on Nostr'}
+                </button>
+              </div>
+            )}
             {/* ⚠️ ONE LINE, AND IT SAYS THE ONLY THING THIS SCREEN HAS TO
                 SAY. It ran to three lines explaining that an episode boost
                 pays every split recipient in one shot — true, and an answer
@@ -276,24 +318,36 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
               {connecting ? 'Connecting…' : 'Connect via NWC'}
             </button>
 
-            {/* The starter wallet, for an account created here that has no
-                wallet running: make one, or reopen the one it retired. */}
+            {/* The starter wallet (docs/onboarding.md), for an account with no
+                wallet running: open the one saved on Nostr, reopen a retired
+                one, or make one. An account created here is a newcomer and
+                is offered it plainly; anyone else is told first that a
+                wallet of their own is better (Reed: "available, but
+                discouraged"). */}
             {starterHere && !starterSnap.active && (
               <div className="pt-4 border-t border-[var(--modal-line,#b9d4e6)] space-y-2">
                 <p className="text-xs text-[var(--ink,#0f2733)] leading-snug">
                   <strong className="font-semibold">Starter Wallet.</strong>{' '}
-                  {starterSnap.state === 'retired'
-                    ? 'Your starter wallet is still here; reopen it to boost from it again.'
-                    : 'A starter wallet lives in OnlyBoosts and is ready in seconds. It pays most splits; a split sent to a node address needs a wallet of your own.'}
+                  {starterSnap.savedOnNostr
+                    ? 'One is saved to your Nostr account. Open it here to boost from it.'
+                    : starterSnap.state === 'retired'
+                      ? 'Your starter wallet is still here; reopen it to boost from it again.'
+                      : localAccount
+                        ? 'A starter wallet lives in OnlyBoosts and is ready in seconds. It pays most splits; a split sent to a node address needs a wallet of your own.'
+                        : 'A wallet of your own is better: it pays every split and stays yours wherever you boost. A starter wallet lives in OnlyBoosts and will do for getting going.'}
                 </p>
                 {starter.starterAvailable() ? (
                   <button
                     type="button"
                     onClick={chooseStarter}
-                    disabled={starterBusy || connecting}
+                    disabled={starterBusy || connecting || savedBusy}
                     className="w-full py-2.5 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-sm font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] disabled:opacity-40 transition-colors"
                   >
-                    {starterBusy ? 'Opening…' : starterSnap.state === 'retired' ? 'Reopen starter wallet' : 'Make a starter wallet'}
+                    {starterBusy
+                      ? 'Opening…'
+                      : starterSnap.savedOnNostr
+                        ? 'Open the starter wallet saved on Nostr'
+                        : starterSnap.state === 'retired' ? 'Reopen starter wallet' : 'Make a starter wallet'}
                   </button>
                 ) : (
                   <p className="text-[11px] text-[var(--muted,#5a7488)]">The starter wallet does not work in Firefox yet.</p>

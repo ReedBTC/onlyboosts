@@ -277,26 +277,39 @@ with "Back up first" when there is no backup.
 
 ## The Starter Wallet
 
-For a newcomer with no wallet at all: offered first on the onboarding's wallet
-step, and in the Connect Wallet modal for any account created here. Built
-2026-11-28 (`lib/starterWallet.js`, `src/spark-entry.js`,
+A Spark wallet this site opens for any signed-in account: offered first on
+the onboarding's wallet step, and in the Connect Wallet modal, plainly for an
+account created here and after "a wallet of your own is better" for anyone
+else (Reed, 2026-11-29: "available, but discouraged"). Built 2026-11-28/29
+(`lib/starterWallet.js`, `lib/nostrSelf.js`, `src/spark-entry.js`,
 `components/StarterWalletPanel.jsx`, `StarterWalletModal.jsx`). Reed's
-decisions, 2026-11-28:
+decisions:
 
 - **Spark, as Boost Me Bitch does it** (`@buildonspark/spark-sdk`), rather
   than Sidecar's Rizful: the sats stay with the member, and neither can
   keysend, so that does not separate them.
-- **Shared with Boost Me Bitch.** The same derivation (HMAC-SHA256 keyed
-  `bmb-spark-wallet` over the secret key, the first 16 bytes as a 12-word
-  phrase, opened at the SDK's default account, 1 on mainnet) and the same
-  backup address (kind 30078, `d` `boostmebitch:wallet:spark`, NIP-44 to
-  self). The same account opens the same wallet on both sites, and the 12
-  words open it in Primal and Blitz. BMB's rules for that backup bind here
-  too: publish only the seed derived this session, and only when a
-  trustworthy relay read shows none (BMB `docs/wallets.md`), because the
-  event is replaceable and a wrong publish destroys a funded backup.
-- **Accounts created here only**, since only for them does the site hold the
-  key to derive from. A signer login gets the wallet list.
+- **It is the wallet saved on the account, shared with Boost Me Bitch.** The
+  words live at BMB's backup address (kind 30078, `d`
+  `boostmebitch:wallet:spark`, NIP-44 to self, the bare words), and they are
+  chosen in BMB's order (`wordsPlan`): this device's copy; **the wallet saved
+  on Nostr**, so a wallet made on BMB opens here; when this site holds the key
+  (an account created here, or a pasted nsec), the key's derivation (BMB's:
+  HMAC-SHA256 keyed `bmb-spark-wallet`, the first 16 bytes as 12 words, opened
+  at the SDK's default account, 1 on mainnet); otherwise new words. The 12
+  words also open it in Primal and Blitz.
+- **The backup is replaceable, and a wrong publish destroys a funded one.**
+  New or derived words are written only when two or more relays answered and
+  none held a backup; new words that reached no relay are refused rather than
+  handed out; a saved backup is only ever republished with its own content.
+- **Any account, a signer prompt only on a press.** Where the site does not
+  hold the key, reading or writing the backup goes to the signer (NIP-44 only,
+  never the NIP-04 fallback the NWC blob allows: other apps read it). So it is
+  never opened unasked: Connect Wallet offers "Open the starter wallet saved
+  on Nostr", and once opened, this device keeps the words under the browser
+  lock (`secretAtRest.js#storeTextAt`, the Nostr Connect secret's trade) so a
+  page load asks nothing. A sign-out drops this device's copy and record.
+- **Saved on Nostr, never "on Boost Me Bitch"** (Reed, 2026-11-29): the
+  account is where it lives, and any app following BMB's lead may write it.
 - **Named a starter wallet throughout**: for getting going, with a move to a
   wallet of one's own expected. A nudge to move the sats appears at **35,000
   sats**; nothing is capped.
@@ -322,8 +335,8 @@ downloads it again after a deploy; a name hashed from the chunk's own content
 would spare that, and is the step to take if it starts to matter. In headless Chromium against the live
 operators it opened a fresh wallet in 1.3 s and returned a mainnet invoice.
 
-**What the wallet does**: make it (derive, open, mark active, back it up for
-BMB), add sats (an invoice and its QR, polled until paid), move sats out
+**What the wallet does**: open or make it (the words above, marked active, the
+retired tag cleared), add sats (an invoice and its QR, polled until paid), move sats out
 (everything to the wallet that now pays, through NWC `make_invoice` or WebLN
 `makeInvoice`; or to a pasted Lightning address; or pay a pasted invoice),
 show the 12 words on a press, and the nudge at 35,000 sats in the panel and
@@ -339,14 +352,17 @@ wallet comes back from the account's backup on the relays. Any other browser,
 a cleared one, or a phone restores it at sign-in, and with no NWC connection
 on that device it pays. The rules here:
 
-1. **Retirement is recorded on the account**, never in one browser: kind
-   30078 `onlyboosts:wallet:starter`, NIP-44 to self, `{ v, state, leftover,
-   at }`, the newer record winning over the device's copy (its own event
-   rather than the settings event, which the site's settings code merges on
-   its own rules). It is read from five relays once a session for an account
-   created here, and **a payment waits for that read** (up to 6 s) before the
-   starter wallet may open, so a wallet retired on another device never pays
-   here. A record this device could not publish is retried on the next load.
+1. **Retired is a tag on the wallet's own backup**, `["status","retired"]`,
+   never a mark in one browser (2026-11-29; it replaced a separate
+   `onlyboosts:wallet:starter` event the day before). Every device and every
+   app that reads the backup sees it, and it is plain, so checking it decrypts
+   nothing and asks no signer. Retiring republishes the backup with the same
+   content and the tag; reactivating republishes it without. The newer of the
+   backup and this device's record wins; **a payment waits for this session's
+   read** (up to 6 s), so a wallet retired elsewhere never pays here. The read
+   runs at page load for an account created here and when Connect Wallet opens
+   for anyone else. The leftover balance stays on the device: a balance does
+   not belong on a public relay.
 2. **One wallet pays.** Connecting another wallet while the starter wallet is
    in use starts the switch; it never leaves two live.
 3. **The switch moves the sats first.** One button, "Move N sats to your new
@@ -356,18 +372,42 @@ on that device it pays. The rules here:
 4. **A balance is never hidden.** Sats left behind (a remainder, or a move
    that failed) keep a line in the account menu, "Starter wallet: N sats
    left", until it is empty.
-5. **Nothing is deleted.** The seed derives from the key, so the backup sheet
-   always reopens it; "Reopen starter wallet" stays in the account menu.
-6. **Boost Me Bitch reads its own mark, not ours**, so until BMB also reads
-   the account-level one, a retired starter wallet can still open there. To
-   raise with Chad with the shared address. This site never overwrites or
-   deletes BMB's backup.
+5. **Nothing is deleted.** The backup stays on the relays (retired, not
+   removed), and for an account created here the key derives it again;
+   "Reopen starter wallet" stays in Connect Wallet.
+6. **Boost Me Bitch does not read the tag yet.** Its "do not restore" mark is
+   still per browser, so a starter wallet retired here can still open there.
+   **The request to Chad** (Reed, 2026-11-29): keep that mark on Nostr, as
+   this same `["status","retired"]` tag on the backup, written when a Spark
+   wallet is replaced or disconnected and honoured at login.
 
 Connecting a wallet of one's own retires an active starter wallet inside
 `wallet.connectNwc` / `connectWebln`, and the Connect Wallet modal then shows
 the move screen instead of closing. "Disconnect wallet" on the starter wallet
 retires it the same way. A retired one opened in the background reads its
 balance, so the leftover line is a number.
+
+## A Wallet Connection Saved on Nostr
+
+Boost Me Bitch can save an NWC connection string to the account (opt-in there:
+"Encrypt & back up this connection to Nostr"; kind 30078, `d`
+`boostmebitch:wallet:nwc`, NIP-44 to self, `{ uri }`, newer ones as `bmb1.` +
+base64url). **This site reads it and never writes one** (Reed, 2026-11-29: a
+connection kept on the account goes wherever the key goes, so a compromised
+key takes the wallet too; here a connection stays on its device). Taking one
+that is already there gives an attacker nothing new. `lib/nwcBackup.js`:
+
+- When this browser has no wallet and the site holds the key, page warm-up
+  takes it (`wallet.takeSavedConnection`, unattended), connects it and keeps
+  it on the device like any connection. With a signer, it would prompt at
+  page load, so Connect Wallet offers **"Use the wallet saved on Nostr"**
+  instead.
+- BMB's empty event ("removed") is honoured.
+- **A disconnect here is not undone by the next load.** The backup is still on
+  the relays, so the device records that it declined that backup and takes it
+  again only when the backup changes, or on a press.
+- It never runs over a wallet this device has, an extension, or an active
+  starter wallet.
 
 ## Open Questions
 
