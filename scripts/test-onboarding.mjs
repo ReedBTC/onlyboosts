@@ -149,7 +149,9 @@ await test('a password locks the key (NIP-49) and only that password opens it', 
   const typed = sheet.groupCode(locked).join('\n').toUpperCase()
   assert.deepEqual(acct.decodeBackupCode(typed), { locked: true, ncryptsec: locked })
   assert.throws(() => acct.decodeBackupCode(locked.slice(0, 100)), /cut short/)
-  assert.throws(() => acct.unlockKey(locked.slice(0, 160) + 'qq', 'correct horse battery'), /does not check out|does not open/)
+  // Two characters that DIFFER from the originals: a random backup ending in
+  // 'qq' would otherwise be unchanged and unlock (about 1 run in 1024).
+  assert.throws(() => acct.unlockKey(locked.slice(0, 160) + (locked.endsWith('qq') ? 'pp' : 'qq'), 'correct horse battery'), /does not check out|does not open/)
 })
 
 // ── The key at rest ────────────────────────────────────────────────────────

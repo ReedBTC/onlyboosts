@@ -404,12 +404,26 @@ brings it up at the moment it is relevant without dominating a bad moment.
 - **⚠️ REPORTS ARE PUBLIC** (a note on `relay.mynostr.app`, an issue on the
   public repository), so every captured string goes through
   `scrubForReport`: wallet connection strings, signer links, private and
-  encrypted keys, invoices, bare 64-digit hex, recovery-phrase-length word
-  lists, labelled secrets. A new secret shape the site handles goes there.
+  encrypted keys, invoices, any run of 64 or more hex digits (after `0x`
+  or `sk_` too), recovery-phrase-length word lists however separated or
+  cased, labelled secrets; an object is scrubbed before the line is cut.
+  The word rule can eat a long run of short plain words, which is the
+  accepted cost. A new secret shape the site handles goes there.
 - **An error report is signed by a single-use key**, the member's npub in
-  the text ("Reporter npub: …"): with a remote signer a prompt lands on a
+  the text as "Logged in as (not signed): …", which is what it is (anyone
+  could type any npub there): with a remote signer a prompt lands on a
   phone right after something broke, and the signer may be what broke.
   The footer's report still signs with the member's key.
+- **The form is a modal like the others** (the Coordinator's check of
+  2026-11-29 found it was not): `lockBodyScroll` lowers the sticky nav,
+  without which the nav covered its ✕ on a phone; it sits at z 80/81 above
+  the other modals' 70/71; Escape closes it only while it is untouched.
+  The site toast's rules are in `theme.css`, since `/show`, `/artist` and
+  `/` do not load `feed-cards.css` and the toast sat unstyled at the foot
+  of those pages.
+- **Known gap**: `bug-capture.js` is a dynamic import from nav.js, so
+  anything logged before it lands (`nav-widget-boot.js` runs first) is not
+  in the log.
 
 ## Theming
 

@@ -65,6 +65,13 @@ check('every secret shape is removed', () => {
     assert.ok(!s.includes(bad), `${bad} survived: ${s}`)
   for (const mark of ['[wallet connection]', '[signer link]', '[private key]', '[encrypted key]', '[invoice]', '[hex]', '[word list]', '[redacted]']) assert.ok(s.includes(mark), mark)
 })
+check('the Coordinator\'s gaps (2026-11-29): hex after 0x or sk_ or longer than 64, word lists with commas, in JSON or capitalised', () => {
+  const hex = 'ab'.repeat(32)
+  for (const t of [`0x${hex}`, `sk_${hex}`, `${hex}cd`, `url?k=${hex}&x=1`]) assert.ok(!bl.scrubForReport(t).includes(hex.slice(0, 40)), t)
+  const words = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ')
+  for (const t of [words.join(', '), JSON.stringify(words), 'Abandon ' + words.slice(1).join(' '), words.join('\n')])
+    assert.ok(!/abandon|ability|accident/i.test(bl.scrubForReport(t)), t)
+})
 check('ordinary text is left alone', () => {
   const t = '[discover] rail chart-shows Error: /api/v1/charts/shows → 503 (npub1abc, show 290e12c3-91a7-5c30)'
   assert.equal(bl.scrubForReport(t), t)
@@ -85,13 +92,21 @@ console.log('\nThe capture:')
   listeners.error({ message: 'x is not defined', filename: 'https://onlyboosts.social/assets/js/a.js?v=1', lineno: 7 })
   listeners.unhandledrejection({ reason: new Error('bunker://abc?secret=1') })
   const buf = window.__obLog
+  /* A key straddling the old 200-character JSON cut: scrubbed whole, then
+     the line is cut (Coordinator's check, 2026-11-29). */
+  const key = 'cd'.repeat(32)
+  console.warn('[t] body', { a: 'x'.repeat(157), k: key })
+  const straddle = window.__obLog[window.__obLog.length - 1]
   for (let i = 0; i < 40; i++) console.warn(`[t] line ${i}`)
   console.warn = origWarn; console.error = origError
+  check('an object is scrubbed before it is cut, so a key past the old cut cannot leave a piece behind', () => {
+    assert.ok(straddle.includes('[hex]') && !/(cd){8}/.test(straddle), straddle)
+  })
   check('the site\'s tagged lines and uncaught errors are kept, scrubbed; a library\'s line is not; the original console still prints', () => {
     const early = buf.join('\n')
     assert.equal(window.__obBuild, 'ob-test', 'the version off its own URL')
     assert.ok(!early.includes('nsec1') && !early.includes('bunker://'))
-    assert.equal(log.length, 43, 'every call reached the console')
+    assert.equal(log.length, 44, 'every call reached the console')
   })
   check('thirty lines, newest last, each stamped and levelled', () => {
     assert.equal(buf.length, 30)
@@ -137,19 +152,32 @@ check('the form: the error leads, the log and version ride along, an error repor
   const m = read('login-widget/src/components/BugReportModal.jsx')
   assert.ok(m.includes('(context ? errorTemplate(context) : TEMPLATE) + buildContextBlock()'))
   assert.ok(m.includes('Error shown: ${scrubForReport(message)}') && m.includes('Site version: ${window.__obBuild}') && m.includes('Recent site log (UTC, newest last)'))
-  assert.ok(m.includes('const anonymous = !!context && isLoggedIn') && m.includes('Reporter npub: ${user.npub}') && m.includes('publishBugReport(finalContent, { anonymous })'))
+  assert.ok(m.includes('const anonymous = !!context && isLoggedIn') && m.includes('Logged in as (not signed): ${user.npub}') && m.includes('publishBugReport(finalContent, { anonymous })'))
   assert.ok(read('login-widget/src/lib/bugReport.js').includes('if (ndk?.signer && !anonymous) {'))
   const i = read('login-widget/src/index.jsx')
   assert.ok(i.includes("window.addEventListener('lb:bug-report'") && i.includes('context={state.message ? state : null}'))
 })
 check('the built widget carries all of it (rebuild after a src edit)', () => {
   const w = read('assets/widgets/login-widget.js')
-  for (const s of ['lb:bug-report', 'Reporter npub', 'Recent site log (UTC, newest last)', 'ob-report', 'A screen stopped working']) assert.ok(w.includes(s), s)
+  for (const s of ['lb:bug-report', 'Logged in as (not signed)', 'Recent site log (UTC, newest last)', 'ob-report', 'A screen stopped working']) assert.ok(w.includes(s), s)
 })
 check('the look is low profile and a hidden toast\'s link takes no clicks', () => {
   const css = read('assets/css/theme.css')
   assert.ok(/\.ob-report \{[^}]*opacity: 0\.72;[^}]*text-decoration: underline;/.test(css))
-  assert.ok(css.includes('.pcast-toast:not(.is-visible) .ob-report, .lb-toast:not(.show) .ob-report { pointer-events: none; }'))
+  assert.ok(css.includes('.pcast-toast:not(.is-visible) .ob-report, .lb-toast:not(.show) .ob-report { pointer-events: none; visibility: hidden; }'), 'out of the tab order too')
+})
+check('the site toast is styled on every page: its rules are in theme.css, not feed-cards.css (/show, /artist and / load only the first)', () => {
+  const css = read('assets/css/theme.css')
+  assert.ok(/\.pcast-toast \{\n  position: fixed;/.test(css) && css.includes('.pcast-toast.is-visible { opacity: 1;'))
+  assert.ok(!/\.pcast-toast \{/.test(read('assets/css/feed-cards.css')))
+  for (const page of ['index.html', 'charts.html', 'about.html']) assert.ok(read(page).includes('/assets/css/theme.css?v='), page)
+})
+check('the form lowers the nav like every other modal, sits above them by rank, and Escape closes it only while untouched', () => {
+  const m = read('login-widget/src/components/BugReportModal.jsx')
+  assert.ok(m.includes("import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'") && /useEffect\(\(\) => \{\n    lockBodyScroll\(\)\n    return \(\) => unlockBodyScroll\(\)\n  \}, \[\]\)/.test(m))
+  assert.ok(m.includes('z-[80]') && m.includes('z-[81]') && !m.includes('z-[71]'))
+  assert.ok(m.includes("if (e.key === 'Escape' && untouched && !submitting && !done) onClose?.()"))
+  assert.ok(read('login-widget/src/lib/scrollLock.js').includes('data-lb-modal-open'), 'the lock is what lowers the nav')
 })
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')

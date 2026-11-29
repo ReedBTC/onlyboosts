@@ -87,8 +87,8 @@ const SECRETS = [
   [/\bnsec1[0-9a-z]+/gi, '[private key]'],
   [/\bncryptsec1[0-9a-z]+/gi, '[encrypted key]'],
   [/\bln(bc|tb|bcrt|tbs)[0-9a-z]{20,}/gi, '[invoice]'],
-  [/\b[0-9a-f]{64}\b/gi, '[hex]'],
-  [/\b(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/g, '[word list]'],
+  [/(?<![0-9a-f])[0-9a-f]{64,}(?![0-9a-f])/gi, '[hex]'],          // after 0x or sk_, and longer runs too
+  [/\b(?:[a-z]{3,8}[\s,"']+){11,23}[a-z]{3,8}\b/gi, '[word list]'], // spaces, commas, a JSON array, any case
   [/\b(secret|preimage|seed|mnemonic|password|passphrase|token)(\s*["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, '$1$2[redacted]'],
 ]
 export function scrubForReport(text) {

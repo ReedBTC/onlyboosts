@@ -15,7 +15,8 @@
  * Close is X-only (no backdrop / Esc) — matches LB's modal convention so
  * a misclick can't discard a half-typed report.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { uploadToBlossom } from '../lib/blossom.js'
 import { publishBugReport } from '../lib/bugReport.js'
 import { scrubForReport } from '../../../assets/js/bug-link.js'
@@ -90,7 +91,8 @@ function buildContextBlock() {
 }
 
 export default function BugReportModal({ user, context = null, onClose }) {
-  const [content, setContent] = useState(() => (context ? errorTemplate(context) : TEMPLATE) + buildContextBlock())
+  const [initial] = useState(() => (context ? errorTemplate(context) : TEMPLATE) + buildContextBlock())
+  const [content, setContent] = useState(initial)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
@@ -99,6 +101,25 @@ export default function BugReportModal({ user, context = null, onClose }) {
   const taRef = useRef(null)
 
   const isLoggedIn = !!user?.pubkey
+
+  /* ⚠️ THE LOCK IS WHAT LOWERS THE PAGE'S STICKY NAV (Coordinator's check,
+     2026-11-29): without it the nav (z 100) covered this form's ✕ on a
+     phone, and a form opened from a toast or a failed board could not be
+     closed without a reload. scrollLock.js sets html[data-lb-modal-open],
+     as every other modal here does. */
+  useEffect(() => {
+    lockBodyScroll()
+    return () => unlockBodyScroll()
+  }, [])
+  /* Escape closes the form only while it is untouched: the ✕-only rule this
+     form was ported with exists so a stray key cannot discard a half-typed
+     report, and an untouched one has nothing to lose. */
+  const untouched = content === initial
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && untouched && !submitting && !done) onClose?.() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [untouched, submitting, done, onClose])
 
   async function handleImageFile(file) {
     if (!file || !file.type?.startsWith('image/')) return
@@ -177,7 +198,8 @@ export default function BugReportModal({ user, context = null, onClose }) {
        right after something broke, and the signer may be what broke. The
        footer's report still signs with the member's own key. */
     const anonymous = !!context && isLoggedIn
-    if (anonymous && user?.npub) finalContent = `${finalContent}\n\nReporter npub: ${user.npub}`
+    /* Labelled as what it is: the browser's login, not a signature. */
+    if (anonymous && user?.npub) finalContent = `${finalContent}\n\nLogged in as (not signed): ${user.npub}`
     setSubmitting(true)
     setError('')
     try {
@@ -192,9 +214,11 @@ export default function BugReportModal({ user, context = null, onClose }) {
 
   return (
     <>
-      <div className="fixed inset-0 bg-[var(--scrim,rgba(11,58,82,0.55))] z-[70]" aria-hidden="true" />
+      {/* 80/81, above the other modals' 70/71: the form opens on top of
+          whichever screen the error was on, by rank, not by mount order. */}
+      <div className="fixed inset-0 bg-[var(--scrim,rgba(11,58,82,0.55))] z-[80]" aria-hidden="true" />
       <div
-        className="fixed inset-0 z-[71] flex items-center justify-center p-4 sm:p-6"
+        className="fixed inset-0 z-[81] flex items-center justify-center p-4 sm:p-6"
         role="dialog"
         aria-label="Report a bug"
       >

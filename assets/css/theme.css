@@ -335,7 +335,31 @@ a.msg-media img {
 }
 .ob-report:hover, .ob-report:focus-visible { opacity: 1; }
 .ob-report:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
-.pcast-toast:not(.is-visible) .ob-report, .lb-toast:not(.show) .ob-report { pointer-events: none; }
+.pcast-toast:not(.is-visible) .ob-report, .lb-toast:not(.show) .ob-report { pointer-events: none; visibility: hidden; }
+
+/* The site toast (copy-npub.js showToast). It lived in feed-cards.css until
+   2026-11-29, which /show, /artist and / do not load, so there it sat
+   unpositioned at the foot of the page, out of view, with the boost
+   errors in it (Coordinator's check). Every page loads this file. */
+.pcast-toast {
+  position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem);
+  z-index: 1100;
+  background: var(--text, #1e160a); color: #fff;
+  padding: 0.55rem 1.1rem; border-radius: 999px;
+  font-size: 0.85rem; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s;
+}
+.pcast-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.pcast-toast.is-error { background: #9b2c2c; }
+
+/* ── Dark mode ─────────────────────────────────────────────────────
+   The toast inverts with the page: its fill is var(--text), which is
+   light in dark mode, so the hardcoded white text flips to ink. The
+   error toast keeps its dark red fill and therefore keeps white. */
+:root[data-theme="dark"] .pcast-toast { color: #10202c; }
+:root[data-theme="dark"] .pcast-toast.is-error { color: #fff; }
 
 /* ── The boost button ────────────────────────────────────────────────────
    One compact boost affordance, used on every card that boosts a SHOW or an

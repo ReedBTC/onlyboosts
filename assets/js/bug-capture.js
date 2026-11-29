@@ -18,15 +18,18 @@
  * is the cost of reading the console at all, and console.log is not
  * wrapped.
  */
-import { scrubForReport } from './bug-link.js?v=ob-v345'
+import { scrubForReport } from './bug-link.js?v=ob-v346'
 
 const LOG_MAX = 30
 const LINE_MAX = 300
 
+/* Bounded but NOT cut to the line's length here: record() scrubs first and
+   cuts after, or a key under an unlabelled field could be cut below the
+   scrub's 64 digits and pass (Coordinator's check, 2026-11-29). */
 function argText(a) {
   if (a instanceof Error) return `${a.name}: ${a.message}`
   if (typeof a === 'string') return a
-  try { return JSON.stringify(a)?.slice(0, 200) ?? String(a) } catch { return String(a) }
+  try { return JSON.stringify(a)?.slice(0, 4000) ?? String(a) } catch { return String(a) }
 }
 
 function record(level, text) {
