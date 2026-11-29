@@ -202,7 +202,7 @@ export default function IdentityDropdown({
               <>
                 {starterNudge(walletStatus) && (
                   <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
-                    That is a lot for a starter wallet. Time to move it to a wallet of your own.
+                    That is a lot for a starter wallet. Time to move it to a standalone wallet.
                   </p>
                 )}
                 <button

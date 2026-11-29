@@ -52,10 +52,11 @@ import {
 } from '../lib/localAccount.js'
 import { buildBackupSheet, qrFromSvg, groupCode, downloadBytes } from '../lib/backupSheet.js'
 import { driveConfigured, preloadGoogle, requestDriveToken, saveToDrive, readDriveBackups } from '../lib/googleDrive.js'
-import { detectPlatform, signersFor, favoritesAppsFor, FAVORITES_APP_POINTS, MORE_APPS, WALLETS_EVERY_SPLIT, WALLETS_QUICK_START } from '../lib/nostrApps.js'
+import { detectPlatform, signersFor, favoritesAppsFor, FAVORITES_APP_POINTS, MORE_APPS } from '../lib/nostrApps.js'
 import * as wallet from '../lib/wallet.js'
 import * as starter from '../lib/starterWallet.js'
 import StarterWalletPanel from './StarterWalletPanel.jsx'
+import { WalletsDrawer } from './AppRows.jsx'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { withTimeout } from '../lib/utils.js'
@@ -133,8 +134,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const [walletError, setWalletError] = useState('')
   const [weblnHere] = useState(() => wallet.isWeblnAvailable())
   const [starterBusy, setStarterBusy] = useState(false)
-  const [ownWalletOpen, setOwnWalletOpen] = useState(false)
-  const [walletListOpen, setWalletListOpen] = useState(false)
+  const [starterOpen, setStarterOpen] = useState(false)
   useEffect(() => wallet.onChange(setWalletSnap), [])
   // The starter wallet serves the account being created; the host's own
   // sign-in lands only when this modal closes, so tell it here.
@@ -993,41 +993,22 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
           The wallet you connected before signing up lasts this tab only. Paste its connection string here to keep it.
         </p>
       )}
-      <button
-        type="button"
-        onClick={() => setWalletListOpen((v) => !v)}
-        aria-expanded={walletListOpen}
-        className="inline-flex items-center gap-1 bg-transparent p-0 text-xs text-[var(--brand-dd,#0a6fa8)] hover:text-[var(--brand-ddd,#095e90)]"
-      >
-        Wallets you can connect {chevron(walletListOpen)}
-      </button>
-      {walletListOpen && (
-        <div className="space-y-2">
-          <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-            Each gives you a connection string: find Nostr Wallet Connect (or NWC) in the wallet, create a connection, and paste it above.
-          </p>
-          <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Pays Every Split</p>
-          {storeList(WALLETS_EVERY_SPLIT)}
-          <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Quick to Start</p>
-          <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-            These may not pay a split sent to a node address, which some podcasts use.
-          </p>
-          {storeList(WALLETS_QUICK_START)}
-        </div>
-      )}
+      <WalletsDrawer />
     </div>
   )
 
-  // ⚠️ THE STARTER WALLET COMES FIRST HERE, because a newcomer has no wallet
-  // (Reed, 2026-11-28; docs/onboarding.md "The Starter Wallet"). It is named a
-  // starter wallet everywhere, and what it cannot do is said before it is made.
+  // ⚠️ A STANDALONE WALLET COMES FIRST, OPEN; THE STARTER WALLET IS FOLDED
+  // UNDER IT (Reed, 2026-11-29, reversing 2026-11-28's order after trying it
+  // on his phone). A standalone wallet works with every app; the starter
+  // wallet lives in this site. Never "a wallet of your own": the starter
+  // wallet is theirs too. What the starter cannot do is said before it is made.
   const renderWallet = () => (
     <div className="space-y-4">
       {progress()}
       <div className="space-y-1.5">
         <h2 className={headingClass}>Connect a Wallet</h2>
         <p className={leadClass}>
-          Boosts are paid from a Lightning wallet. Start with a starter wallet here, or connect one of your own.
+          Boosts are paid from a Lightning wallet. A standalone wallet is best: it works with every app you use.
         </p>
       </div>
 
@@ -1036,38 +1017,47 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       ) : (
         <>
           <section className="rounded-xl border border-[var(--brand,#00aff0)] bg-[var(--modal-field,#ffffff)] p-4 space-y-3">
-            <p className="text-sm font-semibold text-[var(--ink,#0f2733)]">Starter Wallet</p>
-            {usingStarter ? (
-              <StarterWalletPanel pubkey={account?.pubkey} purpose="fund" />
-            ) : (
-              <>
-                {checkList([
-                  'Ready in seconds, inside OnlyBoosts. Your backup sheet recovers it.',
-                  'Pays most splits. A split sent to a node address needs a wallet of your own.',
-                  'Move your sats to a wallet of your own whenever you are ready.',
-                ])}
-                {starter.starterAvailable() ? (
-                  <button type="button" onClick={makeStarterHere} disabled={starterBusy || walletBusy} className={primaryClass}>
-                    {starterBusy ? 'Opening your starter wallet…' : 'Make a starter wallet'}
-                  </button>
-                ) : (
-                  <p className="text-xs text-[var(--muted,#5a7488)]">The starter wallet does not work in Firefox yet. Connect a wallet of your own below, or make one later in another browser.</p>
-                )}
-              </>
+            <p className="text-sm font-semibold text-[var(--ink,#0f2733)]">Connect a Standalone Wallet</p>
+            {usingStarter && (
+              <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
+                Connecting one replaces the starter wallet; its sats can be moved across after.
+              </p>
             )}
+            {ownWalletForm()}
           </section>
 
           <div className="space-y-2">
             <button
               type="button"
-              onClick={() => setOwnWalletOpen((v) => !v)}
-              aria-expanded={ownWalletOpen}
+              onClick={() => setStarterOpen((v) => !v)}
+              aria-expanded={starterOpen || usingStarter}
               className="w-full flex items-center justify-between gap-2 py-2.5 px-4 rounded-lg bg-transparent border border-[var(--modal-line,#b9d4e6)] text-sm text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
             >
-              <span>{usingStarter ? 'Use a wallet of your own instead' : 'Connect a wallet of your own'}</span>
-              {chevron(ownWalletOpen)}
+              <span>{usingStarter ? 'Your starter wallet' : 'No wallet yet: use a starter wallet'}</span>
+              {chevron(starterOpen || usingStarter)}
             </button>
-            {ownWalletOpen && ownWalletForm()}
+            {(starterOpen || usingStarter) && (
+              <div className="rounded-lg border border-[var(--modal-line,#b9d4e6)] p-3 space-y-3">
+                {usingStarter ? (
+                  <StarterWalletPanel pubkey={account?.pubkey} purpose="fund" />
+                ) : (
+                  <>
+                    {checkList([
+                      'Ready in seconds, inside OnlyBoosts. Your backup sheet recovers it.',
+                      'Pays most splits. A split sent to a node address needs your own node, or Alby Hub.',
+                      'Move your sats to a standalone wallet whenever you are ready.',
+                    ])}
+                    {starter.starterAvailable() ? (
+                      <button type="button" onClick={makeStarterHere} disabled={starterBusy || walletBusy} className={secondaryClass}>
+                        {starterBusy ? 'Opening your starter wallet…' : 'Make a starter wallet'}
+                      </button>
+                    ) : (
+                      <p className="text-xs text-[var(--muted,#5a7488)]">The starter wallet does not work in Firefox yet. Connect a standalone wallet above, or make one later in another browser.</p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </>
       )}

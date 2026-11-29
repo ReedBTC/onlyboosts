@@ -1904,8 +1904,8 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                 {unreachableLegs.length > 0 && (
                   <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] px-3 py-2">
                     {unreachableLegs.length === recipients.length
-                      ? 'Your wallet can\u2019t pay these splits: they all go to node addresses, which need a wallet that can keysend, such as Alby Hub. Nothing would be sent.'
-                      : `Your wallet can\u2019t pay ${unreachableLegs.length} of ${recipients.length} splits (${unreachableShare >= 0.995 ? 99 : Math.max(1, Math.round(unreachableShare * 100))}% of this boost): they go to node addresses, which need a wallet that can keysend, such as Alby Hub. The rest will be sent.`}
+                      ? 'Your wallet can\u2019t pay these splits: they all go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. Nothing would be sent.'
+                      : `Your wallet can\u2019t pay ${unreachableLegs.length} of ${recipients.length} splits (${unreachableShare >= 0.995 ? 99 : Math.max(1, Math.round(unreachableShare * 100))}% of this boost): they go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. The rest will be sent.`}
                   </p>
                 )}
 

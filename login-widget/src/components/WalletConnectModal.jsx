@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import * as wallet from '../lib/wallet.js'
 import * as starter from '../lib/starterWallet.js'
 import StarterWalletPanel from './StarterWalletPanel.jsx'
+import { WalletsDrawer } from './AppRows.jsx'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { scrubSecrets } from '../lib/utils.js'
@@ -183,6 +184,7 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
                 purpose="move"
                 invoicer={wallet.receivingInvoicer()}
                 destinationLabel={newWalletName}
+                onDiscarded={() => setTimeout(requestClose, 1800)}
               />
               <button
                 type="button"
@@ -301,7 +303,7 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
                   restatement of the storage rule, which the box above
                   makes for a signed-out reader. */}
               <p className="mt-1.5 text-[10px] text-[var(--muted,#5a7488)] leading-snug">
-                From Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect.{' '}
+                Any wallet with Nostr Wallet Connect.{' '}
                 {user ? 'Encrypted before saving.' : 'Never written to storage.'}
               </p>
             </div>
@@ -318,6 +320,8 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
               {connecting ? 'Connecting…' : 'Connect via NWC'}
             </button>
 
+            <WalletsDrawer />
+
             {/* The starter wallet (docs/onboarding.md), for an account with no
                 wallet running: open the one saved on Nostr, reopen a retired
                 one, or make one. An account created here is a newcomer and
@@ -333,8 +337,8 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
                     : starterSnap.state === 'retired'
                       ? 'Your starter wallet is still here; reopen it to boost from it again.'
                       : localAccount
-                        ? 'A starter wallet lives in OnlyBoosts and is ready in seconds. It pays most splits; a split sent to a node address needs a wallet of your own.'
-                        : 'A wallet of your own is better: it pays every split and stays yours wherever you boost. A starter wallet lives in OnlyBoosts and will do for getting going.'}
+                        ? 'A starter wallet lives in OnlyBoosts and is ready in seconds. It pays most splits; a split sent to a node address needs your own node, or Alby Hub.'
+                        : 'A standalone wallet is better: it works with every app you use, not just this site. A starter wallet lives in OnlyBoosts and will do for getting going.'}
                 </p>
                 {starter.starterAvailable() ? (
                   <button

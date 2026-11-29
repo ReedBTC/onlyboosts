@@ -26,7 +26,7 @@ const noteClass = 'text-xs text-[var(--muted,#5a7488)] leading-relaxed'
 
 const fmtSats = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '…')
 
-export default function StarterWalletPanel({ pubkey, purpose = 'manage', destinationLabel = '', invoicer = null, onMoved }) {
+export default function StarterWalletPanel({ pubkey, purpose = 'manage', destinationLabel = '', invoicer = null, onMoved, onDiscarded }) {
   const [st, setSt] = useState(() => starter.getStatus())
   const [openError, setOpenError] = useState('')
   const [amount, setAmount] = useState('')
@@ -40,6 +40,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
   const [moveError, setMoveError] = useState('')
   const [moveResult, setMoveResult] = useState(null)    // { sentSats, feeSats, leftover }
   const [words, setWords] = useState('')
+  const [discarded, setDiscarded] = useState(false)
   const pollRef = useRef(null)
 
   useEffect(() => starter.onChange(setSt), [])
@@ -69,7 +70,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
     setReceiveBusy(true)
     try {
       const r = await starter.receiveInvoice(amount)
-      setReceive(r)
+      setReceive({ ...r, amount: Math.floor(Number(amount)) })
       setReceived(false)
     } catch (e) {
       setReceiveError(e?.message || 'The wallet did not return an invoice. Try again.')
@@ -123,7 +124,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
   const nudge = () => starter.shouldNudge(st.balance) && purpose !== 'move' && (
     <p className="text-xs text-[var(--ink,#0f2733)] leading-relaxed rounded-lg border border-[var(--brand,#00aff0)] bg-[var(--brand-tint,rgba(0,175,240,0.12))] px-3 py-2">
       <strong className="font-semibold">Time to move these sats.</strong>{' '}
-      A starter wallet is for getting going; a balance this size belongs in a wallet of your own.
+      A starter wallet is for getting going; a balance this size belongs in a standalone wallet.
     </p>
   )
 
@@ -146,6 +147,17 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
             {receiveBusy ? 'One moment…' : 'Get invoice'}
           </button>
         </div>
+      ) : received ? (
+        // Paid: the invoice gives way to a check you cannot miss (Reed,
+        // 2026-11-29: a small green line under a QR still on screen was not
+        // enough to tell it had arrived).
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-[var(--ok,#0b7a4b)] bg-[var(--modal-field,#ffffff)] px-3 py-5 text-center" role="status">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-[var(--ok,#0b7a4b)]">
+            <circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6.5" />
+          </svg>
+          <p className="text-sm font-semibold text-[var(--ok,#0b7a4b)]">Received {fmtSats(receive.amount)} sats</p>
+          <button type="button" onClick={() => { setReceive(null); setReceived(false); setAmount('') }} className={ghostClass}>Add more</button>
+        </div>
       ) : (
         <div className="space-y-2">
           <div className="flex flex-col items-center gap-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-field,#ffffff)] p-3">
@@ -156,9 +168,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
             <button type="button" onClick={copyInvoice} className={`${ghostClass} flex-1`}>{copied ? 'Copied' : 'Copy invoice'}</button>
             <button type="button" onClick={() => { setReceive(null); setReceived(false) }} className={ghostClass}>New amount</button>
           </div>
-          <p className={received ? 'text-xs text-[var(--ok,#0b7a4b)]' : noteClass}>
-            {received ? 'Received. The balance above updates in a moment.' : 'Pay it from any Lightning wallet. Waiting for the payment…'}
-          </p>
+          <p className={noteClass}>Pay it from any Lightning wallet. Waiting for the payment…</p>
         </div>
       )}
       {receiveError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{receiveError}</p>}
@@ -200,6 +210,19 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
         </p>
       )}
       {moveError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{moveError}</p>}
+      {/* Reed, 2026-11-29: three sats no fee can move are stuck for good, so
+          leaving them is a choice the panel offers. They stay in the wallet,
+          which stays saved on Nostr; only the leftover line goes. */}
+      {purpose === 'move' && st.open && (starter.tooSmallToMove(st.balance) || /would not cover the network fee/.test(moveError)) && (
+        <div className="rounded-lg border border-[var(--modal-line,#b9d4e6)] px-3 py-2.5 space-y-2">
+          <p className="text-xs text-[var(--ink,#0f2733)] leading-relaxed">
+            {fmtSats(st.balance)} sats is less than the fee to move it.
+          </p>
+          <button type="button" onClick={() => { starter.discardLeftover(pubkey); setDiscarded(true); onDiscarded?.() }} className={ghostClass}>
+            Leave these {fmtSats(st.balance)} sats behind
+          </button>
+        </div>
+      )}
       <p className={noteClass}>Each payment from the starter wallet costs about 0.25% plus a few sats to route it.</p>
     </div>
   )
@@ -228,6 +251,14 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
       )}
     </div>
   )
+
+  if (discarded) {
+    return (
+      <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed" role="status">
+        Left behind. The starter wallet keeps them, saved on Nostr, and your account menu no longer counts them.
+      </p>
+    )
+  }
 
   return (
     <div className="space-y-4">

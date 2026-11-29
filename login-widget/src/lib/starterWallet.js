@@ -455,6 +455,24 @@ export async function recordLeftover(pk) {
   if (Number.isFinite(left)) { writeDevice(pk, { ...rec, leftover: left }); notify() }
 }
 
+/**
+ * Leave what is left behind (Reed, 2026-11-29: three sats no fee can move).
+ * The sats stay in the wallet, which stays saved and retired on Nostr and
+ * reopens like any retired one; only this device's leftover line goes.
+ */
+export function discardLeftover(pk) {
+  if (!pk || pk !== owner) return
+  const rec = readDevice(pk)
+  if (rec?.state !== 'retired') return
+  writeDevice(pk, { ...rec, leftover: 0, discarded: Number.isFinite(balance) ? balance : (rec.leftover ?? null) })
+  close()
+}
+
+/** Too little to move: the first guess at the fee already takes it all. */
+export function tooSmallToMove(b = balance) {
+  return Number.isFinite(b) && b > 0 && b - guessFee(b) < 1
+}
+
 export function close() {
   const h = handle
   handle = null

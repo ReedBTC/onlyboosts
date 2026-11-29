@@ -446,10 +446,18 @@ await test('the sign-up ends on a wallet step, after the backup and before the f
   const step = src.slice(src.indexOf('const walletSaved = '), src.indexOf('const renderDone = () => ('))
   assert.match(step, /connectNwcHere/)
   assert.match(step, /setStep\('done'\)/, 'the wallet step can always be skipped')
-  // The starter wallet is offered first, and says what it cannot do before it is made.
-  assert.ok(step.indexOf('Starter Wallet') < step.indexOf('Connect a wallet of your own'))
-  assert.match(step, /A split sent to a node address needs a wallet of your own/)
+  // A standalone wallet comes first and open; the starter wallet is folded
+  // under it and says what it cannot do before it is made (Reed, 2026-11-29).
+  const render = step.slice(step.indexOf('const renderWallet = () => ('))
+  assert.ok(render.indexOf('Connect a Standalone Wallet') > 0 && render.indexOf('Connect a Standalone Wallet') < render.indexOf('use a starter wallet'))
+  assert.match(src, /const \[starterOpen, setStarterOpen\] = useState\(false\)/, 'the starter wallet starts folded')
+  assert.match(step, /A split sent to a node address needs your own node, or Alby Hub/)
   assert.match(step, /starter\.starterAvailable\(\)/, 'Firefox is told, not tried')
+  // Never "a wallet of your own": the starter wallet is theirs too.
+  for (const f of ['OnboardingModal.jsx', 'WalletConnectModal.jsx', 'StarterWalletModal.jsx', 'StarterWalletPanel.jsx', 'IdentityDropdown.jsx']) {
+    const code = read(`login-widget/src/components/${f}`).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '')
+    assert.doesNotMatch(code, /wallet of your own/i, f)
+  }
   assert.match(src, /wallet\.connectNwc\(trimmed, account\?\.user \|\| null\)/, 'the connection is saved to the new account')
 })
 

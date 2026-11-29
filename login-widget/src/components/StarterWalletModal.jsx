@@ -49,13 +49,13 @@ export default function StarterWalletModal({ pubkey, purpose = 'manage', onClose
             {purpose === 'manage' && (
               <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
                 A wallet built into OnlyBoosts for getting going. It pays most splits; a split sent to a node
-                address needs a wallet of your own.
+                address needs your own node, or Alby Hub. A standalone wallet works with every app you use.
               </p>
             )}
-            <StarterWalletPanel pubkey={pubkey} purpose={purpose} invoicer={invoicer} destinationLabel={destination} />
+            <StarterWalletPanel pubkey={pubkey} purpose={purpose} invoicer={invoicer} destinationLabel={destination} onDiscarded={() => setTimeout(requestClose, 1800)} />
             {purpose === 'manage' && onConnectOwn && (
               <div className="pt-4 border-t border-[var(--modal-line,#b9d4e6)] space-y-2">
-                <p className="text-xs font-semibold text-[var(--ink,#0f2733)]">Switch to Your Own Wallet</p>
+                <p className="text-xs font-semibold text-[var(--ink,#0f2733)]">Switch to a Standalone Wallet</p>
                 <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
                   Connect it and the starter wallet stops paying; you can then move its sats across in one step.
                 </p>
@@ -64,7 +64,7 @@ export default function StarterWalletModal({ pubkey, purpose = 'manage', onClose
                   onClick={() => { requestClose(); onConnectOwn() }}
                   className="w-full py-2.5 px-4 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] text-[var(--brand-dd,#0a6fa8)] text-sm font-semibold transition-colors border border-[var(--brand,#00aff0)]"
                 >
-                  Connect your own wallet
+                  Connect a standalone wallet
                 </button>
               </div>
             )}

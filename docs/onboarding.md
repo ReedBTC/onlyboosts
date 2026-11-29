@@ -86,14 +86,24 @@ carries the name. Five steps.
    press away because most signer apps ask for it.
 
 6. **Connect a Wallet.** A newcomer is here to boost, and a boost needs a
-   wallet (Reed, 2026-11-28). The browser extension when there is one, a
-   Nostr Wallet Connect string otherwise, through the same `wallet.js` facade
-   as the account menu; the new account's signer is already on the NDK, so
-   the connection is encrypted to the account and kept like any other. Under
-   it, **Getting a Wallet**: Alby Hub under "Pays Every Split" (it keysends),
+   wallet (Reed, 2026-11-28). **First and open, in the accent-bordered box:
+   Connect a Standalone Wallet** (Reed, 2026-11-29, after trying it on his
+   phone): the browser extension when there is one, a Nostr Wallet Connect
+   string otherwise, through the same `wallet.js` facade as the account menu
+   (the new account's signer is already on the NDK, so the connection is
+   encrypted to the account and kept like any other), and **Wallets you can
+   connect**, a full-width row with a strip of their icons (`AppRows.jsx`,
+   also in Connect Wallet): Alby Hub under "Pays Every Split" (it keysends),
    and Primal, Rizful, Coinos, Minibits and Cashu.me under "Quick to Start",
-   which "may not pay a split sent to a node address". Skippable; Back returns
-   to the backup step, and skipping the backup still lands here.
+   which "may not pay a split sent to a node address". **Folded under it: the
+   starter wallet** (below). Skippable; Back returns to the backup step, and
+   skipping the backup still lands here.
+
+   **The words: "standalone wallet", never "a wallet of your own"** (Reed): the
+   starter wallet is the member's own too. What makes the other kind better is
+   that it works with every app, Minibits included, where the starter wallet
+   lives in this site. Paying every split is a separate claim, made only of
+   one's own node or Alby Hub.
 
 Then **Your Nostr Account Is Ready**: two checked lines (the boosts go out
 under this account; it logs in to other apps that support Nostr; Reed asked
@@ -277,10 +287,11 @@ with "Back up first" when there is no backup.
 
 ## The Starter Wallet
 
-A Spark wallet this site opens for any signed-in account: offered first on
-the onboarding's wallet step, and in the Connect Wallet modal, plainly for an
-account created here and after "a wallet of your own is better" for anyone
-else (Reed, 2026-11-29: "available, but discouraged"). Built 2026-11-28/29
+A Spark wallet this site opens for any signed-in account: folded under the
+standalone wallet on the onboarding's wallet step, and in the Connect Wallet
+modal, plainly for an account created here and after "a standalone wallet is
+better: it works with every app you use" for anyone else (Reed, 2026-11-29:
+"available, but discouraged"). Built 2026-11-28/29
 (`lib/starterWallet.js`, `lib/nostrSelf.js`, `src/spark-entry.js`,
 `components/StarterWalletPanel.jsx`, `StarterWalletModal.jsx`). Reed's
 decisions:
@@ -311,7 +322,7 @@ decisions:
 - **Saved on Nostr, never "on Boost Me Bitch"** (Reed, 2026-11-29): the
   account is where it lives, and any app following BMB's lead may write it.
 - **Named a starter wallet throughout**: for getting going, with a move to a
-  wallet of one's own expected. A nudge to move the sats appears at **35,000
+  standalone wallet expected. A nudge to move the sats appears at **35,000
   sats**; nothing is capped.
 - **Not in Firefox**, accepted: one of Spark's three operators
   (`2.spark.flashnet.xyz`) sends a CORS header Firefox refuses (BMB #304).
@@ -335,12 +346,17 @@ downloads it again after a deploy; a name hashed from the chunk's own content
 would spare that, and is the step to take if it starts to matter. In headless Chromium against the live
 operators it opened a fresh wallet in 1.3 s and returned a mainnet invoice.
 
-**What the wallet does**: open or make it (the words above, marked active, the
-retired tag cleared), add sats (an invoice and its QR, polled until paid), move sats out
+**What the wallet does**: open or make it (the words above, marked active,
+the retired tag cleared); add sats (an invoice and its QR, polled until paid,
+then a large check and "Received N sats" in its place, since Reed found the
+small line under a QR still on screen too easy to miss); move sats out
 (everything to the wallet that now pays, through NWC `make_invoice` or WebLN
-`makeInvoice`; or to a pasted Lightning address; or pay a pasted invoice),
-show the 12 words on a press, and the nudge at 35,000 sats in the panel and
-the account menu.
+`makeInvoice`; or to a pasted Lightning address; or pay a pasted invoice);
+leave a leftover behind (a balance less than the fee to move it offers "Leave
+these N sats behind", which drops the account menu's line and leaves the sats
+in the wallet, still saved on Nostr; Reed, 2026-11-29, after three sats would
+not move); show the 12 words on a press; and the nudge at 35,000 sats in the
+panel and the account menu.
 
 ### Replacing It Without It Coming Back
 
@@ -381,7 +397,7 @@ on that device it pays. The rules here:
    this same `["status","retired"]` tag on the backup, written when a Spark
    wallet is replaced or disconnected and honoured at login.
 
-Connecting a wallet of one's own retires an active starter wallet inside
+Connecting a standalone wallet retires an active starter wallet inside
 `wallet.connectNwc` / `connectWebln`, and the Connect Wallet modal then shows
 the move screen instead of closing. "Disconnect wallet" on the starter wallet
 retires it the same way. A retired one opened in the background reads its
