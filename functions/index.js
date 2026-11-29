@@ -2,8 +2,9 @@
 //
 // Since 2026-10-17 (Reed's call, the Rotten Tomatoes model): the front door
 // is a page of rails. Since 2026-11-29 it opens on three slots, podcasts,
-// songs and artists, each the weekly chart once that chart fills a rail and
-// the last 7 days until then, then the #40HPW week, then the personal rails. The feed experience that was `/` is `/charts` now
+// songs and artists, each last week's final chart all of Monday and this
+// week's from Tuesday once it fills a rail, then the #40HPW week, then the
+// personal rails. The feed experience that was `/` is `/charts` now
 // (functions/_shared/charts-page.js) and every hash it had forwards there.
 //
 // ⚠️ THE PAGE IS STILL index.html. This Function does not build a homepage;
@@ -56,11 +57,11 @@
 // so this is a handful of queries per colo per two minutes, not per visitor.
 import { weekBoard } from "./api/v1/charts/[[path]].js";
 import { weeklyChart } from "./_shared/week-charts.js";
+import { prevWeek, weekDateString } from "../assets/js/pacific-week.js";
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
 import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
-import { readParams as publisherParams, globalPublishers } from "./api/v1/publishers.js";
 import { hoursBoard } from "./api/v1/members/hours.js";
-import { railListHtml, tileHtml, showTile, albumTile, episodeTile, memberTile, langRailHtml, weekRailHtml, weekRailMode } from "../assets/js/rail-tile.js";
+import { railListHtml, tileHtml, showTile, albumTile, episodeTile, memberTile, langRailHtml, weekRailHtml, weekRailMode, WEEK_RAILS } from "../assets/js/rail-tile.js";
 import { languageName } from "../assets/js/lang-name.js";
 import { showPageHref } from "../assets/js/show-link.js";
 import { heroHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from "../assets/js/hero.js";
@@ -85,14 +86,6 @@ async function rankedEpisodes(env, query) {
   if (p.error) throw new Error(p.error);
   const res = await globalEpisodes(env, p);
   return res?.episodes || res?.items || [];
-}
-
-async function rankedPublishers(env, query) {
-  const u = new URL("https://ob.invalid/api/v1/publishers?" + query);
-  const p = publisherParams(u);
-  if (p.error) throw new Error(p.error);
-  const { publishers } = await globalPublishers(env, p);
-  return publishers || [];
 }
 
 /** A rail's answer: its HTML and, for the hero, its first row as a slide
@@ -287,32 +280,30 @@ async function langRail(env, ctx, n) {
   return rail(langRailHtml(n, one.lang, one.rows), lead);
 }
 
-/* ── THE HEAD OF THE PAGE: three slots, each the weekly chart or the last 7
-   days (Reed's call, 2026-11-29; the rule is WEEK_RAILS in rail-tile.js).
-   The board is asked first; a board short of a full rail costs one more
-   query, the ranked endpoint over `range=1w`, which is what the slot's
-   heading then links. The podcast and song slots lead a hero slide in
-   either mode, the artist slot none. ──── */
-const WEEK_SOURCES = {
-  "chart-shows":   { kind: "shows",   last: (env) => rankedPodcasts(env, `not_medium=music&sort=chart&range=1w&limit=${TILES}`) },
-  "chart-songs":   { kind: "songs",   last: (env) => rankedEpisodes(env, `medium=music&sort=chart&range=1w&limit=${TILES}`) },
-  "chart-artists": { kind: "artists", last: (env) => rankedPublishers(env, `sort=chart&range=1w&limit=${TILES}`) },
-};
-export async function weekRail(env, key) {
-  const src = WEEK_SOURCES[key];
-  const { body } = await weekBoard(env, { kind: src.kind, limit: TILES });
-  const mode = weekRailMode(body.rows);
-  const rows = mode === "chart" ? body.rows : await src.last(env);
-  return rail(weekRailHtml(key, mode, rows), rows[0] && weekSlide(key, mode, rows[0]));
+/* ── THE HEAD OF THE PAGE: three slots, each this week's board or last
+   week's final one (Reed's call, 2026-11-29; the rule is weekRailMode in
+   rail-tile.js: last week's all of Monday, Pacific, and until this week's
+   fills a rail). The live board is asked first; a slot showing last week
+   costs one more board query. The podcast and song slots lead a hero
+   slide in either mode, the artist slot none. `ctx.now` is the tests'
+   clock; the live week itself is weekBoard's. ──── */
+export async function weekRail(env, key, ctx) {
+  const { kind } = WEEK_RAILS[key];
+  const now = ctx?.now ?? Math.floor(Date.now() / 1000);
+  const live = (await weekBoard(env, { kind, limit: TILES })).body;
+  const mode = weekRailMode(now, live.rows);
+  const b = mode === "chart" ? live
+    : (await weekBoard(env, { kind, week: weekDateString(prevWeek(live.week_start)), limit: TILES })).body;
+  return rail(weekRailHtml(key, mode, b.rows, b.week_start), b.rows[0] && weekSlide(key, mode, b.rows[0]));
 }
 
 export const RAILS = {
-  /* THE HEAD: the weekly chart once it fills a rail, the last 7 days until
-     then (Reed's call, 2026-11-29; it was both, the last 7 days first, from
-     2026-11-23). */
-  "chart-shows":   (env) => weekRail(env, "chart-shows"),
-  "chart-songs":   (env) => weekRail(env, "chart-songs"),
-  "chart-artists": (env) => weekRail(env, "chart-artists"),
+  /* THE HEAD: this week's chart from Tuesday once it fills a rail, last
+     week's final chart until then (Reed's call, 2026-11-29; from
+     2026-11-23 the last 7 days' podcasts and songs sat above all three). */
+  "chart-shows":   (env, ctx) => weekRail(env, "chart-shows", ctx),
+  "chart-songs":   (env, ctx) => weekRail(env, "chart-songs", ctx),
+  "chart-artists": (env, ctx) => weekRail(env, "chart-artists", ctx),
   "albums-month": async (env) => {
     const rows = await rankedPodcasts(env, `medium=music&sort=chart&range=1m&limit=${TILES}`);
     return rail(railListHtml(rows.map(albumTile), { empty: "No albums boosted yet this month." }),

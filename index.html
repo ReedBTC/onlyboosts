@@ -74,14 +74,14 @@
   <meta name="twitter:card" content="summary_large_image" />
 
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v340" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v340" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v341" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v341" />
   <!-- The boost rows at the foot are the detail pages' rows and wear their
        sheets: the card, the thread chrome and the reaction bar. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v340" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v341" />
   <!-- theme.css last among the shared sheets: the palette, the fonts, and
        the base body/a/img rules every shared stylesheet reads off :root. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v340" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v341" />
 </head>
 <body>
 
@@ -409,8 +409,8 @@
      and songs, then the three weekly charts and #40HPW; Top Albums This
      Month sits above New and Noteworthy, and Top Songs This Week moved up
      to be the second rail. Since 2026-11-29 the two last-week rails are
-     gone and the three weekly charts open the page, each showing the last
-     7 days until its chart fills a rail. -->
+     gone and the three weekly charts open the page, each showing last
+     week's final chart on Monday and until this week's fills a rail. -->
 <main class="discover" id="discover">
 
   <!-- THE FEATURED CAROUSEL (Reed's call, 2026-10-19): one slide per generic
@@ -420,10 +420,11 @@
        assets/js/discover.js builds what it can from the rails it fetches. -->
   <!--OB:HERO--><!--/OB:HERO-->
 
-  <!-- ⚠️ THE HEAD IS THREE SLOTS (Reed's call, 2026-11-29): each is its
-       weekly chart once the chart fills a rail (ten rows) and the same
-       subject over the last 7 days until then, so a Monday morning never
-       opens on an empty rail and the head never repeats itself. The marker
+  <!-- ⚠️ THE HEAD IS THREE SLOTS (Reed's call, 2026-11-29): each is last
+       week's final chart all of Monday, Pacific, and this week's chart from
+       Tuesday once it fills a rail (ten rows), so a Monday visitor sees
+       where the week landed, no slot opens near empty, and the head never
+       repeats itself. The marker
        pair wraps the heading too, since the heading says which; the words
        are WEEK_RAILS in assets/js/rail-tile.js, and what sits between the
        markers here is the no-script and edge-failure state. -->
@@ -861,12 +862,12 @@
 <!-- FOOTER:END -->
 
 <!-- Lazy widget bootstrap (Donate + identity slot) -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v340"></script>
-<script src="/assets/js/sw-register.js?v=ob-v340" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v340" defer></script>
-<script src="/assets/js/nav.js?v=ob-v340" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v341"></script>
+<script src="/assets/js/sw-register.js?v=ob-v341" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v341" defer></script>
+<script src="/assets/js/nav.js?v=ob-v341" defer></script>
 <!-- The verbs: artwork fallback, the rails the edge could not fill, and the
      personal rails for a signed-in member. -->
-<script type="module" src="/assets/js/discover.js?v=ob-v340"></script>
+<script type="module" src="/assets/js/discover.js?v=ob-v341"></script>
 </body>
 </html>

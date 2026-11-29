@@ -11,11 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain } from './cover-art.js?v=ob-v340'
-import { rankLabel } from './rank.js?v=ob-v340'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v340'
-import { boosterPageHref } from './booster-link.js?v=ob-v340'
-import { languageName } from './lang-name.js?v=ob-v340'
+import { coverChain } from './cover-art.js?v=ob-v341'
+import { rankLabel } from './rank.js?v=ob-v341'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v341'
+import { boosterPageHref } from './booster-link.js?v=ob-v341'
+import { languageName } from './lang-name.js?v=ob-v341'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v341'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -288,43 +289,59 @@ export function langRailHtml(n, lang, rows) {
     `<div class="rail-track">${railListHtml(rows.map(showTile), { empty: `No ${languageName(lang)}-language podcasts boosted this year.` })}</div>`
 }
 
-/* ── THE HEAD OF THE HOMEPAGE: THREE SLOTS, EACH THE WEEKLY CHART OR THE LAST
- * 7 DAYS (Reed's call, 2026-11-29). From 2026-11-23 the page opened on the
- * last 7 days' podcasts and songs and then the three weekly charts, so the
- * first four rails mostly repeated each other: the last 7 days were there
- * because on a Monday morning the Pacific week has two rows or none. Now
- * each slot shows its weekly chart once that chart has a full rail
- * (`WEEK_RAIL_MIN`, ten rows) and the same subject over the last 7 days
- * until then; the heading, its link and the hero's eyebrow say which. The
- * rows only grow inside a week, so a slot flips once, Monday or Tuesday for
- * podcasts and up to Thursday for artists in a thin week (measured
- * 2026-11-29 over four weeks). The marker pair wraps the heading, as the
- * language slots' does, and `data-window` on the h2 is the mode the
- * browser's rank explainer reads. ── */
+/* ── THE HEAD OF THE HOMEPAGE: THREE SLOTS, EACH THIS WEEK'S CHART OR LAST
+ * WEEK'S FINAL ONE (Reed's call, 2026-11-29). From 2026-11-23 the page
+ * opened on the last 7 days' podcasts and songs above the three weekly
+ * charts, and the first four rails mostly repeated each other; the last 7
+ * days were there because on a Monday morning the Pacific week has two rows
+ * or none. Now each slot is a weekly board, the same one /charts shows:
+ * all of Monday (Pacific) it is LAST WEEK'S FINAL CHART, for the visitor
+ * who comes to see where the week landed, and from Tuesday it is this
+ * week's, once this week's holds a full rail (`WEEK_RAIL_MIN`). The second
+ * condition matters for music: measured 2026-11-29 over the four weeks from
+ * 2026-10-26, at Tuesday 00:00 the song board held 1 to 9 rows and the
+ * artist board 1 to 8, and in two of the four weeks neither reached ten
+ * before Wednesday night. A slot flips once a week and its heading says
+ * which week it is. The marker pair wraps the heading, as the language
+ * slots' does, and `data-window` on the h2 is the mode the browser's rank
+ * explainer reads. No clock is read here: the caller passes `nowSec`. ── */
 export const WEEK_RAIL_MIN = 10
 export const WEEK_RAILS = {
-  'chart-shows': {
-    chart: { title: 'OnlyBoosts Weekly Podcast Chart', href: '/charts#podcasts', more: 'See the weekly charts →', eyebrow: '#1 Podcast This Week', empty: 'No podcasts boosted yet this week.', tile: showTile },
-    last: { title: 'Top Podcasts of the Last Week', href: '/podcasts/shows?range=1w', more: 'View the chart →', eyebrow: '#1 Podcast of the Last Week', empty: 'No podcasts boosted in the last week.', tile: showTile },
-  },
-  'chart-songs': {
-    chart: { title: 'OnlyBoosts Weekly Song Chart', href: '/charts#songs', more: 'See the weekly charts →', eyebrow: '#1 Song This Week', empty: 'No songs boosted yet this week.', tile: chartSongTile },
-    last: { title: 'Top Songs of the Last Week', href: '/music/songs?range=1w', more: 'View the chart →', eyebrow: '#1 Song of the Last Week', empty: 'No songs boosted in the last week.', tile: (r, i) => episodeTile(r, i, '🎵') },
-  },
-  'chart-artists': {
-    chart: { title: 'OnlyBoosts Weekly Artist Chart', href: '/charts#artists', more: 'See the weekly charts →', eyebrow: '#1 Artist This Week', empty: 'No artists boosted yet this week.', tile: artistTile },
-    last: { title: 'Top Artists of the Last Week', href: '/music/artists?range=1w', more: 'View the chart →', eyebrow: '#1 Artist of the Last Week', empty: 'No artists boosted in the last week.', tile: artistTile },
-  },
+  'chart-shows': { kind: 'shows', noun: 'Podcast', plural: 'podcasts', hash: '#podcasts', tile: showTile },
+  'chart-songs': { kind: 'songs', noun: 'Song', plural: 'songs', hash: '#songs', tile: chartSongTile },
+  'chart-artists': { kind: 'artists', noun: 'Artist', plural: 'artists', hash: '#artists', tile: artistTile },
 }
-/** 'chart' once the week's board fills a rail, 'last' until then. */
-export function weekRailMode(chartRows) {
-  return (chartRows?.length || 0) >= WEEK_RAIL_MIN ? 'chart' : 'last'
+/** 'final' (last week's board) all of Monday, Pacific, and until this
+ *  week's board fills a rail; 'chart' (this week's) after that. */
+export function weekRailMode(nowSec, liveRows) {
+  const t = Number(nowSec)
+  const monday = t - pacificWeekStart(t) < 86400
+  return !monday && (liveRows?.length || 0) >= WEEK_RAIL_MIN ? 'chart' : 'final'
 }
-/** One slot, head and track: `rows` are the weekly board's in 'chart' mode
- *  and the ranked endpoint's over `range=1w` in 'last'. */
-export function weekRailHtml(key, mode, rows) {
-  const m = WEEK_RAILS[key][mode]
-  return `<div class="rail-head"><h2 id="rail-${esc(key)}" data-window="${esc(mode)}"><a href="${esc(m.href)}">${esc(m.title)}</a></h2>` +
-    `<a class="rail-more" href="${esc(m.href)}">${esc(m.more)}</a></div>` +
-    `<div class="rail-track">${railListHtml(rows.slice(0, WEEK_RAIL_MIN).map(m.tile), { empty: m.empty })}</div>`
+export function weekRailTitle(key, mode) {
+  const n = WEEK_RAILS[key].noun
+  return mode === 'chart' ? `OnlyBoosts Weekly ${n} Chart` : `Last Week's ${n} Chart`
+}
+export function weekRailEyebrow(key, mode) {
+  return `#1 ${WEEK_RAILS[key].noun} ${mode === 'chart' ? 'This Week' : 'Last Week'}`
+}
+/* "Nov 23 to Nov 29, 2026", chart-board.js's weekSpan restated (that module
+   imports this one). en-US in UTC: a Pacific Monday's UTC date is the same
+   day, Pacific being behind UTC; `+ 6 days` is Sunday under either offset. */
+function weekSpanOf(ws) {
+  const opts = { month: 'short', day: 'numeric', timeZone: 'UTC' }
+  const end = Number(ws) + 6 * 86400
+  const a = new Date(Number(ws) * 1000).toLocaleDateString('en-US', opts)
+  const b = new Date(end * 1000).toLocaleDateString('en-US', opts)
+  return `${a} to ${b}, ${new Date(end * 1000).toLocaleDateString('en-US', { year: 'numeric', timeZone: 'UTC' })}`
+}
+/** One slot, head and track, from the board for the week `weekStart`. */
+export function weekRailHtml(key, mode, rows, weekStart) {
+  const r = WEEK_RAILS[key]
+  const href = `/charts${r.hash}`
+  const more = `<a class="rail-more" href="${esc(href)}">See the weekly charts →</a>`
+  const head = `<div class="rail-head"><h2 id="rail-${esc(key)}" data-window="${esc(mode)}"><a href="${esc(href)}">${esc(weekRailTitle(key, mode))}</a></h2>` +
+    (mode === 'chart' || !weekStart ? more : `<span class="rail-sub">Final, ${esc(weekSpanOf(weekStart))} · ${more}</span>`) + `</div>`
+  const empty = mode === 'chart' ? `No ${r.plural} boosted yet this week.` : `No ${r.plural} were boosted last week.`
+  return head + `<div class="rail-track">${railListHtml((rows || []).slice(0, WEEK_RAIL_MIN).map(r.tile), { empty })}</div>`
 }

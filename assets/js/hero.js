@@ -26,11 +26,11 @@
  * episode or song), which read the show off the slide's own data attributes
  * exactly as they read a card's. Those attribute names are their contract.
  */
-import { coverChain } from './cover-art.js?v=ob-v340'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v340'
-import { boosterPageHref } from './booster-link.js?v=ob-v340'
-import { episodeBoostLink } from './episode-link.js?v=ob-v340'
-import { statsLine, rankTripletHtml, WEEK_RAILS } from './rail-tile.js?v=ob-v340'
+import { coverChain } from './cover-art.js?v=ob-v341'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v341'
+import { boosterPageHref } from './booster-link.js?v=ob-v341'
+import { episodeBoostLink } from './episode-link.js?v=ob-v341'
+import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v341'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -94,19 +94,15 @@ export function episodeSlide(key, r, { eyebrow = EYEBROWS[key] } = {}) {
 }
 
 /** A head slot's slide (2026-11-29): the podcast and song slots lead one,
- *  in the slot's mode, the eyebrow off WEEK_RAILS; the artist slot leads
- *  none, as the weekly artist rail never did. A song off the weekly board is
+ *  this week's #1 or last week's, the artist slot none, as the weekly artist
+ *  rail never did. The rows are the weekly board's either way; a song is
  *  mapped to the episodes endpoint's record, as chartSongTile maps it. */
 export function weekSlide(key, mode, r) {
-  const eyebrow = WEEK_RAILS[key]?.[mode]?.eyebrow
-  if (!r || !eyebrow) return null
+  if (!r || (key !== 'chart-shows' && key !== 'chart-songs')) return null
+  const eyebrow = weekRailEyebrow(key, mode)
   if (key === 'chart-shows') return showSlide(key, r, { medium: 'podcast', eyebrow })
-  if (key !== 'chart-songs') return null
-  const song = mode === 'chart'
-    ? { ...r, img: r.image || r.p_image, boosters: r.booster_count, sats: r.total_sats,
-        show: { title: r.p_title, img: r.p_image, art2: r.artwork, medium: 'music', guid: r.feed_guid, feed: r.feed_url } }
-    : r
-  return episodeSlide(key, song, { eyebrow })
+  return episodeSlide(key, { ...r, img: r.image || r.p_image, boosters: r.booster_count, sats: r.total_sats,
+    show: { title: r.p_title, img: r.p_image, art2: r.artwork, medium: 'music', guid: r.feed_guid, feed: r.feed_url } }, { eyebrow })
 }
 
 /** An artist row (the weekly artists chart). No boost: the tier has no
