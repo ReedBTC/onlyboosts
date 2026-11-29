@@ -166,7 +166,8 @@ retries stop.** Every other kind of session is signed out after two failed
 restores in a page load (`MAX_STUB_RESTORE_ATTEMPTS`). An account created here
 is exempt, since its key cannot be typed back in by a member with no backup;
 at the same count its queued actions are dropped, the counter resets, and a
-toast says to try again or reload, so a press gets two tries and never a loop
+toast says to try again or reload, so a press gets two tries (three when it
+lands during the page-load restore, which is not counted) and never a loop
 (`drainAfterTransient`; the exemption alone cycled through storage opens until
 a reload, Coordinator's review, 2026-11-29).
 
@@ -325,8 +326,13 @@ decisions:
   as saved only when both of those took the backup** (`landedWhereRead`): the
   publish set also reaches relays nobody reads it from, and a backup taken only
   there looked saved while the next device found nothing and made a second
-  wallet. New words not saved are refused rather than handed out; a saved
-  backup is only ever republished with its own content.
+  wallet. A publish that misses either is sent again, the same signed event,
+  straight to the one that missed with a 10 s wait (`ensureWhereRead`; primal
+  is outside NDK's pool and its cold connect from a phone misses NDK's 2.5 s),
+  and only then refused. A backup found, or left unchanged by a restamp, is
+  sent to both the same way, best-effort, so one sitting only on ditto or
+  damus is healed. New words not saved are refused rather than handed out; a
+  saved backup is only ever republished with its own content.
 - **Any account, a signer prompt only on a press.** Where the site does not
   hold the key, reading or writing the backup goes to the signer (NIP-44 only,
   never the NIP-04 fallback the NWC blob allows: other apps read it). So it is
@@ -391,8 +397,11 @@ on that device it pays. The rules here:
    content and the tag; reactivating republishes it without. The newer of the
    backup and this device's record wins; **a payment waits for this session's
    read** (up to 6 s), so a wallet retired elsewhere never pays here. The read
-   runs at page load for an account created here and when Connect Wallet opens
-   for anyone else. The leftover balance stays on the device: a balance does
+   runs at login wherever this site holds the key (an account created here, or
+   a pasted nsec), so the wallet saved on Nostr is in the account menu at once,
+   and when Connect Wallet opens for anyone else (Reed, 2026-11-29: a wallet
+   made on his phone was not found after he pasted the nsec on his desktop;
+   only Connect Wallet read it). The leftover balance stays on the device: a balance does
    not belong on a public relay.
 2. **One wallet pays.** Connecting another wallet while the starter wallet is
    in use starts the switch; it never leaves two live.
@@ -414,9 +423,13 @@ on that device it pays. The rules here:
 
 **The way off it is in the account menu** (Reed, 2026-11-29, after moving a
 BMB Spark wallet here and finding no obvious way to replace it): while the
-starter wallet pays, the menu offers "Add or move sats" and **"Switch to a
-standalone wallet"**, which opens Connect Wallet with a line saying the
-starter wallet will hand over. A wallet saved on Nostr is offered at the top
+starter wallet pays, the menu offers "Add or move sats", **"Back up starter
+wallet"** and **"Switch to a standalone wallet"**, which opens Connect Wallet
+with a line saying the starter wallet will hand over. The backup (Reed,
+2026-11-29: he made one, looked for a backup step and found the words only at
+the bottom of "Add or move sats") says the wallet is saved, encrypted, on the
+account, and offers its 12 words as the copy that does not depend on Nostr; it
+is also under the wallet in the sign-up's wallet step, once one is made. A wallet saved on Nostr is offered at the top
 of Connect Wallet in a filled card, "Use the wallet saved on Nostr", the same
 words for a saved Spark wallet and a saved connection string (the connection
 string first when both are there, as BMB prefers NWC).
@@ -424,7 +437,9 @@ string first when both are there, as BMB prefers NWC).
 Connecting a standalone wallet retires an active starter wallet inside
 `wallet.connectNwc` / `connectWebln`, and the Connect Wallet modal then shows
 the move screen instead of closing. "Disconnect wallet" on the starter wallet
-retires it the same way. A retired one opened in the background reads its
+retires it the same way, after a second press that says what happens: it
+stops paying, its sats stay in it, saved on Nostr, and Connect Wallet can
+reopen it (Reed, 2026-11-29: one press, and it was simply gone). A retired one opened in the background reads its
 balance, so the leftover line is a number.
 
 ## A Wallet Connection Saved on Nostr

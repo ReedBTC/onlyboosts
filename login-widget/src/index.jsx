@@ -2,7 +2,7 @@ import './styles.css'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { NDKEvent } from '@nostr-dev-kit/ndk'
+import { NDKEvent, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk'
 import BoostButton from './components/BoostButton.jsx'
 import LoginModal from './components/LoginModal.jsx'
 import ExternalBoostModal from './components/ExternalBoostModal.jsx'
@@ -102,10 +102,20 @@ syncStarterAccount(currentUser)
 // The starter wallet serves whoever is signed in (docs/onboarding.md). Told
 // on every identity change; for an account created here it reads the saved
 // wallet's state at once, for anyone else when Connect Wallet opens.
+// ⚠️ WHERE THIS SITE HOLDS THE KEY, THE ACCOUNT'S STARTER WALLET IS READ AT
+// LOGIN. An account created here, or a pasted nsec: reading and opening the
+// backup asks nobody, so the wallet saved on Nostr is found the moment they
+// log in (Reed, 2026-11-29: a wallet made on his phone was not found after he
+// pasted the same nsec into his desktop browser; only Connect Wallet read it).
+// A signer is never asked unprompted: there it waits for Connect Wallet.
 function syncStarterAccount(u) {
   try {
+    const pk = u?.pubkey || null
     const saved = loadSession()
-    starter.setAccount(u?.pubkey || null, { eager: !!u?.pubkey && saved?.method === 'local' && saved.pubkey === u.pubkey })
+    const created = !!pk && saved?.method === 'local' && saved.pubkey === pk
+    let keyHeld = false
+    try { const s = getNDK()?.signer; keyHeld = !!pk && s instanceof NDKPrivateKeySigner && s.pubkey === pk } catch {}
+    starter.setAccount(pk, { eager: created || keyHeld })
   } catch {}
 }
 
@@ -917,11 +927,11 @@ const api = {
    * The gates below still run for a user who IS signed in: the encrypted
    * path needs the real signer, and it must be the right one.
    */
-  /** Open the starter wallet's window: 'manage' while it pays, 'move' to
-   *  empty a retired one. Any signed-in account. */
+  /** Open the starter wallet's window: 'manage' while it pays, 'backup' for
+   *  its backup, 'move' to empty a retired one. Any signed-in account. */
   openStarterWallet(purpose = 'manage') {
     if (!currentUser?.pubkey) return
-    setStarterOpen(purpose === 'move' ? 'move' : 'manage')
+    setStarterOpen(purpose === 'move' || purpose === 'backup' ? purpose : 'manage')
   },
 
   async openWalletConnect() {

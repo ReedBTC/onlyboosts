@@ -131,6 +131,11 @@ await test('a restore that keeps failing stops: two tries a press, then a toast;
     cut('const pendingActions = []', '// ── Standalone login prompt'),
     cut('function ensureRealRestore()', '// Lazy account-change check'),
   ].join('\n')
+  // The transient branch is what runs, not the .catch beside it: a throw from
+  // anything unstubbed would also drain there and pass for the real path.
+  const caught = '.catch(() => {\n      if (token.cancelled) return\n      drainAfterTransient(saved)'
+  assert.equal(code.split(caught).length, 2, 'one .catch to watch')
+  const watched = code.replace(caught, '.catch(() => {\n      env.caught++\n      if (token.cancelled) return\n      drainAfterTransient(saved)')
   const run = async (method) => {
     const seen = { restores: 0, toasts: [], forced: [] }
     const make = new Function('env', `
@@ -141,20 +146,23 @@ await test('a restore that keeps failing stops: two tries a press, then a toast;
       const LOST_ACCOUNT_MESSAGE = 'lost'
       let activeRestore = null, signerVerified = false
       let currentUser = { stub: true }
-      ${code}
+      ${watched}
       return { ensureRealRestore, setPendingAction, queued: () => pendingActions.length }
     `)
-    const host = make({
+    const env = {
+      caught: 0,
       loadSession: () => ({ method }),
       restoreSession: async () => { seen.restores++; return { kind: 'transient' } },
       pushToast: (t) => seen.toasts.push(t),
       forceLogoutWithMessage: (m) => seen.forced.push(m),
-    })
+    }
+    const host = make(env)
     const press = () => { host.setPendingAction(press); host.ensureRealRestore() }
     const settle = () => new Promise((r) => setTimeout(r, 60))
     press(); await settle()
     const first = { ...seen, toasts: [...seen.toasts], forced: [...seen.forced], queued: host.queued() }
     press(); await settle()
+    assert.equal(env.caught, 0, 'no restore went through the .catch')
     return { first, second: { ...seen, queued: host.queued() } }
   }
 

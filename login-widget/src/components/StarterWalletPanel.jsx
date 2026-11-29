@@ -6,9 +6,10 @@
  * authority; lib/starterWallet.js holds the money rules.
  *
  * `purpose`:
- *   'manage'  the active starter wallet: balance, add sats, move out, words.
- *   'fund'    the onboarding's short form: balance and add sats only.
+ *   'manage'  the active starter wallet: balance, add sats, move out, backup.
+ *   'fund'    the onboarding's short form: balance, add sats, backup.
  *   'move'    a retired one: balance and move out only.
+ *   'backup'  the account menu's "Back up starter wallet": balance, backup.
  *
  * Render helpers are called as functions, never used as components, so an
  * input keeps its focus across renders (the reason LoginScreen gives).
@@ -227,12 +228,17 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
     </div>
   )
 
-  const wordsSection = () => (
+  // ⚠️ THE BACKUP IS SHOWN WHERE THE WALLET IS MADE AND IN THE ACCOUNT MENU
+  // (Reed, 2026-11-29: he made one, looked for a backup step, and found the
+  // words only at the bottom of "Add or move sats"). It is already saved on
+  // Nostr; the words are the copy that does not depend on Nostr.
+  const backupSection = () => (
     <div className="space-y-2">
-      <p className={labelClass}>Open It in Another Wallet</p>
+      <p className={labelClass}>Back Up Your Starter Wallet</p>
       <p className={noteClass}>
-        The same 12 words open this wallet, with its balance, in Primal or Blitz. Your backup sheet also
-        recovers it, so you do not need to write these down.
+        It is saved, encrypted, to your Nostr account, so logging in on another device brings it back.
+        For a copy that does not depend on Nostr, write down its 12 words; they also open this wallet,
+        with its balance, in Primal or Blitz.
       </p>
       {!words ? (
         <button type="button" onClick={async () => { try { setWords(await starter.revealWords()) } catch (e) { setMoveError(e?.message || '') } }} disabled={!st.open} className={ghostClass}>
@@ -269,7 +275,8 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
       {(purpose === 'manage' || purpose === 'move') && (
         <div className={purpose === 'manage' ? 'pt-4 border-t border-[var(--modal-line,#b9d4e6)]' : ''}>{moveSection()}</div>
       )}
-      {purpose === 'manage' && <div className="pt-4 border-t border-[var(--modal-line,#b9d4e6)]">{wordsSection()}</div>}
+      {purpose === 'backup' && backupSection()}
+      {(purpose === 'manage' || purpose === 'fund') && <div className="pt-4 border-t border-[var(--modal-line,#b9d4e6)]">{backupSection()}</div>}
     </div>
   )
 }

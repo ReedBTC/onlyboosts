@@ -38,7 +38,7 @@
  */
 import { storeTextAt, readTextAt, hasSecretAt, dropSecretAt } from './secretAtRest.js'
 import { publishSignedEvent, bolt11PaymentHash, bolt11AmountMsats, fetchLnurlMeta, fetchLnurlInvoice } from './boostagram.js'
-import { identityFor, encryptSelf, decryptSelf, signTemplate, readBackup, landedWhereRead, queryRelays as queryRelaysImpl, APP_DATA_KIND as KIND, WALLET_BACKUP_RELAYS } from './nostrSelf.js'
+import { identityFor, encryptSelf, decryptSelf, signTemplate, readBackup, landedWhereRead, ensureWhereRead, queryRelays as queryRelaysImpl, APP_DATA_KIND as KIND, WALLET_BACKUP_RELAYS } from './nostrSelf.js'
 
 export const STARTER_NUDGE_SATS = 35_000
 /** Boost Me Bitch's backup address. NOT per-brand there and never edited. */
@@ -239,7 +239,9 @@ export function isPaying() {
  */
 export function setAccount(pubkey, { eager = false } = {}) {
   const next = pubkey || null
-  if (next === owner) return
+  // The same account again (the stub, then the real login): read now if this
+  // call is the first to know the key is held here.
+  if (next === owner) { if (next && eager && !remoteChecked) { remoteChecked = syncFromAccount(next) } return }
   if (handle) close()
   owner = next
   balance = null
@@ -304,6 +306,8 @@ async function resolveWords(pk, { interactive = false, create = false } = {}) {
       throw new Error('A wallet is saved to your Nostr account, but it could not be opened here.')
     }
     await keepSeed(pk, words)
+    // Heal a backup found only off the relays it is read from (best-effort).
+    ensureWhereRead(event).catch(() => {})
     return { words, event }
   }
   if (plan === 'refuse') throw new Error('Could not reach enough relays to check your Nostr account for a saved wallet. Try again in a moment.')
@@ -315,17 +319,25 @@ async function resolveWords(pk, { interactive = false, create = false } = {}) {
     try {
       written = await signTemplate(id, backupTemplate(await encryptSelf(id, words)))
       const r = await publishSignedEvent(written)
-      // Taken only by relays nobody reads it from is not saved (nostrSelf.js#landedWhereRead).
-      if (!r.published || !landedWhereRead(r.relays)) written = null
+      // Taken only by relays nobody reads it from is not saved
+      // (nostrSelf.js#landedWhereRead): the same signed event goes to the
+      // ones that missed it, with a longer wait, before anything is refused.
+      let held = r.published ? r.relays : []
+      if (!landedWhereRead(held)) held = await ensureWhereRead(written, held)
+      if (pk !== owner) throw new Error('The account changed while the wallet was opening.')
+      if (!landedWhereRead(held)) written = null
     } catch (e) {
+      if (pk !== owner) throw e
       console.warn('[starter] backup not saved', e?.message || e)
       written = null
     }
   }
-  // New words that reached no relay would exist only on this device: say so
-  // rather than hand out a wallet nobody could recover. (Derived words need
-  // no backup to be recovered: the key derives them again.)
-  if (plan === 'new' && !written) throw new Error('Your new wallet could not be saved to your Nostr account. Nothing was created; try again.')
+  // New words not saved where the account is read would exist only on this
+  // device: say so rather than hand out a wallet nobody could recover. A copy
+  // that reached some other relay is found and healed by the next press
+  // ('saved'). Derived words need no backup to be recovered: the key derives
+  // them again.
+  if (plan === 'new' && !written) throw new Error('Your new wallet could not be saved to your Nostr account. Try again in a moment.')
   await keepSeed(pk, words)
   return { words, event: written }
 }
@@ -446,7 +458,7 @@ export async function retire(pk) {
 async function restamp(pk, { retired }) {
   const { event } = await readBackup(pk, BMB_BACKUP_D_TAG)
   if (!event?.content) return 'absent'
-  if (isRetiredEvent(event) === retired) return 'same'
+  if (isRetiredEvent(event) === retired) { ensureWhereRead(event).catch(() => {}); return 'same' }
   let ours = isOurBackup(event, readDevice(pk))
   if (!ours && handle) {
     const id = await identityFor(pk)
@@ -456,6 +468,7 @@ async function restamp(pk, { retired }) {
   const id = await identityFor(pk)
   const signed = await signTemplate(id, backupTemplate(event.content, { retired }))
   const r = await publishSignedEvent(signed)
+  ensureWhereRead(signed, r.published ? r.relays : []).catch(() => {})
   if (r.published) {
     const rec = readDevice(pk)
     if (rec) writeDevice(pk, { ...rec, eventId: signed.id, eventContent: signed.content })

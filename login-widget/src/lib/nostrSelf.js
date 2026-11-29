@@ -156,13 +156,14 @@ export async function readBackup(pk, dTag, opts) {
   return { event: newestBy(res.events, pk), trustworthy: absenceTrustworthy(res.answeredRelays) }
 }
 
-export function absenceTrustworthy(answeredRelays) {
-  return TRUST_RELAYS.every((r) => (answeredRelays || []).includes(r))
-}
-
 /** A relay URL as NDK reports it (`wss://nos.lol/`) and as this file lists it. */
 function sameRelay(url) {
   return String(url || '').trim().toLowerCase().replace(/\/+$/, '')
+}
+
+export function absenceTrustworthy(answeredRelays) {
+  const answered = new Set((answeredRelays || []).map(sameRelay))
+  return TRUST_RELAYS.every((r) => answered.has(sameRelay(r)))
 }
 
 /**
@@ -178,4 +179,62 @@ function sameRelay(url) {
 export function landedWhereRead(ackedRelays) {
   const acked = new Set((ackedRelays || []).map(sameRelay))
   return TRUST_RELAYS.every((r) => acked.has(sameRelay(r)))
+}
+
+/**
+ * Send an event that is already signed, unchanged, to `relays`, and list the
+ * relays that hold it after (`["OK", id, true]`, or a "duplicate:" answer).
+ * No new signature, so no signer is asked. Never rejects.
+ *
+ * Its own sockets and a longer wait, not NDK's publish: `relay.primal.net` is
+ * outside NDK's pool, so a publish opens it cold, and NDK's 2.5 s per relay
+ * covers the connect as well as the answer; from a phone primal misses it
+ * (Coordinator's review, 2026-11-29).
+ */
+export function sendToRelays(relays, event, { timeoutMs = 10000, WebSocketImpl = globalThis.WebSocket } = {}) {
+  return new Promise((resolve) => {
+    const held = new Set()
+    let open = relays.length
+    const sockets = []
+    const done = () => {
+      for (const ws of sockets) { try { ws.close() } catch {} }
+      resolve([...held])
+    }
+    const timer = setTimeout(done, timeoutMs)
+    const finish = () => { open--; if (open <= 0) { clearTimeout(timer); done() } }
+    if (!WebSocketImpl || !event?.id || open === 0) { clearTimeout(timer); done(); return }
+    for (const url of relays) {
+      let ws
+      let settled = false
+      const settle = () => { if (!settled) { settled = true; finish() } }
+      try { ws = new WebSocketImpl(url) } catch { settle(); continue }
+      sockets.push(ws)
+      ws.onopen = () => { try { ws.send(JSON.stringify(['EVENT', event])) } catch { settle() } }
+      ws.onmessage = (m) => {
+        let msg
+        try { msg = JSON.parse(m.data) } catch { return }
+        if (msg[0] !== 'OK' || msg[1] !== event.id) return
+        if (msg[2] === true || /^duplicate:/.test(String(msg[3] || ''))) held.add(url)
+        settle()
+      }
+      ws.onerror = settle
+      ws.onclose = settle
+    }
+  })
+}
+
+/**
+ * ⚠️ A BACKUP IS PUT WHERE IT IS READ. Send `event` (already signed) to each
+ * TRUST_RELAYS entry not among `already`, and return every relay now known to
+ * hold it. Used after a new backup's publish (a miss at primal is a retry, not
+ * a refusal), and best-effort on a backup that was found or left unchanged, so
+ * one sitting only on ditto or damus is healed before a later device reads a
+ * trusted absence and makes a second wallet over it (Coordinator's review,
+ * 2026-11-29).
+ */
+export async function ensureWhereRead(event, already = [], opts) {
+  const have = new Set((already || []).map(sameRelay))
+  const missing = TRUST_RELAYS.filter((r) => !have.has(sameRelay(r)))
+  const more = missing.length ? await sendToRelays(missing, event, opts) : []
+  return [...(already || []), ...more]
 }

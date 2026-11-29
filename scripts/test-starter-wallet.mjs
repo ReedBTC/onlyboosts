@@ -207,7 +207,7 @@ await test("the words come in BMB's order, and new ones only over a trustworthy 
   assert.equal(ns.landedWhereRead(['wss://nos.lol/', 'wss://relay.ditto.pub/']), false, 'one of the two is not enough')
   assert.equal(ns.landedWhereRead(['wss://nos.lol/', 'wss://relay.primal.net/']), true, "NDK's trailing slash is the same relay")
   assert.equal(ns.landedWhereRead([]), false)
-  assert.match(src, /if \(!r\.published \|\| !landedWhereRead\(r\.relays\)\) written = null/)
+  assert.match(src, /let held = r\.published \? r\.relays : \[\][\s\S]{0,200}if \(!landedWhereRead\(held\)\) written = null/)
 })
 
 await test('the words go on the device only while their account is signed in', () => {
@@ -324,6 +324,62 @@ await test('the relay read keeps only signed events that match, and counts only 
   assert.equal(r.answered, undefined, 'no count to lean on: trust names the relays')
   assert.deepEqual(r.answeredRelays.sort(), ['wss://empty', 'wss://has'])
   assert.deepEqual(r.events.map((e) => e.id), [real.id], 'a forged newer backup, another kind and another d tag are all dropped')
+})
+
+await test('a backup is put where it is read: the missed relay is sent the same event, and nothing else is', async () => {
+  const ns = await import('../login-widget/src/lib/nostrSelf.js')
+  const ev = { id: 'e'.repeat(64), kind: 30078, pubkey: PK, tags: [['d', 'boostmebitch:wallet:spark']], content: 'x', sig: 's' }
+  const sent = []
+  class FakeWS {
+    constructor(url) { this.url = url; setTimeout(() => this.onopen?.(), 1) }
+    send(raw) {
+      const [type, e] = JSON.parse(raw)
+      sent.push([this.url, type, e.id])
+      const reply = this.url.includes('primal') ? ['OK', e.id, true, '']
+        : this.url.includes('nos.lol') ? ['OK', e.id, false, 'duplicate: have it']
+        : ['OK', e.id, false, 'blocked: no']
+      setTimeout(() => this.onmessage?.({ data: JSON.stringify(reply) }), 2)
+    }
+    close() {}
+  }
+  const opts = { timeoutMs: 500, WebSocketImpl: FakeWS }
+  assert.deepEqual((await ns.sendToRelays(['wss://relay.primal.net', 'wss://nos.lol', 'wss://refuses'], ev, opts)).sort(), ['wss://nos.lol', 'wss://relay.primal.net'], 'a "duplicate:" answer is held; a refusal is not')
+  sent.length = 0
+  const held = await ns.ensureWhereRead(ev, ['wss://nos.lol/', 'wss://relay.ditto.pub/'], opts)
+  assert.deepEqual(sent, [['wss://relay.primal.net', 'EVENT', ev.id]], 'only the trusted relay that missed it, with the event unchanged')
+  assert.equal(ns.landedWhereRead(held), true)
+  assert.equal(ns.absenceTrustworthy(['wss://nos.lol/', 'wss://relay.primal.net/']), true, 'one comparison for both rules')
+  const src = read('login-widget/src/lib/starterWallet.js')
+  const write = src.slice(src.indexOf('let written = null'), src.indexOf("if (plan === 'new' && !written) throw"))
+  assert.ok(write.indexOf('ensureWhereRead(written, held)') > 0 && write.indexOf('ensureWhereRead(written, held)') < write.lastIndexOf('if (!landedWhereRead(held)) written = null'), 'sent again before anything is refused')
+  const savedBranch = src.slice(src.indexOf("if (plan === 'saved') {"), src.indexOf("if (plan === 'refuse')"))
+  assert.match(savedBranch, /ensureWhereRead\(event\)/, 'a backup found is healed')
+  const restamp = src.slice(src.indexOf('async function restamp'), src.indexOf('async function restamp') + 1400)
+  assert.match(restamp, /=== retired\) \{ ensureWhereRead\(event\)/, 'and one a restamp leaves unchanged')
+  assert.match(restamp, /ensureWhereRead\(signed, /, 'and the restamp itself')
+})
+
+await test('where the site holds the key, the wallet saved on Nostr is read at login', () => {
+  const host = read('login-widget/src/index.jsx')
+  const sync = host.slice(host.indexOf('function syncStarterAccount'), host.indexOf('function syncStarterAccount') + 700)
+  assert.match(sync, /s instanceof NDKPrivateKeySigner && s\.pubkey === pk/, 'a pasted nsec counts')
+  assert.match(sync, /eager: created \|\| keyHeld/)
+  const src = read('login-widget/src/lib/starterWallet.js')
+  const set = src.slice(src.indexOf('export function setAccount'), src.indexOf('export function checkSaved'))
+  assert.match(set, /if \(next === owner\) \{ if \(next && eager && !remoteChecked\) \{ remoteChecked = syncFromAccount\(next\) \} return \}/, 'the stub, then the real login, still reads')
+})
+
+await test('the backup is offered where the wallet is made and in the account menu; Disconnect asks first', () => {
+  const panel = read('login-widget/src/components/StarterWalletPanel.jsx')
+  assert.match(panel, /\{purpose === 'backup' && backupSection\(\)\}/)
+  assert.match(panel, /\(purpose === 'manage' \|\| purpose === 'fund'\) && <div[^>]*>\{backupSection\(\)\}/, "under the wallet in the sign-up's wallet step too")
+  assert.doesNotMatch(panel, /do not need to write these down/)
+  const menu = read('login-widget/src/components/IdentityDropdown.jsx')
+  assert.match(menu, /onStarterWallet\('backup'\) \}\}[\s\S]{0,400}Back up starter wallet/)
+  assert.match(menu, /if \(isStarterKind\(walletStatus\)\) \{ setConfirmDisconnect\(true\); return \}/, 'the first press only asks')
+  assert.ok(menu.indexOf('const [confirmDisconnect') < menu.indexOf('confirmDisconnect &&'), 'declared before it is read')
+  const host = read('login-widget/src/index.jsx')
+  assert.match(host, /setStarterOpen\(purpose === 'move' \|\| purpose === 'backup' \? purpose : 'manage'\)/)
 })
 
 // ── 5. One wallet pays, the starter last ──────────────────────────────────

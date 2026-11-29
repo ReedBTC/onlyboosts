@@ -50,6 +50,9 @@ export default function IdentityDropdown({
   // A created account's sign-out is two presses: the first says what
   // signing out costs, the second does it.
   const [confirmOut, setConfirmOut] = useState(false)
+  // Disconnecting the starter wallet is two presses too: the first says what
+  // happens to it (Reed, 2026-11-29: one press, and it was simply gone).
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const localAccount = !!account?.local
   const backedUp = !!account?.backedUp
   const profile = user?.profile
@@ -214,6 +217,14 @@ export default function IdentityDropdown({
                 >
                   Add or move sats
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onStarterWallet('backup') }}
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] border border-[var(--brand,#00aff0)] text-xs font-semibold text-[var(--brand-dd,#0a6fa8)] transition-colors"
+                >
+                  Back up starter wallet
+                </button>
                 {/* The way off the starter wallet, in the menu itself (Reed,
                     2026-11-29: it was only inside the Add or move sats window,
                     and Disconnect alone left him nowhere to go). Connecting
@@ -259,14 +270,41 @@ export default function IdentityDropdown({
                 Reconnect to save it
               </button>
             )}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { onClose(); onDisconnectWallet() }}
-              className="w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
-            >
-              Disconnect wallet
-            </button>
+            {confirmDisconnect && isStarterKind(walletStatus) ? (
+              <div className="space-y-2">
+                <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
+                  The starter wallet stops paying for boosts. Its sats stay in it, saved on Nostr, and Connect
+                  Wallet can reopen it.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setConfirmDisconnect(false); onClose(); onDisconnectWallet() }}
+                    className="flex-1 px-3 py-2 rounded-lg border border-[var(--danger,#b3261e)] bg-transparent text-xs font-medium text-[var(--danger,#b3261e)] hover:bg-[rgba(179,38,30,0.08)] transition-colors"
+                  >
+                    Disconnect
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setConfirmDisconnect(false)}
+                    className="px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { if (isStarterKind(walletStatus)) { setConfirmDisconnect(true); return } onClose(); onDisconnectWallet() }}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
+              >
+                Disconnect wallet
+              </button>
+            )}
           </>
         ) : (
           <>
