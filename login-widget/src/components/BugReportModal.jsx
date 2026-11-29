@@ -18,6 +18,7 @@
 import { useRef, useState } from 'react'
 import { uploadToBlossom } from '../lib/blossom.js'
 import { publishBugReport } from '../lib/bugReport.js'
+import { scrubForReport } from '../../../assets/js/bug-link.js'
 
 const TEMPLATE = `What went wrong:
 
@@ -37,6 +38,33 @@ Anything else (optional):
 
 `
 
+/* Opened from a "Report this" link beside an error (2026-11-29): the error
+   leads, so the watcher's title (the first line that is not a template
+   header) is the error itself, and the one question is optional. */
+function errorTemplate({ message, where }) {
+  const lines = [`Error shown: ${scrubForReport(message)}`]
+  if (where) lines.push(`Where: ${where}`)
+  return lines.join('\n') + '\n\nWhat you were doing when it appeared (optional):\n\n'
+}
+
+/* The site's recent warnings and errors (assets/js/bug-capture.js, already
+   scrubbed; scrubbed again here), newest last, capped so a report stays a
+   readable note. */
+const LOG_CHARS = 3000
+function recentLog() {
+  let lines = []
+  try { lines = Array.isArray(window.__obLog) ? window.__obLog.slice() : [] } catch {}
+  if (!lines.length) return ''
+  const out = []
+  let n = 0
+  for (const l of lines.reverse()) {
+    const s = scrubForReport(l)
+    if (n + s.length > LOG_CHARS) break
+    out.unshift(s); n += s.length + 1
+  }
+  return `Recent site log (UTC, newest last):\n${out.join('\n')}\n`
+}
+
 function shortNpub(npub) {
   if (!npub || npub.length < 18) return npub || ''
   return npub.slice(0, 12) + '…' + npub.slice(-6)
@@ -55,12 +83,14 @@ function buildContextBlock() {
     if (tz) lines.push(`Timezone: ${tz}`)
   } catch {}
   try { lines.push(`Build: ${import.meta.env.MODE}`) } catch {}
+  try { if (window.__obBuild) lines.push(`Site version: ${window.__obBuild}`) } catch {}
   if (lines.length === 0) return ''
-  return `\n---\n${lines.join('\n')}\n`
+  const log = recentLog()
+  return `\n---\n${lines.join('\n')}\n${log ? '\n' + log : ''}`
 }
 
-export default function BugReportModal({ user, onClose }) {
-  const [content, setContent] = useState(() => TEMPLATE + buildContextBlock())
+export default function BugReportModal({ user, context = null, onClose }) {
+  const [content, setContent] = useState(() => (context ? errorTemplate(context) : TEMPLATE) + buildContextBlock())
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
@@ -141,10 +171,17 @@ export default function BugReportModal({ user, onClose }) {
         finalContent = `${content}\n\nContact npub (for follow-up): ${np}`
       }
     }
+    /* ⚠️ A REPORT FROM AN ERROR IS SENT WITHOUT A SIGNATURE PROMPT
+       (2026-11-29): signed by a single-use key, the member's npub named in
+       the text instead. With a remote signer the prompt lands on a phone
+       right after something broke, and the signer may be what broke. The
+       footer's report still signs with the member's own key. */
+    const anonymous = !!context && isLoggedIn
+    if (anonymous && user?.npub) finalContent = `${finalContent}\n\nReporter npub: ${user.npub}`
     setSubmitting(true)
     setError('')
     try {
-      await publishBugReport(finalContent)
+      await publishBugReport(finalContent, { anonymous })
       setDone(true)
     } catch (e) {
       setError(e?.message || 'Couldn\'t send. Try again in a moment.')
@@ -184,7 +221,7 @@ export default function BugReportModal({ user, onClose }) {
               <p className="text-sm text-[var(--ink,#0f2733)] font-medium">Report sent.</p>
               <p className="text-xs text-[var(--muted,#5a7488)] leading-snug">
                 Thanks for reporting! It'll be turned into a GitHub issue shortly. If we need
-                clarification we'll DM the npub you signed with.
+                clarification we'll DM the npub on the report.
               </p>
               <button
                 onClick={onClose}
@@ -198,7 +235,8 @@ export default function BugReportModal({ user, onClose }) {
               <div className="px-4 pt-3 pb-2 text-[11px] text-[var(--muted,#5a7488)] leading-snug shrink-0 space-y-1">
                 <p>
                   Drag, paste, or click to attach a screenshot. Edit anything below before sending — page URL,
-                  browser, screen size, timezone, and build mode are auto-included.
+                  browser, screen size, timezone, the site version and its recent log are auto-included,
+                  with keys and wallet strings removed.
                 </p>
                 <p className="text-rose-300/90">
                   ⚠️ Don't paste passwords, private keys (nsec…), or API tokens. Reports are public.
@@ -208,6 +246,7 @@ export default function BugReportModal({ user, onClose }) {
               {isLoggedIn ? (
                 <div className="px-4 pb-2 text-[11px] text-[var(--muted,#5a7488)] shrink-0">
                   Reporting as <code className="text-[var(--ink,#0f2733)]">{shortNpub(user.npub)}</code>
+                  {context ? ', named in the report; no signature needed' : ''}
                 </div>
               ) : (
                 <div className="px-4 pb-2 shrink-0">

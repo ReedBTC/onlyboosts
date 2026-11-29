@@ -60,6 +60,7 @@ import { WalletsDrawer } from './AppRows.jsx'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { withTimeout } from '../lib/utils.js'
+import ReportLink from './ReportLink.jsx'
 
 const SIGNUP_STEPS = ['name', 'photo', 'about', 'protect', 'save', 'wallet']
 
@@ -585,7 +586,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   )
 
   const errorLine = () => error && (
-    <p className="text-sm text-[var(--danger,#b3261e)]" role="alert">{error}</p>
+    <p className="text-sm text-[var(--danger,#b3261e)]" role="alert">{error}<ReportLink message={error} where="Create an account" /></p>
   )
 
   const backRow = (onBack, primaryLabel, onPrimary, { disabled = false } = {}) => (
@@ -1063,7 +1064,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
           </div>
         </>
       )}
-      {walletError && <p className="text-sm text-[var(--danger,#b3261e)]" role="alert">{walletError}</p>}
+      {walletError && <p className="text-sm text-[var(--danger,#b3261e)]" role="alert">{walletError}<ReportLink message={walletError} where="Create an account: wallet" /></p>}
 
       <div className="flex gap-3">
         <button type="button" onClick={() => setStep('save')} disabled={walletBusy || starterBusy} className={ghostClass}>Back</button>

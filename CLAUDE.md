@@ -114,9 +114,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-one test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty before a merge.
+all forty-one before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -184,6 +184,10 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
   `test-head-routes.mjs` enforces both.
 - **CORS allowlists are exact-match `Set` lookups**, never `startsWith`.
 - **`isSafeUrl()` before any user-supplied URL** reaches `href`/`src`.
+- **An unexpected error offers "Report this"** (`reportButton` /
+  `reportButtonHtml` in `assets/js/bug-link.js`, `<ReportLink>` in the
+  widget); an expected outcome never does (`isReportable`). Reports are
+  public, so captured text goes through `scrubForReport` (`docs/architecture.md`).
 - **⚠️ `/api/data/*` upstream answers HTTP 200 for missing files**; the proxy
   checks content-type and parses JSON, and its paths are a strict allowlist.
 - **Internal identifiers keep LB's `lb` prefix** (`window.LBLogin`,

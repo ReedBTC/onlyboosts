@@ -17,6 +17,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import * as starter from '../lib/starterWallet.js'
+import ReportLink from './ReportLink.jsx'
 
 const inputClass = 'w-full px-3 py-2.5 rounded-lg bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] placeholder-[var(--muted,#5a7488)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))] text-sm'
 const primaryClass = 'w-full py-2.5 px-4 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors'
@@ -173,7 +174,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
           <p className={noteClass}>Pay it from any Lightning wallet. Waiting for the payment…</p>
         </div>
       )}
-      {receiveError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{receiveError}</p>}
+      {receiveError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{receiveError}<ReportLink message={receiveError} where="Starter wallet: receive" /></p>}
     </div>
   )
 
@@ -211,7 +212,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
             : 'Paid.'}
         </p>
       )}
-      {moveError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{moveError}</p>}
+      {moveError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{moveError}<ReportLink message={moveError} where="Starter wallet: move" /></p>}
       {/* Reed, 2026-11-29: three sats no fee can move are stuck for good, so
           leaving them is a choice the panel offers. They stay in the wallet,
           which stays saved on Nostr; only the leftover line goes. */}
@@ -246,7 +247,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
           <button type="button" onClick={async () => { setWordsError(''); try { setWords(await starter.revealWords()) } catch (e) { setWordsError(e?.message || 'The words could not be shown. Try again.') } }} disabled={!st.open} className={ghostClass}>
             Show the 12 words
           </button>
-          {wordsError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{wordsError}</p>}
+          {wordsError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{wordsError}<ReportLink message={wordsError} where="Starter wallet: recovery words" /></p>}
         </>
       ) : (
         <>
@@ -273,7 +274,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
   return (
     <div className="space-y-4">
       {balanceLine()}
-      {openError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{openError}</p>}
+      {openError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{openError}<ReportLink message={openError} where="Starter wallet: open" /></p>}
       {nudge()}
       {(purpose === 'manage' || purpose === 'fund') && addSection()}
       {(purpose === 'manage' || purpose === 'move') && (

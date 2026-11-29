@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { onToastChange, getToasts, dismissToast } from '../lib/toast.js'
+import ReportLink from './ReportLink.jsx'
 
 /**
  * Renders the live toast queue at the bottom-right of the viewport.
@@ -35,7 +36,9 @@ export default function ToastHost() {
               : 'bg-[var(--modal-bg,#f4fafd)] border border-[var(--modal-line,#b9d4e6)]'
           }`}
         >
-          <span className="flex-1 leading-snug">{t.message}</span>
+          <span className="flex-1 leading-snug">{t.message}{t.kind === 'error' && (
+            <span onClick={() => dismissToast(t.id)}><ReportLink message={t.message} where={t.where || 'Notification'} /></span>
+          )}</span>
           <button
             type="button"
             onClick={() => dismissToast(t.id)}

@@ -320,6 +320,23 @@ a.msg-media img {
    section of CLAUDE.md. `git show f0c5f66:assets/css/theme.css` has the rule
    if a surface ever needs the paragraph back. */
 
+/* "Report this" beside an error the site did not expect (bug-link.js,
+   Reed's ask, 2026-11-29). LOW PROFILE ON PURPOSE: the message's own colour
+   and size, a little smaller and dimmer, underlined, no chrome; it must
+   never compete with the error or the way out of it. A toast is not
+   clickable, so the link alone takes the pointer, and only while the toast
+   is showing. */
+.ob-report {
+  appearance: none; background: none; border: 0; padding: 0; margin: 0 0 0 0.35em;
+  font: inherit; font-size: 0.88em; font-weight: 500; line-height: inherit;
+  color: inherit; opacity: 0.72; cursor: pointer; white-space: nowrap;
+  text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;
+  pointer-events: auto;
+}
+.ob-report:hover, .ob-report:focus-visible { opacity: 1; }
+.ob-report:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
+.pcast-toast:not(.is-visible) .ob-report, .lb-toast:not(.show) .ob-report { pointer-events: none; }
+
 /* ── The boost button ────────────────────────────────────────────────────
    One compact boost affordance, used on every card that boosts a SHOW or an
    EPISODE: the Episodes and Songs cards, the Shows and Albums cards, and every

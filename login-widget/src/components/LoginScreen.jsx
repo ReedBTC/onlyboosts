@@ -20,6 +20,7 @@ import {
   buildNip46Record,
   fetchUserProfile,
 } from '../lib/sessionPersistence.js'
+import ReportLink from './ReportLink.jsx'
 
 // Mobile NIP-46 flows need to survive tab reloads and WebSocket suspensions
 // — user taps a signer app, approves, comes back, but the browser tab was
@@ -1088,7 +1089,7 @@ export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup,
         {/* Error display */}
         {error && (
           <p className="text-sm text-[var(--danger,#b3261e)] text-center" role="alert">
-            {error}
+            {error}<ReportLink message={error} where="Log in" />
           </p>
         )}
 

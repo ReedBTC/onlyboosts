@@ -59,6 +59,7 @@ import ConfirmLeaveOverlay from './ConfirmLeaveOverlay.jsx'
 import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
 import { createMentionMap, insertMention, mentionedPubkeys, emoticonAt } from '../../../assets/js/mention-search.js'
+import ReportLink from './ReportLink.jsx'
 
 // ⚠️ WHAT A BOOST IS "FROM" WHEN NOBODY TYPED ANYTHING. It fills the
 // boostagram's `sender_name` only — the field a podcaster's Helipad prints —
@@ -1909,7 +1910,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                   </p>
                 )}
 
-                {error && <p className="text-xs text-[var(--danger,#b3261e)]">{error}</p>}
+                {error && <p className="text-xs text-[var(--danger,#b3261e)]">{error}<ReportLink message={error} where="Boost" /></p>}
 
                 <button onClick={handleBoost}
                   className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-sm font-medium text-white transition-colors">
@@ -2122,7 +2123,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                             why the offer is another attempt at the note rather
                             than anything that looks like unwinding a payment. */}
                         {shareState === 'error' && shareError && (
-                          <p className="text-[11px] text-[var(--danger,#b3261e)] leading-snug">{shareError}</p>
+                          <p className="text-[11px] text-[var(--danger,#b3261e)] leading-snug">{shareError}<ReportLink message={shareError} where="Boost note" /></p>
                         )}
                         <button onClick={handleShare} disabled={shareState === 'signing'}
                           className="w-full py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:bg-[var(--modal-inset,#e6f1f9)] disabled:text-[var(--muted,#5a7488)] text-xs font-medium text-white transition-colors">

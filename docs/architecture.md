@@ -366,6 +366,51 @@ What a change would break:
 - **Adding a named export to a shared module is ordinary work.** See the stamping
   section above for why the old prohibition is retired.
 
+## Reports From Errors
+
+**Since 2026-11-29 (Reed's ask) an error the site did not expect carries a
+low-profile "Report this"**: small, dimmed, underlined text after the
+message (`.ob-report` in `theme.css`), never a button that competes with
+the error or the way out of it. Reed's reason: the bug-report form lived
+behind the footer and the account menu, and nobody found it; the link
+brings it up at the moment it is relevant without dominating a bad moment.
+
+- **The rule is `isReportable(message)`** in `assets/js/bug-link.js`: a
+  list of the EXPECTED shapes (the person declined or cancelled, short of
+  sats, no value block or no payable recipients, a missing Lightning
+  address, a blocked clipboard, a signer still connecting, a wrong typed
+  value, a recipient's own limits); anything else is reportable. A new
+  expected outcome goes in that list, not in a call site.
+- **Where it appears**: both site toasts (`copy-npub.js`, `boost-actions.js`;
+  an error toast with the link stays up six seconds, held while the link
+  is pointed at), the inline failures (a homepage rail, the weekly and
+  #40HPW boards, the card drawers, the five feeds' "Couldn't load"
+  placeholders), and in the widget every error line on the login, sign-up,
+  starter-wallet, wallet-connect and boost screens, the widget's error
+  toasts and the crash screen (`ModalErrorBoundary`). The form has its own
+  React root, so a crash elsewhere does not take it down.
+- **The click**: site links are `[data-lb-bug-trigger]` buttons carrying
+  `data-bug-msg` / `data-bug-where`, handled by nav.js's existing delegated
+  listener, which loads the widget and calls `LBLogin.openBugReport(ctx)`;
+  widget links fire `lb:bug-report`, which `index.jsx` turns into the same
+  call.
+- **What a report carries**: the error and where, the page, screen,
+  browser, timezone, the site version (`window.__obBuild`), and the recent
+  site log (`bug-capture.js`, loaded first by nav.js): the site's own
+  tagged warnings and errors (`[discover] …`) and uncaught errors, thirty
+  lines, never a library's logging. The person sees and can edit all of it
+  before sending. Wrapping `console.warn`/`error` moves their DevTools
+  source link to `bug-capture.js`; the caller is in the expandable stack.
+- **⚠️ REPORTS ARE PUBLIC** (a note on `relay.mynostr.app`, an issue on the
+  public repository), so every captured string goes through
+  `scrubForReport`: wallet connection strings, signer links, private and
+  encrypted keys, invoices, bare 64-digit hex, recovery-phrase-length word
+  lists, labelled secrets. A new secret shape the site handles goes there.
+- **An error report is signed by a single-use key**, the member's npub in
+  the text ("Reporter npub: …"): with a remote signer a prompt lands on a
+  phone right after something broke, and the signer may be what broke.
+  The footer's report still signs with the member's key.
+
 ## Theming
 
 The shared stylesheets (`nav.css`, `footer.css`, `boosts-thread.css`,

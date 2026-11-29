@@ -693,10 +693,18 @@ function BugReportHost() {
   }, [])
   if (!state) return null
   return createPortal(
-    <div className="lb-w"><BugReportModal user={realUser} onClose={() => setBugReportState(null)} /></div>,
+    <div className="lb-w"><BugReportModal user={realUser} context={state.message ? state : null} onClose={() => setBugReportState(null)} /></div>,
     document.body,
   )
 }
+/* A "Report this" link inside the widget (components/ReportLink.jsx) asks
+   for the form by event, so no component imports this file. */
+try {
+  window.addEventListener('lb:bug-report', (e) => {
+    const d = e?.detail || {}
+    setBugReportState(d.message ? { message: String(d.message), where: String(d.where || '') } : {})
+  })
+} catch {}
 
 // ── Identity slot host ───────────────────────────────────────────────────
 // Mounted into #lb-identity-slot. Reads user state + NWC state and
@@ -1174,9 +1182,12 @@ const api = {
    * can't log in (e.g. the bug IS the login) still needs to report it.
    * The modal signs with the user's key if logged in (attributed), else
    * with a throwaway key (anonymous) + an optional npub for follow-up.
+   * `ctx` ({ message, where }) is the error a "Report this" link beside it
+   * passes (assets/js/bug-link.js, 2026-11-29); the footer's link passes
+   * none.
    */
-  openBugReport() {
-    setBugReportState({})
+  openBugReport(ctx) {
+    setBugReportState(ctx && ctx.message ? { message: String(ctx.message), where: String(ctx.where || '') } : {})
   },
 
   /** Upload a File to Blossom under the signed-in user's key (kind 24242

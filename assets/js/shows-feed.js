@@ -54,19 +54,19 @@
  */
 import {
   getShowPage, searchShows, getShowEpisodes, SEARCH_HITS, SEARCH_MIN_CHARS,
-} from '/assets/js/ob-live.js?v=ob-v341'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v341'
+} from '/assets/js/ob-live.js?v=ob-v342'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v342'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v341'
+} from '/assets/js/feed-controls.js?v=ob-v342'
 // Its own module, not two more exports of feed-controls.js — see the ⚠️ note
 // at the top of that file for the four-hour window that shape opens.
-import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v341'
+import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v342'
 import {
   LANG_ALL, languageOptions, langControl, langNote, langNoMatchText, langLabelFor,
-} from '/assets/js/feed-lang.js?v=ob-v341'
-import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v341'
+} from '/assets/js/feed-lang.js?v=ob-v342'
+import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v342'
 /* ⚠️ THE CARD ITSELF IS NOT IN THIS FILE ANY MORE. show-card.js emits it as an
  * HTML string and show-card-actions.js attaches its verbs, which is what lets
  * functions/index.js render the opening page of this feed at the edge — a
@@ -83,9 +83,10 @@ import {
   COPY, copyFor, toCard, showCardHtml, showRankValue,
   SORT_OPTIONS, RANKED_SORTS, SHOW_CARDS_PER_PAGE,
   num, fmtSats, plural,
-} from '/assets/js/show-card.js?v=ob-v341'
-import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v341'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v341'
+} from '/assets/js/show-card.js?v=ob-v342'
+import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v342'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v342'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v342'
 
 /* ── The hash's language, on an already-hydrated feed ──
  * The twin of the map in feeds-podcasts.js, and there for the same reason: a
@@ -138,7 +139,11 @@ function renderPlaceholder(list, title, body) {
   list.replaceChildren(h('div', { class: 'feed-placeholder' }, [
     h('strong', { text: title }), document.createTextNode(body || ''),
   ]))
+  // A failure placeholder ("Couldn’t load …") offers the report link (bug-link.js, 2026-11-29); an empty one does not.
+  const rb = /^Couldn[’']t load/.test(title) ? reportButton(`${title}.${body || ''}`, 'Shows feed') : null
+  if (rb) list.querySelector('.feed-placeholder')?.append(' ', rb)
 }
+
 
 /* ⚠️ THE COMPARATORS ARE GONE, AND THAT WAS A CORRECTNESS FIX RATHER THAN A
  * SPEEDUP — the same move the Episodes feeds made, and this was the last

@@ -30,8 +30,8 @@
  * need only id + pubkey. The object handed to buildActionBar below is a
  * projection, not a verified event; don't pass it anywhere that assumes one.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v341'
-import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v341'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v342'
+import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v342'
 // ⚠️ wireNpubCopy WAS IMPORTED HERE and is not any more. The avatar and the name
 // were its only two callers on this feed, and both are now links to
 // /booster/<npub>. Unlike the Episodes drawer — where the per-boost ⋮ menu
@@ -39,22 +39,23 @@ import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.
 // from this feed means opening their page, which leads with the button.
 // Its own module rather than a third export from show-link.js; see the note at
 // the head of booster-link.js and the ob-v53 entry in CLAUDE.md.
-import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v341'
-import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v341'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v341'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v341'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v341'
-import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v341'
-import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v341'
-import { followsBoostReader, globalBoostReader } from '/assets/js/ob-live.js?v=ob-v341'
+import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v342'
+import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v342'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v342'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v342'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v342'
+import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v342'
+import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v342'
+import { followsBoostReader, globalBoostReader } from '/assets/js/ob-live.js?v=ob-v342'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v341'
+} from '/assets/js/feed-controls.js?v=ob-v342'
 
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v341'
-import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v341'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v341'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v342'
+import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v342'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v342'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v342'
 
 const PAGE_SIZE = 30
 
@@ -192,7 +193,11 @@ function renderPlaceholder(list, title, body) {
   list.replaceChildren(h('div', { class: 'feed-placeholder' }, [
     h('strong', { text: title }), document.createTextNode(body || ''),
   ]))
+  // A failure placeholder ("Couldn’t load …") offers the report link (bug-link.js, 2026-11-29); an empty one does not.
+  const rb = /^Couldn[’']t load/.test(title) ? reportButton(`${title}.${body || ''}`, 'Boosts feed') : null
+  if (rb) list.querySelector('.feed-placeholder')?.append(' ', rb)
 }
+
 
 // ── card ──────────────────────────────────────────────────────────────
 // Mirrors boosts-thread.js#renderNoteCard's structure so the shared
