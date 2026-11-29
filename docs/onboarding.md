@@ -397,6 +397,15 @@ on that device it pays. The rules here:
    this same `["status","retired"]` tag on the backup, written when a Spark
    wallet is replaced or disconnected and honoured at login.
 
+**The way off it is in the account menu** (Reed, 2026-11-29, after moving a
+BMB Spark wallet here and finding no obvious way to replace it): while the
+starter wallet pays, the menu offers "Add or move sats" and **"Switch to a
+standalone wallet"**, which opens Connect Wallet with a line saying the
+starter wallet will hand over. A wallet saved on Nostr is offered at the top
+of Connect Wallet in a filled card, "Use the wallet saved on Nostr", the same
+words for a saved Spark wallet and a saved connection string (the connection
+string first when both are there, as BMB prefers NWC).
+
 Connecting a standalone wallet retires an active starter wallet inside
 `wallet.connectNwc` / `connectWebln`, and the Connect Wallet modal then shows
 the move screen instead of closing. "Disconnect wallet" on the starter wallet

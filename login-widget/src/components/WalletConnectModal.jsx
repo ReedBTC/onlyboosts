@@ -145,6 +145,9 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
   }
 
   const status = wallet.getStatus()
+  // A saved Spark wallet goes in the first card unless a saved connection
+  // string is there too (that one is offered first, as BMB prefers NWC).
+  const savedSparkFirst = starterHere && !!starterSnap.savedOnNostr && !starterSnap.active && savedNwc !== 'present' && !status.connected
   const newWalletName = status.alias || (status.kind === 'webln' ? 'your browser extension' : 'your new wallet')
 
   return (
@@ -202,6 +205,35 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
           <div className="px-4 sm:px-6 py-5 space-y-4 flex-1">
             {/* Saved on Nostr, not "on Boost Me Bitch" (Reed): the account is
                 where it lives, and any app following that lead may write it. */}
+            {/* The starter wallet pays now: say what connecting does to it. */}
+            {starterActiveBefore && (
+              <p className="text-xs text-[var(--ink,#0f2733)] leading-relaxed rounded-lg bg-[var(--modal-inset,#e6f1f9)] px-3 py-2">
+                Your starter wallet pays your boosts now. Connect a standalone wallet below and it takes over;
+                then you can move the starter wallet&rsquo;s sats across in one step.
+              </p>
+            )}
+            {/* A wallet saved on Nostr is a real option, so it is offered first
+                and filled (Reed, 2026-11-29: a BMB Spark wallet sat in the
+                starter section as a grey button he nearly missed). */}
+            {savedSparkFirst && (
+              <div className="rounded-lg border border-[var(--brand,#00aff0)] bg-[var(--modal-field,#ffffff)] px-3 py-2.5 space-y-2">
+                <p className="text-xs text-[var(--ink,#0f2733)] leading-snug">
+                  A wallet is saved to your Nostr account.
+                </p>
+                {starter.starterAvailable() ? (
+                  <button
+                    type="button"
+                    onClick={chooseStarter}
+                    disabled={starterBusy || connecting || savedBusy}
+                    className="w-full py-2.5 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-40 text-sm font-medium text-white transition-colors"
+                  >
+                    {starterBusy ? 'Opening…' : 'Use the wallet saved on Nostr'}
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-[var(--muted,#5a7488)]">It is a Spark wallet, which does not work in Firefox yet. Open OnlyBoosts in another browser to use it.</p>
+                )}
+              </div>
+            )}
             {savedNwc === 'present' && !status.connected && (
               <div className="rounded-lg border border-[var(--brand,#00aff0)] bg-[var(--modal-field,#ffffff)] px-3 py-2.5 space-y-2">
                 <p className="text-xs text-[var(--ink,#0f2733)] leading-snug">
@@ -328,7 +360,7 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
                 is offered it plainly; anyone else is told first that a
                 wallet of their own is better (Reed: "available, but
                 discouraged"). */}
-            {starterHere && !starterSnap.active && (
+            {starterHere && !starterSnap.active && !savedSparkFirst && (
               <div className="pt-4 border-t border-[var(--modal-line,#b9d4e6)] space-y-2">
                 <p className="text-xs text-[var(--ink,#0f2733)] leading-snug">
                   <strong className="font-semibold">Starter Wallet.</strong>{' '}

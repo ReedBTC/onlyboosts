@@ -213,6 +213,18 @@ export default function IdentityDropdown({
                 >
                   Add or move sats
                 </button>
+                {/* The way off the starter wallet, in the menu itself (Reed,
+                    2026-11-29: it was only inside the Add or move sats window,
+                    and Disconnect alone left him nowhere to go). Connecting
+                    there retires the starter wallet and opens the move. */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onConnectWallet() }}
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] border border-[var(--brand,#00aff0)] text-xs font-semibold text-[var(--brand-dd,#0a6fa8)] transition-colors"
+                >
+                  Switch to a standalone wallet
+                </button>
               </>
             )}
             {/* Said once, here, where the user can act on it. A saved

@@ -308,6 +308,15 @@ await test('the chunk is built, loaded at the widget\'s own version, and not in 
   assert.match(read('login-widget/package.json'), /vite\.spark\.config\.js/, 'npm run build builds the chunk too')
 })
 
+await test('the way off the starter wallet is in the account menu, and a saved wallet is offered first', () => {
+  const menu = read('login-widget/src/components/IdentityDropdown.jsx')
+  const sw = menu.slice(menu.indexOf("isStarterKind(walletStatus) && onStarterWallet"), menu.indexOf('Disconnect wallet'))
+  assert.match(sw, /onClick=\{\(\) => \{ onClose\(\); onConnectWallet\(\) \}\}[\s\S]*Switch to a standalone wallet/, 'the switch opens Connect Wallet, whose connect retires the starter and opens the move')
+  const modal = read('login-widget/src/components/WalletConnectModal.jsx')
+  assert.ok(modal.indexOf('{savedSparkFirst && (') < modal.indexOf("{savedNwc === 'present' && !status.connected && ("), 'a saved wallet sits at the top')
+  assert.match(modal, /if \(starterActiveBefore\) \{ setPhase\('move'\); return \}/)
+})
+
 await test('the nudge is at 35,000 sats, and Firefox is told rather than tried', () => {
   assert.equal(sw.STARTER_NUDGE_SATS, 35000)
   assert.equal(sw.shouldNudge(34999), false)

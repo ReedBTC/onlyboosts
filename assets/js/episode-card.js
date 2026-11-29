@@ -42,14 +42,14 @@
  * what functions/_shared/detail-page.js has always done, so the site now has one
  * date format rather than one for the feeds and another for the detail pages.
  */
-import { showPageHref, episodePageHref, isSyntheticGuid } from './show-link.js?v=ob-v333'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v333'
-import { episodeBoostLink } from './episode-link.js?v=ob-v333'
-import { boosterPageHref, boosterLinkAttrs } from './booster-link.js?v=ob-v333'
-import { coverChain, httpsUrl } from './cover-art.js?v=ob-v333'
-import { htmlEscape, isSafeUrl, renderMessage } from './nostr-text.js?v=ob-v333'
-import { chartRanks, competitionRanks } from './rank.js?v=ob-v333'
-import { splitLineHtml } from './boost-list.js?v=ob-v333'
+import { showPageHref, episodePageHref, isSyntheticGuid } from './show-link.js?v=ob-v334'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v334'
+import { episodeBoostLink } from './episode-link.js?v=ob-v334'
+import { boosterPageHref, boosterLinkAttrs } from './booster-link.js?v=ob-v334'
+import { coverChain, httpsUrl } from './cover-art.js?v=ob-v334'
+import { htmlEscape, isSafeUrl, renderMessage } from './nostr-text.js?v=ob-v334'
+import { chartRanks, competitionRanks } from './rank.js?v=ob-v334'
+import { splitLineHtml } from './boost-list.js?v=ob-v334'
 
 const esc = htmlEscape
 
