@@ -446,7 +446,12 @@ export async function savedConnectionState(currentUser) {
  *  orphan at-rest state lingers (rare — e.g. a prior session crashed
  *  before the connect handshake completed), wipe it defensively so
  *  the next ensureReady doesn't pick up a stale config. */
-export function disconnect(currentUser) {
+export function disconnect(currentUser, { forced = false } = {}) {
+  // ⚠️ A FORCED LOGOUT LOCKS THE STARTER WALLET AND NEVER RETIRES IT. Retiring
+  // signs and publishes the retired tag, and a broken session is not a press
+  // (Coordinator's review, 2026-11-29). This device forgets the words and its
+  // record; the wallet stays saved, active, on Nostr.
+  if (forced && currentUser?.pubkey) starter.forgetDevice(currentUser.pubkey)
   // A connection that came from the one saved on Nostr is declined on this
   // device, or the next page load would take it straight back.
   if (nwc.isReady()) { nwc.disconnect(); if (currentUser?.pubkey) nwcBackup.declineIfImported(currentUser.pubkey); return }

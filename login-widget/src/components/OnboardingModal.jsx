@@ -530,12 +530,14 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       const n = profile?.displayName || profile?.name || ''
       // Restored from a backup, so its owner is holding one.
       saveAccountMeta(pubkey, { restoredAt: Date.now(), backedUpAt: Date.now(), name: n, picture: profile?.image || '', about: profile?.about || '' })
-      saveSession(buildLocalRecord(pubkey))
       resetNDK()
       const ndk = getNDK()
       ndk.signer = new NDKPrivateKeySigner(secret)
       await connectAndWait(ndk)
       await ensureUserWriteRelays(ndk, pubkey)
+      // Saved only now: a login that says it did not finish must not sign
+      // the member in on the next page load (Coordinator's review).
+      saveSession(buildLocalRecord(pubkey))
       const user = ndk.getUser({ pubkey })
       user.profile = profile || {}
       setCodeInput('')

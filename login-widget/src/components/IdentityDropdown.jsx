@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { shouldNudge } from '../lib/starterWallet.js'
 import { createPortal } from 'react-dom'
 import AvatarPill from './AvatarPill.jsx'
 import LoginButton from './LoginButton.jsx'
@@ -584,7 +585,7 @@ function isStarterKind(status) {
   return (status.kind || (status.remembered ? status.rememberedKind : null)) === 'spark'
 }
 function starterNudge(status) {
-  return Number(status.balance) >= 35000
+  return shouldNudge(Number(status.balance))
 }
 function starterLeftover(status) {
   const n = Number(status?.starter?.leftover)

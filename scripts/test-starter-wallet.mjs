@@ -177,20 +177,47 @@ await test("the backup is BMB's shape, and retired is a plain tag on it", () => 
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /nip04|NIP-04/, 'NIP-44 only: other apps read these')
 })
 
-await test("the words come in BMB's order, and new ones only over a trustworthy absence", () => {
+await test("the words come in BMB's order, and new ones only over a trustworthy absence", async () => {
   const P = (o) => sw.wordsPlan(o)
   assert.equal(P({ cachedValid: true }), 'cached')
   assert.equal(P({ keyHeld: false, interactive: false }), 'none', 'never a signer prompt unasked')
   assert.equal(P({ keyHeld: true }), 'read')
   assert.equal(P({ keyHeld: true, backupHasContent: true }), 'saved', 'a wallet saved on Nostr (made on BMB) opens here, even over the derivation')
-  assert.equal(P({ keyHeld: true, backupHasContent: false, answered: 0 }), 'derive', 'the key derives them again, so no backup is needed to recover them')
+  assert.equal(P({ keyHeld: true, backupHasContent: false, trustworthy: false }), 'derive', 'the key derives them again, so no backup is needed to recover them')
   assert.equal(P({ interactive: true, backupHasContent: true }), 'saved')
-  assert.equal(P({ interactive: true, backupHasContent: false, answered: 2, create: true }), 'new')
-  assert.equal(P({ interactive: true, backupHasContent: false, answered: 1, create: true }), 'refuse', 'one relay is not a trustworthy absence')
-  assert.equal(P({ interactive: true, backupHasContent: false, answered: 5, create: false }), 'none')
-  // New words that reached no relay are refused, not handed out.
+  assert.equal(P({ interactive: true, backupHasContent: false, trustworthy: true, create: true }), 'new')
+  assert.equal(P({ interactive: true, backupHasContent: false, trustworthy: false, create: true }), 'refuse')
+  assert.equal(P({ interactive: true, backupHasContent: false, trustworthy: true, create: false }), 'none')
+  // Trustworthy means BMB's own relays answered, not any two (Coordinator's review).
+  const ns = await import('../login-widget/src/lib/nostrSelf.js')
+  assert.deepEqual(ns.TRUST_RELAYS, ['wss://nos.lol', 'wss://relay.primal.net'])
+  assert.equal(ns.absenceTrustworthy(['wss://relay.ditto.pub', 'wss://relay.damus.io']), false, 'two answers from elsewhere are not enough')
+  assert.equal(ns.absenceTrustworthy(['wss://nos.lol']), false)
+  assert.equal(ns.absenceTrustworthy(['wss://nos.lol', 'wss://relay.primal.net']), true)
+  assert.ok(!ns.WALLET_BACKUP_RELAYS.includes('wss://relay.fountain.fm'), 'it refuses kind 30078')
+  // New words that reached no relay are refused, not handed out; derived
+  // words are written over a trustworthy absence only.
   const src = read('login-widget/src/lib/starterWallet.js')
   assert.match(src, /if \(plan === 'new' && !written\) throw/)
+  assert.match(src, /let written = null\s*if \(trustworthy\) \{/)
+})
+
+await test('the words go on the device only while their account is signed in', () => {
+  const src = read('login-widget/src/lib/starterWallet.js')
+  assert.equal((src.match(/storeTextAt\(/g) || []).length, 1, 'one writer, inside keepSeed')
+  const keep = src.slice(src.indexOf('async function keepSeed'), src.indexOf('// ── Open, use, retire'))
+  assert.ok(keep.indexOf("if (pk !== owner)") < keep.indexOf('storeTextAt('), 'checked before the write')
+  assert.match(keep, /storeTextAt\(SEED_KEY\(pk\), words\)\s*\n\s*if \(pk !== owner\) \{ dropSecretAt/, 'and after it, undoing a write that raced a sign-out')
+})
+
+await test('a forced logout locks the starter wallet and never retires it; a created account keeps its stub', () => {
+  const w = read('login-widget/src/lib/wallet.js')
+  const disc = w.slice(w.indexOf('export function disconnect('), w.indexOf('export function lockOnLogout'))
+  assert.ok(disc.indexOf('if (forced && currentUser?.pubkey) starter.forgetDevice') < disc.indexOf('retireStarterFor'), 'forgotten before the retire branch can run')
+  const host = read('login-widget/src/index.jsx')
+  const force = host.slice(host.indexOf('function forceLogoutWithMessage'), host.indexOf('function forceLogoutWithMessage') + 1500)
+  assert.match(force, /wallet\.disconnect\(userBeforeWipe, \{ forced: true \}\)/)
+  assert.match(host, /stubRestoreAttempts >= MAX_STUB_RESTORE_ATTEMPTS && saved\.method !== 'local'/)
 })
 
 // ── 4. Retired is retired on every device ─────────────────────────────────
@@ -257,7 +284,13 @@ await test('a disconnect declines the saved connection on this device, and unatt
   delete globalThis.localStorage
 })
 
-await test('the relay read counts only relays that finished answering', async () => {
+await test('the relay read keeps only signed events that match, and counts only relays that finished answering', async () => {
+  const { finalizeEvent } = await imp('nostr-tools')
+  const real = finalizeEvent({ kind: 30078, created_at: 10, tags: [['d', 'boostmebitch:wallet:spark']], content: 'x' }, hexToBytes(SK))
+  const forged = { ...real, created_at: 99, content: '', id: 'f'.repeat(64) }
+  const otherKind = finalizeEvent({ kind: 1, created_at: 11, tags: [['d', 'boostmebitch:wallet:spark']], content: 'y' }, hexToBytes(SK))
+  const otherD = finalizeEvent({ kind: 30078, created_at: 12, tags: [['d', 'something:else']], content: 'z' }, hexToBytes(SK))
+  const filter = { kinds: [30078], authors: [PK], '#d': ['boostmebitch:wallet:spark'] }
   class FakeWS {
     constructor(url) { this.url = url; setTimeout(() => this.onopen?.(), 1) }
     send(raw) {
@@ -265,15 +298,16 @@ await test('the relay read counts only relays that finished answering', async ()
       if (this.url.includes('silent')) return
       if (this.url.includes('closed')) { setTimeout(() => this.onmessage?.({ data: JSON.stringify(['CLOSED', sub, 'no']) }), 1); return }
       setTimeout(() => {
-        if (this.url.includes('has')) this.onmessage?.({ data: JSON.stringify(['EVENT', sub, { id: 'e1', pubkey: PK, created_at: 1 }]) })
+        if (this.url.includes('has')) for (const ev of [real, forged, otherKind, otherD]) this.onmessage?.({ data: JSON.stringify(['EVENT', sub, ev]) })
         this.onmessage?.({ data: JSON.stringify(['EOSE', sub]) })
       }, 2)
     }
     close() {}
   }
-  const r = await sw.queryRelays(['wss://has', 'wss://empty', 'wss://silent', 'wss://closed'], {}, { timeoutMs: 200, WebSocketImpl: FakeWS })
+  const r = await sw.queryRelays(['wss://has', 'wss://empty', 'wss://silent', 'wss://closed'], filter, { timeoutMs: 200, WebSocketImpl: FakeWS })
   assert.equal(r.answered, 2)
-  assert.equal(r.events.length, 1)
+  assert.deepEqual(r.answeredRelays.sort(), ['wss://empty', 'wss://has'])
+  assert.deepEqual(r.events.map((e) => e.id), [real.id], 'a forged newer backup, another kind and another d tag are all dropped')
 })
 
 // ── 5. One wallet pays, the starter last ──────────────────────────────────

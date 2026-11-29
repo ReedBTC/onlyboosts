@@ -226,7 +226,7 @@ function forceLogoutWithMessage(message, { openLogin = true } = {}) {
   clearSession()
   clearProfile()
   resetNDK()
-  try { wallet.disconnect(userBeforeWipe) } catch {}
+  try { wallet.disconnect(userBeforeWipe, { forced: true }) } catch {}
   cancelPendingAction()
   signerVerified = false
   setUser(null)
@@ -247,7 +247,13 @@ function ensureRealRestore() {
   if (currentUser && !isStubUser(currentUser)) return
   const saved = loadSession()
   if (!saved) return
-  if (stubRestoreAttempts >= MAX_STUB_RESTORE_ATTEMPTS) {
+  // ⚠️ AN ACCOUNT CREATED HERE IS NEVER SIGNED OUT FOR A STORAGE HICCUP.
+  // Its restore answers `transient` when the key's storage failed this time
+  // (sessionPersistence.js), and its key cannot be typed back in by a member
+  // with no backup; capping it signed such a member out after two taps
+  // (Coordinator's review, 2026-11-29). It keeps the stub and tries again on
+  // the next action. Only a truly gone key (`lostAccount`) ends it.
+  if (stubRestoreAttempts >= MAX_STUB_RESTORE_ATTEMPTS && saved.method !== 'local') {
     forceLogoutWithMessage('Session expired — please sign in again.')
     return
   }

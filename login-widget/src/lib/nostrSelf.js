@@ -14,7 +14,7 @@
  * nobody. Otherwise each step goes to the signer (extension, Amber, Nostr
  * Connect), and a phone signer prompts: callers do that only on a press.
  */
-import { finalizeEvent, getPublicKey, nip44 } from 'nostr-tools'
+import { finalizeEvent, getPublicKey, nip44, verifyEvent } from 'nostr-tools'
 import { NDKEvent, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { getNDK } from './ndk.js'
@@ -23,9 +23,36 @@ import { readAccountKey } from './localAccount.js'
 export const APP_DATA_KIND = 30078
 
 /** Where these backups are READ: relays in this site's publish set (where
- *  ours are written) and in Boost Me Bitch's defaults (where its land). Two
- *  answers make an absence trustworthy. */
-export const WALLET_BACKUP_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.fountain.fm', 'wss://relay.damus.io']
+ *  ours are written) and in Boost Me Bitch's defaults (where its land).
+ *  `relay.fountain.fm` is not here: it refuses kind 30078 ("kinds not
+ *  supported", measured 2026-11-29), so no backup is ever on it. */
+export const WALLET_BACKUP_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.damus.io']
+
+/**
+ * ⚠️ AN ABSENCE IS TRUSTED ONLY WHEN THESE ANSWERED. Boost Me Bitch writes its
+ * backups to its default relays every time, and of those these two store this
+ * kind and answered every probe (damus errored on two of three, measured
+ * 2026-11-29). "Any two relays answered" let a timeout at the relay holding a
+ * funded backup read as "none", and new words were written over it
+ * (Coordinator's review, 2026-11-29).
+ */
+export const TRUST_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net']
+
+/** Does `ev` match this REQ filter (kinds, authors, `#x` tags)? */
+export function matchesFilter(ev, filter) {
+  if (!ev || typeof ev !== 'object') return false
+  if (Array.isArray(filter.kinds) && !filter.kinds.includes(ev.kind)) return false
+  if (Array.isArray(filter.authors) && !filter.authors.includes(ev.pubkey)) return false
+  for (const [k, vals] of Object.entries(filter)) {
+    if (k[0] !== '#' || !Array.isArray(vals)) continue
+    if (!Array.isArray(ev.tags) || !ev.tags.some((t) => t[0] === k.slice(1) && vals.includes(t[1]))) return false
+  }
+  return true
+}
+
+function signed(ev) {
+  try { return verifyEvent(ev) } catch { return false }
+}
 
 /**
  * Who can act for `pk` here: `{ pk, secret, keyHeld, signer }`. The key is
@@ -80,17 +107,24 @@ export function newestBy(events, pk) {
 
 /**
  * Ask each relay for events, counting the relays that finished answering
- * (EOSE). `answered` is what makes an absence trustworthy. Never rejects.
+ * (EOSE). Never rejects.
+ *
+ * ⚠️ AN EVENT IS KEPT ONLY IF ITS SIGNATURE VERIFIES AND IT MATCHES THE
+ * FILTER. A relay can send anything; one serving a newer forged backup (empty,
+ * or the real content with a retired tag) would otherwise have new words
+ * written over a funded wallet, or retire it everywhere (Coordinator's
+ * review, 2026-11-29).
  */
 export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = globalThis.WebSocket } = {}) {
   return new Promise((resolve) => {
     const events = new Map()
+    const answeredRelays = new Set()
     let answered = 0
     let open = relays.length
     const sockets = []
     const done = () => {
       for (const ws of sockets) { try { ws.close() } catch {} }
-      resolve({ events: [...events.values()], answered })
+      resolve({ events: [...events.values()], answered, answeredRelays: [...answeredRelays] })
     }
     const timer = setTimeout(done, timeoutMs)
     const finish = () => { open--; if (open <= 0) { clearTimeout(timer); done() } }
@@ -106,8 +140,8 @@ export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = 
       ws.onmessage = (m) => {
         let msg
         try { msg = JSON.parse(m.data) } catch { return }
-        if (msg[0] === 'EVENT' && msg[1] === sub && msg[2]?.id) events.set(msg[2].id, msg[2])
-        if (msg[0] === 'EOSE' && msg[1] === sub) { answered++; settle() }
+        if (msg[0] === 'EVENT' && msg[1] === sub && msg[2]?.id && matchesFilter(msg[2], filter) && signed(msg[2])) events.set(msg[2].id, msg[2])
+        if (msg[0] === 'EOSE' && msg[1] === sub) { answered++; answeredRelays.add(url); settle() }
         if (msg[0] === 'CLOSED' && msg[1] === sub) settle()
       }
       ws.onerror = settle
@@ -116,8 +150,13 @@ export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = 
   })
 }
 
-/** The newest backup at `dTag` for `pk`, read without decrypting. */
+/** The newest backup at `dTag` for `pk`, read without decrypting.
+ *  `trustworthy` says an absence may be written over. */
 export async function readBackup(pk, dTag, opts) {
   const res = await queryRelays(WALLET_BACKUP_RELAYS, { kinds: [APP_DATA_KIND], authors: [pk], '#d': [dTag] }, opts)
-  return { event: newestBy(res.events, pk), answered: res.answered }
+  return { event: newestBy(res.events, pk), answered: res.answered, trustworthy: absenceTrustworthy(res.answeredRelays) }
+}
+
+export function absenceTrustworthy(answeredRelays) {
+  return TRUST_RELAYS.every((r) => (answeredRelays || []).includes(r))
 }

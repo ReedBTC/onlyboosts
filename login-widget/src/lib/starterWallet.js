@@ -141,20 +141,20 @@ export function mergeState(device, remote, { canActivate = true } = {}) {
  *   'cached'  this device's copy;
  *   'saved'   the wallet saved on Nostr (a wallet made on BMB opens here);
  *   'derive'  the key's derivation, when this site holds the key;
- *   'new'     new words, only when making one and only over an absence two
- *             relays vouched for;
+ *   'new'     new words, only when making one and only over a trustworthy
+ *             absence (nostrSelf.js#TRUST_RELAYS answered);
  *   'refuse'  making one, but the absence is not trustworthy;
  *   'none'    nothing to open without asking (unattended, key not held).
  * Called twice: first without the backup (is a read needed?), then with it.
  */
-export function wordsPlan({ cachedValid = false, keyHeld = false, interactive = false, backupHasContent, answered = 0, create = false }) {
+export function wordsPlan({ cachedValid = false, keyHeld = false, interactive = false, backupHasContent, trustworthy = false, create = false }) {
   if (cachedValid) return 'cached'
   if (!keyHeld && !interactive) return 'none'
   if (backupHasContent === undefined) return 'read'
   if (backupHasContent) return 'saved'
   if (keyHeld) return 'derive'
   if (!create) return 'none'
-  return answered >= 2 ? 'new' : 'refuse'
+  return trustworthy ? 'new' : 'refuse'
 }
 
 // ── The chunk ──────────────────────────────────────────────────────────────
@@ -290,15 +290,16 @@ async function resolveWords(pk, { interactive = false, create = false } = {}) {
   if (plan === 'cached') return { words: cached, event: null }
   if (plan === 'none') return null
 
-  const { event, answered } = await readBackup(pk, BMB_BACKUP_D_TAG)
-  plan = wordsPlan({ keyHeld: id.keyHeld, interactive, backupHasContent: !!event?.content, answered, create })
+  const { event, trustworthy } = await readBackup(pk, BMB_BACKUP_D_TAG)
+  if (pk !== owner) throw new Error('The account changed while the wallet was opening.')
+  plan = wordsPlan({ keyHeld: id.keyHeld, interactive, backupHasContent: !!event?.content, trustworthy, create })
   if (plan === 'saved') {
     let words = null
     try { words = String(await decryptSelf(id, event.content)).trim() } catch {}
     if (!words || !chunk.wordsValid(words)) {
       throw new Error('A wallet is saved to your Nostr account, but it could not be opened here.')
     }
-    await storeTextAt(SEED_KEY(pk), words)
+    await keepSeed(pk, words)
     return { words, event }
   }
   if (plan === 'refuse') throw new Error('Could not reach enough relays to check your Nostr account for a saved wallet. Try again in a moment.')
@@ -306,7 +307,7 @@ async function resolveWords(pk, { interactive = false, create = false } = {}) {
 
   const words = plan === 'derive' ? chunk.deriveWords(id.secret) : chunk.newWords()
   let written = null
-  if (answered >= 2) {
+  if (trustworthy) {
     try {
       written = await signTemplate(id, backupTemplate(await encryptSelf(id, words)))
       const r = await publishSignedEvent(written)
@@ -320,8 +321,20 @@ async function resolveWords(pk, { interactive = false, create = false } = {}) {
   // rather than hand out a wallet nobody could recover. (Derived words need
   // no backup to be recovered: the key derives them again.)
   if (plan === 'new' && !written) throw new Error('Your new wallet could not be saved to your Nostr account. Nothing was created; try again.')
-  await storeTextAt(SEED_KEY(pk), words)
+  await keepSeed(pk, words)
   return { words, event: written }
+}
+
+/**
+ * Keep the words on this device, only while `pk` is still the signed-in
+ * account. A sign-out while the wallet opened (the 2.8 MB chunk, on a phone)
+ * would otherwise put the words back after forgetDevice dropped them
+ * (Coordinator's review, 2026-11-29; the NWC unlock's race, 19b4558e).
+ */
+async function keepSeed(pk, words) {
+  if (pk !== owner) throw new Error('The account changed while the wallet was opening.')
+  await storeTextAt(SEED_KEY(pk), words)
+  if (pk !== owner) { dropSecretAt(SEED_KEY(pk)); throw new Error('The account changed while the wallet was opening.') }
 }
 
 // ── Open, use, retire ──────────────────────────────────────────────────────
