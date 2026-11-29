@@ -410,9 +410,14 @@ export const onChange = () => () => {}
   writeFileSync(join(dir, 'starterWallet.js'), `
 const H = globalThis.__h
 export function setOtherWalletCheck(fn) { H.otherWallet = fn }
-export function checkSaved() { H.log.push('checkSaved'); return H.read }
-export function whenChecked() { return H.read }
+// The account read as syncFromAccount does it: when it lands, an active
+// backup makes the starter wallet active here only if no other wallet is.
+export function checkSaved() {
+  H.log.push('checkSaved')
+  return H.read.then(() => { if (H.remoteActive && !H.otherWallet(H.pk)) H.starterActive = true })
+}
 export function isActiveFor() { return H.starterActive }
+H.checkSaved = checkSaved
 export function isPaying() { return false }
 export async function retire() { H.log.push('retire') }
 export const getStatus = () => ({})
@@ -439,21 +444,22 @@ function gateRead() {
 }
 
 await test('an unattended takeover waits for the starter-wallet read, yields to an active one, and signs nothing', async () => {
-  const H = globalThis.__h = { log: [], nwcReady: false, blob: null, starterActive: false }
+  const H = globalThis.__h = { log: [], nwcReady: false, blob: null, starterActive: false, remoteActive: false, pk: 'pk1' }
   const w = await walletHarness()
   const user = { pubkey: 'pk1' }
 
   // The read is still running at login; it then finds the starter wallet active.
-  let g = gateRead(); H.read = g.read
+  let g = gateRead(); H.read = g.read; H.remoteActive = true
   let p = w.takeSavedConnection(user, { unattended: true })
   await new Promise((r) => setTimeout(r, 20))
   assert.deepEqual(H.log, ['checkSaved'], 'nothing is opened while the read runs')
-  H.starterActive = true; g.finish()
+  g.finish()
   assert.equal(await p, false, 'an active starter wallet wins')
+  assert.equal(H.starterActive, true)
   assert.ok(!H.log.includes('connect') && !H.log.includes('retire'), 'no connect, and no retire publish')
 
   // The read finds none: the saved connection is taken, and nothing is retired.
-  H.log = []; H.starterActive = false; H.nwcReady = false
+  H.log = []; H.starterActive = false; H.nwcReady = false; H.remoteActive = false
   g = gateRead(); H.read = g.read
   p = w.takeSavedConnection(user, { unattended: true })
   g.finish()
@@ -474,15 +480,22 @@ await test('an unattended takeover waits for the starter-wallet read, yields to 
   assert.equal(await w.takeSavedConnection(user, { unattended: true, readWaitMs: 50 }), false)
   assert.deepEqual(H.log, ['checkSaved'], 'nothing opened, nothing connected')
 
-  // A press: connecting retires an active starter wallet, after the read in flight.
-  H.log = []; H.nwcReady = false; H.starterActive = false
+  // A press over a starter wallet active here retires it.
+  H.log = []; H.nwcReady = false; H.starterActive = true
+  await w.connectNwc('nostr+walletconnect://x', user)
+  assert.deepEqual(H.log, ['connect', 'retire'], 'a press retires the active starter wallet')
+
+  // A press while the read is still running: the connect does not wait for it
+  // (no spinner held), and the read landing after finds this wallet, so the
+  // starter wallet stays offered as saved, never active and never retired.
+  H.log = []; H.nwcReady = false; H.starterActive = false; H.remoteActive = true
   g = gateRead(); H.read = g.read
-  p = w.connectNwc('nostr+walletconnect://x', user)
-  await new Promise((r) => setTimeout(r, 20))
-  assert.ok(!H.log.includes('retire'), 'the retire check waits for the read')
-  H.starterActive = true; g.finish()
-  await p
-  assert.deepEqual(H.log, ['connect', 'retire'], 'a read landing late is still seen, and a press retires')
+  await w.connectNwc('nostr+walletconnect://x', user)
+  assert.deepEqual(H.log, ['connect'], 'connected without waiting on the read')
+  const sync = H.checkSaved()
+  g.finish(); await sync
+  assert.equal(H.starterActive, false, 'a late read never makes it active next to the wallet just connected')
+  assert.ok(!H.log.includes('retire'), 'and nothing is retired')
 
   // The check wallet.js hands the starter wallet: another wallet here blocks its activation.
   H.nwcReady = true

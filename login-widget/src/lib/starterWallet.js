@@ -253,13 +253,6 @@ export function setAccount(pubkey, { eager = false } = {}) {
   notify()
 }
 
-/** The account read this session started, if any, without starting one;
- *  bounded so a hung relay never holds a connect. */
-export function whenChecked(ms = 6000) {
-  if (!remoteChecked) return Promise.resolve()
-  return Promise.race([remoteChecked, new Promise((r) => setTimeout(r, ms))])
-}
-
 /**
  * wallet.js says whether this device already has another wallet for `pk`
  * (a connection, a saved one, an extension). ⚠️ THEN THE ACCOUNT'S READ NEVER

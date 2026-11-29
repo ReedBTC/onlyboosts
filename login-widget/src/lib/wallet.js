@@ -279,13 +279,12 @@ export async function connectNwc(uri, currentUser, { retireStarter = true } = {}
 }
 
 /** One wallet pays: a wallet connected over an active starter wallet
- *  retires it, on the account, with what it still holds recorded. It waits
- *  for the account's read in flight, so a read that would have made the
- *  starter wallet active is seen before the check, not after. */
+ *  retires it, on the account, with what it still holds recorded. One that
+ *  was never active on this device is not retired by connecting another
+ *  here: a read landing after the connect finds this wallet and leaves the
+ *  starter wallet offered as saved (starterWallet.js#setOtherWalletCheck). */
 async function retireStarterFor(pubkey) {
-  if (!pubkey) return
-  await starter.whenChecked()
-  if (!starter.isActiveFor(pubkey)) return
+  if (!pubkey || !starter.isActiveFor(pubkey)) return
   try { await starter.retire(pubkey) } catch (e) { console.warn('[lb-wallet] starter retire failed', e?.message || e) }
 }
 
@@ -441,7 +440,9 @@ export async function takeSavedConnection(currentUser, { unattended = false, rea
     // With the key held that read starts at login and was still running here;
     // the takeover then connected, found the starter wallet active, and
     // retired it with a signed publish nobody pressed for (Coordinator's
-    // review, 2026-11-29). A read that does not finish takes nothing.
+    // review, 2026-11-29). A read still running at the bound takes nothing;
+    // one that failed outright (every relay down) has finished, and the take
+    // goes ahead: nothing signs, and one wallet pays.
     const finished = await Promise.race([
       starter.checkSaved().then(() => true, () => false),
       new Promise((r) => setTimeout(() => r(false), readWaitMs)),

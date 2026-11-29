@@ -467,13 +467,14 @@ that is already there gives an attacker nothing new. `lib/nwcBackup.js`:
 - It never runs over a wallet this device has, an extension, or an active
   starter wallet. **The account's starter-wallet read finishes first** (it
   starts at login where the key is held, and was still running when the take
-  began): an active starter wallet wins, a read that does not finish takes
-  nothing, and the unattended connect never retires anything, since retiring
+  began): an active starter wallet wins, a read still running at the bound
+  takes nothing (one that failed outright has finished, and the take goes
+  ahead), and the unattended connect never retires anything, since retiring
   signs a publish and only a press may (Coordinator's review, 2026-11-29). The
   other way round, a read that lands after another wallet is on this device
   never makes the starter wallet active here; it is offered as saved on Nostr
-  instead (`setOtherWalletCheck`). A press that connects waits for the read in
-  flight before it checks whether a starter wallet needs retiring.
+  instead (`setOtherWalletCheck`), so a wallet never active on this device is
+  not retired by connecting another one here.
 
 ## Open Questions
 
