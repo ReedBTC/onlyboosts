@@ -88,7 +88,12 @@ const SECRETS = [
   [/\bncryptsec1[0-9a-z]+/gi, '[encrypted key]'],
   [/\bln(bc|tb|bcrt|tbs)[0-9a-z]{20,}/gi, '[invoice]'],
   [/(?<![0-9a-f])[0-9a-f]{64,}(?![0-9a-f])/gi, '[hex]'],          // after 0x or sk_, and longer runs too
-  [/\b(?:[a-z]{3,8}[\s,"']+){11,23}[a-z]{3,8}\b/gi, '[word list]'], // spaces, commas, a JSON array, any case
+  /* Spaces, commas, a JSON array, a capital first word. Case-sensitive after
+     the first word on purpose: with the i flag a capitalised word mid-line
+     no longer broke a run and real site lines were eaten ("starter wallet
+     open failed The account changed …", the Coordinator's re-check). The
+     one blind spot is a phrase typed all in capitals. */
+  [/\b[A-Za-z][a-z]{2,7}(?:[\s,"']+[a-z]{3,8}){11,23}\b/g, '[word list]'],
   [/\b(secret|preimage|seed|mnemonic|password|passphrase|token)(\s*["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, '$1$2[redacted]'],
 ]
 export function scrubForReport(text) {

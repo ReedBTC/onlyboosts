@@ -407,8 +407,9 @@ brings it up at the moment it is relevant without dominating a bad moment.
   encrypted keys, invoices, any run of 64 or more hex digits (after `0x`
   or `sk_` too), recovery-phrase-length word lists however separated or
   cased, labelled secrets; an object is scrubbed before the line is cut.
-  The word rule can eat a long run of short plain words, which is the
-  accepted cost. A new secret shape the site handles goes there.
+  The word rule is case-sensitive after its first word, so a capitalised
+  word mid-line breaks a run and real log lines survive; its blind spot is
+  a phrase typed all in capitals. A new secret shape the site handles goes there.
 - **An error report is signed by a single-use key**, the member's npub in
   the text as "Logged in as (not signed): …", which is what it is (anyone
   could type any npub there): with a remote signer a prompt lands on a
@@ -417,7 +418,8 @@ brings it up at the moment it is relevant without dominating a bad moment.
 - **The form is a modal like the others** (the Coordinator's check of
   2026-11-29 found it was not): `lockBodyScroll` lowers the sticky nav,
   without which the nav covered its ✕ on a phone; it sits at z 80/81 above
-  the other modals' 70/71; Escape closes it only while it is untouched.
+  the other modals' 70/71; Escape closes it only while it is untouched,
+  and is stopped there so the screen under it does not close too.
   The site toast's rules are in `theme.css`, since `/show`, `/artist` and
   `/` do not load `feed-cards.css` and the toast sat unstyled at the foot
   of those pages.

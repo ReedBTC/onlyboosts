@@ -75,6 +75,10 @@ check('the Coordinator\'s gaps (2026-11-29): hex after 0x or sk_ or longer than 
 check('ordinary text is left alone', () => {
   const t = '[discover] rail chart-shows Error: /api/v1/charts/shows → 503 (npub1abc, show 290e12c3-91a7-5c30)'
   assert.equal(bl.scrubForReport(t), t)
+  const line = '12:01:02 warn [lb-wallet] starter wallet open failed The account changed while the wallet was opening.'
+  assert.equal(bl.scrubForReport(line), line, 'a capitalised word mid-line breaks a run (the Coordinator\'s re-check)')
+  const words = 'abandon ability able about above absent absorb abstract absurd abuse access accident acid acoustic acquire across act action actor actress actual adapt add addict'.split(' ')
+  assert.ok(!bl.scrubForReport(words.join(' ')).includes('abandon'), 'twenty-four words')
 })
 
 console.log('\nThe capture:')
@@ -176,7 +180,7 @@ check('the form lowers the nav like every other modal, sits above them by rank, 
   const m = read('login-widget/src/components/BugReportModal.jsx')
   assert.ok(m.includes("import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'") && /useEffect\(\(\) => \{\n    lockBodyScroll\(\)\n    return \(\) => unlockBodyScroll\(\)\n  \}, \[\]\)/.test(m))
   assert.ok(m.includes('z-[80]') && m.includes('z-[81]') && !m.includes('z-[71]'))
-  assert.ok(m.includes("if (e.key === 'Escape' && untouched && !submitting && !done) onClose?.()"))
+  assert.ok(m.includes("if (untouched && !submitting && !done) onClose?.()") && m.includes('e.stopPropagation()') && m.includes("document.addEventListener('keydown', onKey, true)"), 'the top layer alone')
   assert.ok(read('login-widget/src/lib/scrollLock.js').includes('data-lb-modal-open'), 'the lock is what lowers the nav')
 })
 

@@ -113,12 +113,18 @@ export default function BugReportModal({ user, context = null, onClose }) {
   }, [])
   /* Escape closes the form only while it is untouched: the ✕-only rule this
      form was ported with exists so a stray key cannot discard a half-typed
-     report, and an untouched one has nothing to lose. */
+     report, and an untouched one has nothing to lose. Caught in the capture
+     phase and stopped there either way, so the screen under the form (the
+     login modal, say) does not close on the same key. */
   const untouched = content === initial
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && untouched && !submitting && !done) onClose?.() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      if (untouched && !submitting && !done) onClose?.()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
   }, [untouched, submitting, done, onClose])
 
   async function handleImageFile(file) {
