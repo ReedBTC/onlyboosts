@@ -11,12 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain } from './cover-art.js?v=ob-v342'
-import { rankLabel } from './rank.js?v=ob-v342'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v342'
-import { boosterPageHref } from './booster-link.js?v=ob-v342'
-import { languageName } from './lang-name.js?v=ob-v342'
-import { pacificWeekStart } from './pacific-week.js?v=ob-v342'
+import { coverChain } from './cover-art.js?v=ob-v343'
+import { rankLabel } from './rank.js?v=ob-v343'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v343'
+import { boosterPageHref } from './booster-link.js?v=ob-v343'
+import { languageName } from './lang-name.js?v=ob-v343'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v343'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -295,28 +295,29 @@ export function langRailHtml(n, lang, rows) {
  * charts, and the first four rails mostly repeated each other; the last 7
  * days were there because on a Monday morning the Pacific week has two rows
  * or none. Now each slot is a weekly board, the same one /charts shows:
- * all of Monday (Pacific) it is LAST WEEK'S FINAL CHART, for the visitor
- * who comes to see where the week landed, and from Tuesday it is this
- * week's, once this week's holds a full rail (`WEEK_RAIL_MIN`). The second
- * condition matters for music: measured 2026-11-29 over the four weeks from
- * 2026-10-26, at Tuesday 00:00 the song board held 1 to 9 rows and the
- * artist board 1 to 8, and in two of the four weeks neither reached ten
- * before Wednesday night. A slot flips once a week and its heading says
- * which week it is. The marker pair wraps the heading, as the language
+ * LAST WEEK'S FINAL CHART until TUESDAY 08:00 US EASTERN (05:00 Pacific),
+ * for the visitor who comes to see where the week landed, then THIS WEEK'S,
+ * however full. ⚠️ ONE FIXED TIME FOR ALL THREE, NOT A ROW COUNT: Reed's
+ * call the same day, after a ten-row guard held a thin week's song and
+ * artist slots on last week's until Thursday ("I just want it to be
+ * consistent"). 29 hours after the Pacific Monday is that moment in every
+ * week: Eastern and Pacific change their clocks on the same Sundays, so
+ * neither Monday nor Tuesday ever spans a change. The heading says which
+ * week a slot shows. The marker pair wraps the heading, as the language
  * slots' does, and `data-window` on the h2 is the mode the browser's rank
  * explainer reads. No clock is read here: the caller passes `nowSec`. ── */
-export const WEEK_RAIL_MIN = 10
+export const WEEK_RAIL_MIN = 10   // the tiles a slot shows
+export const WEEK_FLIP_SEC = 29 * 3600   // Tuesday 05:00 Pacific, 08:00 Eastern
 export const WEEK_RAILS = {
   'chart-shows': { kind: 'shows', noun: 'Podcast', plural: 'podcasts', hash: '#podcasts', tile: showTile },
   'chart-songs': { kind: 'songs', noun: 'Song', plural: 'songs', hash: '#songs', tile: chartSongTile },
   'chart-artists': { kind: 'artists', noun: 'Artist', plural: 'artists', hash: '#artists', tile: artistTile },
 }
-/** 'final' (last week's board) all of Monday, Pacific, and until this
- *  week's board fills a rail; 'chart' (this week's) after that. */
-export function weekRailMode(nowSec, liveRows) {
+/** 'final' (last week's board) from the Pacific Monday until Tuesday
+ *  08:00 Eastern; 'chart' (this week's) after that. */
+export function weekRailMode(nowSec) {
   const t = Number(nowSec)
-  const monday = t - pacificWeekStart(t) < 86400
-  return !monday && (liveRows?.length || 0) >= WEEK_RAIL_MIN ? 'chart' : 'final'
+  return t - pacificWeekStart(t) < WEEK_FLIP_SEC ? 'final' : 'chart'
 }
 export function weekRailTitle(key, mode) {
   const n = WEEK_RAILS[key].noun

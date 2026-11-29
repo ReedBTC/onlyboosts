@@ -134,12 +134,14 @@ was picked from is in the session memory; direction A won, with the sans.
 
 - **⚠️ THE HEAD SINCE 2026-11-29 IS THREE SLOTS (Reed's call)**:
   `chart-shows`, `chart-songs`, `chart-artists`, each a `/charts` weekly
-  board: LAST WEEK'S FINAL board all of Monday, Pacific (a Monday visitor
-  wants to see where the week landed, Reed's reason), and this week's from
-  Tuesday once it holds ten rows (`WEEK_RAIL_MIN`); a board that fills
-  later keeps last week's on the rail until it does. `weekRailMode(nowSec,
-  liveRows)` in `rail-tile.js` is the one rule; `weekRail` in
-  `functions/index.js` (its `ctx.now` is the tests' clock),
+  board: LAST WEEK'S FINAL board until **Tuesday 08:00 US Eastern**
+  (`WEEK_FLIP_SEC`, 29 hours after the Pacific Monday; a Monday visitor
+  wants to see where the week landed, Reed's reason), then this week's
+  however full, all three at once. **A fixed time, never a row count**:
+  Reed turned down a ten-row guard the same day because it held a thin
+  week's music slots on last week's until Thursday ("I just want it to be
+  consistent"). `weekRailMode(nowSec)` in `rail-tile.js` is the one rule;
+  `weekRail` in `functions/index.js` (its `ctx.now` is the tests' clock),
   `fillWeekRail` in `discover.js` and `charts-block.js`'s opening week all
   call it, so `/charts` opens each board on the week the slot shows. The
   final board's heading is "Last Week's Podcast Chart" with "Final, Nov 23

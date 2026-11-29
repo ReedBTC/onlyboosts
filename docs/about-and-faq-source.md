@@ -340,20 +340,22 @@ indexed Nostr boost; nothing about a visitor is stored.
   `profiles.about`), cut to about 220 characters. No editorial picks.
 - **The head of the page** (2026-11-29, Reed's call): three slots, the
   weekly Podcast, Song and Artist boards of `/charts` (the Pacific week).
-  All of Monday, Pacific, each is LAST WEEK'S FINAL board ("Last Week's
-  Podcast Chart", "Final, Nov 23 to Nov 29, 2026"), for the visitor who
-  comes to see where the week landed; from Tuesday it is this week's, once
-  this week's holds ten rows (`weekRailMode` in `assets/js/rail-tile.js`).
-  `/charts` opens each board on the same week. Measured 2026-11-29 over the
-  four weeks from 2026-10-26 (rows on the live board, shows/songs/artists):
-  Monday 08:00 Pacific 7-9/1-3/1-3; Tuesday 00:00 15-21/1-9/1-8; Tuesday
-  noon 22-28/4-12/4-11; Wednesday 00:00 26-32/4-16/4-15; Thursday 00:00
-  30-37/11-22/9-19. Full weeks: 48-50/20-48/12-28. So the podcast slot
-  turns on Tuesday every week, and the music slots on Tuesday in a busy
-  week and Wednesday night or Thursday in a thin one. From 2026-11-23 to
-  2026-11-29 the head was the last 7 days' podcasts and songs above all
-  three weekly charts. The podcast and song slots lead a hero slide; the
-  artist slot does not.
+  Until **Tuesday 08:00 US Eastern** (05:00 Pacific, `WEEK_FLIP_SEC`, 29
+  hours after the Pacific Monday in every week) all three show LAST WEEK'S
+  FINAL board ("Last Week's Podcast Chart", "Final, Nov 23 to Nov 29,
+  2026"), for the visitor who comes to see where the week landed; from then
+  this week's, however full (`weekRailMode` in `assets/js/rail-tile.js`).
+  `/charts` opens each board on the same week. Reed chose a fixed time over
+  a ten-row guard the same day: the guard kept a thin week's song and
+  artist slots on last week's until Thursday, and he wants one consistent
+  moment, expecting more boosts, especially on songs. Measured 2026-11-29
+  over the four weeks from 2026-10-26 (rows on the live board,
+  shows/songs/artists): at Tuesday 08:00 Eastern 17-23/3-12/3-11; full
+  weeks 48-50/20-48/12-28. So on today's numbers the song and artist rails
+  open the week with three to twelve tiles. From 2026-11-23 to 2026-11-29
+  the head was the last 7 days' podcasts and songs above all three weekly
+  charts. The podcast and song slots lead a hero slide; the artist slot
+  does not.
 - **The chart rails** (Top Podcasts This Week, Top Albums This Month, and since
   2026-10-22 the window rails at the foot: Episodes, Songs, Albums and Shows
   over the week, the month and the year, the two already at the head not

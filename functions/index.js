@@ -2,9 +2,9 @@
 //
 // Since 2026-10-17 (Reed's call, the Rotten Tomatoes model): the front door
 // is a page of rails. Since 2026-11-29 it opens on three slots, podcasts,
-// songs and artists, each last week's final chart all of Monday and this
-// week's from Tuesday once it fills a rail, then the #40HPW week, then the
-// personal rails. The feed experience that was `/` is `/charts` now
+// songs and artists, each last week's final chart until Tuesday 08:00
+// Eastern and this week's after, then the #40HPW week, then the personal
+// rails. The feed experience that was `/` is `/charts` now
 // (functions/_shared/charts-page.js) and every hash it had forwards there.
 //
 // ⚠️ THE PAGE IS STILL index.html. This Function does not build a homepage;
@@ -57,7 +57,7 @@
 // so this is a handful of queries per colo per two minutes, not per visitor.
 import { weekBoard } from "./api/v1/charts/[[path]].js";
 import { weeklyChart } from "./_shared/week-charts.js";
-import { prevWeek, weekDateString } from "../assets/js/pacific-week.js";
+import { pacificWeekStart, prevWeek, weekDateString } from "../assets/js/pacific-week.js";
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
 import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
 import { hoursBoard } from "./api/v1/members/hours.js";
@@ -282,18 +282,18 @@ async function langRail(env, ctx, n) {
 
 /* ── THE HEAD OF THE PAGE: three slots, each this week's board or last
    week's final one (Reed's call, 2026-11-29; the rule is weekRailMode in
-   rail-tile.js: last week's all of Monday, Pacific, and until this week's
-   fills a rail). The live board is asked first; a slot showing last week
-   costs one more board query. The podcast and song slots lead a hero
-   slide in either mode, the artist slot none. `ctx.now` is the tests'
-   clock; the live week itself is weekBoard's. ──── */
+   rail-tile.js: last week's until Tuesday 08:00 Eastern, this week's
+   after, for all three at once). One board query either way. The podcast
+   and song slots lead a hero slide in either mode, the artist slot none.
+   `ctx.now` is the tests' clock for the mode; the week itself is the real
+   clock's, as weekBoard's is. ──── */
 export async function weekRail(env, key, ctx) {
   const { kind } = WEEK_RAILS[key];
-  const now = ctx?.now ?? Math.floor(Date.now() / 1000);
-  const live = (await weekBoard(env, { kind, limit: TILES })).body;
-  const mode = weekRailMode(now, live.rows);
-  const b = mode === "chart" ? live
-    : (await weekBoard(env, { kind, week: weekDateString(prevWeek(live.week_start)), limit: TILES })).body;
+  const real = Math.floor(Date.now() / 1000);
+  const mode = weekRailMode(ctx?.now ?? real);
+  const b = (await weekBoard(env, mode === "chart"
+    ? { kind, limit: TILES }
+    : { kind, week: weekDateString(prevWeek(pacificWeekStart(real))), limit: TILES })).body;
   return rail(weekRailHtml(key, mode, b.rows, b.week_start), b.rows[0] && weekSlide(key, mode, b.rows[0]));
 }
 

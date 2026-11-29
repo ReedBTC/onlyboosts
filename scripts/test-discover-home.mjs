@@ -63,7 +63,7 @@ console.log('\nThe markers and the renderers agree:')
     assert.deepEqual(order, ['chart-shows', 'chart-songs', 'chart-artists', 'hpw-week', 'personal', 'follows-latest', 'recommended', 'recommended-music', 'follows', 'follows-songs', 'albums-month', 'new-shows', 'new-music', 'movers', 'podroll',
       'lang-1', 'lang-2', 'lang-3', 'because',
       'episodes-week', 'episodes-month', 'episodes-year', 'shows-month', 'shows-year', 'songs-month', 'songs-year', 'albums-week', 'albums-year'],
-      "Reed's order of 2026-11-29 (the three weekly charts, each last week's final chart on Monday and until this week's fills a rail, and #40HPW lead) over that of 2026-11-23 (the last 7 days' podcasts and songs above the three weekly charts; Top Albums This Month above New and Noteworthy) over that of 2026-10-21 with the 2026-10-22 additions: the language rails under Podcasters Recommend, the window rails at the foot, podcasts before music; New and Noteworthy split by medium on 2026-10-30; the signed-out carrot ahead of the personal rails and Latest From Podcasts You Follow first among them on 2026-11-08")
+      "Reed's order of 2026-11-29 (the three weekly charts, last week's final until Tuesday 08:00 Eastern, and #40HPW lead) over that of 2026-11-23 (the last 7 days' podcasts and songs above the three weekly charts; Top Albums This Month above New and Noteworthy) over that of 2026-10-21 with the 2026-10-22 additions: the language rails under Podcasters Recommend, the window rails at the foot, podcasts before music; New and Noteworthy split by medium on 2026-10-30; the signed-out carrot ahead of the personal rails and Latest From Podcasts You Follow first among them on 2026-11-08")
     for (const n of [1, 2, 3]) assert.match(index, new RegExp(`<section class="rail" data-rail="lang-${n}"[^>]*><!--OB:RAIL:lang-${n}-->`), `lang-${n}'s marker is tight against its section (so .rail:empty hides an empty slot)`)
     for (const k of ['chart-shows', 'chart-songs', 'chart-artists']) {
       assert.match(index, new RegExp(`<section class="rail" data-rail="${k}"[^>]*><!--OB:RAIL:${k}--><div class="rail-head">`), `${k}'s marker wraps its heading, which names the slot's mode`)
@@ -1018,7 +1018,7 @@ console.log('\nA pasted npub is a member lookup (2026-10-22):')
   })
 }
 
-console.log('\nThe head\'s three slots: last week\'s final chart on Monday and until this week\'s fills a rail (2026-11-29):')
+console.log('\nThe head\'s three slots: last week\'s final chart until Tuesday 08:00 Eastern, this week\'s after (2026-11-29):')
 {
   const { pacificWeekStart, prevWeek } = await import('../assets/js/pacific-week.js')
   const db = new DatabaseSync(':memory:')
@@ -1038,13 +1038,21 @@ console.log('\nThe head\'s three slots: last week\'s final chart on Monday and u
   addShows(0, 4, last, 'Final')
   addShows(0, 9, ws, 'Live')
   const MON = ws + 3600, WED = ws + 2 * 86400 + 3600
-  check('the rule: all of Monday is last week; from Tuesday, this week once it holds ten', () => {
-    const ten = new Array(10).fill({}), nine = new Array(9).fill({})
-    assert.equal(tile.weekRailMode(MON, ten), 'final', 'Monday, however full')
-    assert.equal(tile.weekRailMode(ws + 86400 - 1, ten), 'final', 'the last second of Monday')
-    assert.equal(tile.weekRailMode(ws + 86400, ten), 'chart', 'Tuesday 00:00')
-    assert.equal(tile.weekRailMode(WED, nine), 'final', 'nine is short of a rail')
-    assert.equal(tile.weekRailMode(WED, null), 'final')
+  check('the rule: last week until Tuesday 08:00 Eastern (05:00 Pacific), this week from then, in every week of the year', () => {
+    assert.equal(tile.WEEK_FLIP_SEC, 29 * 3600)
+    assert.equal(tile.weekRailMode(MON), 'final')
+    assert.equal(tile.weekRailMode(ws + 29 * 3600 - 1), 'final', 'Tuesday 07:59:59 Eastern')
+    assert.equal(tile.weekRailMode(ws + 29 * 3600), 'chart', 'Tuesday 08:00 Eastern')
+    assert.equal(tile.weekRailMode(WED), 'chart')
+    assert.equal(tile.weekRailMode(ws + 7 * 86400 - 1 - 3600), 'chart', 'Sunday night')
+    /* The flip read on an Eastern clock, across both clock changes of 2026
+       and an ordinary week each side: always Tuesday 08:00. */
+    const eastern = (t) => new Date(t * 1000).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+    for (const day of ['2026-03-02', '2026-03-09', '2026-03-16', '2026-10-26', '2026-11-02', '2026-11-09']) {
+      const w = pacificWeekStart(Math.floor(Date.parse(day + 'T20:00:00Z') / 1000))
+      assert.equal(eastern(w + tile.WEEK_FLIP_SEC), 'Tue 08:00', day)
+      assert.equal(tile.weekRailMode(w + tile.WEEK_FLIP_SEC - 1), 'final', day)
+    }
   })
   await checkAsync('on Monday the slot is last week\'s final chart: its heading, its dates, its mode and its slide say so', async () => {
     const { html, lead } = await RAILS['chart-shows'](env, { now: MON })
@@ -1053,22 +1061,20 @@ console.log('\nThe head\'s three slots: last week\'s final chart on Monday and u
     assert.ok(html.includes('Final Show 0') && html.includes('Final Show 3') && !html.includes('Live Show'), 'last week\'s board alone')
     assert.equal(lead.key, 'chart-shows'); assert.equal(lead.eyebrow, '#1 Podcast Last Week'); assert.equal(lead.title, 'Final Show 0')
   })
-  await checkAsync('on Wednesday with nine rows it is still last week; at ten it is this week\'s chart', async () => {
-    const short = await RAILS['chart-shows'](env, { now: WED })
-    assert.ok(short.html.includes('data-window="final"') && short.html.includes('Final Show 0'))
-    addShows(9, 10, ws, 'Live')
+  await checkAsync('after the flip the slot is this week\'s chart however short; before it, last week\'s however full', async () => {
     const { html, lead } = await RAILS['chart-shows'](env, { now: WED })
     assert.ok(html.startsWith('<div class="rail-head"><h2 id="rail-chart-shows" data-window="chart"><a href="/charts#podcasts">OnlyBoosts Weekly Podcast Chart</a></h2><a class="rail-more" href="/charts#podcasts">See the weekly charts →</a></div>'), html.slice(0, 260))
     assert.ok(!html.includes('Final Show') && !html.includes('rail-sub'))
-    assert.equal((html.match(/class="rail-tile/g) || []).length, 10)
+    assert.equal((html.match(/class="rail-tile/g) || []).length, 9, 'nine rows: no waiting for ten')
     assert.equal(lead.eyebrow, '#1 Podcast This Week')
+    addShows(9, 12, ws, 'Live')
     const mon = await RAILS['chart-shows'](env, { now: MON })
-    assert.ok(mon.html.includes('data-window="final"'), 'a full board on Monday is still last week')
+    assert.ok(mon.html.includes('data-window="final"') && mon.html.includes('Final Show 0'), 'a full board before the flip is still last week')
   })
   await checkAsync('the song and artist slots follow the same rule; the artist slot leads no slide', async () => {
     const songs = await RAILS['chart-songs'](env, { now: MON })
     assert.ok(songs.html.includes('data-window="final"') && songs.html.includes('Last Week&#39;s Song Chart') && songs.html.includes('No songs were boosted last week.'))
-    const artists = await RAILS['chart-artists'](env, { now: WED })
+    const artists = await RAILS['chart-artists'](env, { now: MON })
     assert.ok(artists.html.includes('Last Week&#39;s Artist Chart') && artists.html.includes('href="/charts#artists"'))
     assert.equal(artists.lead, null)
   })
@@ -1088,10 +1094,10 @@ console.log('\nThe head\'s three slots: last week\'s final chart on Monday and u
   check('the browser rebuilds a slot by the same rule, and /charts opens its boards on the same week', () => {
     const src = read('assets/js/discover.js')
     assert.ok(src.includes('if (WEEK_RAILS[key]) return await fillWeekRail(section, key)'))
-    assert.ok(src.includes("const mode = weekRailMode(Math.floor(Date.now() / 1000), live.rows || [])"))
+    assert.ok(src.includes("const mode = weekRailMode(now)") && src.includes('?week=${weekDateString(prevWeek(pacificWeekStart(now)))}'))
     assert.ok(src.includes('section.innerHTML = weekRailHtml(key, mode, rows, b.week_start)'), 'the whole slot, heading included')
     const cb = read('assets/js/charts-block.js')
-    assert.ok(cb.includes("weekRailMode(Math.floor(Date.now() / 1000), week.rows || []) === 'final'") && cb.includes('?week=${weekDateString(prevWeek(live))}'))
+    assert.ok(cb.includes("weekRailMode(Math.floor(Date.now() / 1000)) === 'final'") && cb.includes('?week=${weekDateString(prevWeek(live))}'))
   })
 }
 

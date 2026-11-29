@@ -17,13 +17,13 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v342'
-import { competitionRanks } from '/assets/js/rank.js?v=ob-v342'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v342'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v342'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v342'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v342'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v342'
+import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v343'
+import { competitionRanks } from '/assets/js/rank.js?v=ob-v343'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v343'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v343'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v343'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v343'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v343'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -144,10 +144,10 @@ export async function renderChartsBlock(root, kind) {
     live = week.current_week || week.week_start || null
     first = week.first_week ?? null
     /* THE BOARD OPENS ON THE WEEK THE HOMEPAGE'S SLOT SHOWS (2026-11-29):
-     * last week's final chart all of Monday, Pacific, and until this
-     * week's holds ten rows (weekRailMode); the picker's forward arrow
-     * reaches the week in progress. A failed read keeps this week's. */
-    if (live && weekRailMode(Math.floor(Date.now() / 1000), week.rows || []) === 'final' && (first == null || prevWeek(live) >= first)) {
+     * last week's final chart until Tuesday 08:00 Eastern (weekRailMode);
+     * the picker's forward arrow reaches the week in progress. A failed
+     * read keeps this week's. */
+    if (live && weekRailMode(Math.floor(Date.now() / 1000)) === 'final' && (first == null || prevWeek(live) >= first)) {
       week = await getJson(`${API}/${kind}?week=${weekDateString(prevWeek(live))}`)
         .catch((err) => { console.warn(`[charts:${kind}] last week failed`, err); return week })
     }
