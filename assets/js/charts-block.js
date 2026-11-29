@@ -17,13 +17,13 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v343'
-import { competitionRanks } from '/assets/js/rank.js?v=ob-v343'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v343'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v343'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v343'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v343'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v343'
+import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v344'
+import { competitionRanks } from '/assets/js/rank.js?v=ob-v344'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v344'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v344'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v344'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v344'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v344'
 
 const API = '/api/v1/charts'
 const ROWS = 10

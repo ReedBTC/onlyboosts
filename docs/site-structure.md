@@ -291,7 +291,15 @@ was picked from is in the session memory; direction A won, with the sans.
   year boards one gesture from anywhere): Top Songs This Week + Top Podcasts
   This Week, a Charts column (The Charts of 2026 first, then the four weekly
   boards; Top Artists is `/charts/music#artists`), the #1 song at the right;
-  the overlay's Charts row became an accordion with the same links. Boosts
+  the overlay's Charts row became an accordion with the same links.
+  **⚠️ THE FULL CHARTS ARE FIRST AND NAMED (Reed, 2026-11-29: he could not
+  find them).** The Charts column and the overlay's Charts row carry two
+  groups under The Charts of 2026: **Full Charts**, the five chart pages
+  (Top Podcasts, Top Episodes, Top Artists, Top Albums, Top Songs, podcasts
+  before music), then **Weekly Charts**, the four boards
+  (`.nav-ribbon-group` / `.nav-explore-label`). The Podcasts and Music
+  Discover columns open on their "See the Full … Charts →" line, which sat
+  at their foot from 2026-11-22. Boosts
   is the one plain link. A
   ribbon is two top-five lists (Shows This Week + Shows This Year; Albums
   This Month + Songs This Year; #40HPW This Week + Largest Boosts This

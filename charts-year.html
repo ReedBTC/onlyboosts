@@ -44,12 +44,12 @@
   <meta name="twitter:card" content="summary_large_image" />
 
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v343" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v344" />
   <style>
     /* The year page (functions/_shared/year-page.js): the boards two across
        on a wide screen, one on a phone, and the numbers line above them. */
@@ -130,7 +130,7 @@
     .yh-head { margin: 0 0 0.6rem; font-size: 0.95rem; color: var(--ink); }
     @media (max-width: 560px) { .ya-rows li { grid-template-columns: 7rem minmax(0, 1fr) 3rem; } }
   </style>
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v343" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v344" />
 </head>
 <body>
 
@@ -259,6 +259,13 @@
               <summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
               <div class="nav-explore-sub">
                 <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+                <span class="nav-explore-label">Full Charts</span>
+                <a href="/podcasts/shows">Top Podcasts</a>
+                <a href="/podcasts/episodes">Top Episodes</a>
+                <a href="/music/artists">Top Artists</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/songs">Top Songs</a>
+                <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
@@ -300,6 +307,7 @@
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
             <a href="/podcasts/episodes?range=1y">Top Episodes This Year</a>
             <a href="/discover/new-shows">New and Noteworthy</a>
             <a href="/discover/movers">Podcast Movers</a>
@@ -309,7 +317,6 @@
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
             <a href="/#rail-follows">Top Podcasts From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Podcast This Week</span>
@@ -332,12 +339,12 @@
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
             <span class="nav-ribbon-eyebrow">#1 Album This Month</span>
@@ -374,7 +381,10 @@
       </details>
       <!-- The Charts ribbon (Reed, 2026-11-21): the weekly boards and the
            year's, one gesture from anywhere. Top Songs This Week first, the
-           board the podcast counts down. -->
+           board the podcast counts down. ⚠️ THE FULL CHARTS ARE NAMED HERE,
+           ALL FIVE, ABOVE THE WEEKLY ONES (Reed, 2026-11-29: he could not
+           find them; the two "See the Full … Charts" lines at the foot of
+           the columns were not enough). -->
       <details class="nav-ribbon" data-ribbon="charts">
         <summary><a href="/charts">Charts</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
         <div class="nav-ribbon-panel">
@@ -389,12 +399,17 @@
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Charts</h4>
             <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+            <span class="nav-ribbon-group">Full Charts</span>
+            <a href="/podcasts/shows">Top Podcasts</a>
+            <a href="/podcasts/episodes">Top Episodes</a>
+            <a href="/music/artists">Top Artists</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/songs">Top Songs</a>
+            <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/charts#hpw">#40HPW Weekly Chart</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="songs-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Song This Week</span>
@@ -498,7 +513,7 @@
       <ul>
         <li><a href="/about">ℹ️ About</a></li>
         <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
-        <li><a href="#" data-lb-bug-trigger">🐞 Report a bug</a></li>
+        <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
       </ul>
     </div>
 
@@ -515,10 +530,10 @@
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav-widget-boot.js?v=ob-v343"></script>
-<script src="/assets/js/sw-register.js?v=ob-v343" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v343" defer></script>
-<script src="/assets/js/nav.js?v=ob-v343" defer></script>
-<script type="module" src="/assets/js/search-page.js?v=ob-v343"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v344"></script>
+<script src="/assets/js/sw-register.js?v=ob-v344" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v344" defer></script>
+<script src="/assets/js/nav.js?v=ob-v344" defer></script>
+<script type="module" src="/assets/js/search-page.js?v=ob-v344"></script>
 </body>
 </html>

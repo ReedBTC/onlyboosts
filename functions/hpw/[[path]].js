@@ -262,7 +262,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v343" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v344" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -300,8 +300,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v343" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v344" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -377,16 +377,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v343" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v344" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v343" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v343" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v344" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -516,6 +516,13 @@ ${og ? `
               <summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
               <div class="nav-explore-sub">
                 <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+                <span class="nav-explore-label">Full Charts</span>
+                <a href="/podcasts/shows">Top Podcasts</a>
+                <a href="/podcasts/episodes">Top Episodes</a>
+                <a href="/music/artists">Top Artists</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/songs">Top Songs</a>
+                <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
@@ -557,6 +564,7 @@ ${og ? `
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
             <a href="/podcasts/episodes?range=1y">Top Episodes This Year</a>
             <a href="/discover/new-shows">New and Noteworthy</a>
             <a href="/discover/movers">Podcast Movers</a>
@@ -566,7 +574,6 @@ ${og ? `
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
             <a href="/#rail-follows">Top Podcasts From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Podcast This Week</span>
@@ -589,12 +596,12 @@ ${og ? `
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
             <span class="nav-ribbon-eyebrow">#1 Album This Month</span>
@@ -631,7 +638,10 @@ ${og ? `
       </details>
       <!-- The Charts ribbon (Reed, 2026-11-21): the weekly boards and the
            year's, one gesture from anywhere. Top Songs This Week first, the
-           board the podcast counts down. -->
+           board the podcast counts down. ⚠️ THE FULL CHARTS ARE NAMED HERE,
+           ALL FIVE, ABOVE THE WEEKLY ONES (Reed, 2026-11-29: he could not
+           find them; the two "See the Full … Charts" lines at the foot of
+           the columns were not enough). -->
       <details class="nav-ribbon" data-ribbon="charts">
         <summary><a href="/charts">Charts</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
         <div class="nav-ribbon-panel">
@@ -646,12 +656,17 @@ ${og ? `
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Charts</h4>
             <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+            <span class="nav-ribbon-group">Full Charts</span>
+            <a href="/podcasts/shows">Top Podcasts</a>
+            <a href="/podcasts/episodes">Top Episodes</a>
+            <a href="/music/artists">Top Artists</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/songs">Top Songs</a>
+            <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/charts#hpw">#40HPW Weekly Chart</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="songs-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Song This Week</span>
@@ -750,7 +765,7 @@ ${body}
       <ul>
         <li><a href="/about">ℹ️ About</a></li>
         <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
-        <li><a href="#" data-lb-bug-trigger">🐞 Report a bug</a></li>
+        <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
       </ul>
     </div>
 
@@ -767,10 +782,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v343" defer></script>
+<script src="/assets/js/nav.js?v=ob-v344" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v343"></script>
-<script src="/assets/js/sw-register.js?v=ob-v343" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v344"></script>
+<script src="/assets/js/sw-register.js?v=ob-v344" defer></script>
 </body>
 </html>`;
 }

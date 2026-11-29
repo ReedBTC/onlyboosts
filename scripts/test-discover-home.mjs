@@ -838,6 +838,28 @@ console.log('\nThe nav bar: four ribbons (Charts became one 2026-11-21), then Bo
     assert.deepStrictEqual([...disc.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/charts#hpw', '/members', '/boosts'])
     assert.ok(!mem.includes('Live'), 'Live means something else in podcasting')
   })
+  check('the full charts are easy to find (2026-11-29): first in the Podcasts and Music Discover columns, all five named in the Charts ribbon and its overlay row, above the weekly ones', () => {
+    for (const [r, next, href, text] of [['podcasts', 'music', '/podcasts', 'See the Full Podcast Charts'], ['music', 'members', '/music', 'See the Full Music Charts']]) {
+      const rib = links.slice(links.indexOf(`data-ribbon="${r}"`), links.indexOf(`data-ribbon="${next}"`))
+      assert.ok(rib.includes(`<h4>Discover</h4>\n            <a class="nav-full" href="${href}">${text} <span aria-hidden="true">→</span></a>`), `${r}: the full charts lead its Discover column`)
+      assert.equal((rib.match(/class="nav-full"/g) || []).length, 1, `${r}: once`)
+    }
+    const FULL = [['/podcasts/shows', 'Top Podcasts'], ['/podcasts/episodes', 'Top Episodes'], ['/music/artists', 'Top Artists'], ['/music/albums', 'Top Albums'], ['/music/songs', 'Top Songs']]
+    const charts = links.slice(links.indexOf('data-ribbon="charts"'))
+    const overlay = nav.slice(nav.indexOf('<summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a>'), nav.indexOf('</details>', nav.indexOf('<summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a>')))
+    for (const [where, block, label] of [['ribbon', charts, '<span class="nav-ribbon-group">'], ['overlay', overlay, '<span class="nav-explore-label">']]) {
+      const full = block.indexOf(`${label}Full Charts</span>`), weekly = block.indexOf(`${label}Weekly Charts</span>`)
+      assert.ok(full > 0 && weekly > full, `${where}: Full Charts, then Weekly Charts`)
+      const between = block.slice(full, weekly)
+      assert.deepEqual([...between.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]), FULL, `${where}: the five chart pages, podcasts before music`)
+      assert.ok(block.indexOf('/charts/2026') < full, `${where}: the year's charts stay first`)
+      assert.ok(block.indexOf('Top Songs Weekly Chart') > weekly, `${where}: the weekly boards follow`)
+    }
+  })
+  check('every Report a bug link is a real data-lb-bug-trigger attribute (the footer\'s carried a stray quote from the fork until 2026-11-29)', () => {
+    for (const f of ['partials/nav.html', 'partials/footer.html', 'index.html', 'charts.html', 'about.html']) assert.ok(!read(f).includes('data-lb-bug-trigger"'), f)
+    assert.ok(foot.includes('<a href="#" data-lb-bug-trigger>🐞 Report a bug</a>'))
+  })
   check("every Discover link lands on a homepage rail id or a charts view, and the rail ids exist", () => {
     for (const m of links.matchAll(/href="\/#([a-z0-9-]+)"/g)) assert.ok(index.includes(`id="${m[1]}"`), `index.html has #${m[1]}`)
   })
