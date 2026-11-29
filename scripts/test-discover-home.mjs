@@ -1100,6 +1100,24 @@ console.log('\nThe head\'s three slots: last week\'s final chart until Tuesday 0
     assert.ok(artists.html.includes('Last Week&#39;s Artist Chart') && artists.html.includes('href="/charts#artists"'))
     assert.equal(artists.lead, null)
   })
+  await checkAsync('the #40HPW rail keeps the same clock: last week\'s final board before the flip, this week\'s after (2026-11-29)', async () => {
+    const mon = await RAILS['hpw-week'](env, { now: MON })
+    assert.ok(mon.html.startsWith('<div class="rail-head"><h2 id="rail-hpw-week" data-window="final"><a href="/charts#hpw">Last Week&#39;s #40HPW Challenge</a></h2><span class="rail-sub">Final, '), mon.html.slice(0, 240))
+    assert.ok(mon.html.includes('Last week&#39;s final count, hours of podcasts boosted') && mon.html.includes('No qualifying boosts last week.'))
+    const wed = await RAILS['hpw-week'](env, { now: WED })
+    assert.ok(wed.html.startsWith('<div class="rail-head"><h2 id="rail-hpw-week" data-window="chart"><a href="/charts#hpw">Nostr Gang #40HPW Challenge</a></h2><a class="rail-more" href="/charts#hpw">The boards and the rules →</a></div>'), wed.html.slice(0, 240))
+    assert.ok(wed.html.includes('This week so far, hours of podcasts boosted') && wed.html.includes('No qualifying boosts yet this week.'))
+    const m = { pk: 'f'.repeat(64), npub: 'npub1' + 'q'.repeat(58), name: 'Reed', seconds: 41 * 3600, episodes: 30 }
+    const h = tile.hpwRailHtml('final', [m], 40, 1795420800)
+    assert.ok(h.includes('<span class="rail-sub">Final, Nov 23 to Nov 29, 2026 · <a class="rail-more" href="/charts#hpw">') && h.includes('rt-rank--gold') && h.includes('>41.0 HPW</span>'))
+    const slide = heroMod.memberSlide('hpw-week', m, 40, { eyebrow: heroMod.EYEBROWS['hpw-final'], when: 'last week' })
+    assert.equal(slide.eyebrow, 'Top of the #40HPW Challenge Last Week'); assert.equal(slide.line, '41.0 hours of podcasts boosted last week · 30 episodes')
+    assert.equal(heroMod.memberSlide('hpw-week', m, 40).line, '41.0 hours of podcasts boosted this week · 30 episodes')
+    assert.match(index, /<section class="rail" data-rail="hpw-week"[^>]*><!--OB:RAIL:hpw-week--><div class="rail-head">/, 'the marker wraps the heading and the note')
+    const mb = read('assets/js/members-board.js')
+    assert.ok(mb.includes("const openWeek = weekRailMode(nowSec) === 'final' ? weekDateString(prevWeek(pacificWeekStart(nowSec))) : null") && mb.includes("board('week', openWeek ? { week: openWeek } : {})"), '/charts#hpw opens on the same week')
+    assert.ok(read('assets/js/discover.js').includes("section.innerHTML = hpwRailHtml(final ? 'final' : 'chart', members, j.goal_hours, j.week_start)"), 'the browser rebuilds it by the same rule')
+  })
   check('the dates under a final chart are its Monday to Sunday, en-US in UTC', () => {
     const h = tile.weekRailHtml('chart-songs', 'final', [], 1795420800) // Monday 2026-11-23, Pacific
     assert.ok(h.includes('<span class="rail-sub">Final, Nov 23 to Nov 29, 2026 · '), h)

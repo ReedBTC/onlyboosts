@@ -11,12 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain } from './cover-art.js?v=ob-v344'
-import { rankLabel } from './rank.js?v=ob-v344'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v344'
-import { boosterPageHref } from './booster-link.js?v=ob-v344'
-import { languageName } from './lang-name.js?v=ob-v344'
-import { pacificWeekStart } from './pacific-week.js?v=ob-v344'
+import { coverChain } from './cover-art.js?v=ob-v345'
+import { rankLabel } from './rank.js?v=ob-v345'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v345'
+import { boosterPageHref } from './booster-link.js?v=ob-v345'
+import { languageName } from './lang-name.js?v=ob-v345'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v345'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -345,4 +345,20 @@ export function weekRailHtml(key, mode, rows, weekStart) {
     (mode === 'chart' || !weekStart ? more : `<span class="rail-sub">Final, ${esc(weekSpanOf(weekStart))} · ${more}</span>`) + `</div>`
   const empty = mode === 'chart' ? `No ${r.plural} boosted yet this week.` : `No ${r.plural} were boosted last week.`
   return head + `<div class="rail-track">${railListHtml((rows || []).slice(0, WEEK_RAIL_MIN).map(r.tile), { empty })}</div>`
+}
+
+/* ── THE #40HPW RAIL FOLLOWS THE SAME CLOCK (Reed's call, 2026-11-29): last
+ * week's final board until Tuesday 08:00 Eastern (`weekRailMode`), this
+ * week's after. Its marker pair wraps the heading and the note too, since
+ * both name the week. `members` are the hours endpoint's rows. ── */
+export function hpwRailHtml(mode, members, goalHours, weekStart) {
+  const final = mode === 'final'
+  const href = '/charts#hpw'
+  const more = `<a class="rail-more" href="${href}">The boards and the rules →</a>`
+  const title = final ? 'Last Week&#39;s #40HPW Challenge' : 'Nostr Gang #40HPW Challenge'
+  const head = `<div class="rail-head"><h2 id="rail-hpw-week" data-window="${final ? 'final' : 'chart'}"><a href="${href}">${title}</a></h2>` +
+    (final && weekStart ? `<span class="rail-sub">Final, ${esc(weekSpanOf(weekStart))} · ${more}</span>` : more) + `</div>`
+  const note = `<p class="rail-note">Share boosts for 40 hours of podcasts in a week. ${final ? 'Last week&#39;s final count' : 'This week so far'}, hours of podcasts boosted and the episodes that counted:</p>`
+  const tiles = (members || []).slice(0, WEEK_RAIL_MIN).map((m, i) => memberTile(m, i, goalHours))
+  return head + note + `<div class="rail-track">${railListHtml(tiles, { empty: final ? 'No qualifying boosts last week.' : 'No qualifying boosts yet this week.' })}</div>`
 }

@@ -26,11 +26,11 @@
  * episode or song), which read the show off the slide's own data attributes
  * exactly as they read a card's. Those attribute names are their contract.
  */
-import { coverChain } from './cover-art.js?v=ob-v344'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v344'
-import { boosterPageHref } from './booster-link.js?v=ob-v344'
-import { episodeBoostLink } from './episode-link.js?v=ob-v344'
-import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v344'
+import { coverChain } from './cover-art.js?v=ob-v345'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v345'
+import { boosterPageHref } from './booster-link.js?v=ob-v345'
+import { episodeBoostLink } from './episode-link.js?v=ob-v345'
+import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v345'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -44,6 +44,7 @@ function attr(name, v) { return v ? ` ${name}="${esc(v)}"` : '' }
 export const EYEBROWS = {
   'albums-month': '#1 Album This Month',
   'hpw-week': 'Leading the #40HPW Challenge This Week',
+  'hpw-final': 'Top of the #40HPW Challenge Last Week',
   'episodes-year': '#1 Episode This Year',
   'songs-year': '#1 Song This Year',
   'artists-week': '#1 Artist This Week',
@@ -118,7 +119,7 @@ export function artistSlide(key, r, { eyebrow = EYEBROWS[key] } = {}) {
 }
 
 /** A #40HPW member (the hours endpoint's member shape): a person, round. */
-export function memberSlide(key, m, goalHours = 40, { eyebrow = EYEBROWS[key] } = {}) {
+export function memberSlide(key, m, goalHours = 40, { eyebrow = EYEBROWS[key], when = 'this week' } = {}) {
   const h = Number(m.seconds) / 3600
   const eps = Number(m.episodes) || 0
   return {
@@ -126,7 +127,7 @@ export function memberSlide(key, m, goalHours = 40, { eyebrow = EYEBROWS[key] } 
     href: boosterPageHref(m.npub, m.pk),
     img: m.pic, art2: null, glyph: '👤', person: true, gold: h >= goalHours,
     ranks: null,
-    line: `${h.toFixed(1)} hours of podcasts boosted this week · ${eps} episode${eps === 1 ? '' : 's'}`,
+    line: `${h.toFixed(1)} hours of podcasts boosted ${when} · ${eps} episode${eps === 1 ? '' : 's'}`,
     from: null, cta: 'Open the profile', boost: null,
   }
 }

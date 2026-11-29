@@ -74,14 +74,14 @@
   <meta name="twitter:card" content="summary_large_image" />
 
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v344" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v345" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v345" />
   <!-- The boost rows at the foot are the detail pages' rows and wear their
        sheets: the card, the thread chrome and the reaction bar. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v345" />
   <!-- theme.css last among the shared sheets: the palette, the fonts, and
        the base body/a/img rules every shared stylesheet reads off :root. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v344" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v345" />
 </head>
 <body>
 
@@ -460,14 +460,15 @@
     </div>
     <div class="rail-track"><p class="rail-placeholder">Loading this week's artists…</p></div><!--/OB:RAIL:chart-artists--></section>
 
-  <section class="rail" data-rail="hpw-week" aria-labelledby="rail-hpw-week">
-    <div class="rail-head">
-      <h2 id="rail-hpw-week"><a href="/charts/hpw">Nostr Gang #40HPW Challenge</a></h2>
-      <a class="rail-more" href="/charts/hpw">The boards and the rules →</a>
+  <!-- The #40HPW rail keeps the head slots' clock (2026-11-29): last week's
+       final board until Tuesday 08:00 Eastern; its marker pair wraps the
+       heading and the note, which name the week (hpwRailHtml). -->
+  <section class="rail" data-rail="hpw-week" aria-labelledby="rail-hpw-week"><!--OB:RAIL:hpw-week--><div class="rail-head">
+      <h2 id="rail-hpw-week"><a href="/charts#hpw">Nostr Gang #40HPW Challenge</a></h2>
+      <a class="rail-more" href="/charts#hpw">The boards and the rules →</a>
     </div>
     <p class="rail-note">Share boosts for 40 hours of podcasts in a week. This week so far, hours of podcasts boosted and the episodes that counted:</p>
-    <div class="rail-track"><!--OB:RAIL:hpw-week--><p class="rail-placeholder">Loading this week's board…</p><!--/OB:RAIL:hpw-week--></div>
-  </section>
+    <div class="rail-track"><p class="rail-placeholder">Loading this week's board…</p></div><!--/OB:RAIL:hpw-week--></section>
 
   <!-- Signed out with nothing imported, the four personal rails below are one
        rail: the carrot (Reed's call, 2026-11-08, after four locked cards in a
@@ -876,12 +877,12 @@
 <!-- FOOTER:END -->
 
 <!-- Lazy widget bootstrap (Donate + identity slot) -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v344"></script>
-<script src="/assets/js/sw-register.js?v=ob-v344" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v344" defer></script>
-<script src="/assets/js/nav.js?v=ob-v344" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v345"></script>
+<script src="/assets/js/sw-register.js?v=ob-v345" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v345" defer></script>
+<script src="/assets/js/nav.js?v=ob-v345" defer></script>
 <!-- The verbs: artwork fallback, the rails the edge could not fill, and the
      personal rails for a signed-in member. -->
-<script type="module" src="/assets/js/discover.js?v=ob-v344"></script>
+<script type="module" src="/assets/js/discover.js?v=ob-v345"></script>
 </body>
 </html>

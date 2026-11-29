@@ -61,7 +61,7 @@ import { pacificWeekStart, prevWeek, weekDateString } from "../assets/js/pacific
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
 import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
 import { hoursBoard } from "./api/v1/members/hours.js";
-import { railListHtml, tileHtml, showTile, albumTile, episodeTile, memberTile, langRailHtml, weekRailHtml, weekRailMode, WEEK_RAILS } from "../assets/js/rail-tile.js";
+import { railListHtml, tileHtml, showTile, albumTile, episodeTile, langRailHtml, weekRailHtml, weekRailMode, WEEK_RAILS, hpwRailHtml } from "../assets/js/rail-tile.js";
 import { languageName } from "../assets/js/lang-name.js";
 import { showPageHref } from "../assets/js/show-link.js";
 import { heroHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from "../assets/js/hero.js";
@@ -310,11 +310,18 @@ export const RAILS = {
       rows[0] && showSlide("albums-month", rows[0], { medium: "music" }));
   },
   /* The #40HPW week as a rail of faces, not the board: Reed's call,
-     2026-10-17, every rail the same shape. Gold past the goal. */
-  "hpw-week": async (env) => {
-    const { body } = await hoursBoard(env, { range: "week", limit: TILES });
-    return rail(railListHtml(body.members.map((m, i) => memberTile(m, i, body.goal_hours)), { empty: "No qualifying boosts yet this week." }),
-      body.members[0] && memberSlide("hpw-week", body.members[0], body.goal_hours));
+     2026-10-17, every rail the same shape. Gold past the goal. Since
+     2026-11-29 it keeps the head slots' clock: last week's final board
+     until Tuesday 08:00 Eastern (hpwRailHtml in rail-tile.js). */
+  "hpw-week": async (env, ctx) => {
+    const real = Math.floor(Date.now() / 1000);
+    const final = weekRailMode(ctx?.now ?? real) === "final";
+    const { body } = await hoursBoard(env, final
+      ? { range: "week", week: weekDateString(prevWeek(pacificWeekStart(real))), limit: TILES }
+      : { range: "week", limit: TILES });
+    const top = body.members[0];
+    return rail(hpwRailHtml(final ? "final" : "chart", body.members, body.goal_hours, body.week_start),
+      top && memberSlide("hpw-week", top, body.goal_hours, final ? { eyebrow: EYEBROWS["hpw-final"], when: "last week" } : {}));
   },
   "episodes-year": async (env) => {
     const rows = await rankedEpisodes(env, `not_medium=music&sort=chart&range=1y&limit=${TILES}`);

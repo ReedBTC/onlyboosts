@@ -355,7 +355,8 @@ indexed Nostr boost; nothing about a visitor is stored.
   open the week with three to twelve tiles. From 2026-11-23 to 2026-11-29
   the head was the last 7 days' podcasts and songs above all three weekly
   charts. The podcast and song slots lead a hero slide; the artist slot
-  does not.
+  does not. The #40HPW rail under them, and the `/charts#hpw` weekly
+  board, keep the same clock (Reed, 2026-11-29).
 - **The chart rails** (Top Podcasts This Week, Top Albums This Month, and since
   2026-10-22 the window rails at the foot: Episodes, Songs, Albums and Shows
   over the week, the month and the year, the two already at the head not

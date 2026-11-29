@@ -152,7 +152,10 @@ was picked from is in the session memory; direction A won, with the sans.
   (`chart` | `final`) is what `railScope` reads. The podcast and song
   slots lead a hero slide in either mode (`weekSlide` in `hero.js`); the
   artist slot none. The fill measurements are in
-  `docs/about-and-faq-source.md`.
+  `docs/about-and-faq-source.md`. **The #40HPW rail keeps the same clock**
+  (Reed, the same day): `hpwRailHtml` in `rail-tile.js`, "Last Week's
+  #40HPW Challenge" before the flip, its marker pair wrapping heading and
+  note; `members-board.js` opens `/charts#hpw`'s weekly board on that week.
 - **THE HEAD FROM 2026-11-23 TO 2026-11-29 (Reed's order)**: Top Podcasts of the Last
   Week (`shows-week`, trailing 7 days, no longer the Pacific week) and Top
   Songs of the Last Week (`songs-week`, moved up from the foot), both

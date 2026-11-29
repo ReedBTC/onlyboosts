@@ -29,17 +29,17 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml } from '/assets/js/rail-tile.js?v=ob-v344'
-import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v344'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide } from '/assets/js/hero.js?v=ob-v344'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v344'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v344'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v344'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v344'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v344'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v344'
-import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v344'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v344'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v345'
+import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v345'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v345'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v345'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v345'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v345'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v345'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v345'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v345'
+import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v345'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v345'
 
 const TILES = 10
 
@@ -145,11 +145,15 @@ async function fillRail(section) {
     if (slot) return await fillLangRail(section, Number(slot[1]))
     if (WEEK_RAILS[key]) return await fillWeekRail(section, key)
     if (key === 'hpw-week') {
-      const j = await getJson('/api/v1/members/hours?range=week')
+      /* The head slots' clock (2026-11-29): last week's final board until
+         Tuesday 08:00 Eastern. */
+      const now = Math.floor(Date.now() / 1000)
+      const final = weekRailMode(now) === 'final'
+      const j = await getJson(`/api/v1/members/hours?range=week${final ? `&week=${weekDateString(prevWeek(pacificWeekStart(now)))}` : ''}`)
       const members = (j.members || []).slice(0, TILES)
-      track.innerHTML = railListHtml(members.map((m, i) => memberTile(m, i, j.goal_hours)), { empty: 'No qualifying boosts yet this week.' })
-      wireArt(track)
-      return members[0] ? memberSlide('hpw-week', members[0], j.goal_hours) : null
+      section.innerHTML = hpwRailHtml(final ? 'final' : 'chart', members, j.goal_hours, j.week_start)
+      wireArt(section)
+      return members[0] ? memberSlide('hpw-week', members[0], j.goal_hours, final ? { eyebrow: EYEBROWS['hpw-final'], when: 'last week' } : {}) : null
     }
     const src = SOURCES[key]
     if (!src) { track.innerHTML = '<p class="rail-empty">Unavailable right now.</p>'; return null }
@@ -206,11 +210,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v344')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v345')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v344')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v345')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -688,7 +692,7 @@ window.addEventListener('ob:favorites-read', onFavoritesRead)
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v344') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v345') } catch {}
   return window.OBFavorites || null
 }
 
