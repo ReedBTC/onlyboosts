@@ -722,6 +722,15 @@ It opens `openSiteDonation` instead, and the whole `openShowBoost` chain was
 **deleted on 2026-08-23**, so the wrong call is no longer available to make.
 `_ensureWalletForPay` (the merch checkout) keeps its gate.
 
+**⚠️ A SIGN-OUT LEAVES NO WALLET CONNECTED, EVEN ONE STILL UNLOCKING.** Reed,
+2026-11-29: he signed out and his NWC wallet stayed connected. The page-load
+unlock (`nwc.ensureReady`) waits seconds on the wallet's getBalance, and one
+still waiting when he signed out finished afterwards and put its client back,
+under no one. Every teardown (`lockOnLogout`, `disconnect`) now bumps a
+counter, and an unlock or connect that began before it closes its client
+instead of keeping it. The saved connection stays at rest for the next
+sign-in, as before. `test-wallet-signout.mjs` reproduces the race.
+
 ### The Signer Session Survives The Tab
 
 A remote-signer login (Amber, nsec.app, any NIP-46 bunker) is stored as two
