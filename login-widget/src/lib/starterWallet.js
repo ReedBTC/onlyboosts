@@ -253,6 +253,24 @@ export function setAccount(pubkey, { eager = false } = {}) {
   notify()
 }
 
+/** The account read this session started, if any, without starting one;
+ *  bounded so a hung relay never holds a connect. */
+export function whenChecked(ms = 6000) {
+  if (!remoteChecked) return Promise.resolve()
+  return Promise.race([remoteChecked, new Promise((r) => setTimeout(r, ms))])
+}
+
+/**
+ * wallet.js says whether this device already has another wallet for `pk`
+ * (a connection, a saved one, an extension). ⚠️ THEN THE ACCOUNT'S READ NEVER
+ * MAKES THE STARTER WALLET ACTIVE HERE: it is offered as saved on Nostr
+ * instead. A read landing after another wallet connected left two active on
+ * one device, and the starter wallet paid, unchosen, once the other was
+ * disconnected (Coordinator's review, 2026-11-29).
+ */
+let otherWalletHere = () => false
+export function setOtherWalletCheck(fn) { otherWalletHere = typeof fn === 'function' ? fn : () => false }
+
 /** Read the backup's state now if this session has not. For Connect Wallet. */
 export function checkSaved() {
   if (owner && !remoteChecked) remoteChecked = syncFromAccount(owner)
@@ -269,7 +287,9 @@ async function syncFromAccount(pk) {
     // writing it back would claim a wallet with no words behind it.
     if (pk !== owner) return
     const device = readDevice(pk)
-    const canActivate = id.keyHeld || hasSecretAt(SEED_KEY(pk))
+    let elsewhere = false
+    try { elsewhere = !!otherWalletHere(pk) } catch {}
+    const canActivate = (id.keyHeld || hasSecretAt(SEED_KEY(pk))) && !elsewhere
     const merged = mergeState(device, remote, { canActivate })
     if (merged && merged !== device) writeDevice(pk, merged)
     if (!merged && remote) saved = { retired: remote.state === 'retired' }
@@ -468,12 +488,15 @@ async function restamp(pk, { retired }) {
   const id = await identityFor(pk)
   const signed = await signTemplate(id, backupTemplate(event.content, { retired }))
   const r = await publishSignedEvent(signed)
-  ensureWhereRead(signed, r.published ? r.relays : []).catch(() => {})
-  if (r.published) {
+  const first = r.published ? r.relays : []
+  let held = first
+  try { held = await ensureWhereRead(signed, first) } catch {}
+  const sent = r.published || held.length > 0
+  if (sent) {
     const rec = readDevice(pk)
     if (rec) writeDevice(pk, { ...rec, eventId: signed.id, eventContent: signed.content })
   }
-  return r.published ? 'stamped' : 'unsent'
+  return sent ? 'stamped' : 'unsent'
 }
 
 /** After a move, record what is left (0 clears the leftover line). */

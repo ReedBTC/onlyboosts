@@ -116,35 +116,70 @@ export function newestBy(events, pk) {
  * review, 2026-11-29).
  */
 export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = globalThis.WebSocket } = {}) {
+  const events = new Map()
+  const answeredRelays = new Set()
+  const sub = 'wb' + Math.random().toString(36).slice(2, 8)
+  return overRelays(relays, { timeoutMs, WebSocketImpl },
+    (ws) => ws.send(JSON.stringify(['REQ', sub, filter])),
+    (url, msg, done) => {
+      if (msg[0] === 'EVENT' && msg[1] === sub && msg[2]?.id && matchesFilter(msg[2], filter) && signed(msg[2])) events.set(msg[2].id, msg[2])
+      if (msg[0] === 'EOSE' && msg[1] === sub) { answeredRelays.add(url); done() }
+      if (msg[0] === 'CLOSED' && msg[1] === sub) done()
+    },
+  ).then(() => ({ events: [...events.values()], answeredRelays: [...answeredRelays] }))
+}
+
+/**
+ * One socket per relay: `onOpen(ws)` once it opens, each parsed message to
+ * `onMessage(url, msg, done)`, where `done()` says that relay has answered.
+ * Resolves when every relay has answered, or at the deadline; never rejects.
+ *
+ * A socket that fails before its relay answered is dialled once more, while
+ * the deadline leaves room: relay.primal.net drops handshakes (101, 502, 101
+ * in a row, measured 2026-11-29), and it is one of the two relays a backup's
+ * absence and its save both need (Coordinator's review).
+ */
+function overRelays(relays, { timeoutMs, WebSocketImpl, redialMs = 400 }, onOpen, onMessage) {
   return new Promise((resolve) => {
-    const events = new Map()
-    const answeredRelays = new Set()
+    const sockets = new Set()
+    const deadline = Date.now() + timeoutMs
     let open = relays.length
-    const sockets = []
-    const done = () => {
+    let over = false
+    const end = () => {
+      if (over) return
+      over = true
+      clearTimeout(timer)
       for (const ws of sockets) { try { ws.close() } catch {} }
-      resolve({ events: [...events.values()], answeredRelays: [...answeredRelays] })
+      resolve()
     }
-    const timer = setTimeout(done, timeoutMs)
-    const finish = () => { open--; if (open <= 0) { clearTimeout(timer); done() } }
-    if (!WebSocketImpl || open === 0) { clearTimeout(timer); done(); return }
+    const timer = setTimeout(end, timeoutMs)
+    if (!WebSocketImpl || open === 0) { end(); return }
     for (const url of relays) {
-      let ws
-      let settled = false
-      const settle = () => { if (!settled) { settled = true; finish() } }
-      try { ws = new WebSocketImpl(url) } catch { settle(); continue }
-      sockets.push(ws)
-      const sub = 'wb' + Math.random().toString(36).slice(2, 8)
-      ws.onopen = () => { try { ws.send(JSON.stringify(['REQ', sub, filter])) } catch { settle() } }
-      ws.onmessage = (m) => {
-        let msg
-        try { msg = JSON.parse(m.data) } catch { return }
-        if (msg[0] === 'EVENT' && msg[1] === sub && msg[2]?.id && matchesFilter(msg[2], filter) && signed(msg[2])) events.set(msg[2].id, msg[2])
-        if (msg[0] === 'EOSE' && msg[1] === sub) { answeredRelays.add(url); settle() }
-        if (msg[0] === 'CLOSED' && msg[1] === sub) settle()
+      let answered = false
+      let tries = 0
+      const done = () => { if (answered) return; answered = true; if (--open <= 0) end() }
+      const failed = () => {
+        if (answered || over) return
+        if (tries < 2 && deadline - Date.now() > redialMs + 1000) setTimeout(() => { if (!answered && !over) dial() }, redialMs)
+        else done()
       }
-      ws.onerror = settle
-      ws.onclose = settle
+      const dial = () => {
+        tries++
+        let ws
+        try { ws = new WebSocketImpl(url) } catch { failed(); return }
+        sockets.add(ws)
+        let gone = false
+        const drop = () => { if (gone) return; gone = true; sockets.delete(ws); failed() }
+        ws.onopen = () => { try { onOpen(ws) } catch { drop() } }
+        ws.onmessage = (m) => {
+          let msg
+          try { msg = JSON.parse(m.data) } catch { return }
+          onMessage(url, msg, done)
+        }
+        ws.onerror = drop
+        ws.onclose = drop
+      }
+      dial()
     }
   })
 }
@@ -192,35 +227,16 @@ export function landedWhereRead(ackedRelays) {
  * (Coordinator's review, 2026-11-29).
  */
 export function sendToRelays(relays, event, { timeoutMs = 10000, WebSocketImpl = globalThis.WebSocket } = {}) {
-  return new Promise((resolve) => {
-    const held = new Set()
-    let open = relays.length
-    const sockets = []
-    const done = () => {
-      for (const ws of sockets) { try { ws.close() } catch {} }
-      resolve([...held])
-    }
-    const timer = setTimeout(done, timeoutMs)
-    const finish = () => { open--; if (open <= 0) { clearTimeout(timer); done() } }
-    if (!WebSocketImpl || !event?.id || open === 0) { clearTimeout(timer); done(); return }
-    for (const url of relays) {
-      let ws
-      let settled = false
-      const settle = () => { if (!settled) { settled = true; finish() } }
-      try { ws = new WebSocketImpl(url) } catch { settle(); continue }
-      sockets.push(ws)
-      ws.onopen = () => { try { ws.send(JSON.stringify(['EVENT', event])) } catch { settle() } }
-      ws.onmessage = (m) => {
-        let msg
-        try { msg = JSON.parse(m.data) } catch { return }
-        if (msg[0] !== 'OK' || msg[1] !== event.id) return
-        if (msg[2] === true || /^duplicate:/.test(String(msg[3] || ''))) held.add(url)
-        settle()
-      }
-      ws.onerror = settle
-      ws.onclose = settle
-    }
-  })
+  if (!event?.id) return Promise.resolve([])
+  const held = new Set()
+  return overRelays(relays, { timeoutMs, WebSocketImpl },
+    (ws) => ws.send(JSON.stringify(['EVENT', event])),
+    (url, msg, done) => {
+      if (msg[0] !== 'OK' || msg[1] !== event.id) return
+      if (msg[2] === true || /^duplicate:/.test(String(msg[3] || ''))) held.add(url)
+      done()
+    },
+  ).then(() => [...held])
 }
 
 /**

@@ -23,7 +23,8 @@
  *   6. **One wallet pays, and the starter wallet pays last.**
  */
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, writeFileSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -380,6 +381,151 @@ await test('the backup is offered where the wallet is made and in the account me
   assert.ok(menu.indexOf('const [confirmDisconnect') < menu.indexOf('confirmDisconnect &&'), 'declared before it is read')
   const host = read('login-widget/src/index.jsx')
   assert.match(host, /setStarterOpen\(purpose === 'move' \|\| purpose === 'backup' \? purpose : 'manage'\)/)
+})
+
+// wallet.js as shipped, copied beside stubs of its dependencies (the
+// arrangement test-wallet-signout.mjs uses): the account's starter-wallet
+// read finishes when the test says.
+async function walletHarness() {
+  const dir = mkdtempSync(join(tmpdir(), 'ob-takeover-'))
+  writeFileSync(join(dir, 'ndk-sdk.js'), 'export class NDKNip07Signer {}\n')
+  writeFileSync(join(dir, 'nostr-tools.js'), "export const nip19 = { npubEncode: (pk) => 'npub_' + pk }\n")
+  writeFileSync(join(dir, 'ndk.js'), 'export function getNDK() { return { signer: {} } }\n')
+  writeFileSync(join(dir, 'nwc.js'), `
+const H = globalThis.__h
+export const isReady = () => H.nwcReady
+export const getStatus = () => (H.nwcReady ? { connected: true } : H.blob ? { connected: false, hasStoredBlob: true, ownerNpub: H.blob } : { connected: false, hasStoredBlob: false })
+export async function connect() { H.log.push('connect'); H.nwcReady = true; if (H.flipDuringConnect) H.starterActive = true; return { alias: 'w' } }
+export function disconnect() { H.nwcReady = false }
+export const onChange = () => () => {}
+`)
+  writeFileSync(join(dir, 'webln.js'), `
+export const isReady = () => false
+export const hasStoredFlag = () => false
+export const isAvailable = () => false
+export const getStatus = () => ({})
+export function disconnect() {}
+export const onChange = () => () => {}
+`)
+  writeFileSync(join(dir, 'starterWallet.js'), `
+const H = globalThis.__h
+export function setOtherWalletCheck(fn) { H.otherWallet = fn }
+export function checkSaved() { H.log.push('checkSaved'); return H.read }
+export function whenChecked() { return H.read }
+export function isActiveFor() { return H.starterActive }
+export function isPaying() { return false }
+export async function retire() { H.log.push('retire') }
+export const getStatus = () => ({})
+export const onChange = () => () => {}
+`)
+  writeFileSync(join(dir, 'nwcBackup.js'), `
+const H = globalThis.__h
+export async function canTakeUnattended() { return true }
+export async function readSaved() { return { state: 'present', event: { id: 'nwc-ev' } } }
+export function isDeclined() { return false }
+export async function openSaved() { H.log.push('openSaved'); return 'nostr+walletconnect://x' }
+export function markImported() { H.log.push('markImported') }
+export function declineIfImported() {}
+`)
+  writeFileSync(join(dir, 'wallet.js'), read('login-widget/src/lib/wallet.js')
+    .replace("from '@nostr-dev-kit/ndk'", "from './ndk-sdk.js'")
+    .replace("from 'nostr-tools'", "from './nostr-tools.js'"))
+  return import(pathToFileURL(join(dir, 'wallet.js')).href)
+}
+function gateRead() {
+  let open
+  const read = new Promise((r) => { open = r })
+  return { read, finish: () => open() }
+}
+
+await test('an unattended takeover waits for the starter-wallet read, yields to an active one, and signs nothing', async () => {
+  const H = globalThis.__h = { log: [], nwcReady: false, blob: null, starterActive: false }
+  const w = await walletHarness()
+  const user = { pubkey: 'pk1' }
+
+  // The read is still running at login; it then finds the starter wallet active.
+  let g = gateRead(); H.read = g.read
+  let p = w.takeSavedConnection(user, { unattended: true })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual(H.log, ['checkSaved'], 'nothing is opened while the read runs')
+  H.starterActive = true; g.finish()
+  assert.equal(await p, false, 'an active starter wallet wins')
+  assert.ok(!H.log.includes('connect') && !H.log.includes('retire'), 'no connect, and no retire publish')
+
+  // The read finds none: the saved connection is taken, and nothing is retired.
+  H.log = []; H.starterActive = false; H.nwcReady = false
+  g = gateRead(); H.read = g.read
+  p = w.takeSavedConnection(user, { unattended: true })
+  g.finish()
+  assert.equal(await p, true)
+  assert.deepEqual(H.log, ['checkSaved', 'openSaved', 'connect', 'markImported'], 'connected with no retire in between')
+
+  // Even a starter wallet that turns active during the connect is not retired
+  // by it: only a press signs.
+  H.log = []; H.starterActive = false; H.nwcReady = false; H.flipDuringConnect = true
+  g = gateRead(); H.read = g.read; g.finish()
+  assert.equal(await w.takeSavedConnection(user, { unattended: true }), true)
+  assert.ok(!H.log.includes('retire'), 'the unattended connect never retires')
+  H.flipDuringConnect = false
+
+  // A read that does not finish takes nothing.
+  H.log = []; H.starterActive = false; H.nwcReady = false
+  H.read = new Promise(() => {})
+  assert.equal(await w.takeSavedConnection(user, { unattended: true, readWaitMs: 50 }), false)
+  assert.deepEqual(H.log, ['checkSaved'], 'nothing opened, nothing connected')
+
+  // A press: connecting retires an active starter wallet, after the read in flight.
+  H.log = []; H.nwcReady = false; H.starterActive = false
+  g = gateRead(); H.read = g.read
+  p = w.connectNwc('nostr+walletconnect://x', user)
+  await new Promise((r) => setTimeout(r, 20))
+  assert.ok(!H.log.includes('retire'), 'the retire check waits for the read')
+  H.starterActive = true; g.finish()
+  await p
+  assert.deepEqual(H.log, ['connect', 'retire'], 'a read landing late is still seen, and a press retires')
+
+  // The check wallet.js hands the starter wallet: another wallet here blocks its activation.
+  H.nwcReady = true
+  assert.equal(H.otherWallet('pk1'), true, 'a live connection')
+  H.nwcReady = false; H.blob = 'npub_pk1'
+  assert.equal(H.otherWallet('pk1'), true, "this account's saved connection")
+  H.blob = 'npub_other'
+  assert.equal(H.otherWallet('pk1'), false, "another account's is not this one's wallet")
+  H.blob = null
+  assert.equal(H.otherWallet('pk1'), false)
+  const src = read('login-widget/src/lib/starterWallet.js')
+  assert.match(src, /const canActivate = \(id\.keyHeld \|\| hasSecretAt\(SEED_KEY\(pk\)\)\) && !elsewhere/, 'and the account read honours it')
+  const panel = read('login-widget/src/components/StarterWalletPanel.jsx')
+  assert.match(panel, /setWordsError\(e\?\.message/, 'a failed reveal says so where the button is')
+  assert.ok(panel.indexOf('const [wordsError') < panel.indexOf('setWordsError('))
+})
+
+await test('a relay that drops its handshake is dialled once more', async () => {
+  const ns = await import('../login-widget/src/lib/nostrSelf.js')
+  const dials = {}
+  class FlakyWS {
+    constructor(url) {
+      this.url = url
+      dials[url] = (dials[url] || 0) + 1
+      if (url.includes('flaky') && dials[url] === 1) { setTimeout(() => this.onerror?.(), 1); return }
+      setTimeout(() => this.onopen?.(), 1)
+    }
+    send(raw) {
+      const m = JSON.parse(raw)
+      const reply = m[0] === 'REQ' ? ['EOSE', m[1]] : ['OK', m[1].id, true, '']
+      setTimeout(() => this.onmessage?.({ data: JSON.stringify(reply) }), 1)
+    }
+    close() {}
+  }
+  const r = await ns.queryRelays(['wss://flaky', 'wss://steady'], { kinds: [30078] }, { timeoutMs: 3000, WebSocketImpl: FlakyWS })
+  assert.deepEqual(r.answeredRelays.sort(), ['wss://flaky', 'wss://steady'], 'the read counts it after the second dial')
+  assert.equal(dials['wss://flaky'], 2)
+  const held = await ns.sendToRelays(['wss://flaky2'], { id: 'a'.repeat(64) }, { timeoutMs: 3000, WebSocketImpl: FlakyWS })
+  assert.deepEqual(held, ['wss://flaky2'], 'and so does a send')
+  for (const k of Object.keys(dials)) delete dials[k]
+  const quick = await ns.queryRelays(['wss://flaky'], { kinds: [30078] }, { timeoutMs: 300, WebSocketImpl: FlakyWS })
+  assert.deepEqual(quick.answeredRelays, [], 'no second dial without room before the deadline')
+  assert.equal(dials['wss://flaky'], 1)
 })
 
 // ── 5. One wallet pays, the starter last ──────────────────────────────────

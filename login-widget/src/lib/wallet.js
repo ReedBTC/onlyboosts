@@ -41,6 +41,7 @@ import * as webln from './webln.js'
 import * as starter from './starterWallet.js'
 import * as nwcBackup from './nwcBackup.js'
 import { getNDK } from './ndk.js'
+import { nip19 } from 'nostr-tools'
 
 // One-shot migration of legacy globals from before the shared-browser
 // leak fix. Runs at module load.
@@ -63,6 +64,16 @@ let unsubWebln = null
 // is called from notify() with no arguments. Keeping the pubkey here is
 // what lets the snapshot carry `remembered` without every call site
 // having to thread a user through.
+// One wallet pays, even when the account's starter-wallet read lands after
+// another wallet is already on this device (starterWallet.js#setOtherWalletCheck).
+starter.setOtherWalletCheck((pk) => {
+  if (!pk) return false
+  if (nwc.isReady() || webln.isReady() || webln.hasStoredFlag(pk)) return true
+  const s = nwc.getStatus()
+  if (!s.hasStoredBlob) return false
+  try { return s.ownerNpub === nip19.npubEncode(pk) } catch { return false }
+})
+
 let currentPubkey = null
 let currentNpub = null
 
@@ -255,20 +266,26 @@ export function receivingInvoicer() {
  *  path. `hasStoredFlag(null)` is false by contract, so a signed-out
  *  connect clears only the live extension, never another account's
  *  stored flag. */
-export async function connectNwc(uri, currentUser) {
+export async function connectNwc(uri, currentUser, { retireStarter = true } = {}) {
   const pubkey = currentUser?.pubkey || null
   const result = await nwc.connect(uri, currentUser)
   if (webln.isReady() || webln.hasStoredFlag(pubkey)) {
     webln.disconnect(pubkey)
   }
-  await retireStarterFor(pubkey)
+  // ⚠️ AN UNATTENDED CONNECT SIGNS NOTHING. Retiring publishes the tag, and
+  // only a press may do that (takeSavedConnection passes false).
+  if (retireStarter) await retireStarterFor(pubkey)
   return result
 }
 
 /** One wallet pays: a wallet connected over an active starter wallet
- *  retires it, on the account, with what it still holds recorded. */
+ *  retires it, on the account, with what it still holds recorded. It waits
+ *  for the account's read in flight, so a read that would have made the
+ *  starter wallet active is seen before the check, not after. */
 async function retireStarterFor(pubkey) {
-  if (!pubkey || !starter.isActiveFor(pubkey)) return
+  if (!pubkey) return
+  await starter.whenChecked()
+  if (!starter.isActiveFor(pubkey)) return
   try { await starter.retire(pubkey) } catch (e) { console.warn('[lb-wallet] starter retire failed', e?.message || e) }
 }
 
@@ -413,20 +430,30 @@ export async function prewarm(currentUser) {
  * extension, an active starter wallet), and never takes one this device
  * declined. On a press (Connect Wallet) it may ask the signer once.
  */
-export async function takeSavedConnection(currentUser, { unattended = false } = {}) {
+export async function takeSavedConnection(currentUser, { unattended = false, readWaitMs = 6000 } = {}) {
   const pk = currentUser?.pubkey
   if (!pk || isReady()) return false
   if (unattended) {
     if (nwc.getStatus().hasStoredBlob) return false
     if (webln.hasStoredFlag(pk)) return false
-    if (starter.isActiveFor(pk)) return false
     if (!(await nwcBackup.canTakeUnattended(pk))) return false
+    // ⚠️ THE ACCOUNT'S STARTER WALLET IS READ FIRST, AND AN ACTIVE ONE WINS.
+    // With the key held that read starts at login and was still running here;
+    // the takeover then connected, found the starter wallet active, and
+    // retired it with a signed publish nobody pressed for (Coordinator's
+    // review, 2026-11-29). A read that does not finish takes nothing.
+    const finished = await Promise.race([
+      starter.checkSaved().then(() => true, () => false),
+      new Promise((r) => setTimeout(() => r(false), readWaitMs)),
+    ])
+    if (!finished || starter.isActiveFor(pk)) return false
   }
   const { state, event } = await nwcBackup.readSaved(pk)
   if (state !== 'present') return false
   if (unattended && nwcBackup.isDeclined(pk, event.id)) return false
   const uri = await nwcBackup.openSaved(pk, event)
-  await connectNwc(uri, currentUser)
+  if (unattended && (isReady() || starter.isActiveFor(pk))) return false
+  await connectNwc(uri, currentUser, { retireStarter: !unattended })
   nwcBackup.markImported(pk, event.id)
   return true
 }

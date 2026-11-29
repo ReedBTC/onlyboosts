@@ -41,6 +41,7 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
   const [moveError, setMoveError] = useState('')
   const [moveResult, setMoveResult] = useState(null)    // { sentSats, feeSats, leftover }
   const [words, setWords] = useState('')
+  const [wordsError, setWordsError] = useState('')
   const [discarded, setDiscarded] = useState(false)
   const pollRef = useRef(null)
 
@@ -241,9 +242,12 @@ export default function StarterWalletPanel({ pubkey, purpose = 'manage', destina
         with its balance, in Primal or Blitz.
       </p>
       {!words ? (
-        <button type="button" onClick={async () => { try { setWords(await starter.revealWords()) } catch (e) { setMoveError(e?.message || '') } }} disabled={!st.open} className={ghostClass}>
-          Show the 12 words
-        </button>
+        <>
+          <button type="button" onClick={async () => { setWordsError(''); try { setWords(await starter.revealWords()) } catch (e) { setWordsError(e?.message || 'The words could not be shown. Try again.') } }} disabled={!st.open} className={ghostClass}>
+            Show the 12 words
+          </button>
+          {wordsError && <p className="text-xs text-[var(--danger,#b3261e)]" role="alert">{wordsError}</p>}
+        </>
       ) : (
         <>
           <p className="text-xs text-[var(--warn,#b45309)]">Anyone who sees these words can spend this wallet.</p>

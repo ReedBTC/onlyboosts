@@ -331,7 +331,9 @@ decisions:
   is outside NDK's pool and its cold connect from a phone misses NDK's 2.5 s),
   and only then refused. A backup found, or left unchanged by a restamp, is
   sent to both the same way, best-effort, so one sitting only on ditto or
-  damus is healed. New words not saved are refused rather than handed out; a
+  damus is healed. A socket that drops before its relay answers is dialled
+  once more inside the deadline (primal answered 101, 502, 101 in a row on
+  2026-11-29), for reads and sends alike. New words not saved are refused rather than handed out; a
   saved backup is only ever republished with its own content.
 - **Any account, a signer prompt only on a press.** Where the site does not
   hold the key, reading or writing the backup goes to the signer (NIP-44 only,
@@ -463,7 +465,15 @@ that is already there gives an attacker nothing new. `lib/nwcBackup.js`:
   again only when the backup changes, or on a press. A forced logout (a broken
   session) records nothing: it is not someone turning the wallet down.
 - It never runs over a wallet this device has, an extension, or an active
-  starter wallet.
+  starter wallet. **The account's starter-wallet read finishes first** (it
+  starts at login where the key is held, and was still running when the take
+  began): an active starter wallet wins, a read that does not finish takes
+  nothing, and the unattended connect never retires anything, since retiring
+  signs a publish and only a press may (Coordinator's review, 2026-11-29). The
+  other way round, a read that lands after another wallet is on this device
+  never makes the starter wallet active here; it is offered as saved on Nostr
+  instead (`setOtherWalletCheck`). A press that connects waits for the read in
+  flight before it checks whether a starter wallet needs retiring.
 
 ## Open Questions
 
