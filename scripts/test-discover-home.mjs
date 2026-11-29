@@ -54,17 +54,22 @@ console.log('\nThe markers and the renderers agree:')
   check('every marker has a renderer and every renderer a marker', () => {
     assert.deepEqual([...markers].sort(), Object.keys(RAILS).sort())
   })
-  check('the first six rails need no login; the personal rails come after', () => {
+  check('the first four rails need no login; the personal rails come after', () => {
     const order = [...index.matchAll(/data-rail="([a-z0-9-]+)"/g)].map((m) => m[1])
-    assert.deepEqual(order.slice(0, 6), ['shows-week', 'songs-week', 'chart-shows', 'chart-songs', 'chart-artists', 'hpw-week'])
+    assert.deepEqual(order.slice(0, 4), ['chart-shows', 'chart-songs', 'chart-artists', 'hpw-week'])
     const personal = [...index.matchAll(/data-rail="([a-z0-9-]+)"[^>]*data-rail-personal/g)].map((m) => m[1])
     assert.ok(personal.length >= 1, 'there is at least one personal rail')
     for (const p of personal) assert.ok(order.indexOf(p) >= 3, `${p} is the fourth rail or later`)
-    assert.deepEqual(order, ['shows-week', 'songs-week', 'chart-shows', 'chart-songs', 'chart-artists', 'hpw-week', 'personal', 'follows-latest', 'recommended', 'recommended-music', 'follows', 'follows-songs', 'albums-month', 'new-shows', 'new-music', 'movers', 'podroll',
+    assert.deepEqual(order, ['chart-shows', 'chart-songs', 'chart-artists', 'hpw-week', 'personal', 'follows-latest', 'recommended', 'recommended-music', 'follows', 'follows-songs', 'albums-month', 'new-shows', 'new-music', 'movers', 'podroll',
       'lang-1', 'lang-2', 'lang-3', 'because',
       'episodes-week', 'episodes-month', 'episodes-year', 'shows-month', 'shows-year', 'songs-month', 'songs-year', 'albums-week', 'albums-year'],
-      "Reed's order of 2026-11-23 (the last 7 days' podcasts and songs, the three weekly charts and #40HPW lead; Top Albums This Month above New and Noteworthy) over that of 2026-10-21 with the 2026-10-22 additions: the language rails under Podcasters Recommend, the window rails at the foot, podcasts before music; New and Noteworthy split by medium on 2026-10-30; the signed-out carrot ahead of the personal rails and Latest From Podcasts You Follow first among them on 2026-11-08")
+      "Reed's order of 2026-11-29 (the three weekly charts, each the last 7 days until it fills a rail, and #40HPW lead) over that of 2026-11-23 (the last 7 days' podcasts and songs above the three weekly charts; Top Albums This Month above New and Noteworthy) over that of 2026-10-21 with the 2026-10-22 additions: the language rails under Podcasters Recommend, the window rails at the foot, podcasts before music; New and Noteworthy split by medium on 2026-10-30; the signed-out carrot ahead of the personal rails and Latest From Podcasts You Follow first among them on 2026-11-08")
     for (const n of [1, 2, 3]) assert.match(index, new RegExp(`<section class="rail" data-rail="lang-${n}"[^>]*><!--OB:RAIL:lang-${n}-->`), `lang-${n}'s marker is tight against its section (so .rail:empty hides an empty slot)`)
+    for (const k of ['chart-shows', 'chart-songs', 'chart-artists']) {
+      assert.match(index, new RegExp(`<section class="rail" data-rail="${k}"[^>]*><!--OB:RAIL:${k}--><div class="rail-head">`), `${k}'s marker wraps its heading, which names the slot's mode`)
+      assert.match(index, new RegExp(`<p class="rail-placeholder">[^<]*</p></div><!--/OB:RAIL:${k}--></section>`), `${k}'s placeholder sits inside the marker pair, where fillRail looks`)
+    }
+    assert.ok(!/data-rail="(shows|songs)-week"/.test(index), 'the two last-week rails came off the head (2026-11-29)')
     assert.ok(read('assets/css/discover.css').includes('.rail:empty { display: none; }'), 'an empty rail takes no room')
     assert.ok(!index.includes('artists-week') && !Object.keys(RAILS).includes('artists-week'), 'Top Artists This Week came off the page')
     assert.ok(index.includes('<h2 id="rail-recommended">Podcasts Recommended For You</h2>') && index.includes('<h2 id="rail-recommended-music">Music Recommended For You</h2>'), 'both recommendation rails say what they recommend')
@@ -274,7 +279,7 @@ console.log('\nThe search page:')
     assert.ok(/closest\?\.\('\.rt-ranks \.rt-fig'\)\)?[\s\S]{0,40}\n?\s*if \(fig && scopeOf\(fig\)\) \{ e\.preventDefault\(\); e\.stopPropagation\(\)/.test(src), 'the click does not follow the tile link')
     assert.ok(/\}, true\)\ndocument\.addEventListener\('keydown'/.test(src), 'caught in the capture phase')
     const body = src.slice(src.indexOf('const NOUN ='), src.indexOf('const FIG_WHAT'))
-    const fakeDoc = { querySelector: (sel) => (sel.includes('lang-1') ? { dataset: { lang: 'de' } } : null) }
+    const fakeDoc = { querySelector: (sel) => (sel.includes('lang-1') ? { dataset: { lang: 'de' } } : sel.includes('chart-songs') && sel.includes('data-window') ? { dataset: { window: 'last' } } : null) }
     const { railScope, ordinal } = new Function('document', 'languageName', body + '; return { railScope, ordinal }')(fakeDoc, (l) => ({ de: 'German' })[l] || l)
     const fake = {}
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -282,9 +287,8 @@ console.log('\nThe search page:')
       .filter((k) => /^(shows|albums|episodes|songs)-(week|month|year)$|^lang-\d$/.test(k))
     assert.ok(ranked.length >= 12, 'found the ranked rails')
     for (const k of ranked) assert.ok(railScope(k, fake), k)
-    assert.deepEqual(railScope('shows-week', fake), { noun: 'podcast', when: 'in the last week', span: 'the last 7 days' })
-    assert.deepEqual(railScope('songs-week', fake), { noun: 'song', when: 'in the last week', span: 'the last 7 days' })
-    for (const [k, noun] of [['chart-shows', 'podcast'], ['chart-songs', 'song'], ['chart-artists', 'artist']]) assert.deepEqual(railScope(k, fake), { noun, when: 'this week', span: 'since Monday, US Pacific time' }, k)
+    for (const [k, noun] of [['chart-shows', 'podcast'], ['chart-artists', 'artist']]) assert.deepEqual(railScope(k, fake), { noun, when: 'this week', span: 'since Monday, US Pacific time' }, k)
+    assert.deepEqual(railScope('chart-songs', fake), { noun: 'song', when: 'in the last week', span: 'the last 7 days' }, 'a head slot showing the last 7 days explains its figures in that window')
     assert.equal(railScope('albums-month', fake).when, 'this month')
     assert.equal(railScope('lang-1', fake).noun, 'German podcast')
     assert.equal(railScope('movers', fake).when, 'in the last week', 'the Movers slide is the last 7 days\' chart place')
@@ -340,11 +344,11 @@ console.log('\nThe featured carousel:')
   check('the hero marker sits in index.html above the first rail', () => {
     const at = index.indexOf('<!--OB:HERO--><!--/OB:HERO-->')
     assert.ok(at > 0)
-    assert.ok(at < index.indexOf('data-rail="shows-week"'))
+    assert.ok(at < index.indexOf('data-rail="chart-shows"'))
   })
   check('railOrder reads the generic rails in page order and skips the personal ones', () => {
     const order = railOrder(index)
-    assert.deepEqual(order.slice(0, 6), ['shows-week', 'songs-week', 'chart-shows', 'chart-songs', 'chart-artists', 'hpw-week'])
+    assert.deepEqual(order.slice(0, 4), ['chart-shows', 'chart-songs', 'chart-artists', 'hpw-week'])
     assert.deepEqual([...order].sort(), Object.keys(RAILS).sort(), 'every generic rail, nothing else')
     assert.ok(!order.includes('recommended') && !order.includes('because'))
   })
@@ -359,10 +363,10 @@ console.log('\nThe featured carousel:')
     assert.equal(blurb(null), '')
   })
   check('the show mapper: eyebrow, triplet, Open, a Boost pill off the guid', () => {
-    const s = heroMod.showSlide('shows-week', { guid: 'g-1', title: 'A <Show>', image: 'http://a/x.jpg', artwork: 'https://a/y.jpg', booster_count: 7, total_sats: 38849, r_sats: 1, r_boosters: 2, r_boosts: 1 }, { medium: 'podcast' })
+    const s = heroMod.weekSlide('chart-shows', 'last', { guid: 'g-1', title: 'A <Show>', image: 'http://a/x.jpg', artwork: 'https://a/y.jpg', booster_count: 7, total_sats: 38849, r_sats: 1, r_boosters: 2, r_boosts: 1 })
     assert.equal(s.kind, 'show'); assert.equal(s.eyebrow, '#1 Podcast of the Last Week'); assert.ok(s.ranks.includes('Rank in boosts: </span><span class="rt-hash">#</span>1<') && s.ranks.indexOf('in boosts') < s.ranks.indexOf('in boosters'))
     const h = heroMod.slideHtml(s, 0, 3)
-    assert.ok(h.includes('data-slide="shows-week"') && h.includes('data-kind="show"'))
+    assert.ok(h.includes('data-slide="chart-shows"') && h.includes('data-kind="show"'))
     assert.ok(h.includes('data-guid="g-1"') && h.includes('data-noun="show"') && h.includes('data-title="A &lt;Show&gt;"'), 'the show card\'s attributes for its boost handler')
     assert.ok(h.includes('class="ob-boost-pill hero-boost" data-hero-boost hidden'), 'the pill ships hidden')
     assert.ok(h.includes('>Open the show</a>') && h.includes('href="/show/g-1"'))
@@ -424,13 +428,13 @@ console.log('\nThe featured carousel:')
       'movers': heroMod.showSlide('movers', { guid: 'g-9', title: 'Nowhere' }, { medium: 'podcast' }),
       'hpw-week': heroMod.memberSlide('hpw-week', { pk: 'f'.repeat(64), npub: 'npub1' + 'q'.repeat(58), name: 'Reed', seconds: 3600, episodes: 1 }),
       'episodes-year': heroMod.episodeSlide('episodes-year', { guid: 'ep/1', title: 'Ep One', show: { guid: 'g-1', title: 'A Show' } }),
-      'shows-week': heroMod.showSlide('shows-week', { guid: 'g-1', title: 'A Show' }, { medium: 'podcast' }),
+      'chart-shows': heroMod.weekSlide('chart-shows', 'chart', { guid: 'g-1', title: 'A Show' }),
     }
     const slides = await buildHero(env, leads, railOrder(index))
-    assert.deepEqual(slides.map((s) => s.key), ['shows-week', 'hpw-week', 'movers', 'episodes-year'])
+    assert.deepEqual(slides.map((s) => s.key), ['chart-shows', 'hpw-week', 'movers', 'episodes-year'])
     const by = Object.fromEntries(slides.map((s) => [s.key, s]))
-    assert.ok(by['shows-week'].desc.startsWith('Long & rich notes more words') && by['shows-week'].desc.endsWith('…') && by['shows-week'].desc.length <= 221)
-    assert.equal(by['shows-week'].boost.feed, 'https://a/feed.xml', 'the feed URL the weekly rows do not carry')
+    assert.ok(by['chart-shows'].desc.startsWith('Long & rich notes more words') && by['chart-shows'].desc.endsWith('…') && by['chart-shows'].desc.length <= 221)
+    assert.equal(by['chart-shows'].boost.feed, 'https://a/feed.xml', 'the feed URL the weekly rows do not carry')
     assert.equal(by['episodes-year'].desc, 'Shownotes here')
     assert.equal(by['hpw-week'].desc, 'Boosts a lot')
     assert.equal(by['movers'].desc, undefined, 'an unknown guid: no description, the slide stays')
@@ -747,8 +751,6 @@ console.log('\nThe recommendations and the data rails, over the real schema:')
     assert.equal(lead, null, 'no slide: the same show tops a week, a month and a year')
     const songs = await RAILS['songs-month'](env)
     assert.ok(songs.html.includes('class="rail-empty"') || songs.html.includes('rail-list'), 'a chart with nothing in the window says so')
-    const last = await RAILS['shows-week'](env)
-    assert.ok(last.html.includes('rail-list') || last.html.includes('class="rail-empty"'), 'the last 7 days\' podcasts')
     for (const k of ['episodes-week', 'episodes-month', 'songs-month', 'albums-week', 'albums-year', 'shows-month']) {
       const r = await RAILS[k](env)
       assert.equal(typeof r.html, 'string'); assert.equal(r.lead, null, `${k} leads no slide`)
@@ -1013,6 +1015,74 @@ console.log('\nA pasted npub is a member lookup (2026-10-22):')
     assert.ok(src.includes('highlight(0) // Enter opens the member'), 'Enter on a found member opens their page')
     const f = read('functions/search.js')
     assert.ok(f.includes('if (key) return { shows: [], albums: [], episodes: [], songs: [], artists: [], members: await findMembers(env, request, key) };'), 'the Function skips the FTS paths for a key')
+  })
+}
+
+console.log('\nThe head\'s three slots: the weekly chart once it fills a rail, the last 7 days until then (2026-11-29):')
+{
+  const { pacificWeekStart } = await import('../assets/js/pacific-week.js')
+  const db = new DatabaseSync(':memory:')
+  db.exec(read('bots/global-boost-scan/d1/schema.sql'))
+  const now = Math.floor(Date.now() / 1000)
+  const ws = pacificWeekStart(now)
+  /* Every boost inside both windows: this Pacific week AND the last 7 days. */
+  const at = (k) => Math.max(ws + 1 + k, now - 3600 + k)
+  const pod = db.prepare('INSERT INTO podcasts(podcast_guid,title,image,medium,total_sats,booster_count,boost_count) VALUES(?,?,?,?,?,?,?)')
+  const boost = db.prepare('INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid) VALUES(?,?,?,?,?,?)')
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) ?? null }), all: async () => ({ results: db.prepare(sql).all() }), first: async () => db.prepare(sql).get() ?? null }) } }
+  const addShows = (from, to) => {
+    for (let n = from; n < to; n++) {
+      pod.run(`wk-${n}`, `Week Show ${n}`, null, 'podcast', 100, 1, 1)
+      boost.run(`wk-e${n}`, String.fromCharCode(97 + (n % 20)).repeat(64), Math.min(at(n), now), 1000 - n, `wk-${n}`, null)
+    }
+  }
+  addShows(0, 3)
+  // Last week's boosts: in the last 7 days, before this Pacific week's Monday
+  // when that is more than a few hours ago, so the two windows differ.
+  if (now - ws > 7200) {
+    pod.run('wk-old', 'Sunday Show', null, 'podcast', 100, 1, 1)
+    boost.run('wk-old-e', 'z'.repeat(64), ws - 600, 500, 'wk-old', null)
+  }
+  await checkAsync('short of ten rows, the slot is the last 7 days: its heading, its link, its mode and its slide say so', async () => {
+    const { html, lead } = await RAILS['chart-shows'](env)
+    assert.ok(html.startsWith('<div class="rail-head"><h2 id="rail-chart-shows" data-window="last"><a href="/podcasts/shows?range=1w">Top Podcasts of the Last Week</a></h2>'), html.slice(0, 200))
+    assert.ok(html.includes('<a class="rail-more" href="/podcasts/shows?range=1w">View the chart →</a>'))
+    assert.ok(html.includes('Week Show 0') && html.includes('Week Show 2'))
+    if (now - ws > 7200) assert.ok(html.includes('Sunday Show'), 'a boost before Monday counts in the last 7 days')
+    assert.equal(lead.key, 'chart-shows'); assert.equal(lead.eyebrow, '#1 Podcast of the Last Week')
+  })
+  addShows(3, 10)
+  await checkAsync('at ten rows the slot is the weekly chart', async () => {
+    const { html, lead } = await RAILS['chart-shows'](env)
+    assert.ok(html.startsWith('<div class="rail-head"><h2 id="rail-chart-shows" data-window="chart"><a href="/charts#podcasts">OnlyBoosts Weekly Podcast Chart</a></h2>'), html.slice(0, 200))
+    assert.ok(html.includes('See the weekly charts →') && !html.includes('Sunday Show'), 'the Pacific week alone')
+    assert.equal((html.match(/class="rail-tile/g) || []).length, 10)
+    assert.equal(lead.eyebrow, '#1 Podcast This Week')
+  })
+  await checkAsync('the song and artist slots fall back the same way; the artist slot leads no slide', async () => {
+    const songs = await RAILS['chart-songs'](env)
+    assert.ok(songs.html.includes('data-window="last"') && songs.html.includes('Top Songs of the Last Week') && songs.html.includes('href="/music/songs?range=1w"'))
+    assert.ok(songs.html.includes('No songs boosted in the last week.'))
+    const artists = await RAILS['chart-artists'](env)
+    assert.ok(artists.html.includes('data-window="last"') && artists.html.includes('Top Artists of the Last Week') && artists.html.includes('href="/music/artists?range=1w"'))
+    assert.equal(artists.lead, null)
+  })
+  check('a song off the weekly board makes the same slide as one off the episodes endpoint', () => {
+    const chart = heroMod.weekSlide('chart-songs', 'chart', { guid: 'i-1', title: 'A Song', image: null, p_image: 'https://a/al.jpg', p_title: 'The Album', feed_guid: 'f-1', feed_url: 'https://a/f.xml', booster_count: 3, total_sats: 5221, r_sats: 2, r_boosts: 2, r_boosters: 1 })
+    assert.equal(chart.kind, 'song'); assert.equal(chart.eyebrow, '#1 Song This Week'); assert.equal(chart.img, 'https://a/al.jpg')
+    assert.deepEqual(chart.from, { title: 'The Album', href: '/show/f-1' }); assert.equal(chart.boost.feed, 'https://a/f.xml'); assert.equal(chart.boost.showGuid, 'f-1')
+    assert.equal(chart.line, '5.2k sats · 3 boosters'); assert.ok(chart.ranks.includes('data-place="2"'))
+    const last = heroMod.weekSlide('chart-songs', 'last', { guid: 'i-1', title: 'A Song', img: null, show: { guid: 'f-1', title: 'The Album', img: 'https://a/al.jpg', feed: 'https://a/f.xml', medium: 'music' }, boosters: 3, sats: 5221, chart: { sats: 2, boosts: 2, boosters: 1 } })
+    assert.equal(last.eyebrow, '#1 Song of the Last Week')
+    for (const k of ['kind', 'img', 'from', 'line', 'ranks', 'cta']) assert.deepEqual(last[k], chart[k], k)
+    assert.equal(heroMod.weekSlide('chart-artists', 'chart', { guid: 'p', title: 'X' }), null)
+  })
+  check('the browser rebuilds a slot by the same rule and repaints its heading', () => {
+    const src = read('assets/js/discover.js')
+    assert.ok(src.includes('if (WEEK_RAILS[key]) return await fillWeekRail(section, key)'))
+    assert.ok(/const mode = weekRailMode\(board\)\n  const rows = mode === 'chart' \? board : /.test(src))
+    assert.ok(src.includes('section.innerHTML = weekRailHtml(key, mode, rows)'), 'the whole slot, heading included')
+    assert.equal(tile.weekRailMode(new Array(9).fill({})), 'last'); assert.equal(tile.weekRailMode(new Array(10).fill({})), 'chart'); assert.equal(tile.weekRailMode(null), 'last')
   })
 }
 

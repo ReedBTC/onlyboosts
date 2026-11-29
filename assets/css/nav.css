@@ -192,6 +192,14 @@ details.nav-ribbon { position: static; }
   box-shadow: 0 0 0 1px rgba(198,150,32,0.35), 0 0 10px rgba(246,211,107,0.35);
 }
 .nav-ribbon-discover a.nav-2026:hover .nav-2026-text, .nav-explore-sub a.nav-2026:hover .nav-2026-text { text-decoration: underline; text-decoration-color: var(--g1); }
+/* The same link at the end of the /charts head's sub-line (Reed's ask,
+   2026-11-29: the gold, the star and the New pill, so the year's page is
+   seen from the weekly one). Inline, so it wraps as one piece. */
+.page-head-sub a.page-head-2026 {
+  display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700;
+  text-decoration: none; vertical-align: baseline; white-space: nowrap;
+}
+.page-head-sub a.page-head-2026:hover .nav-2026-text { text-decoration: underline; text-decoration-color: var(--g1); }
 @keyframes nav-2026-shimmer { 0%, 35% { background-position: 100% 0; } 75%, 100% { background-position: 0 0; } }
 @keyframes nav-2026-twinkle { 0%, 100% { opacity: 1; transform: scale(1) rotate(0); } 50% { opacity: 0.55; transform: scale(0.75) rotate(20deg); } }
 @media (prefers-reduced-motion: reduce) {

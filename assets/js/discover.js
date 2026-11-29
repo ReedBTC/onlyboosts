@@ -29,15 +29,15 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, artistTile, chartSongTile, latestTile, memberTile, langRailHtml, bare } from '/assets/js/rail-tile.js?v=ob-v339'
-import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v339'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide } from '/assets/js/hero.js?v=ob-v339'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v339'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v339'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v339'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v339'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v339'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v339'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml } from '/assets/js/rail-tile.js?v=ob-v340'
+import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v340'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide } from '/assets/js/hero.js?v=ob-v340'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v340'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v340'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v340'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v340'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v340'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v340'
 
 const TILES = 10
 
@@ -61,16 +61,26 @@ function wireArt(root) {
 
 /* ── 2. Rails the edge did not fill ────────────────────────────────────── */
 const SOURCES = {
-  /* The last 7 days lead the page and the hero (2026-11-23); the weekly
-     charts under them are the Pacific week and lead no slide. */
-  'shows-week':    { url: `/api/v1/podcasts?not_medium=music&sort=chart&range=1w&limit=${TILES}`, rows: (j) => j.podcasts, tile: showTile, slide: (r) => showSlide('shows-week', r, { medium: 'podcast' }) },
-  'songs-week':    { url: `/api/v1/episodes?medium=music&sort=chart&range=1w&limit=${TILES}`, rows: (j) => j.episodes, tile: (r, i) => episodeTile(r, i, '🎵'), slide: (r) => episodeSlide('songs-week', r) },
-  'chart-shows':   { url: '/api/v1/charts/shows', rows: (j) => j.rows, tile: showTile, slide: () => null },
-  'chart-songs':   { url: '/api/v1/charts/songs', rows: (j) => j.rows, tile: chartSongTile, slide: () => null },
-  'chart-artists': { url: '/api/v1/charts/artists', rows: (j) => j.rows, tile: artistTile, slide: () => null },
   'albums-month':  { url: `/api/v1/podcasts?medium=music&sort=chart&range=1m&limit=${TILES}`, rows: (j) => j.podcasts, tile: albumTile, slide: (r) => showSlide('albums-month', r, { medium: 'music' }) },
   'episodes-year': { url: `/api/v1/episodes?not_medium=music&sort=chart&range=1y&limit=${TILES}`, rows: (j) => j.episodes, tile: (r, i) => episodeTile(r, i, '🎙'), slide: (r) => episodeSlide('episodes-year', r) },
   'songs-year':    { url: `/api/v1/episodes?medium=music&sort=chart&range=1y&limit=${TILES}`, rows: (j) => j.episodes, tile: (r, i) => episodeTile(r, i, '🎵'), slide: (r) => episodeSlide('songs-year', r) },
+}
+/* The head's three slots (2026-11-29), the edge's rule rebuilt here when a
+   slot kept its placeholder: the week's board when it fills a rail, the
+   last 7 days until then (WEEK_RAILS in rail-tile.js). */
+const WEEK_SOURCES = {
+  'chart-shows':   { board: '/api/v1/charts/shows',   last: `/api/v1/podcasts?not_medium=music&sort=chart&range=1w&limit=${TILES}`, rows: (j) => j.podcasts },
+  'chart-songs':   { board: '/api/v1/charts/songs',   last: `/api/v1/episodes?medium=music&sort=chart&range=1w&limit=${TILES}`, rows: (j) => j.episodes },
+  'chart-artists': { board: '/api/v1/charts/artists', last: `/api/v1/publishers?sort=chart&range=1w&limit=${TILES}`, rows: (j) => j.publishers },
+}
+async function fillWeekRail(section, key) {
+  const src = WEEK_SOURCES[key]
+  const board = (await getJson(src.board)).rows || []
+  const mode = weekRailMode(board)
+  const rows = mode === 'chart' ? board : (src.rows(await getJson(src.last)) || [])
+  section.innerHTML = weekRailHtml(key, mode, rows)
+  wireArt(section)
+  return rows[0] ? weekSlide(key, mode, rows[0]) : null
 }
 /* The window rails (2026-10-22): the same four charts over the other
    windows, no hero slide, the same rule as functions/index.js. */
@@ -135,6 +145,7 @@ async function fillRail(section) {
   try {
     const slot = /^lang-([1-9])$/.exec(key)
     if (slot) return await fillLangRail(section, Number(slot[1]))
+    if (WEEK_RAILS[key]) return await fillWeekRail(section, key)
     if (key === 'hpw-week') {
       const j = await getJson('/api/v1/members/hours?range=week')
       const members = (j.members || []).slice(0, TILES)
@@ -196,11 +207,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v339')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v340')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v339')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v340')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -678,7 +689,7 @@ window.addEventListener('ob:favorites-read', onFavoritesRead)
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v339') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v340') } catch {}
   return window.OBFavorites || null
 }
 
@@ -722,10 +733,15 @@ const WINDOW = {
   year: ['this year', 'in the last 365 days'],
 }
 function railScope(key, el) {
-  /* Movers' hero slide prints the show's place on this week's chart. */
+  /* A head slot is the Pacific week's chart or the last 7 days, which its
+     heading's data-window says (2026-11-29). */
   const chart = { 'chart-shows': 'podcast', 'chart-songs': 'song', 'chart-artists': 'artist' }[key]
-  if (chart) return { noun: chart, when: 'this week', span: 'since Monday, US Pacific time' }
-  if (key === 'shows-week' || key === 'songs-week' || key === 'movers') return { noun: key === 'songs-week' ? 'song' : 'podcast', when: 'in the last week', span: 'the last 7 days' }
+  if (chart) {
+    const last = document.querySelector(`[data-rail="${key}"] h2[data-window]`)?.dataset.window === 'last'
+    return last ? { noun: chart, when: 'in the last week', span: 'the last 7 days' } : { noun: chart, when: 'this week', span: 'since Monday, US Pacific time' }
+  }
+  /* Movers' hero slide prints the show's place on the last 7 days' chart. */
+  if (key === 'movers') return { noun: 'podcast', when: 'in the last week', span: 'the last 7 days' }
   if (/^lang-\d$/.test(key)) {
     const lang = document.querySelector(`[data-rail="${key}"] h2[data-lang]`)?.dataset.lang
     return { noun: `${lang ? languageName(lang) + ' ' : ''}podcast`, when: WINDOW.year[0], span: WINDOW.year[1] }

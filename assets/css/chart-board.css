@@ -122,3 +122,22 @@ button.cb-sub.hpw-week-jump { font-size: 0.68rem; color: var(--muted); }
   flex: none; font-weight: 700; font-size: 0.86rem; color: var(--accent-d);
   font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
 }
+/* The raw figures under the triplet on /charts (Reed's ask, 2026-11-29):
+   the left column's name-over-sub pairing restated on the right, the
+   figures at the sub-line's size and colour, each behind the rails' icon
+   (a Bitcoin sign, a speech bubble, a person), rounded, the exact count in
+   the tooltip. */
+.cb-stand {
+  flex: none; display: flex; flex-direction: column; align-items: flex-end;
+  line-height: 1.2;
+}
+.cb-figs {
+  display: flex; gap: 0.45rem; font-size: 0.68rem; color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cb-fign { position: relative; display: inline-flex; align-items: center; gap: 0.12rem; }
+.cb-fign .rt-ico { flex: none; width: 10px; height: 10px; opacity: 0.85; }
+.cb-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

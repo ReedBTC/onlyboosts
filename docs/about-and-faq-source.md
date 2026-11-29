@@ -338,6 +338,17 @@ indexed Nostr boost; nothing about a visitor is stored.
   edge-rendered from the rails' own rows. The description is the subject's
   own (`podcasts.description`, `episodes.description`, `publishers.description`,
   `profiles.about`), cut to about 220 characters. No editorial picks.
+- **The head of the page** (2026-11-29, Reed's call): three slots, the
+  weekly Podcast, Song and Artist charts of `/charts` (the Pacific week),
+  each showing the same chart over the last 7 days until the week's board
+  holds ten rows, with its heading, link and slide eyebrow saying which
+  (`WEEK_RAILS` in `assets/js/rail-tile.js`). Measured 2026-11-29 over the
+  four weeks from 2026-10-26: the podcast board reaches ten rows by Monday
+  08:00 to 11:00 Pacific; songs by Monday night to Wednesday afternoon;
+  artists by Tuesday morning to Thursday morning (a thin week had 12
+  artists all week). From 2026-11-23 to 2026-11-29 the head was the last 7
+  days' podcasts and songs above all three weekly charts. The podcast and
+  song slots lead a hero slide; the artist slot does not.
 - **The chart rails** (Top Podcasts This Week, Top Albums This Month, and since
   2026-10-22 the window rails at the foot: Episodes, Songs, Albums and Shows
   over the week, the month and the year, the two already at the head not

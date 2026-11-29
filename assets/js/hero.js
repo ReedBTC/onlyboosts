@@ -26,11 +26,11 @@
  * episode or song), which read the show off the slide's own data attributes
  * exactly as they read a card's. Those attribute names are their contract.
  */
-import { coverChain } from './cover-art.js?v=ob-v339'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v339'
-import { boosterPageHref } from './booster-link.js?v=ob-v339'
-import { episodeBoostLink } from './episode-link.js?v=ob-v339'
-import { statsLine, rankTripletHtml } from './rail-tile.js?v=ob-v339'
+import { coverChain } from './cover-art.js?v=ob-v340'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v340'
+import { boosterPageHref } from './booster-link.js?v=ob-v340'
+import { episodeBoostLink } from './episode-link.js?v=ob-v340'
+import { statsLine, rankTripletHtml, WEEK_RAILS } from './rail-tile.js?v=ob-v340'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -42,8 +42,6 @@ function attr(name, v) { return v ? ` ${name}="${esc(v)}"` : '' }
 /** The eyebrow over each slide: the rail's rule in five words. Keyed by the
  *  rail so the edge and the browser print the same line for the same rail. */
 export const EYEBROWS = {
-  'shows-week': '#1 Podcast of the Last Week',
-  'songs-week': '#1 Song of the Last Week',
   'albums-month': '#1 Album This Month',
   'hpw-week': 'Leading the #40HPW Challenge This Week',
   'episodes-year': '#1 Episode This Year',
@@ -93,6 +91,22 @@ export function episodeSlide(key, r, { eyebrow = EYEBROWS[key] } = {}) {
       boostUrl: episodeBoostLink({ itemGuid: r.guid, title: r.title, podcastGuid: show.guid || null, feedId: null }) || '',
     } : null,
   }
+}
+
+/** A head slot's slide (2026-11-29): the podcast and song slots lead one,
+ *  in the slot's mode, the eyebrow off WEEK_RAILS; the artist slot leads
+ *  none, as the weekly artist rail never did. A song off the weekly board is
+ *  mapped to the episodes endpoint's record, as chartSongTile maps it. */
+export function weekSlide(key, mode, r) {
+  const eyebrow = WEEK_RAILS[key]?.[mode]?.eyebrow
+  if (!r || !eyebrow) return null
+  if (key === 'chart-shows') return showSlide(key, r, { medium: 'podcast', eyebrow })
+  if (key !== 'chart-songs') return null
+  const song = mode === 'chart'
+    ? { ...r, img: r.image || r.p_image, boosters: r.booster_count, sats: r.total_sats,
+        show: { title: r.p_title, img: r.p_image, art2: r.artwork, medium: 'music', guid: r.feed_guid, feed: r.feed_url } }
+    : r
+  return episodeSlide(key, song, { eyebrow })
 }
 
 /** An artist row (the weekly artists chart). No boost: the tier has no

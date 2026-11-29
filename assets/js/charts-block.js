@@ -17,11 +17,11 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v339'
-import { competitionRanks } from '/assets/js/rank.js?v=ob-v339'
-import { weekDateString } from '/assets/js/pacific-week.js?v=ob-v339'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v339'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v339'
+import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v340'
+import { competitionRanks } from '/assets/js/rank.js?v=ob-v340'
+import { weekDateString } from '/assets/js/pacific-week.js?v=ob-v340'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v340'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v340'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -73,7 +73,8 @@ export async function renderChartsBlock(root, kind) {
     board: `${kind}-week`,
     titleHtml: pickerHtml(ws, live, first),
     sub: isCurrent ? `In progress. ${weekSpan(ws)}.` : `${weekSpan(ws)}.`,
-    rows: rows.map((r) => weekRowHtml(kind, r)),
+    /* The raw figures under the triplet, this page's boards only (2026-11-29). */
+    rows: rows.map((r) => weekRowHtml(kind, r, { figures: true })),
     empty,
     colhead: true,
   })

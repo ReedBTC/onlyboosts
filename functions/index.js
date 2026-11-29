@@ -1,9 +1,9 @@
 // GET / — THE DISCOVERY HOMEPAGE, its fact rails rendered at the edge.
 //
 // Since 2026-10-17 (Reed's call, the Rotten Tomatoes model): the front door
-// is a page of rails. Since 2026-11-23 it opens on the last 7 days' top
-// podcasts and songs, then the three weekly charts (podcasts, songs,
-// artists) and the #40HPW week, then the personal rails. The feed experience that was `/` is `/charts` now
+// is a page of rails. Since 2026-11-29 it opens on three slots, podcasts,
+// songs and artists, each the weekly chart once that chart fills a rail and
+// the last 7 days until then, then the #40HPW week, then the personal rails. The feed experience that was `/` is `/charts` now
 // (functions/_shared/charts-page.js) and every hash it had forwards there.
 //
 // ⚠️ THE PAGE IS STILL index.html. This Function does not build a homepage;
@@ -58,11 +58,12 @@ import { weekBoard } from "./api/v1/charts/[[path]].js";
 import { weeklyChart } from "./_shared/week-charts.js";
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
 import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
+import { readParams as publisherParams, globalPublishers } from "./api/v1/publishers.js";
 import { hoursBoard } from "./api/v1/members/hours.js";
-import { railListHtml, tileHtml, showTile, albumTile, episodeTile, artistTile, chartSongTile, memberTile, langRailHtml } from "../assets/js/rail-tile.js";
+import { railListHtml, tileHtml, showTile, albumTile, episodeTile, memberTile, langRailHtml, weekRailHtml, weekRailMode } from "../assets/js/rail-tile.js";
 import { languageName } from "../assets/js/lang-name.js";
 import { showPageHref } from "../assets/js/show-link.js";
-import { heroHtml, showSlide, episodeSlide, memberSlide, EYEBROWS } from "../assets/js/hero.js";
+import { heroHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from "../assets/js/hero.js";
 import { headOf, assetGet } from "./_shared/head.js";
 import { PUBLISHERS } from "./api/v1/_common.js";
 import { CREDITED } from "./_shared/credited.js";
@@ -84,6 +85,14 @@ async function rankedEpisodes(env, query) {
   if (p.error) throw new Error(p.error);
   const res = await globalEpisodes(env, p);
   return res?.episodes || res?.items || [];
+}
+
+async function rankedPublishers(env, query) {
+  const u = new URL("https://ob.invalid/api/v1/publishers?" + query);
+  const p = publisherParams(u);
+  if (p.error) throw new Error(p.error);
+  const { publishers } = await globalPublishers(env, p);
+  return publishers || [];
 }
 
 /** A rail's answer: its HTML and, for the hero, its first row as a slide
@@ -278,36 +287,32 @@ async function langRail(env, ctx, n) {
   return rail(langRailHtml(n, one.lang, one.rows), lead);
 }
 
-/* ── The weekly chart rails: the Pacific week's Top 10, the boards /charts
-   shows, no hero slide (the two last-week rails above them lead it). ──── */
-const CHART_RAILS = {
-  "chart-shows":   { kind: "shows",   tile: showTile,      empty: "No podcasts boosted yet this week." },
-  "chart-songs":   { kind: "songs",   tile: chartSongTile, empty: "No songs boosted yet this week." },
-  "chart-artists": { kind: "artists", tile: artistTile,    empty: "No artists boosted yet this week." },
+/* ── THE HEAD OF THE PAGE: three slots, each the weekly chart or the last 7
+   days (Reed's call, 2026-11-29; the rule is WEEK_RAILS in rail-tile.js).
+   The board is asked first; a board short of a full rail costs one more
+   query, the ranked endpoint over `range=1w`, which is what the slot's
+   heading then links. The podcast and song slots lead a hero slide in
+   either mode, the artist slot none. ──── */
+const WEEK_SOURCES = {
+  "chart-shows":   { kind: "shows",   last: (env) => rankedPodcasts(env, `not_medium=music&sort=chart&range=1w&limit=${TILES}`) },
+  "chart-songs":   { kind: "songs",   last: (env) => rankedEpisodes(env, `medium=music&sort=chart&range=1w&limit=${TILES}`) },
+  "chart-artists": { kind: "artists", last: (env) => rankedPublishers(env, `sort=chart&range=1w&limit=${TILES}`) },
 };
-async function chartRail(env, key) {
-  const c = CHART_RAILS[key];
-  const { body } = await weekBoard(env, { kind: c.kind, limit: TILES });
-  return rail(railListHtml(body.rows.map(c.tile), { empty: c.empty }), null);
+export async function weekRail(env, key) {
+  const src = WEEK_SOURCES[key];
+  const { body } = await weekBoard(env, { kind: src.kind, limit: TILES });
+  const mode = weekRailMode(body.rows);
+  const rows = mode === "chart" ? body.rows : await src.last(env);
+  return rail(weekRailHtml(key, mode, rows), rows[0] && weekSlide(key, mode, rows[0]));
 }
 
 export const RAILS = {
-  /* THE FIRST TWO RAILS ARE THE LAST 7 DAYS, not the Pacific week (Reed's
-     call, 2026-11-23): on a Monday morning the week's chart has two rows or
-     none, and the page should not open on an empty rail. */
-  "shows-week": async (env) => {
-    const rows = await rankedPodcasts(env, `not_medium=music&sort=chart&range=1w&limit=${TILES}`);
-    return rail(railListHtml(rows.map(showTile), { empty: "No podcasts boosted in the last week." }),
-      rows[0] && showSlide("shows-week", rows[0], { medium: "podcast" }));
-  },
-  "songs-week": async (env) => {
-    const rows = await rankedEpisodes(env, `medium=music&sort=chart&range=1w&limit=${TILES}`);
-    return rail(railListHtml(rows.map((r, i) => episodeTile(r, i, "🎵")), { empty: "No songs boosted in the last week." }),
-      rows[0] && episodeSlide("songs-week", rows[0]));
-  },
-  "chart-shows":   (env) => chartRail(env, "chart-shows"),
-  "chart-songs":   (env) => chartRail(env, "chart-songs"),
-  "chart-artists": (env) => chartRail(env, "chart-artists"),
+  /* THE HEAD: the weekly chart once it fills a rail, the last 7 days until
+     then (Reed's call, 2026-11-29; it was both, the last 7 days first, from
+     2026-11-23). */
+  "chart-shows":   (env) => weekRail(env, "chart-shows"),
+  "chart-songs":   (env) => weekRail(env, "chart-songs"),
+  "chart-artists": (env) => weekRail(env, "chart-artists"),
   "albums-month": async (env) => {
     const rows = await rankedPodcasts(env, `medium=music&sort=chart&range=1m&limit=${TILES}`);
     return rail(railListHtml(rows.map(albumTile), { empty: "No albums boosted yet this month." }),
