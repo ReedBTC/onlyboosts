@@ -118,6 +118,61 @@ await test('the boot path signs out quietly; the modal opens behind a tap only',
   assert.ok(!demand.includes('openLogin: false'))
 })
 
+await test('a restore that keeps failing stops: two tries a press, then a toast; another kind of session is signed out', async () => {
+  // The shipped ensureRealRestore and pending-action queue, run against
+  // stubs. A press queues its action and asks for a restore; a transient
+  // restore drains the queue, and the drained action, still on the stub,
+  // queues itself again. Without a stop that cycles until a reload
+  // (Coordinator's review, 2026-11-29).
+  const src = read('login-widget/src/index.jsx')
+  const cut = (a, b) => { const i = src.indexOf(a); const j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, `slice ${a}`); return src.slice(i, j) }
+  const code = [
+    cut('const MAX_STUB_RESTORE_ATTEMPTS', '// One-shot signer verification'),
+    cut('const pendingActions = []', '// ── Standalone login prompt'),
+    cut('function ensureRealRestore()', '// Lazy account-change check'),
+  ].join('\n')
+  const run = async (method) => {
+    const seen = { restores: 0, toasts: [], forced: [] }
+    const make = new Function('env', `
+      const { loadSession, restoreSession, pushToast, forceLogoutWithMessage } = env
+      const isStubUser = (u) => !!u?.stub
+      const setUser = () => {}, republishLocalAccount = () => {}
+      const wallet = { prewarm: async () => {} }
+      const LOST_ACCOUNT_MESSAGE = 'lost'
+      let activeRestore = null, signerVerified = false
+      let currentUser = { stub: true }
+      ${code}
+      return { ensureRealRestore, setPendingAction, queued: () => pendingActions.length }
+    `)
+    const host = make({
+      loadSession: () => ({ method }),
+      restoreSession: async () => { seen.restores++; return { kind: 'transient' } },
+      pushToast: (t) => seen.toasts.push(t),
+      forceLogoutWithMessage: (m) => seen.forced.push(m),
+    })
+    const press = () => { host.setPendingAction(press); host.ensureRealRestore() }
+    const settle = () => new Promise((r) => setTimeout(r, 60))
+    press(); await settle()
+    const first = { ...seen, toasts: [...seen.toasts], forced: [...seen.forced], queued: host.queued() }
+    press(); await settle()
+    return { first, second: { ...seen, queued: host.queued() } }
+  }
+
+  const local = await run('local')
+  assert.equal(local.first.restores, 2, 'an account created here: two tries for the press, not a loop')
+  assert.equal(local.first.forced.length, 0, 'and never signed out for it')
+  assert.equal(local.first.toasts.length, 1, 'the member is told')
+  assert.match(local.first.toasts[0].message, /reload/i)
+  assert.equal(local.first.queued, 0, 'the queued action is dropped')
+  assert.equal(local.second.restores, 4, 'the next press gets two tries again')
+  assert.equal(local.second.toasts.length, 2)
+
+  const nip07 = await run('nip07')
+  assert.equal(nip07.first.restores, 2, 'any other session: two tries')
+  assert.equal(nip07.first.forced.length, 1, 'then signed out, as before')
+  assert.equal(nip07.first.toasts.length, 0)
+})
+
 await test('the built widget carries the at-rest copy', () => {
   const built = read('assets/widgets/login-widget.js')
   assert.ok(built.includes('lb_nostr_nip46_secret_v1'), 'blob key in the bundle')

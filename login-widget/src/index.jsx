@@ -251,8 +251,9 @@ function ensureRealRestore() {
   // Its restore answers `transient` when the key's storage failed this time
   // (sessionPersistence.js), and its key cannot be typed back in by a member
   // with no backup; capping it signed such a member out after two taps
-  // (Coordinator's review, 2026-11-29). It keeps the stub and tries again on
-  // the next action. Only a truly gone key (`lostAccount`) ends it.
+  // (Coordinator's review, 2026-11-29). It keeps the stub, and the cap ends
+  // the retries instead (`giveUpForNow`): the queued actions are dropped and
+  // the next press tries again. Only a truly gone key (`lostAccount`) ends it.
   if (stubRestoreAttempts >= MAX_STUB_RESTORE_ATTEMPTS && saved.method !== 'local') {
     forceLogoutWithMessage('Session expired — please sign in again.')
     return
@@ -280,17 +281,38 @@ function ensureRealRestore() {
       } else if (result?.kind === 'permanent') {
         forceLogoutWithMessage('Session expired — please sign in again.')
       } else {
-        // transient — keep the stub. Next user action that re-queues
-        // will increment the attempt counter; once it caps, the branch
-        // above force-logs out instead of looping.
-        consumePendingAction()
+        // transient — keep the stub. The drained action re-queues and
+        // comes back here; once the counter caps, the branch above
+        // force-logs out, or for an account created here giveUpForNow
+        // stops the retries.
+        drainAfterTransient(saved)
       }
     })
     .catch(() => {
       if (token.cancelled) return
-      consumePendingAction()
+      drainAfterTransient(saved)
     })
     .finally(() => { if (activeRestore === token) activeRestore = null })
+}
+
+// ⚠️ A RESTORE THAT KEEPS FAILING FOR AN ACCOUNT CREATED HERE STOPS, IT DOES
+// NOT LOOP. That account is exempt from the cap's sign-out, so without this
+// the drained action found the stub again, queued itself, started another
+// restore, and the page cycled through storage opens and NDK resets until a
+// reload (Coordinator's review, 2026-11-29). At the cap the queued actions
+// are dropped, the counter resets, and the member is told; their next press
+// gets the same two tries.
+function drainAfterTransient(saved) {
+  if (saved?.method === 'local' && stubRestoreAttempts >= MAX_STUB_RESTORE_ATTEMPTS) {
+    giveUpForNow()
+    return
+  }
+  consumePendingAction()
+}
+function giveUpForNow() {
+  cancelPendingAction()
+  stubRestoreAttempts = 0
+  try { pushToast({ kind: 'error', message: 'Couldn’t open your account in this browser just now. Try again, or reload the page.' }) } catch {}
 }
 
 // Lazy account-change check. Run once per page load just before the

@@ -11,8 +11,9 @@
  * wallet made on Boost Me Bitch opens here); else, when this site holds the
  * key, the ones the key derives (BMB's derivation, starterDerive.js); else new
  * ones. The backup is replaceable, and a wrong publish destroys a funded
- * backup for good: new words are written only when a trustworthy read (two or
- * more relays answered) found none, and a saved backup is only ever
+ * backup for good: new words are written only when a trustworthy read
+ * (nostrSelf.js#TRUST_RELAYS both answered) found none, count as saved only
+ * when both of those took the backup, and a saved backup is only ever
  * republished with its own content.
  *
  * ⚠️ RETIRED IS A TAG ON THAT BACKUP, `["status","retired"]`, SO EVERY DEVICE
@@ -37,7 +38,7 @@
  */
 import { storeTextAt, readTextAt, hasSecretAt, dropSecretAt } from './secretAtRest.js'
 import { publishSignedEvent, bolt11PaymentHash, bolt11AmountMsats, fetchLnurlMeta, fetchLnurlInvoice } from './boostagram.js'
-import { identityFor, encryptSelf, decryptSelf, signTemplate, readBackup, queryRelays as queryRelaysImpl, APP_DATA_KIND as KIND, WALLET_BACKUP_RELAYS } from './nostrSelf.js'
+import { identityFor, encryptSelf, decryptSelf, signTemplate, readBackup, landedWhereRead, queryRelays as queryRelaysImpl, APP_DATA_KIND as KIND, WALLET_BACKUP_RELAYS } from './nostrSelf.js'
 
 export const STARTER_NUDGE_SATS = 35_000
 /** Boost Me Bitch's backup address. NOT per-brand there and never edited. */
@@ -261,8 +262,11 @@ async function syncFromAccount(pk) {
     const { event } = await readBackup(pk, BMB_BACKUP_D_TAG)
     if (pk !== owner) return
     const remote = remoteStateOf(event)
-    const device = readDevice(pk)
     const id = await identityFor(pk)
+    // Signed out while the key was read: forgetDevice dropped the record, and
+    // writing it back would claim a wallet with no words behind it.
+    if (pk !== owner) return
+    const device = readDevice(pk)
     const canActivate = id.keyHeld || hasSecretAt(SEED_KEY(pk))
     const merged = mergeState(device, remote, { canActivate })
     if (merged && merged !== device) writeDevice(pk, merged)
@@ -311,7 +315,8 @@ async function resolveWords(pk, { interactive = false, create = false } = {}) {
     try {
       written = await signTemplate(id, backupTemplate(await encryptSelf(id, words)))
       const r = await publishSignedEvent(written)
-      if (!r.published) written = null
+      // Taken only by relays nobody reads it from is not saved (nostrSelf.js#landedWhereRead).
+      if (!r.published || !landedWhereRead(r.relays)) written = null
     } catch (e) {
       console.warn('[starter] backup not saved', e?.message || e)
       written = null

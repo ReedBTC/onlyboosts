@@ -453,8 +453,9 @@ export function disconnect(currentUser, { forced = false } = {}) {
   // record; the wallet stays saved, active, on Nostr.
   if (forced && currentUser?.pubkey) starter.forgetDevice(currentUser.pubkey)
   // A connection that came from the one saved on Nostr is declined on this
-  // device, or the next page load would take it straight back.
-  if (nwc.isReady()) { nwc.disconnect(); if (currentUser?.pubkey) nwcBackup.declineIfImported(currentUser.pubkey); return }
+  // device, or the next page load would take it straight back. Not on a
+  // forced logout: a broken session is not someone turning the wallet down.
+  if (nwc.isReady()) { nwc.disconnect(); if (!forced && currentUser?.pubkey) nwcBackup.declineIfImported(currentUser.pubkey); return }
   if (webln.isReady()) { webln.disconnect(currentUser?.pubkey); return }
   // Disconnecting the starter wallet retires it; its sats stay reachable
   // from the account menu ("Reopen starter wallet", "Move them").

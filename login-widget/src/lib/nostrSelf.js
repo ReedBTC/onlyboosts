@@ -1,6 +1,6 @@
 /**
  * Acting as the signed-in account on its own data: NIP-44 to self, signing a
- * template, and a relay read that counts who answered. Shared by the starter
+ * template, and a relay read that says who answered. Shared by the starter
  * wallet and the import of a wallet connection saved on Nostr
  * (docs/onboarding.md).
  *
@@ -106,7 +106,7 @@ export function newestBy(events, pk) {
 }
 
 /**
- * Ask each relay for events, counting the relays that finished answering
+ * Ask each relay for events, listing the relays that finished answering
  * (EOSE). Never rejects.
  *
  * ⚠️ AN EVENT IS KEPT ONLY IF ITS SIGNATURE VERIFIES AND IT MATCHES THE
@@ -119,12 +119,11 @@ export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = 
   return new Promise((resolve) => {
     const events = new Map()
     const answeredRelays = new Set()
-    let answered = 0
     let open = relays.length
     const sockets = []
     const done = () => {
       for (const ws of sockets) { try { ws.close() } catch {} }
-      resolve({ events: [...events.values()], answered, answeredRelays: [...answeredRelays] })
+      resolve({ events: [...events.values()], answeredRelays: [...answeredRelays] })
     }
     const timer = setTimeout(done, timeoutMs)
     const finish = () => { open--; if (open <= 0) { clearTimeout(timer); done() } }
@@ -141,7 +140,7 @@ export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = 
         let msg
         try { msg = JSON.parse(m.data) } catch { return }
         if (msg[0] === 'EVENT' && msg[1] === sub && msg[2]?.id && matchesFilter(msg[2], filter) && signed(msg[2])) events.set(msg[2].id, msg[2])
-        if (msg[0] === 'EOSE' && msg[1] === sub) { answered++; answeredRelays.add(url); settle() }
+        if (msg[0] === 'EOSE' && msg[1] === sub) { answeredRelays.add(url); settle() }
         if (msg[0] === 'CLOSED' && msg[1] === sub) settle()
       }
       ws.onerror = settle
@@ -154,9 +153,29 @@ export function queryRelays(relays, filter, { timeoutMs = 5000, WebSocketImpl = 
  *  `trustworthy` says an absence may be written over. */
 export async function readBackup(pk, dTag, opts) {
   const res = await queryRelays(WALLET_BACKUP_RELAYS, { kinds: [APP_DATA_KIND], authors: [pk], '#d': [dTag] }, opts)
-  return { event: newestBy(res.events, pk), answered: res.answered, trustworthy: absenceTrustworthy(res.answeredRelays) }
+  return { event: newestBy(res.events, pk), trustworthy: absenceTrustworthy(res.answeredRelays) }
 }
 
 export function absenceTrustworthy(answeredRelays) {
   return TRUST_RELAYS.every((r) => (answeredRelays || []).includes(r))
+}
+
+/** A relay URL as NDK reports it (`wss://nos.lol/`) and as this file lists it. */
+function sameRelay(url) {
+  return String(url || '').trim().toLowerCase().replace(/\/+$/, '')
+}
+
+/**
+ * ⚠️ A NEW BACKUP COUNTS AS WRITTEN ONLY WHERE IT WILL BE READ. The publish set
+ * reaches relays no reader here asks (mostr, chadf, podtards, wavlake), and a
+ * publish counts as sent on any one acknowledgement. A new wallet whose backup
+ * landed only there looked saved, the next device then read an absence it
+ * trusted (these two answered, empty) and made a second wallet over the
+ * funded one; a sign-out had already dropped this device's copy, so the
+ * backup was the only way back (Coordinator's review, 2026-11-29). Boost Me
+ * Bitch reads both of these too.
+ */
+export function landedWhereRead(ackedRelays) {
+  const acked = new Set((ackedRelays || []).map(sameRelay))
+  return TRUST_RELAYS.every((r) => acked.has(sameRelay(r)))
 }

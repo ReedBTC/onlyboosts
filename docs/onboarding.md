@@ -161,6 +161,15 @@ truly gone: no copy (`missing`), a lost lock (`no-key`) or a copy that does not
 open (`bad`). Storage that failed this once (`error`) is `transient`.
 `clearSession` and the forced logout never touch the key.
 
+**An account created here is never signed out for a storage failure, and its
+retries stop.** Every other kind of session is signed out after two failed
+restores in a page load (`MAX_STUB_RESTORE_ATTEMPTS`). An account created here
+is exempt, since its key cannot be typed back in by a member with no backup;
+at the same count its queued actions are dropped, the counter resets, and a
+toast says to try again or reload, so a press gets two tries and never a loop
+(`drainAfterTransient`; the exemption alone cycled through storage opens until
+a reload, Coordinator's review, 2026-11-29).
+
 **The lock's own fix, 2026-11-28.** `wrappingKey` used to await `generateKey`
 between its IndexedDB get and put. The spec lets a transaction commit once a
 turn of the event loop passes with no pending request, so the put could land on
@@ -309,9 +318,15 @@ decisions:
   at the SDK's default account, 1 on mainnet); otherwise new words. The 12
   words also open it in Primal and Blitz.
 - **The backup is replaceable, and a wrong publish destroys a funded one.**
-  New or derived words are written only when two or more relays answered and
-  none held a backup; new words that reached no relay are refused rather than
-  handed out; a saved backup is only ever republished with its own content.
+  New or derived words are written only when `nos.lol` and `relay.primal.net`
+  both answered and neither held a backup (`TRUST_RELAYS`: BMB writes there
+  every time, and both store this kind; "any two relays answered" let a
+  timeout at the one holding a funded backup read as none). **New words count
+  as saved only when both of those took the backup** (`landedWhereRead`): the
+  publish set also reaches relays nobody reads it from, and a backup taken only
+  there looked saved while the next device found nothing and made a second
+  wallet. New words not saved are refused rather than handed out; a saved
+  backup is only ever republished with its own content.
 - **Any account, a signer prompt only on a press.** Where the site does not
   hold the key, reading or writing the backup goes to the signer (NIP-44 only,
   never the NIP-04 fallback the NWC blob allows: other apps read it). So it is
@@ -430,7 +445,8 @@ that is already there gives an attacker nothing new. `lib/nwcBackup.js`:
 - BMB's empty event ("removed") is honoured.
 - **A disconnect here is not undone by the next load.** The backup is still on
   the relays, so the device records that it declined that backup and takes it
-  again only when the backup changes, or on a press.
+  again only when the backup changes, or on a press. A forced logout (a broken
+  session) records nothing: it is not someone turning the wallet down.
 - It never runs over a wallet this device has, an extension, or an active
   starter wallet.
 

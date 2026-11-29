@@ -200,6 +200,14 @@ await test("the words come in BMB's order, and new ones only over a trustworthy 
   const src = read('login-widget/src/lib/starterWallet.js')
   assert.match(src, /if \(plan === 'new' && !written\) throw/)
   assert.match(src, /let written = null\s*if \(trustworthy\) \{/)
+  // And a new backup counts as saved only where it will be read: taken by
+  // relays nobody reads it from, the next device trusts an absence and makes
+  // a second wallet over the funded one (Coordinator's review).
+  assert.equal(ns.landedWhereRead(['wss://relay.mostr.pub/', 'wss://chadf.nostr1.com/', 'wss://relay.wavlake.com/']), false, 'publish-only relays are not saved')
+  assert.equal(ns.landedWhereRead(['wss://nos.lol/', 'wss://relay.ditto.pub/']), false, 'one of the two is not enough')
+  assert.equal(ns.landedWhereRead(['wss://nos.lol/', 'wss://relay.primal.net/']), true, "NDK's trailing slash is the same relay")
+  assert.equal(ns.landedWhereRead([]), false)
+  assert.match(src, /if \(!r\.published \|\| !landedWhereRead\(r\.relays\)\) written = null/)
 })
 
 await test('the words go on the device only while their account is signed in', () => {
@@ -218,6 +226,14 @@ await test('a forced logout locks the starter wallet and never retires it; a cre
   const force = host.slice(host.indexOf('function forceLogoutWithMessage'), host.indexOf('function forceLogoutWithMessage') + 1500)
   assert.match(force, /wallet\.disconnect\(userBeforeWipe, \{ forced: true \}\)/)
   assert.match(host, /stubRestoreAttempts >= MAX_STUB_RESTORE_ATTEMPTS && saved\.method !== 'local'/)
+  // A broken session is not someone turning the saved connection down.
+  assert.match(disc, /if \(!forced && currentUser\?\.pubkey\) nwcBackup\.declineIfImported/)
+  // And the account read puts no record back after a sign-out dropped it.
+  const s = read('login-widget/src/lib/starterWallet.js')
+  const sync = s.slice(s.indexOf('async function syncFromAccount'), s.indexOf('// ── Which words'))
+  const afterKey = sync.slice(sync.indexOf('await identityFor(pk)'))
+  assert.ok(afterKey.indexOf('if (pk !== owner) return') >= 0 && afterKey.indexOf('if (pk !== owner) return') < afterKey.indexOf('writeDevice('), 'owner checked after the key read, before the write')
+  assert.ok(afterKey.indexOf('if (pk !== owner) return') < afterKey.indexOf('readDevice(pk)'), 'and the record read after it')
 })
 
 // ── 4. Retired is retired on every device ─────────────────────────────────
@@ -305,7 +321,7 @@ await test('the relay read keeps only signed events that match, and counts only 
     close() {}
   }
   const r = await sw.queryRelays(['wss://has', 'wss://empty', 'wss://silent', 'wss://closed'], filter, { timeoutMs: 200, WebSocketImpl: FakeWS })
-  assert.equal(r.answered, 2)
+  assert.equal(r.answered, undefined, 'no count to lean on: trust names the relays')
   assert.deepEqual(r.answeredRelays.sort(), ['wss://empty', 'wss://has'])
   assert.deepEqual(r.events.map((e) => e.id), [real.id], 'a forged newer backup, another kind and another d tag are all dropped')
 })
