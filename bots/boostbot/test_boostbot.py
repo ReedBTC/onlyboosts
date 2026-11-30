@@ -174,6 +174,22 @@ kind, info = cls(ks)
 check(kind == "boost" and info["amount_verified"] and info["total_sats"] == 21, "keysend in talk verifies")
 check("👤 From Listener" in bot.note_text(info), "a name without a key shows as the name")
 
+# Pod Monster, 2026-11-30: the feed rides only in the raw record's `guid`;
+# Alby's decoded copy has feedId "0", itemId "0" and no guid at all.
+_raw = {"action": "boost", "app_name": "Pod Monster", "guid": SHOW, "episode_guid": EP, "ts": 50,
+        "message": "raw hello", "sender_name": "Adam", "value_msat": 21000, "value_msat_total": 21000}
+pm = {"type": "incoming", "state": "settled", "appId": 55, "paymentHash": "d" * 64, "settledAt": SETTLED,
+      "amount": 21000, "metadata": {"tlv_records": [
+          {"type": 696969, "value": "3535"},
+          {"type": 7629169, "value": __import__("json").dumps(_raw).encode().hex()}]},
+      "boostagram": {"appName": "Pod Monster", "podcast": "x", "feedId": "0", "itemId": "0",
+                     "action": "boost", "message": "raw hello", "senderName": "Adam",
+                     "valueMsatTotal": 21000}}
+kind, info = cls(pm)
+check(kind == "boost" and info["amount_verified"], f"a feed named only in the raw keysend record routes ({kind})")
+check(boostagram.keysend_record({"metadata": {"tlv_records": [{"type": 7629169, "value": "zz"}]}}) is None,
+      "an unreadable raw record and no decoded copy is no boostagram")
+
 print("feed gate")
 def gate(**bg):
     base = {"action": "boost", "valueMsatTotal": 21000, "episode_guid": EP, "ts": 50}
