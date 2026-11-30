@@ -560,23 +560,6 @@ a.pcast-show-link:hover { text-decoration: underline; }
 }
 .pcast-more-item:hover { background: var(--tint); }
 
-/* Copy toast */
-.pcast-toast {
-  position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem);
-  z-index: 1100;
-  background: var(--text, #1e160a); color: #fff;
-  padding: 0.55rem 1.1rem; border-radius: 999px;
-  font-size: 0.85rem; font-weight: 600;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.25);
-  opacity: 0; pointer-events: none;
-  transition: opacity 0.18s, transform 0.18s;
-}
-.pcast-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
-.pcast-toast.is-error { background: #9b2c2c; }
-
-/* ── Dark mode ─────────────────────────────────────────────────────
-   The toast inverts with the page: its fill is var(--text), which is
-   light in dark mode, so the hardcoded white text flips to ink. The
-   error toast keeps its dark red fill and therefore keeps white. */
-:root[data-theme="dark"] .pcast-toast { color: #10202c; }
-:root[data-theme="dark"] .pcast-toast.is-error { color: #fff; }
+/* The copy toast (.pcast-toast) moved to theme.css on 2026-11-29: /show,
+   /artist and / do not load this file, and there the toast sat unstyled at
+   the foot of the page (Coordinator's check). */

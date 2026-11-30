@@ -118,24 +118,39 @@ function openDb() {
 
 /** The wrapping key, made on first use. The get and the put share one
  *  readwrite transaction, so two tabs racing to create it cannot each
- *  wrap a secret under a key the other then overwrites. */
+ *  wrap a secret under a key the other then overwrites.
+ *
+ *  ⚠️ THE CANDIDATE KEY IS MADE BEFORE THE TRANSACTION OPENS (2026-11-28).
+ *  This used to await `generateKey` between the get and the put. IndexedDB
+ *  commits a transaction once a turn of the event loop passes with no
+ *  request pending, and a WebCrypto promise settles on a later turn, so by
+ *  the spec the put could land on a finished transaction and throw.
+ *  Chromium tolerated it (measured the same day: a fresh profile stored and
+ *  reopened the key); the spec does not promise that, and Safari is the
+ *  engine a phone login meets most. Now nothing but IndexedDB requests is
+ *  awaited inside the transaction, and the completion handlers are attached
+ *  before the first request. The unused candidate costs one key generation. */
 async function wrappingKey(create) {
   const s = subtle()
   if (!s) return null
+  const candidate = create
+    ? await s.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+    : null
   const db = await openDb()
   try {
     const tx = db.transaction(DB_STORE, create ? 'readwrite' : 'readonly')
-    const store = tx.objectStore(DB_STORE)
-    let key = await idbRequest(store.get(WRAP_KEY_ID))
-    if (!key && create) {
-      key = await s.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
-      await idbRequest(store.put(key, WRAP_KEY_ID))
-    }
-    await new Promise((resolve, reject) => {
+    const done = new Promise((resolve, reject) => {
       tx.oncomplete = resolve
       tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'))
       tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'))
     })
+    const store = tx.objectStore(DB_STORE)
+    let key = await idbRequest(store.get(WRAP_KEY_ID))
+    if (!key && candidate) {
+      key = candidate
+      await idbRequest(store.put(candidate, WRAP_KEY_ID))
+    }
+    await done
     return key || null
   } finally {
     try { db.close() } catch {}
@@ -145,32 +160,111 @@ async function wrappingKey(create) {
 /** Keep the secret at rest. Best effort: a browser that refuses either
  *  store leaves no copy, and the session lasts the tab as it used to. */
 export async function storeSecret(hex) {
+  return storeSecretAt(BLOB_KEY, hex)
+}
+
+/** The secret from its at-rest copy, or null. */
+export async function readSecret() {
+  return (await readSecretAt(BLOB_KEY)).secret
+}
+
+/** Forget the at-rest copy. The wrapping key stays; it is useless without
+ *  a blob and the next login reuses it. */
+export function dropSecret() {
+  dropSecretAt(BLOB_KEY)
+}
+
+// ── The same lock under any slot ─────────────────────────────────────────
+//
+// Since 2026-11-28 the account OnlyBoosts creates for a newcomer keeps its
+// key here too (lib/localAccount.js), one slot per pubkey. It is the same
+// trade as the NIP-46 secret above and is stated there; what differs is the
+// cost of losing the copy. A NIP-46 secret that vanishes costs one re-pair
+// with the signer app. A created account's key that vanishes IS the account,
+// unless its owner kept the backup. So the read below says WHY it came back
+// empty, and a caller holding an account's key treats only `missing` and
+// `bad` as gone: `error` is a database that failed to open this time, and
+// signing someone out of an account over that would be the one unrecoverable
+// mistake available here.
+
+/** Wrap `hex` into the slot `blobKey`. True if a copy is now at rest. */
+export async function storeSecretAt(blobKey, hex) {
   try {
     const key = await wrappingKey(true)
     if (!key) return false
     const blob = await wrapSecret(hex, key)
-    localStorage.setItem(BLOB_KEY, JSON.stringify(blob))
+    localStorage.setItem(blobKey, JSON.stringify(blob))
     return true
   } catch {
     return false
   }
 }
 
-/** The secret from its at-rest copy, or null. */
-export async function readSecret() {
+/** The secret in slot `blobKey`, with the reason when there is none:
+ *    `missing` no blob in the slot
+ *    `no-key`  a blob, but this browser holds no wrapping key for it
+ *    `bad`     a blob that does not open under the key (tampered, foreign)
+ *    `error`   storage or WebCrypto failed this time; may work next time */
+export async function readSecretAt(blobKey) {
+  let raw
+  try { raw = localStorage.getItem(blobKey) } catch { return { secret: null, reason: 'error' } }
+  if (!raw) return { secret: null, reason: 'missing' }
+  let blob
+  try { blob = JSON.parse(raw) } catch { return { secret: null, reason: 'bad' } }
+  let key
+  try { key = await wrappingKey(false) } catch { return { secret: null, reason: 'error' } }
+  if (!key) return { secret: null, reason: subtle() ? 'no-key' : 'error' }
+  const secret = await unwrapSecret(blob, key)
+  return secret ? { secret, reason: null } : { secret: null, reason: 'bad' }
+}
+
+/** Is there a blob in the slot (without trying to open it)? */
+export function hasSecretAt(blobKey) {
+  try { return !!localStorage.getItem(blobKey) } catch { return false }
+}
+
+/** Empty the slot. */
+export function dropSecretAt(blobKey) {
+  try { localStorage.removeItem(blobKey) } catch {}
+}
+
+// ── Text under the same lock ───────────────────────────────────────────────
+// The starter wallet's seed words (12 or 24 of them), for an account whose key
+// this site does not hold: they came from the wallet saved on Nostr, or were
+// made here, and the device keeps them so a page load asks no signer to
+// decrypt (docs/onboarding.md, "The Starter Wallet"). Same wrapping key and
+// the same trade as the Nostr Connect secret; a `v: 2` blob so the 32-byte
+// readers above can never mistake one for a key.
+
+/** Encrypt UTF-8 text under the wrapping key into slot `blobKey`. */
+export async function storeTextAt(blobKey, text) {
   try {
-    const raw = localStorage.getItem(BLOB_KEY)
-    if (!raw) return null
-    const key = await wrappingKey(false)
-    if (!key) return null
-    return await unwrapSecret(JSON.parse(raw), key)
+    if (typeof text !== 'string' || !text || text.length > 4096) return false
+    const key = await wrappingKey(true)
+    if (!key) return false
+    const s = subtle()
+    const iv = new Uint8Array(12)
+    globalThis.crypto.getRandomValues(iv)
+    const ct = await s.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text))
+    localStorage.setItem(blobKey, JSON.stringify({ v: 2, iv: b64(iv), ct: b64(new Uint8Array(ct)) }))
+    return true
   } catch {
-    return null
+    return false
   }
 }
 
-/** Forget the at-rest copy. The wrapping key stays; it is useless without
- *  a blob and the next login reuses it. */
-export function dropSecret() {
-  try { localStorage.removeItem(BLOB_KEY) } catch {}
+/** The text in slot `blobKey`, or null for a missing, foreign or failed one. */
+export async function readTextAt(blobKey) {
+  try {
+    const raw = localStorage.getItem(blobKey)
+    if (!raw) return null
+    const blob = JSON.parse(raw)
+    if (!blob || blob.v !== 2 || typeof blob.iv !== 'string' || typeof blob.ct !== 'string') return null
+    const key = await wrappingKey(false)
+    if (!key) return null
+    const pt = await subtle().decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, key, unb64(blob.ct))
+    return new TextDecoder('utf-8', { fatal: true }).decode(pt)
+  } catch {
+    return null
+  }
 }

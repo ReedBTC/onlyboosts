@@ -132,7 +132,31 @@ named Charts).
 Rotten Tomatoes: "the PC 2.0 version of those sites"). The mockup canvas it
 was picked from is in the session memory; direction A won, with the sans.
 
-- **THE HEAD SINCE 2026-11-23 (Reed's order)**: Top Podcasts of the Last
+- **⚠️ THE HEAD SINCE 2026-11-29 IS THREE SLOTS (Reed's call)**:
+  `chart-shows`, `chart-songs`, `chart-artists`, each a `/charts` weekly
+  board: LAST WEEK'S FINAL board until **Tuesday 08:00 US Eastern**
+  (`WEEK_FLIP_SEC`, 29 hours after the Pacific Monday; a Monday visitor
+  wants to see where the week landed, Reed's reason), then this week's
+  however full, all three at once. **A fixed time, never a row count**:
+  Reed turned down a ten-row guard the same day because it held a thin
+  week's music slots on last week's until Thursday ("I just want it to be
+  consistent"). `weekRailMode(nowSec)` in `rail-tile.js` is the one rule;
+  `weekRail` in `functions/index.js` (its `ctx.now` is the tests' clock),
+  `fillWeekRail` in `discover.js` and `charts-block.js`'s opening week all
+  call it, so `/charts` opens each board on the week the slot shows. The
+  final board's heading is "Last Week's Podcast Chart" with "Final, Nov 23
+  to Nov 29, 2026" on the `.rail-sub` line. The reason for the slots: the
+  2026-11-23 head below put the last 7 days above the weekly charts and
+  the first four rails mostly repeated each other. The marker pair wraps
+  the heading, as the language slots' does, and the h2's `data-window`
+  (`chart` | `final`) is what `railScope` reads. The podcast and song
+  slots lead a hero slide in either mode (`weekSlide` in `hero.js`); the
+  artist slot none. The fill measurements are in
+  `docs/about-and-faq-source.md`. **The #40HPW rail keeps the same clock**
+  (Reed, the same day): `hpwRailHtml` in `rail-tile.js`, "Last Week's
+  #40HPW Challenge" before the flip, its marker pair wrapping heading and
+  note; `members-board.js` opens `/charts#hpw`'s weekly board on that week.
+- **THE HEAD FROM 2026-11-23 TO 2026-11-29 (Reed's order)**: Top Podcasts of the Last
   Week (`shows-week`, trailing 7 days, no longer the Pacific week) and Top
   Songs of the Last Week (`songs-week`, moved up from the foot), both
   leading a hero slide; then the three weekly charts, `chart-shows`,
@@ -270,7 +294,15 @@ was picked from is in the session memory; direction A won, with the sans.
   year boards one gesture from anywhere): Top Songs This Week + Top Podcasts
   This Week, a Charts column (The Charts of 2026 first, then the four weekly
   boards; Top Artists is `/charts/music#artists`), the #1 song at the right;
-  the overlay's Charts row became an accordion with the same links. Boosts
+  the overlay's Charts row became an accordion with the same links.
+  **⚠️ THE FULL CHARTS ARE FIRST AND NAMED (Reed, 2026-11-29: he could not
+  find them).** The Charts column and the overlay's Charts row carry two
+  groups under The Charts of 2026: **Full Charts**, the five chart pages
+  (Top Podcasts, Top Episodes, Top Artists, Top Albums, Top Songs, podcasts
+  before music), then **Weekly Charts**, the four boards
+  (`.nav-ribbon-group` / `.nav-explore-label`). The Podcasts and Music
+  Discover columns open on their "See the Full … Charts →" line, which sat
+  at their foot from 2026-11-22. Boosts
   is the one plain link. A
   ribbon is two top-five lists (Shows This Week + Shows This Year; Albums
   This Month + Songs This Year; #40HPW This Week + Largest Boosts This

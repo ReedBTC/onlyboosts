@@ -28,14 +28,22 @@
 // open at the row, where the raw figures took too much room. A component T
 // is computed over the whole week's corpus (peers_* from week-charts.js),
 // never over the visible ten.
+//
+// THE RAW FIGURES CAME BACK ON /charts ALONE, UNDER THE TRIPLET (Reed's ask,
+// 2026-11-29): `figures: true` adds one small line, sats / boosts /
+// boosters behind the rails' three icons, rounded (`tightFigure`) with the
+// exact count in the tooltip. Only charts-block.js passes it; the share
+// cards and /charts/<year> rows are unchanged, and the #40HPW boards are
+// hpw-board.js's and carry none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v322';
-import { httpsUrl } from './cover-art.js?v=ob-v322';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v322';
-import { boosterPageHref } from './booster-link.js?v=ob-v322';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v322';
-import { weekDateString } from './pacific-week.js?v=ob-v322';
-import { initials } from './hpw-board.js?v=ob-v322';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v347';
+import { httpsUrl } from './cover-art.js?v=ob-v347';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v347';
+import { boosterPageHref } from './booster-link.js?v=ob-v347';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v347';
+import { weekDateString } from './pacific-week.js?v=ob-v347';
+import { initials } from './hpw-board.js?v=ob-v347';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v347';
 
 const esc = htmlEscape;
 
@@ -141,12 +149,31 @@ function droveHtml(r, label = "Top Episode") {
     `<a href="${esc(episodePageHref(r.top_ep_guid, title))}">${esc(title)}</a></span>`;
 }
 
+/* A figure rounded for the row's figure line: whole under 1,000, two
+ * significant figures under ten of a unit ("1.2k", "9.9k"), whole units
+ * above ("15k", "123k", "12M"). Reed, 2026-11-29: tight, not to the sat. */
+export function tightFigure(n) {
+  n = Math.max(0, Math.round(Number(n) || 0));
+  if (n < 1000) return String(n);
+  const [div, unit] = n < 999500 ? [1e3, "k"] : [1e6, "M"];
+  const v = n / div;
+  return (v < 9.95 ? v.toFixed(1).replace(/\.0$/, "") : String(Math.round(v))) + unit;
+}
+const FIG_NOUN = { sats: ["sat", "sats"], boosts: ["boost", "boosts"], boosters: ["booster", "boosters"] };
+function figuresHtml(r) {
+  const figs = [["sats", r.total_sats], ["boosts", r.boost_count], ["boosters", r.booster_count]];
+  return `<span class="cb-figs">` + figs.map(([k, v]) => {
+    const noun = FIG_NOUN[k][Number(v) === 1 ? 0 : 1];
+    return `<span class="cb-fign" title="${esc(fmt(v))} ${noun}">${FIGURE_ICONS[k]}${esc(tightFigure(v))}<span class="cb-sr"> ${noun}</span></span>`;
+  }).join("") + `</span>`;
+}
+
 /* One weekly-chart row. The position is the SERVER's rank and tie flag — a
  * tuple standing the renderer must never renumber (docs/feeds.md, the Charts
  * section) — and the triplet is the row's standing in each component, in the
  * column head's order: sats / boosts / boosters, the chart formula's own
  * (Reed's call, 2026-10-29: one order for the three figures site-wide). */
-export function weekRowHtml(kind, r, { card = false } = {}) {
+export function weekRowHtml(kind, r, { card = false, figures = false } = {}) {
   /* A podcast's board row names the show and its top episode, no host credit
    * (Reed, 2026-11-21); the card keeps the credit, its only sub-line. */
   /* An artist's row names its top song the same way (2026-11-22),
@@ -161,13 +188,14 @@ export function weekRowHtml(kind, r, { card = false } = {}) {
    * orderings that are NOT on screen, so each wears the #. The left column's
    * bare position keeps the feed-card form for exactly the same reason. */
   const c = (rank, peers) => `${Number(peers) > 1 ? "T" : ""}#${rank}`;
+  const ranks = `<span class="cb-ranks" title="Rank in sats / boosts / boosters">` +
+      `${esc(c(r.r_sats, r.peers_sats))}/${esc(c(r.r_boosts, r.peers_boosts))}/${esc(c(r.r_boosters, r.peers_boosters))}` +
+    `</span>`;
   return `<li class="cb-row">` +
     `<span class="cb-pos">${esc(rankLabel(r.rank, r.tied))}</span>` +
     art(r, w.glyph) +
     w.html +
-    `<span class="cb-ranks" title="Rank in sats / boosts / boosters">` +
-      `${esc(c(r.r_sats, r.peers_sats))}/${esc(c(r.r_boosts, r.peers_boosts))}/${esc(c(r.r_boosters, r.peers_boosters))}` +
-    `</span>` +
+    (figures && !card ? `<span class="cb-stand">${ranks}${figuresHtml(r)}</span>` : ranks) +
     `</li>`;
 }
 

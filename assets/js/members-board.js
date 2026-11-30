@@ -28,39 +28,41 @@
  * to be authentic to a high-score table; collapsing the repeats is exactly what
  * the rename did, once the repeats stopped being a story and became a backfill.
  */
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v322'
-import { httpsUrl } from '/assets/js/cover-art.js?v=ob-v322'
-import { htmlEscape } from '/assets/js/nostr-text.js?v=ob-v322'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v347'
+import { httpsUrl } from '/assets/js/cover-art.js?v=ob-v347'
+import { htmlEscape } from '/assets/js/nostr-text.js?v=ob-v347'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v347'
 /* ⚠️ THE SAME WALL /show AND /episode RENDER, not a copy of it. It moved out of
  * functions/_shared/detail-page.js into a two-sided module for exactly this;
  * that file re-exports every name, so both Functions were untouched. A reader
  * who screenshots the wall here and on a show page must not be able to tell
  * them apart. */
-import { renderSupporters, initShowMore, compact } from '/assets/js/supporter-wall.js?v=ob-v322'
+import { renderSupporters, initShowMore, compact } from '/assets/js/supporter-wall.js?v=ob-v347'
 /* ⚠️ EXACT BOOST COUNTS HERE, COMPACT SATS. On the wall a row is one of a
  * hundred and `1k` is plenty; here there are four rows and the count is the
  * disclosure itself — "35 boosts for listeners with no identity" is the claim
  * the section exists to make, and `1k` rounds the evidence away. */
-import { num } from '/assets/js/boost-list.js?v=ob-v322'
-import { rangeControl, sortControl } from '/assets/js/feed-controls.js?v=ob-v322'
+import { num } from '/assets/js/boost-list.js?v=ob-v347'
+import { rangeControl, sortControl } from '/assets/js/feed-controls.js?v=ob-v347'
 /* ⚠️ THE SAME WEEK RULE THE ENDPOINT CUTS ON, not a second copy of it. That
  * module is two-sided for exactly this: the picker steps and enumerates weeks
  * without a round trip per press, and a Pacific week containing a DST
  * transition is 167 or 169 hours, so a client that stepped by a flat 604800
  * would drift an hour past every March and every November while still
  * producing Mondays. */
-import { weekDateString } from '/assets/js/pacific-week.js?v=ob-v322'
-import { weekLabel, boardHtml, initials, COPY } from '/assets/js/hpw-board.js?v=ob-v322'
+import { weekDateString, prevWeek, pacificWeekStart } from '/assets/js/pacific-week.js?v=ob-v347'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v347'
+import { weekLabel, boardHtml, initials, COPY } from '/assets/js/hpw-board.js?v=ob-v347'
 /* The picker's markup and delegate moved to week-picker.js on 2026-09-03, when
  * the chart boards on the Shows and Artists feeds needed the same stepper;
  * flipHtml is the same shape over the two stacked all-time boards. */
-import { pickerHtml, flipHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v322'
+import { pickerHtml, flipHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v347'
 /* The members' Weeks at #1 board — the Charts page's own, two-sided since the
  * same day, stacked behind Proof of #40HPW here. */
-import { memberOnesBoardHtml } from '/assets/js/chart-board.js?v=ob-v322'
+import { memberOnesBoardHtml } from '/assets/js/chart-board.js?v=ob-v347'
 /* The share control: Post to Nostr, Copy link, Share image. A verb, mounted
  * onto each board after it is painted; the same module /hpw/<week> uses. */
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v322'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v347'
 
 const esc = htmlEscape
 const HOURS_API = '/api/v1/members/hours'
@@ -142,7 +144,7 @@ function stackBoardHtml() {
   }
   if (!onesRows) {
     return `<section class="cb-board" data-cb-board="members-ones"><h3 class="cb-head">${titleHtml}</h3>` +
-      `<p class="cb-empty">This board is unavailable right now.</p></section>`
+      `<p class="cb-empty">This board is unavailable right now.${reportButtonHtml('The #40HPW Weeks at #1 board did not load', '#40HPW boards')}</p></section>`
   }
   return memberOnesBoardHtml(onesRows, { titleHtml })
 }
@@ -271,6 +273,8 @@ async function showWeek(root, ws, { scroll = false } = {}) {
        rather than replacing the whole board with an error line: the way out of
        a week that will not load is the arrow beside its name. */
     paint(weeklyBoardHtml(shownWeek, [], isCurrent, 'This week could not be loaded.'))
+    root.querySelector('[data-hpw-board="week"] .hpw-empty, [data-hpw-board="week"] .cb-empty')?.insertAdjacentHTML('beforeend',
+      reportButtonHtml(`The #40HPW week could not be loaded: ${err?.message || err}`, '#40HPW boards'))
   }
 }
 
@@ -531,9 +535,14 @@ export async function renderMembersBoards(root) {
      are still loading or after they have failed. It is what this tab is FOR;
      making it wait on two leaderboards would be the old mistake in a new
      place. */
+  /* THE WEEKLY BOARD OPENS ON THE WEEK THE HOMEPAGE'S #40HPW RAIL SHOWS
+     (2026-11-29): last week's final board until Tuesday 08:00 Eastern
+     (weekRailMode); the picker's forward arrow reaches this week. */
+  const nowSec = Math.floor(Date.now() / 1000)
+  const openWeek = weekRailMode(nowSec) === 'final' ? weekDateString(prevWeek(pacificWeekStart(nowSec))) : null
   try {
     const [week, all, ones] = await Promise.all([
-      board('week'), board('all'),
+      board('week', openWeek ? { week: openWeek } : {}), board('all'),
       /* The stack's second board, allowed to fail on its own: the flip then
          shows "unavailable" rather than taking Proof down with it. */
       fetch('/api/v1/charts/members/weeks-at-1', { headers: { Accept: 'application/json' } })
@@ -580,7 +589,8 @@ export async function renderMembersBoards(root) {
     root.dataset.hpwState = 'done'
   } catch (err) {
     console.warn('[hpw] boards failed', err)
-    root.innerHTML = '<p class="hpw-empty">The boards are unavailable right now.</p>'
+    root.innerHTML = '<p class="hpw-empty">The boards are unavailable right now.' +
+      reportButtonHtml(`The #40HPW boards did not load: ${err?.message || err}`, '#40HPW boards') + '</p>'
     // Not 'done': approaching the page again retries.
     root.dataset.hpwState = ''
   }

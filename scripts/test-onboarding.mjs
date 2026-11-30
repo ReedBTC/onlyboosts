@@ -1,0 +1,515 @@
+#!/usr/bin/env node
+/**
+ * The account OnlyBoosts creates for a newcomer (2026-11-28,
+ * docs/onboarding.md): its key at rest, the backup code, the events it
+ * starts with, the retry queue, the backup sheet, and the wiring that must
+ * never sign a member out of an account they cannot get back.
+ *
+ * ⚠️ THE INDEXEDDB HERE COMMITS THE WAY THE SPEC SAYS A REAL ONE MAY: a
+ * transaction finishes once a turn of the event loop passes with no request
+ * pending, and a request placed after that throws TransactionInactiveError.
+ * That is what makes the at-rest test worth having. `wrappingKey` used to
+ * await WebCrypto between its get and its put, which Chromium tolerates and
+ * the spec does not promise; this fake fails that shape, so the fix stays
+ * fixed. Confirmed red with the generateKey moved back inside the
+ * transaction.
+ *
+ * Run: node scripts/test-onboarding.mjs
+ */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+
+// ── Browser stand-ins ──────────────────────────────────────────────────────
+function memoryStorage() {
+  const m = new Map()
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)) },
+    removeItem: (k) => { m.delete(k) },
+    clear: () => m.clear(),
+    _map: m,
+  }
+}
+
+function fakeIndexedDB() {
+  const dbs = new Map()
+  const inactive = () => Object.assign(new Error('TransactionInactiveError'), { name: 'TransactionInactiveError' })
+  function transaction(stores) {
+    const tx = { oncomplete: null, onerror: null, onabort: null, error: null }
+    let pending = 0
+    let finished = false
+    const settleLater = () => setTimeout(() => {
+      if (pending === 0 && !finished) { finished = true; tx.oncomplete?.() }
+    }, 0)
+    tx.objectStore = (name) => {
+      const m = stores.get(name)
+      const request = (fn) => {
+        if (finished) throw inactive()
+        const r = {}
+        pending++
+        setTimeout(() => {
+          r.result = fn()
+          pending--
+          r.onsuccess?.()
+          settleLater()
+        }, 0)
+        return r
+      }
+      return {
+        get: (k) => request(() => m.get(k)),
+        put: (v, k) => request(() => { m.set(k, v); return k }),
+      }
+    }
+    settleLater()
+    return tx
+  }
+  return {
+    _dbs: dbs,
+    open(name) {
+      const req = {}
+      setTimeout(() => {
+        const fresh = !dbs.has(name)
+        if (fresh) dbs.set(name, new Map())
+        const stores = dbs.get(name)
+        req.result = {
+          objectStoreNames: { contains: (n) => stores.has(n) },
+          createObjectStore: (n) => { stores.set(n, new Map()) },
+          transaction: () => transaction(stores),
+          close() {},
+        }
+        if (fresh) req.onupgradeneeded?.()
+        req.onsuccess?.()
+      }, 0)
+      return req
+    },
+  }
+}
+
+function freshBrowser({ idb = true } = {}) {
+  globalThis.localStorage = memoryStorage()
+  globalThis.sessionStorage = memoryStorage()
+  if (idb) globalThis.indexedDB = fakeIndexedDB()
+  else delete globalThis.indexedDB
+}
+
+freshBrowser()
+const acct = await import('../login-widget/src/lib/localAccount.js')
+const rest = await import('../login-widget/src/lib/secretAtRest.js')
+const sheet = await import('../login-widget/src/lib/backupSheet.js')
+const apps = await import('../login-widget/src/lib/nostrApps.js')
+const gdrive = await import('../login-widget/src/lib/googleDrive.js')
+const require = createRequire(new URL('../login-widget/package.json', import.meta.url))
+const { verifyEvent } = require('nostr-tools/pure')
+
+let passed = 0
+async function test(label, fn) {
+  await fn()
+  passed++
+  console.log(`ok ${label}`)
+}
+
+// ── Keys and codes ─────────────────────────────────────────────────────────
+await test('a new key, its pubkey and its backup code agree', () => {
+  const k = acct.newAccountKey()
+  assert.match(k.secret, /^[0-9a-f]{64}$/)
+  assert.equal(acct.pubkeyOf(k.secret), k.pubkey)
+  assert.equal(acct.backupCodeOf(k.secret), k.nsec)
+  assert.ok(k.npub.startsWith('npub1') && k.nsec.startsWith('nsec1'))
+  assert.notEqual(acct.newAccountKey().secret, k.secret)
+})
+
+await test('a backup code reads back however it was typed or pasted', () => {
+  const k = acct.newAccountKey()
+  const typed = sheet.groupCode(k.nsec).join('\n').toUpperCase()
+  for (const form of [k.nsec, ` ${k.nsec}\n`, typed, `nostr:${k.nsec}`, k.nsec.replace(/^n/, 'N')]) {
+    const d = acct.decodeBackupCode(form)
+    assert.equal(d.pubkey, k.pubkey)
+    assert.equal(d.secret, k.secret)
+  }
+  assert.throws(() => acct.decodeBackupCode(k.npub), /public address/)
+  assert.throws(() => acct.decodeBackupCode(''), /Paste or type/)
+  assert.throws(() => acct.decodeBackupCode('hello'), /starts with nsec1/)
+  const flipped = k.nsec.slice(0, 20) + (k.nsec[20] === 'q' ? 'p' : 'q') + k.nsec.slice(21)
+  assert.throws(() => acct.decodeBackupCode(flipped), /does not check out/)
+})
+
+await test('a password locks the key (NIP-49) and only that password opens it', () => {
+  const k = acct.newAccountKey()
+  const locked = acct.lockKey(k.secret, 'correct horse battery')
+  assert.match(locked, /^ncryptsec1[02-9ac-hj-np-z]{150,}$/)
+  assert.equal(locked.length, 162)
+  assert.ok(!locked.includes(k.secret.slice(0, 16)))
+  assert.deepEqual(acct.unlockKey(locked, 'correct horse battery'), { secret: k.secret, pubkey: k.pubkey, npub: k.npub })
+  assert.throws(() => acct.unlockKey(locked, 'Correct horse battery'), /does not open this backup/)
+  assert.throws(() => acct.lockKey(k.secret, 'short'), /at least 8/)
+  // Read back the way a sheet arrives: grouped, uppercased, on several lines.
+  const typed = sheet.groupCode(locked).join('\n').toUpperCase()
+  assert.deepEqual(acct.decodeBackupCode(typed), { locked: true, ncryptsec: locked })
+  assert.throws(() => acct.decodeBackupCode(locked.slice(0, 100)), /cut short/)
+  // Two characters that DIFFER from the originals: a random backup ending in
+  // 'qq' would otherwise be unchanged and unlock (about 1 run in 1024).
+  assert.throws(() => acct.unlockKey(locked.slice(0, 160) + (locked.endsWith('qq') ? 'pp' : 'qq'), 'correct horse battery'), /does not check out|does not open/)
+})
+
+// ── The key at rest ────────────────────────────────────────────────────────
+await test('a created account is kept under the browser lock and reopens', async () => {
+  freshBrowser()
+  const a = acct.newAccountKey()
+  const b = acct.newAccountKey()
+  assert.deepEqual(await acct.keepAccountKey(a.pubkey, a.secret), { atRest: true, tab: false })
+  assert.deepEqual(await acct.keepAccountKey(b.pubkey, b.secret), { atRest: true, tab: false })
+  assert.equal((await acct.readAccountKey(a.pubkey)).secret, a.secret, 'a second account must not overwrite the first')
+  assert.equal((await acct.readAccountKey(b.pubkey)).secret, b.secret)
+  // Nothing in localStorage carries the key in the clear.
+  const dump = JSON.stringify([...localStorage._map])
+  assert.ok(!dump.includes(a.secret) && !dump.includes(a.secret.slice(0, 16)))
+  assert.ok(acct.hasAccountKey(a.pubkey))
+  await assert.rejects(acct.keepAccountKey(a.pubkey, b.secret), /does not match/)
+})
+
+await test('a read says why there is no key, and only `error` is retryable', async () => {
+  freshBrowser()
+  const a = acct.newAccountKey()
+  const b = acct.newAccountKey()
+  assert.equal((await acct.readAccountKey(a.pubkey)).reason, 'missing')
+  await acct.keepAccountKey(a.pubkey, a.secret)
+  await acct.keepAccountKey(b.pubkey, b.secret)
+  // Another account's blob in this account's slot is not this account.
+  const slotA = `lb_local_key_v1:${a.pubkey}`
+  const slotB = `lb_local_key_v1:${b.pubkey}`
+  const saved = localStorage.getItem(slotA)
+  localStorage.setItem(slotA, localStorage.getItem(slotB))
+  assert.deepEqual(await acct.readAccountKey(a.pubkey), { secret: null, reason: 'bad' })
+  localStorage.setItem(slotA, '{not json')
+  assert.equal((await rest.readSecretAt(slotA)).reason, 'bad')
+  localStorage.setItem(slotA, saved)
+  // The browser lost its lock (site data half cleared): gone for good here.
+  indexedDB._dbs.get('lb_keys').get('keys').delete('nip46-wrap-v1')
+  assert.equal((await acct.readAccountKey(a.pubkey)).reason, 'no-key')
+  // Storage that fails this once is not a lost account.
+  globalThis.indexedDB = { open() { throw new Error('blocked') } }
+  assert.equal((await acct.readAccountKey(a.pubkey)).reason, 'error')
+})
+
+await test('with no lock available the key lasts the tab, and says so', async () => {
+  freshBrowser({ idb: false })
+  const a = acct.newAccountKey()
+  assert.deepEqual(await acct.keepAccountKey(a.pubkey, a.secret), { atRest: false, tab: true })
+  assert.equal((await acct.readAccountKey(a.pubkey)).secret, a.secret)
+  assert.ok(acct.hasAccountKey(a.pubkey))
+  sessionStorage.clear()
+  assert.equal((await acct.readAccountKey(a.pubkey)).secret, null)
+})
+
+await test('forgetting an account removes its key, its record and its queue', async () => {
+  freshBrowser()
+  const a = acct.newAccountKey()
+  const b = acct.newAccountKey()
+  await acct.keepAccountKey(a.pubkey, a.secret)
+  await acct.keepAccountKey(b.pubkey, b.secret)
+  acct.saveAccountMeta(a.pubkey, { name: 'A' })
+  acct.markBackedUp(a.pubkey)
+  assert.ok(acct.isBackedUp(a.pubkey))
+  assert.equal(acct.isBackedUp(b.pubkey), false)
+  acct.queueUnpublished(acct.signNewAccountEvents(a.secret, { name: 'A' }))
+  acct.queueUnpublished(acct.signNewAccountEvents(b.secret, { name: 'B' }))
+  acct.forgetAccountKey(a.pubkey)
+  assert.equal((await acct.readAccountKey(a.pubkey)).reason, 'missing')
+  assert.equal(acct.accountMeta(a.pubkey), null)
+  assert.equal(acct.unpublishedFor(a.pubkey).length, 0)
+  assert.equal((await acct.readAccountKey(b.pubkey)).secret, b.secret, 'the other account is untouched')
+  assert.equal(acct.unpublishedFor(b.pubkey).length, 2)
+})
+
+// ── The events a new account starts with ───────────────────────────────────
+await test('the profile publishes only what was filled in, cleaned', () => {
+  const k = acct.newAccountKey()
+  const [k0, k10002] = acct.signNewAccountEvents(k.secret, { name: '  Gats\u202eby  ', picture: '', about: '' })
+  assert.ok(verifyEvent(k0) && verifyEvent(k10002))
+  assert.equal(k0.kind, 0)
+  assert.equal(k0.pubkey, k.pubkey)
+  assert.deepEqual(JSON.parse(k0.content), { name: 'Gatsby', display_name: 'Gatsby' })
+  assert.deepEqual(acct.profileContent({ name: 'x', picture: 'http://plain.example/a.jpg', about: 'a'.repeat(400) }),
+    { name: 'x', display_name: 'x', about: 'a'.repeat(acct.MAX_ABOUT_CHARS) })
+  assert.deepEqual(acct.profileContent({ name: 'x', picture: 'https://blossom.primal.net/abc.jpg' }).picture, 'https://blossom.primal.net/abc.jpg')
+  assert.equal(acct.cleanName('n'.repeat(80)).length, acct.MAX_NAME_CHARS)
+  assert.equal(k10002.kind, 10002)
+  assert.deepEqual(k10002.tags, acct.ACCOUNT_RELAYS.map((r) => ['r', ...r]))
+  assert.ok(k10002.tags.every((t) => /^wss:\/\//.test(t[1]) && (t.length === 2 || ['read', 'write'].includes(t[2]))))
+})
+
+await test('the retry queue keeps the newest of each kind and clears by id', () => {
+  freshBrowser()
+  const k = acct.newAccountKey()
+  const older = acct.signNewAccountEvents(k.secret, { name: 'Old' }, 1000)
+  const newer = acct.signNewAccountEvents(k.secret, { name: 'New' }, 2000)
+  acct.queueUnpublished(newer)
+  acct.queueUnpublished(older)
+  const q = acct.unpublishedFor(k.pubkey)
+  assert.equal(q.length, 2)
+  assert.equal(JSON.parse(q.find((e) => e.kind === 0).content).name, 'New')
+  acct.clearUnpublished([q[0].id])
+  assert.equal(acct.unpublishedFor(k.pubkey).length, 1)
+  acct.clearUnpublished([q[1].id])
+  assert.equal(localStorage.getItem('lb_local_unpublished_v1'), null)
+})
+
+// ── The backup sheet ───────────────────────────────────────────────────────
+function qrFor(value) {
+  const { createElement } = require('react')
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const { QRCodeSVG } = require('qrcode.react')
+  const svg = renderToStaticMarkup(createElement(QRCodeSVG, { value, level: 'M' }))
+  const ds = [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1])
+  return sheet.qrFromPath(svg.match(/viewBox="([^"]+)"/)[1], ds[ds.length - 1])
+}
+
+await test("the QR is read off qrcode.react's own path, both run shapes", () => {
+  assert.deepEqual(sheet.qrFromPath('0 0 25 25', 'M0 0h7v1H0zM3,4 h1v1H3z'), { size: 25, runs: [[0, 0, 7], [3, 4, 1]] })
+  assert.equal(sheet.qrFromPath('0 0 25 25', ''), null)
+  assert.equal(sheet.qrFromPath('nonsense', 'M0 0h7v1H0z'), null)
+  const qr = qrFor(acct.newAccountKey().nsec)
+  assert.ok(qr.size >= 33 && qr.runs.length > 100)
+  assert.ok(qr.runs.every(([x, y, w]) => x >= 0 && y < qr.size && x + w <= qr.size))
+})
+
+await test('the sheet is a well-formed one-page PDF carrying the code and the name', () => {
+  const k = acct.newAccountKey()
+  const bytes = sheet.buildBackupSheet({ name: 'Andr\u00e9 the Booster', code: k.nsec, npub: k.npub, qr: qrFor(k.nsec), createdAt: Date.UTC(2026, 10, 28) })
+  assert.ok(bytes.every((b) => b < 0x80), 'ASCII only, so string offsets are byte offsets')
+  const pdf = Buffer.from(bytes).toString('latin1')
+  assert.ok(pdf.startsWith('%PDF-1.4\n') && pdf.endsWith('%%EOF\n'))
+  const startxref = Number(pdf.match(/startxref\n(\d+)\n%%EOF\n$/)[1])
+  assert.equal(pdf.slice(startxref, startxref + 4), 'xref')
+  const offsets = [...pdf.slice(startxref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]))
+  assert.equal(offsets.length, 8)
+  offsets.forEach((off, i) => assert.equal(pdf.slice(off, off + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`, `object ${i + 1} offset`))
+  const len = Number(pdf.match(/<< \/Length (\d+) >>\nstream\n/)[1])
+  const at = pdf.indexOf('stream\n') + 'stream\n'.length
+  assert.equal(pdf.slice(at + len, at + len + '\nendstream'.length), '\nendstream', 'the stream length is exact')
+  for (const line of sheet.groupCode(k.nsec)) assert.ok(pdf.includes(`(${line})`), `code line ${line}`)
+  assert.equal(sheet.groupCode(k.nsec).join('').replace(/ /g, ''), k.nsec)
+  assert.ok(pdf.includes('(Andre the Booster)'), 'accents folded, not dropped')
+  assert.ok(pdf.includes(k.npub))
+  assert.ok(pdf.includes('(Logging Back In to OnlyBoosts)') && pdf.includes('(Using It in Other Nostr Apps)') && pdf.includes('(Keeping It Safe)'))
+  assert.ok(!/[\u2014]/.test(pdf))
+})
+
+await test('the locked sheet carries the locked key in even groups and the password caveats', () => {
+  const k = acct.newAccountKey()
+  const locked = acct.lockKey(k.secret, 'correct horse battery')
+  const lines = sheet.groupCode(locked)
+  assert.equal(lines.length, 6)
+  assert.ok(lines.every((l) => /^\S{9} \S{9} \S{9}$/.test(l)), 'six lines of three nines')
+  assert.equal(lines.join('').replace(/ /g, ''), locked)
+  const pdf = Buffer.from(sheet.buildBackupSheet({ name: 'Locked', code: locked, npub: k.npub, qr: qrFor(locked) })).toString('latin1')
+  const startxref = Number(pdf.match(/startxref\n(\d+)\n%%EOF\n$/)[1])
+  assert.equal(pdf.slice(startxref, startxref + 4), 'xref')
+  for (const line of lines) assert.ok(pdf.includes(`(${line})`))
+  assert.ok(pdf.includes('(Your locked Nostr key \\(ncryptsec\\))'))
+  assert.ok(pdf.includes('backup password'))
+  assert.ok(!pdf.includes(k.nsec), 'the plain key is not on a locked sheet')
+  const plain = Buffer.from(sheet.buildBackupSheet({ name: 'Plain', code: k.nsec, npub: k.npub, qr: qrFor(k.nsec) })).toString('latin1')
+  assert.ok(plain.includes('(Your Nostr secret key \\(nsec\\))'))
+  assert.ok(plain.includes('This is a private key, not a password.'))
+})
+
+await test('a sheet refuses anything but a backup code, and names a nameless account', () => {
+  const k = acct.newAccountKey()
+  const qr = qrFor(k.nsec)
+  assert.throws(() => sheet.buildBackupSheet({ name: 'x', code: k.npub, npub: k.npub, qr }), /not a backup code/)
+  assert.throws(() => sheet.buildBackupSheet({ name: 'x', code: k.nsec, npub: k.npub, qr: null }), /no QR/)
+  const pdf = Buffer.from(sheet.buildBackupSheet({ name: '\u{1F3A7}\u{1F3A7}', code: k.nsec, npub: k.npub, qr })).toString('latin1')
+  assert.ok(pdf.includes('(your account)'))
+  assert.equal(acct.backupFileName('Andr\u00e9 & Co.'), 'nostr-key-backup-andre-co.pdf')
+  assert.equal(acct.backupFileName('x', { plain: true }), 'nostr-key-backup-x-plain.pdf')
+  assert.equal(acct.backupFileName('\u{1F3A7}'), 'nostr-key-backup.pdf')
+})
+
+// ── The apps the onboarding names ──────────────────────────────────────
+await test('the signer list follows the device (Clave first on an iPhone); the app-store rows have icons on disk', () => {
+  const ua = {
+    android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+    iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    ipad: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+    firefox: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    chrome: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    edge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0',
+    safari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+  }
+  assert.equal(apps.detectPlatform({ userAgent: ua.android }), 'android')
+  assert.equal(apps.detectPlatform({ userAgent: ua.iphone }), 'ios')
+  assert.equal(apps.detectPlatform({ userAgent: ua.ipad, maxTouchPoints: 5 }), 'ios')
+  assert.equal(apps.detectPlatform({ userAgent: ua.safari, maxTouchPoints: 0 }), 'safari')
+  assert.equal(apps.detectPlatform({ userAgent: ua.firefox }), 'firefox')
+  assert.equal(apps.detectPlatform({ userAgent: ua.chrome }), 'chromium')
+  assert.equal(apps.detectPlatform({ userAgent: ua.edge }), 'chromium')
+  assert.deepEqual(apps.signersFor('android').map((a) => a.name), ['Amber', 'Zapstore'])
+  assert.match(apps.signersFor('android')[0].href, /^https:\/\/zapstore\.dev\/apps\/com\.greenart7c3\.nostrsigner$/)
+  assert.deepEqual(apps.signersFor('ios').map((a) => a.name), ['Clave', 'Primal'])
+  assert.match(apps.signersFor('firefox')[0].href, /addons\.mozilla\.org/)
+  assert.equal(apps.signersFor('firefox')[1].name, 'nos2x-fox')
+  assert.match(apps.signersFor('chromium')[0].href, /chromewebstore\.google\.com/)
+  assert.equal(apps.signersFor('chromium')[1].name, 'nos2x')
+  // The PC 2.0 Favorites apps: Boost Me Bitch everywhere, Boost Me Buddy
+  // (its Android app, on Zapstore) on Android only (Reed, 2026-11-28).
+  assert.deepEqual(apps.favoritesAppsFor('android').map((a) => a.name), ['Boost Me Bitch', 'Boost Me Buddy'])
+  assert.match(apps.favoritesAppsFor('android')[1].href, /^https:\/\/zapstore\.dev\/apps\/com\.boostmebuddy$/)
+  assert.match(apps.favoritesAppsFor('android')[1].kind, /Android app/)
+  assert.equal(apps.favoritesAppsFor('android')[0].kind, 'Website')
+  for (const p of ['ios', 'firefox', 'chromium', 'safari', 'other']) {
+    assert.deepEqual(apps.favoritesAppsFor(p).map((a) => a.name), ['Boost Me Bitch'], `${p}: no Android app`)
+  }
+  assert.ok(apps.FAVORITES_APP_POINTS.length >= 2)
+  assert.deepEqual(apps.MORE_APPS.map((a) => a.name), ['V4V Music', 'Fountain', 'Primal'], "Reed's order")
+  for (const p of ['android', 'ios', 'firefox', 'chromium', 'safari', 'other']) {
+    for (const a of apps.signersFor(p)) assert.match(a.href, /^https:\/\//)
+  }
+  // Every store row has an https link, a kind, a button word, and an icon
+  // that is a real PNG on disk (a missing one renders a broken image).
+  const signers = ['android', 'ios', 'firefox', 'chromium', 'safari', 'other'].flatMap((p) => apps.signersFor(p))
+  // The wallet step's lists: only a wallet that keysends sits under "Pays
+  // Every Split", and Alby Hub is the one measured to.
+  assert.deepEqual(apps.WALLETS_EVERY_SPLIT.map((a) => a.name), ['Alby Hub'])
+  assert.ok(apps.WALLETS_QUICK_START.some((a) => a.name === 'Primal'), 'Primal named by Reed')
+  assert.ok(apps.WALLETS_QUICK_START.some((a) => a.name === 'Minibits'), 'Minibits named by Reed')
+  assert.ok(!apps.WALLETS_QUICK_START.some((a) => /Alby/.test(a.name)), 'Alby Hub keysends; it belongs in the other list')
+  for (const a of [...apps.favoritesAppsFor('android'), ...apps.MORE_APPS, ...signers, ...apps.WALLETS_EVERY_SPLIT, ...apps.WALLETS_QUICK_START]) {
+    assert.match(a.href, /^https:\/\//)
+    assert.ok(a.kind && /^(Open|Get)$/.test(a.action), `${a.name}: kind and action`)
+    assert.match(a.icon, /^\/assets\/apps\/[a-z0-9-]+\.png$/, `${a.name}: icon path`)
+    const png = readFileSync(new URL(`..${a.icon}`, import.meta.url))
+    assert.equal(png.subarray(1, 4).toString(), 'PNG', `${a.name}: icon is a PNG`)
+  }
+})
+
+await test('Drive stays off without a client id and holds only a locked key', async () => {
+  assert.equal(gdrive.driveConfigured(), gdrive.GOOGLE_CLIENT_ID !== '')
+  const k = acct.newAccountKey()
+  let fetched = 0
+  globalThis.fetch = async () => { fetched++; return new Response('{}') }
+  await assert.rejects(gdrive.saveToDrive('token', k.nsec), /Only a password-locked key/)
+  assert.equal(fetched, 0, 'a plain key never reaches the network')
+  const src = read('login-widget/src/lib/googleDrive.js')
+  const body = src.slice(src.indexOf('export async function saveToDrive'), src.indexOf('export async function readDriveBackups'))
+  assert.match(body, /JSON\.stringify\(\{ v: 1, ncryptsec, savedAt: [^}]+\}\)/, 'the file carries the lock and a date, no npub')
+  assert.match(src, /const SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.appdata'/)
+  assert.ok(!/auth\/drive['.]|drive\.file|drive\.readonly/.test(src.replace("auth/drive.appdata", '')), 'no broader Drive scope')
+  const modal = read('login-widget/src/components/OnboardingModal.jsx')
+  assert.match(modal, /\{driveOn && !plainMode && \(/, 'the Drive button is for a locked key only')
+})
+
+await test("every page's CSP admits Google's sign-in script, and the card frames do not", () => {
+  const pages = ['404.html', 'about.html', 'charts.html', 'charts-year.html', 'discover.html', 'index.html', 'search.html', 'stats.html',
+    'functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js', 'functions/hpw/[[path]].js', 'functions/artist/[guid].js']
+  for (const p of pages) {
+    assert.ok(read(p).includes("script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;"), p)
+  }
+  assert.ok(!read('functions/_shared/card-frame.js').includes('accounts.google.com'))
+})
+
+await test('the login screen: Nostr Connect first, the fallbacks in closed drawers, the sign-up card last and plain', () => {
+  const src = read('login-widget/src/components/LoginScreen.jsx')
+  const render = src.slice(src.indexOf('// ─── Render'))
+  // Reed, 2026-11-28: Nostr Connect is how nearly everyone logs in.
+  const nc = render.indexOf('{renderNostrConnectSection()}')
+  const ext = render.indexOf('{renderExtensionSection()}')
+  const key = render.indexOf('{renderKeySection()}')
+  assert.ok(nc > 0 && nc < ext && ext < key, 'Nostr Connect, then the extension, then the nsec')
+  const card = render.indexOf('Create an account')
+  assert.ok(card > render.indexOf('{/* Error display */}'), 'the card comes after the methods and the error line')
+  assert.ok(card > key)
+  // Every drawer starts closed.
+  for (const name of ['ncMore', 'ncHelp', 'keyOpen']) {
+    assert.match(src, new RegExp(`const \\[${name}, set\\w+\\] = useState\\(false\\)`), `${name} starts closed`)
+  }
+  // The copy link and the bunker string sit behind Other options; the nsec
+  // input behind its own drawer.
+  const more = src.slice(src.indexOf('{ncMore && ('), src.indexOf('{ncHelp && ('))
+  assert.ok(more.includes('Copy connection link') && more.includes('id="bunker-input-mobile"'))
+  const keySection = src.slice(src.indexOf('const renderKeySection'), src.indexOf('const renderExtensionSection'))
+  assert.ok(keySection.indexOf('{keyOpen && (') < keySection.indexOf('id="nsec-input"'))
+  // The card reads like any site's sign-up; Nostr is named from the
+  // onboarding's first step on.
+  const cardJsx = render.slice(render.indexOf('{onCreateAccount && ('))
+  assert.ok(!/Nostr/.test(cardJsx.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')), 'no "Nostr" on the sign-up card')
+})
+
+await test('the sign-up ends on a wallet step, after the backup and before the finish', () => {
+  const src = read('login-widget/src/components/OnboardingModal.jsx')
+  assert.match(src, /const SIGNUP_STEPS = \['name', 'photo', 'about', 'protect', 'save', 'wallet'\]/)
+  const leave = src.slice(src.indexOf('function leaveSave()'), src.indexOf('// ── Wallet'))
+  assert.match(leave, /setStep\('wallet'\)/, 'Continue from the backup goes to the wallet step')
+  assert.doesNotMatch(leave, /setStep\('done'\)/)
+  assert.ok(!/onClick=\{\(\) => setStep\('done'\)\} className=\{`\$\{ghostClass\} py-2\.5 text-sm`\}>Skip anyway/.test(src), 'skipping the backup still reaches the wallet step')
+  const step = src.slice(src.indexOf('const walletSaved = '), src.indexOf('const renderDone = () => ('))
+  assert.match(step, /connectNwcHere/)
+  assert.match(step, /setStep\('done'\)/, 'the wallet step can always be skipped')
+  // A standalone wallet comes first and open; the starter wallet is folded
+  // under it and says what it cannot do before it is made (Reed, 2026-11-29).
+  const render = step.slice(step.indexOf('const renderWallet = () => ('))
+  assert.ok(render.indexOf('Connect a Standalone Wallet') > 0 && render.indexOf('Connect a Standalone Wallet') < render.indexOf('use a starter wallet'))
+  assert.match(src, /const \[starterOpen, setStarterOpen\] = useState\(false\)/, 'the starter wallet starts folded')
+  assert.match(step, /A split sent to a node address needs your own node, or Alby Hub/)
+  assert.match(step, /starter\.starterAvailable\(\)/, 'Firefox is told, not tried')
+  // Never "a wallet of your own": the starter wallet is theirs too.
+  for (const f of ['OnboardingModal.jsx', 'WalletConnectModal.jsx', 'StarterWalletModal.jsx', 'StarterWalletPanel.jsx', 'IdentityDropdown.jsx']) {
+    const code = read(`login-widget/src/components/${f}`).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '')
+    assert.doesNotMatch(code, /wallet of your own/i, f)
+  }
+  assert.match(src, /wallet\.connectNwc\(trimmed, account\?\.user \|\| null\)/, 'the connection is saved to the new account')
+})
+
+// ── The wiring ─────────────────────────────────────────────────────────────
+await test('the lock makes its key before the transaction opens', () => {
+  const src = read('login-widget/src/lib/secretAtRest.js')
+  const fn = src.slice(src.indexOf('async function wrappingKey('), src.indexOf('export async function storeSecret('))
+  assert.ok(fn.indexOf('generateKey(') < fn.indexOf('db.transaction('), 'generateKey must run before the transaction')
+  assert.ok(fn.indexOf('tx.oncomplete') < fn.indexOf('store.get('), 'completion handlers attach before the first request')
+})
+
+await test('a restore signs out only for a key that is truly gone', () => {
+  const src = read('login-widget/src/lib/sessionPersistence.js')
+  const local = src.slice(src.indexOf("if (record.method === 'local')"), src.indexOf('// Verify the attached signer'))
+  assert.match(local, /reason === 'error' \? \{ kind: 'transient' \} : \{ kind: 'permanent', lostAccount: true \}/)
+  assert.ok(!/dropSecret|forgetAccountKey/.test(local), 'a restore never removes the key')
+})
+
+await test('only an explicit sign-out removes a created account', () => {
+  const src = read('login-widget/src/index.jsx')
+  const calls = [...src.matchAll(/forgetAccountKey\(/g)]
+  assert.equal(calls.length, 1, 'one call site')
+  const logout = src.slice(src.indexOf('  logout() {'), src.indexOf('  logout() {') + 1200)
+  assert.ok(logout.includes("saved?.method === 'local' && saved.pubkey) forgetAccountKey(saved.pubkey)"))
+  const force = src.slice(src.indexOf('function forceLogoutWithMessage('), src.indexOf('function ensureRealRestore'))
+  assert.ok(!/forgetAccountKey|dropSecretAt/.test(force))
+  const clear = read('login-widget/src/lib/sessionPersistence.js')
+  const from = clear.indexOf('export function clearSession()')
+  const clearFn = clear.slice(from, clear.indexOf('\n}\n', from))
+  assert.ok(clearFn.includes('dropSecret()'), 'the slice is the function')
+  assert.ok(!/AccountKey|SecretAt|lb_local/.test(clearFn), 'clearSession leaves a created account alone')
+  // And the menu asks first for this kind of account.
+  const menu = read('login-widget/src/components/IdentityDropdown.jsx')
+  assert.match(menu, /onClick=\{\(\) => \{ if \(localAccount\) \{ setConfirmOut\(true\); return \} onClose\(\); onSignOut\(\) \}\}/)
+  assert.ok(menu.includes("'Sign out anyway'"))
+})
+
+await test('the onboarding finishes on close once the account exists, and has no scrim close', () => {
+  const src = read('login-widget/src/components/OnboardingModal.jsx')
+  assert.match(src, /useModalTransition\(\(\) => finish\(committed \? 'closed' : 'cancelled'\)\)/)
+  const shell = src.slice(src.lastIndexOf('  return ('))
+  const outer = shell.slice(shell.indexOf('<div'), shell.indexOf('>', shell.indexOf('<div')))
+  assert.ok(!/onMouseDown|onClick/.test(outer), 'a tap beside the card must not discard the form')
+})
+
+await test('the built widget carries the sign-up', () => {
+  const built = read('assets/widgets/login-widget.js')
+  for (const s of ['lb_local_key_v1', 'lb_local_accounts_v1', 'Create an account', 'Log in with your backup', 'Protect Your Nostr Key', 'Save Your Backup', 'Your Nostr Account Is Ready', 'Back up your Nostr key', 'Keep Your Key in a Signer App']) {
+    assert.ok(built.includes(s), s)
+  }
+})
+
+console.log(`\n${passed} passed`)

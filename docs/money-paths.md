@@ -722,6 +722,15 @@ It opens `openSiteDonation` instead, and the whole `openShowBoost` chain was
 **deleted on 2026-08-23**, so the wrong call is no longer available to make.
 `_ensureWalletForPay` (the merch checkout) keeps its gate.
 
+**⚠️ A SIGN-OUT LEAVES NO WALLET CONNECTED, EVEN ONE STILL UNLOCKING.** Reed,
+2026-11-29: he signed out and his NWC wallet stayed connected. The page-load
+unlock (`nwc.ensureReady`) waits seconds on the wallet's getBalance, and one
+still waiting when he signed out finished afterwards and put its client back,
+under no one. Every teardown (`lockOnLogout`, `disconnect`) now bumps a
+counter, and an unlock or connect that began before it closes its client
+instead of keeping it. The saved connection stays at rest for the next
+sign-in, as before. `test-wallet-signout.mjs` reproduces the race.
+
 ### The Signer Session Survives The Tab
 
 A remote-signer login (Amber, nsec.app, any NIP-46 bunker) is stored as two
@@ -1239,6 +1248,57 @@ memo was intact on the node and the invoice was never settled. **It costs an
 ordinary donor nothing** — they are not a recipient of the show they boost — but
 it means this phase cannot be verified on such a leg, by keysend or by
 descriptor.
+
+### A Split The Wallet Cannot Reach Is Said Before Send
+
+A split addressed to a node is paid by keysend, and a wallet that cannot
+keysend cannot pay it. Measured 2026-11-28 on the one-year chart, through
+`/api/value`: on the top 40 podcasts, 58% of a boost by sats goes to node
+addresses and 17 of 39 blocks pay nodes only (This Week in Bitcoin, the top
+show, is 98% node); on the top 40 music feeds, 31%, with 14 node-only. The
+wallets a newcomer can get in a minute (Spark-based ones such as Primal's,
+Rizful, the Cashu wallets) cannot keysend. Alby Hub can.
+
+So the boost modal says it before the press (Reed, 2026-11-28), above the
+Boost button: "Your wallet can't pay N of M splits (X% of this boost): they go
+to node addresses, which need a wallet that can keysend, such as Alby Hub. The
+rest will be sent." **Only a wallet that has said no is named**:
+`walletCaps.js#keysendSupportOf` reads the NWC wallet's `get_info` method list
+and answers `'no'` only on a non-empty list without `pay_keysend`; a wallet
+that listed nothing is `'unknown'` and still attempts the keysend. A WebLN
+extension is `'no'` only without a `keysend` function, never `'yes'` (the
+Alby extension defines it whatever the account behind it can do; BMB found
+that live). The share is each node split's weight over the block's total,
+the same arithmetic `distributeSats` pays by. **Nothing about the payment
+changes**: the node legs are still attempted and fail cleanly, as before.
+`test-keysend-upgrade.mjs` pins the tri-state and the note's place.
+
+### The Starter Wallet Pays Last, And Only What Spark Says Was Paid
+
+The starter wallet (`lib/starterWallet.js`, `docs/onboarding.md`) is the third
+payer in `wallet.js`, after NWC and the extension, and pays only while the
+account's state says active. Its `payInvoice` starts the send and then reads
+the SSP's send request until it is decided:
+
+- **Paid** only on `LIGHTNING_PAYMENT_SUCCEEDED`, `PREIMAGE_PROVIDED` or
+  `TRANSFER_COMPLETED`.
+- **Failed**, with a message `isCleanPaymentDecline` reads as clean, only on a
+  status that says the Lightning payment failed: `LIGHTNING_PAYMENT_FAILED`,
+  `USER_TRANSFER_VALIDATION_FAILED` and the three swap-return states.
+- **Unconfirmed** for everything else at the 60 s deadline, **including
+  `TRANSFER_FAILED` and `PREIMAGE_PROVIDING_FAILED`**, either of which can
+  follow a payment that reached the recipient. `lookupPayment` asks the SSP
+  again by the request id this session recorded against the invoice's hash.
+- Of the SDK's own errors, only three are thrown before anything moves and
+  are worded as clean: not enough balance, a fee above the cap (the SDK checks
+  its estimate first), and an invoice with no amount. "Failed to contact SSP"
+  comes after the swap and stays unconfirmed.
+
+A node split is refused in `payKeysendLeg` before its WebLN branch, so a
+starter-wallet member with an extension installed never pays a node split from
+the extension by surprise; the boost modal has already said, before Send, which
+splits the starter wallet cannot reach. `test-starter-wallet.mjs` pins every
+status the installed SDK names.
 
 ### The Wallet Gate Is Behind The Boost Button
 

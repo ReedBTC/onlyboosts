@@ -20,6 +20,7 @@ import {
   buildNip46Record,
   fetchUserProfile,
 } from '../lib/sessionPersistence.js'
+import ReportLink from './ReportLink.jsx'
 
 // Mobile NIP-46 flows need to survive tab reloads and WebSocket suspensions
 // — user taps a signer app, approves, comes back, but the browser tab was
@@ -100,7 +101,7 @@ const Divider = () => (
   </div>
 )
 
-export default function LoginScreen({ onLogin, embedded = false }) {
+export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup, embedded = false }) {
   const isMobile = useIsMobile()
   const [nsecValue, setNsecValue] = useState('')
   const [bunkerValue, setBunkerValue] = useState('')
@@ -134,6 +135,13 @@ export default function LoginScreen({ onLogin, embedded = false }) {
   // to start a fresh URI + fresh approval.
   const [qrStuckPrompt, setQrStuckPrompt] = useState(false)
   const qrStuckTimerRef = useRef(null)
+  // The first screen's drawers (Reed, 2026-11-28: "I don't want people to
+  // have to scroll a mile"). Open in Signer App is the button nearly everyone
+  // presses, so the copy link, the bunker string, the troubleshooting notes
+  // and the pasted nsec each sit one press away, closed by default.
+  const [ncMore, setNcMore] = useState(false)
+  const [ncHelp, setNcHelp] = useState(false)
+  const [keyOpen, setKeyOpen] = useState(false)
   // Token for the extension-detection poll so a competing login flow can abort it.
   const extPollTokenRef = useRef({ aborted: true })
 
@@ -644,45 +652,77 @@ export default function LoginScreen({ onLogin, embedded = false }) {
   // ─── Shared render helpers (see the note above Divider — these must be
   // called as functions, never used as JSX element types) ─────────────────
 
+  const chevron = (open) => (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  )
+
+  const drawerToggle = (open, setOpen, label, controls) => (
+    <button
+      type="button"
+      onClick={() => setOpen((v) => !v)}
+      aria-expanded={open}
+      aria-controls={controls}
+      className="inline-flex items-center gap-1 bg-transparent p-0 text-xs text-[var(--brand-dd,#0a6fa8)] hover:text-[var(--brand-ddd,#095e90)]"
+    >
+      {label}
+      {chevron(open)}
+    </button>
+  )
+
   const renderKeySection = () => (
     <div className="space-y-3">
-      <div className="space-y-1">
-        <label htmlFor="nsec-input" className="block text-sm text-[var(--muted,#5a7488)]">
-          {isMobile ? 'Paste your nsec' : 'Private key (nsec)'}
-        </label>
-        <input
-          id="nsec-input"
-          type="password"
-          value={nsecValue}
-          onChange={e => setNsecValue(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && loginWithKey()}
-          placeholder="nsec1..."
-          autoComplete="off"
-          spellCheck={false}
-          inputMode="text"
-          autoCapitalize="none"
-          autoCorrect="off"
-          className="w-full px-4 py-3 rounded-lg bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] placeholder-[var(--muted,#5a7488)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))] font-mono text-sm"
-          aria-label="Nostr nsec input"
-        />
-      </div>
-
-      {/* ⚠️ NOT `--warn`. This is reassurance — nothing is stored, nothing can
-          leak — and in warning colour it read as an error the reader had
-          caused. Warn is UNCERTAIN and danger is FAILED on the boost path, and
-          spending either on a calm fact is what makes them stop meaning
-          anything. Muted, in an inset panel, is what a footnote looks like. */}
-      <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed rounded-lg bg-[var(--modal-inset,#e6f1f9)] px-3 py-2">
-        Your key is held in memory only and cleared when you close this page. Never stored.
-      </p>
-
       <button
-        onClick={loginWithKey}
-        disabled={loading || !nsecValue.trim()}
-        className="w-full py-3 px-4 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] text-[var(--brand-dd,#0a6fa8)] font-semibold transition-colors border border-[var(--brand,#00aff0)] disabled:opacity-40 disabled:cursor-not-allowed"
+        type="button"
+        onClick={() => setKeyOpen((v) => !v)}
+        aria-expanded={keyOpen}
+        aria-controls="lb-key-drawer"
+        className="w-full flex items-center justify-between gap-2 py-2.5 px-4 rounded-lg bg-transparent border border-[var(--modal-line,#b9d4e6)] text-sm text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
       >
-        {loading ? 'Connecting...' : 'Login with Key'}
+        <span>Paste your nsec</span>
+        {chevron(keyOpen)}
       </button>
+      {keyOpen && (
+        <div id="lb-key-drawer" className="space-y-3">
+          <div className="space-y-1">
+            <label htmlFor="nsec-input" className="sr-only">Private key (nsec)</label>
+            <input
+              autoFocus
+              id="nsec-input"
+              type="password"
+              value={nsecValue}
+              onChange={e => setNsecValue(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && loginWithKey()}
+              placeholder="nsec1..."
+              autoComplete="off"
+              spellCheck={false}
+              inputMode="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              className="w-full px-4 py-3 rounded-lg bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] placeholder-[var(--muted,#5a7488)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))] font-mono text-sm"
+              aria-label="Nostr nsec input"
+            />
+          </div>
+
+          {/* ⚠️ NOT `--warn`. This is reassurance — nothing is stored, nothing can
+              leak — and in warning colour it read as an error the reader had
+              caused. Warn is UNCERTAIN and danger is FAILED on the boost path, and
+              spending either on a calm fact is what makes them stop meaning
+              anything. Muted, in an inset panel, is what a footnote looks like. */}
+          <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed rounded-lg bg-[var(--modal-inset,#e6f1f9)] px-3 py-2">
+            Your key is held in memory only and cleared when you close this page. Never stored.
+          </p>
+
+          <button
+            onClick={loginWithKey}
+            disabled={loading || !nsecValue.trim()}
+            className="w-full py-3 px-4 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] text-[var(--brand-dd,#0a6fa8)] font-semibold transition-colors border border-[var(--brand,#00aff0)] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {loading ? 'Connecting...' : 'Login with Key'}
+          </button>
+        </div>
+      )}
     </div>
   )
 
@@ -761,15 +801,6 @@ export default function LoginScreen({ onLogin, embedded = false }) {
               <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
             </button>
           )}
-          {qrUri && (
-            <button
-              onClick={copyQrUri}
-              disabled={loading}
-              className="w-full py-2 px-4 rounded-lg bg-[var(--modal-field,#ffffff)] hover:bg-[var(--modal-inset,#e6f1f9)] disabled:opacity-40 disabled:cursor-not-allowed text-[var(--ink,#0f2733)] text-xs border border-[var(--modal-line,#b9d4e6)] transition-colors"
-            >
-              {copied ? 'Copied!' : 'Copy connection link'}
-            </button>
-          )}
           {qrWaiting && qrUri && !qrStuckPrompt && (
             <div className="flex items-center justify-center gap-2 text-xs text-[var(--muted,#5a7488)]">
               <span className="inline-block w-2 h-2 rounded-full bg-[var(--brand,#00aff0)] animate-pulse" />
@@ -781,7 +812,7 @@ export default function LoginScreen({ onLogin, embedded = false }) {
             <div className="space-y-2 px-3 py-2.5 rounded-lg border border-[#d8a76a] bg-[rgba(180,83,9,0.08)]">
               <p className="text-xs text-[var(--warn,#b45309)] leading-snug">
                 Didn't see your approval. Mobile can drop the connection
-                while you're in the signer — try again with a fresh
+                while you're in the signer; try again with a fresh
                 connection link.
               </p>
               <button
@@ -794,62 +825,92 @@ export default function LoginScreen({ onLogin, embedded = false }) {
             </div>
           )}
 
-          <p className="text-xs text-[var(--muted,#5a7488)] text-center">
-            Your phone will open whichever signer app claimed the nostrconnect link. Using a different signer? Copy the link above and paste it in.
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            {drawerToggle(ncMore, setNcMore, 'Other options', 'lb-nc-more')}
+            {drawerToggle(ncHelp, setNcHelp, 'Troubleshooting', 'lb-nc-help')}
+          </div>
+
+          {/* The two fallbacks, for a signer the link did not open: copy the
+              nostrconnect link into it, or paste the bunker string it made. */}
+          {ncMore && (
+            <div id="lb-nc-more" className="space-y-3 rounded-lg border border-[var(--modal-line,#b9d4e6)] p-3">
+              {qrUri && (
+                <button
+                  onClick={copyQrUri}
+                  disabled={loading}
+                  className="w-full py-2 px-4 rounded-lg bg-[var(--modal-field,#ffffff)] hover:bg-[var(--modal-inset,#e6f1f9)] disabled:opacity-40 disabled:cursor-not-allowed text-[var(--ink,#0f2733)] text-xs border border-[var(--modal-line,#b9d4e6)] transition-colors"
+                >
+                  {copied ? 'Copied!' : 'Copy connection link'}
+                </button>
+              )}
+
+              <div className="space-y-2">
+                <label htmlFor="bunker-input-mobile" className="block text-xs text-[var(--muted,#5a7488)]">
+                  Or paste a bunker string
+                </label>
+                <input
+                  id="bunker-input-mobile"
+                  type="password"
+                  value={bunkerValue}
+                  onChange={e => setBunkerValue(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && loginWithBunker()}
+                  placeholder="bunker://..."
+                  autoComplete="off"
+                  spellCheck={false}
+                  inputMode="text"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  className="w-full px-4 py-3 rounded-lg bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] placeholder-[var(--muted,#5a7488)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))] font-mono text-sm"
+                />
+                <button
+                  onClick={loginWithBunker}
+                  disabled={loading || !bunkerValue.trim()}
+                  className="w-full py-3 px-4 rounded-lg bg-[var(--modal-field,#ffffff)] hover:bg-[var(--modal-inset,#e6f1f9)] disabled:opacity-40 disabled:cursor-not-allowed text-[var(--ink,#0f2733)] font-medium transition-colors border border-[var(--modal-line,#b9d4e6)]"
+                >
+                  {loading ? 'Connecting...' : 'Connect'}
+                </button>
+                {/* Stage label during bunker URL connect. Amber on Android
+                    often shows TWO permission prompts in sequence (connect,
+                    then get_public_key). Without a stage label, the second
+                    one is invisible to the user — they think login is stuck
+                    when really there's a prompt waiting in their signer. */}
+                {loading && loadingStep && (
+                  <p className="text-xs text-[var(--brand-d,#068ace)] flex items-center gap-1.5 leading-snug">
+                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--brand,#00aff0)] animate-pulse flex-shrink-0 mt-0.5" />
+                    <span>{loadingStep}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Amber-specific guidance. Amber on Android frequently fails on
               the first connect because (a) the user has to find the
               Approve button in Amber, return here, and the OS may have
               killed our WebSocket meanwhile, and (b) Amber may prompt a
               second time for the get_public_key permission scope. The
-              recommended fallback (the bunker:// URL flow below) avoids
-              all of this — Amber generates a stable URL with the user's
-              pubkey already embedded, no relay round-trip handshake. */}
-          <div className="rounded-md border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] px-3 py-2 text-[11px] text-[var(--muted,#5a7488)] leading-relaxed">
-            <strong className="text-[var(--ink,#0f2733)]">Amber on Android?</strong> If login gets stuck, tap "Open in Signer App" again — Amber will remember your approval and reconnect quickly. Still stuck? Use the <strong>bunker URL</strong> option below instead: in Amber, go to Settings → Connected Apps → Generate bunker URL, then paste it here. That path is more reliable on mobile.
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex-1 h-px bg-[var(--modal-field,#ffffff)]" />
-            <span className="text-xs text-[var(--muted,#5a7488)]">or paste a bunker string</span>
-            <div className="flex-1 h-px bg-[var(--modal-field,#ffffff)]" />
-          </div>
-
-          <div className="space-y-2">
-            <input
-              id="bunker-input-mobile"
-              type="password"
-              value={bunkerValue}
-              onChange={e => setBunkerValue(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && loginWithBunker()}
-              placeholder="bunker://..."
-              autoComplete="off"
-              spellCheck={false}
-              inputMode="text"
-              autoCapitalize="none"
-              autoCorrect="off"
-              className="w-full px-4 py-3 rounded-lg bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] placeholder-[var(--muted,#5a7488)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))] font-mono text-sm"
-            />
-            <button
-              onClick={loginWithBunker}
-              disabled={loading || !bunkerValue.trim()}
-              className="w-full py-3 px-4 rounded-lg bg-[var(--modal-field,#ffffff)] hover:bg-[var(--modal-inset,#e6f1f9)] disabled:opacity-40 disabled:cursor-not-allowed text-[var(--ink,#0f2733)] font-medium transition-colors border border-[var(--modal-line,#b9d4e6)]"
-            >
-              {loading ? 'Connecting...' : 'Connect'}
-            </button>
-            {/* Stage label during bunker URL connect. Amber on Android
-                often shows TWO permission prompts in sequence (connect,
-                then get_public_key). Without a stage label, the second
-                one is invisible to the user — they think login is stuck
-                when really there's a prompt waiting in their signer. */}
-            {loading && loadingStep && (
-              <p className="text-xs text-[var(--brand-d,#068ace)] flex items-center gap-1.5 leading-snug">
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--brand,#00aff0)] animate-pulse flex-shrink-0 mt-0.5" />
-                <span>{loadingStep}</span>
+              recommended fallback (the bunker:// URL flow under Other
+              options) avoids all of this: Amber generates a stable URL with
+              the user's pubkey already embedded, no relay round-trip
+              handshake. */}
+          {ncHelp && (
+            <div id="lb-nc-help" className="space-y-2 rounded-md border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] px-3 py-2 text-[11px] text-[var(--muted,#5a7488)] leading-relaxed">
+              <p>
+                Your phone opens whichever signer app claimed the nostrconnect link. Using a
+                different signer? Copy the link under Other options and paste it in.
               </p>
-            )}
-          </div>
+              <p>
+                <strong className="text-[var(--ink,#0f2733)]">Amber on Android?</strong> If login gets stuck, tap Open in Signer App again; Amber remembers your approval and reconnects quickly. Still stuck? Use a <strong>bunker URL</strong> instead: in Amber, go to Settings → Connected Apps → Generate bunker URL, then paste it under{' '}
+                <button
+                  type="button"
+                  onClick={() => setNcMore(true)}
+                  className="bg-transparent p-0 text-[11px] text-[var(--brand-dd,#0a6fa8)] underline underline-offset-2"
+                >
+                  Other options
+                </button>. That path is more reliable on mobile.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -989,27 +1050,20 @@ export default function LoginScreen({ onLogin, embedded = false }) {
           <h2 className="mt-3 text-lg font-semibold text-[var(--ink,#0f2733)] font-[family-name:var(--font-display,'Playfair_Display',Georgia,serif)]">Log in to OnlyBoosts</h2>
         </div>
 
-        {isMobile ? (
+        {/* ⚠️ NOSTR CONNECT IS FIRST (Reed, 2026-11-28: "the primary way I
+            think everyone's logging into OnlyBoosts"), then the extension
+            (on a phone only when one is there), then the pasted nsec, closed
+            in its drawer. Only the order and the drawers changed that day;
+            every way in behaves as it did. */}
+        {renderNostrConnectSection()}
+        {(hasExtension || !isMobile) && (
           <>
-            {hasExtension && (
-              <>
-                {renderExtensionSection()}
-                <Divider />
-              </>
-            )}
-            {renderKeySection()}
             <Divider />
-            {renderNostrConnectSection()}
-          </>
-        ) : (
-          <>
             {renderExtensionSection()}
-            <Divider />
-            {renderKeySection()}
-            <Divider />
-            {renderNostrConnectSection()}
           </>
         )}
+        <Divider />
+        {renderKeySection()}
 
         {/* Bunker requested web approval — surface the URL as a real <a>
             so mobile popup blockers don't eat it. */}
@@ -1035,8 +1089,47 @@ export default function LoginScreen({ onLogin, embedded = false }) {
         {/* Error display */}
         {error && (
           <p className="text-sm text-[var(--danger,#b3261e)] text-center" role="alert">
-            {error}
+            {error}<ReportLink message={error} where="Log in" />
           </p>
+        )}
+
+        {/* ⚠️ THE SIGN-UP DOOR IS LAST (Reed, 2026-11-28). Most people pressing
+            Log in already have a Nostr login, and even a newcomer makes an
+            account here once and logs in every time after, so the everyday
+            path stays on top.
+
+            ⚠️ THIS CARD SAYS "ACCOUNT", NOT NOSTR (Reed, the same day): on the
+            login screen it should read like any site's sign-up, and the
+            onboarding names the Nostr account from its first step on
+            (docs/onboarding.md). The backup login is the way back into one
+            made here. */}
+        {onCreateAccount && (
+          <>
+            <Divider />
+            <div className="rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-field,#ffffff)] p-4 space-y-3">
+              <p className="font-semibold text-[var(--ink,#0f2733)]">Don't have an account?</p>
+              <button
+                type="button"
+                onClick={onCreateAccount}
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] text-[var(--brand-dd,#0a6fa8)] font-semibold transition-colors border border-[var(--brand,#00aff0)] disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Create an account
+              </button>
+              {onRestoreBackup && (
+                <p className="text-xs text-center text-[var(--muted,#5a7488)]">
+                  Made one here before?{' '}
+                  <button
+                    type="button"
+                    onClick={onRestoreBackup}
+                    className="bg-transparent p-0 text-xs text-[var(--brand-dd,#0a6fa8)] underline underline-offset-2 hover:text-[var(--brand-ddd,#095e90)]"
+                  >
+                    Log in with your backup
+                  </button>
+                </p>
+              )}
+            </div>
+          </>
         )}
       </div>
     </div>

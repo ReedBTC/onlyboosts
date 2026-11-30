@@ -38,6 +38,7 @@ finds the paragraph that used to explain any name.
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
+| Creating a Nostr account, its password-locked backup, Drive, log in with a backup | `docs/onboarding.md` |
 
 ## Pages
 
@@ -84,16 +85,18 @@ What a change elsewhere would break (reasoning in `docs/site-structure.md`):
 
 Vanilla HTML + ES modules, no build step for the site itself. Cloudflare Pages +
 Pages Functions. The one thing that builds is `login-widget/` (Vite + React),
-three targets: `assets/widgets/login-widget.js`, `assets/widgets/nostr-tools.js`,
-and `functions/_shared/nostr-sign.js` (the edge signer; the Functions have no npm
-dependencies and import relative paths only).
+four targets: `assets/widgets/login-widget.js`, `assets/widgets/nostr-tools.js`,
+`functions/_shared/nostr-sign.js` (the edge signer; the Functions have no npm
+dependencies and import relative paths only), and `assets/widgets/spark-wallet.js`
+(the starter wallet's Spark SDK, 2.8 MB gzipped, loaded only when one opens;
+`docs/onboarding.md`).
 
 ```
 cd login-widget && npm install && npm run build
 ```
 
 **On Reed's .2 box `npm run build` fails**; from `login-widget/` run
-`node node_modules/vite/bin/vite.js build && node node_modules/vite/bin/vite.js build --config vite.nostr-tools.config.js && node node_modules/vite/bin/vite.js build --config vite.nostr-sign.config.js`.
+`node node_modules/vite/bin/vite.js build && node node_modules/vite/bin/vite.js build --config vite.nostr-tools.config.js && node node_modules/vite/bin/vite.js build --config vite.nostr-sign.config.js && node node_modules/vite/bin/vite.js build --config vite.spark.config.js`.
 **`login-widget/src/` edits change nothing until built.**
 
 Local dev: `wrangler pages dev .`
@@ -111,9 +114,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Thirty-seven test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-one test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all thirty-seven before a merge.
+all forty-one before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -162,7 +165,8 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 ## Conventions
 
 - **CSP meta tag on every page, one shared policy.** `img-src` allows `data:` and
-  `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon.
+  `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon and
+  Google's sign-in script (the Drive backup, `docs/onboarding.md`).
 - **Shared nav/footer are generated**: edit `partials/nav.html` /
   `partials/footer.html`, run `sync-partials.js`; never edit the copies between
   the markers. A new edge-rendered page needs an `EDGE_PAGES` entry. The nav
@@ -180,6 +184,10 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
   `test-head-routes.mjs` enforces both.
 - **CORS allowlists are exact-match `Set` lookups**, never `startsWith`.
 - **`isSafeUrl()` before any user-supplied URL** reaches `href`/`src`.
+- **An unexpected error offers "Report this"** (`reportButton` /
+  `reportButtonHtml` in `assets/js/bug-link.js`, `<ReportLink>` in the
+  widget); an expected outcome never does (`isReportable`). Reports are
+  public, so captured text goes through `scrubForReport` (`docs/architecture.md`).
 - **⚠️ `/api/data/*` upstream answers HTTP 200 for missing files**; the proxy
   checks content-type and parses JSON, and its paths are a strict allowlist.
 - **Internal identifiers keep LB's `lb` prefix** (`window.LBLogin`,

@@ -13,7 +13,7 @@ import LoginScreen from './LoginScreen.jsx'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition, EXIT_DURATION_MS } from '../lib/useModalTransition.js'
 
-export default function LoginModal({ onLogin, onClose }) {
+export default function LoginModal({ onLogin, onClose, onCreateAccount, onRestoreBackup }) {
   const { visible, requestClose } = useModalTransition(onClose)
 
   // Escape to close.
@@ -74,7 +74,7 @@ export default function LoginModal({ onLogin, onClose }) {
         {/* Cap to the viewport and scroll the content here so the close X
             (pinned to the card, above this) is always reachable on mobile. */}
         <div className="py-6 flex-1 min-h-0 overflow-y-auto">
-          <LoginScreen onLogin={handleLogin} embedded />
+          <LoginScreen onLogin={handleLogin} onCreateAccount={onCreateAccount} onRestoreBackup={onRestoreBackup} embedded />
         </div>
       </div>
     </div>

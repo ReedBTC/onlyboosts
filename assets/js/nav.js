@@ -4,6 +4,9 @@
    a top-of-page menu. */
 (function () {
   'use strict'
+  // The recent site log a bug report carries (bug-capture.js, 2026-11-29),
+  // first, so it sees as much of the page's life as it can.
+  try { import('/assets/js/bug-capture.js?v=ob-v347').catch(function () {}) } catch (e) {}
   document.addEventListener('click', function (e) {
     var open = document.querySelectorAll('details.nav-more[open]')
     for (var i = 0; i < open.length; i++) {
@@ -112,7 +115,7 @@
         return
       }
       var s = document.createElement('script')
-      s.src = '/assets/widgets/login-widget.js?v=ob-v322'
+      s.src = '/assets/widgets/login-widget.js?v=ob-v347'
       s.async = true
       s.onload = function () { Promise.resolve().then(resolve) }
       s.onerror = function () { window.__lbWidgetLoad = null; reject(new Error('widget load failed')) }
@@ -125,8 +128,13 @@
     var t = e.target && e.target.closest && e.target.closest('[data-lb-bug-trigger]')
     if (!t) return
     e.preventDefault()
+    // A "Report this" link beside an error (bug-link.js) carries the error
+    // and where it appeared; the footer's link carries nothing.
+    var ctx = t.hasAttribute('data-bug-msg')
+      ? { message: t.getAttribute('data-bug-msg') || '', where: t.getAttribute('data-bug-where') || '' }
+      : null
     ensureWidget().then(function () {
-      if (window.LBLogin && window.LBLogin.openBugReport) window.LBLogin.openBugReport()
+      if (window.LBLogin && window.LBLogin.openBugReport) window.LBLogin.openBugReport(ctx)
     }).catch(function (err) { console.error('[lb] bug-report widget load failed', err) })
   })
 
@@ -134,11 +142,11 @@
   // controller (assets/js/favorites-ui.js), and the menu is on every page, so
   // the controller is too. A dynamic import so a page with no hearts pays for
   // the module and no relay read; the stamper rewrites this URL like any other.
-  try { import('/assets/js/favorites-ui.js?v=ob-v322').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/favorites-ui.js?v=ob-v347').catch(function () {}) } catch (e) {}
   // The nav bar's search typeahead (2026-10-17), the same way: the field is
   // on every page and works as a plain form until this lands.
-  try { import('/assets/js/nav-search.js?v=ob-v322').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-search.js?v=ob-v347').catch(function () {}) } catch (e) {}
   // The section ribbons (2026-10-20): hover, close rules and the lists'
   // fetch. The caret opens a ribbon before this lands; it is a <details>.
-  try { import('/assets/js/nav-ribbons.js?v=ob-v322').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-ribbons.js?v=ob-v347').catch(function () {}) } catch (e) {}
 })()

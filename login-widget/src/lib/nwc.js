@@ -26,6 +26,7 @@ import {
 import { getNDK } from './ndk.js'
 import { withTimeout, scrubSecrets } from './utils.js'
 import { classifyLookup, classifyLookupError } from './paymentLookup.js'
+import { keysendSupportOf } from './walletCaps.js'
 
 // In-memory client + the npub it belongs to. Reset on logout or wrong
 // account. We hold the NWCClient instead of the URI so once it's open
@@ -33,6 +34,16 @@ import { classifyLookup, classifyLookupError } from './paymentLookup.js'
 let activeClient = null
 let activeOwnerNpub = null
 let activeWalletAlias = null  // optional, from getInfo()
+// The NIP-47 methods the wallet listed in get_info, or null when it listed
+// none. Read only through keysendSupportOf (walletCaps.js).
+let activeWalletMethods = null
+// ⚠️ BUMPED BY EVERY TEARDOWN (sign-out, disconnect). An unlock or a connect
+// that began before one must not finish into a session that no longer
+// exists. Reed, 2026-11-29: he signed out and his wallet stayed connected.
+// The page-load unlock waits seconds on the wallet's getBalance, and one still
+// waiting when he signed out finished afterwards and put its client back.
+// `scripts/test-wallet-signout.mjs` pins it.
+let generation = 0
 // True when this URI was pasted by a visitor with no Nostr identity.
 // ⚠️ Nothing was written to localStorage and nothing may be: the URI is a
 // bearer credential with a spend budget, and the at-rest scheme encrypts
@@ -69,6 +80,7 @@ export function getStatus() {
       ownerNpub: activeOwnerNpub,
       alias: activeWalletAlias || null,
       sessionOnly: activeSessionOnly,
+      keysend: keysendSupportOf(activeWalletMethods),
     }
   }
   const blob = loadEncrypted()
@@ -92,6 +104,23 @@ function closeActive() {
   if (!activeClient) return
   try { activeClient.close() } catch {}
   activeClient = null
+}
+
+/**
+ * Ask the connected wallet for an invoice it will receive, in sats. Used only
+ * to move a starter wallet's sats into this one (starterWallet.js#moveAll).
+ * Rejects when the connection does not grant make_invoice; the caller then
+ * offers a pasted Lightning address or invoice instead.
+ */
+export async function makeInvoice(sats, description) {
+  if (!activeClient) throw new Error('NWC not connected')
+  const tx = await withTimeout(
+    activeClient.makeInvoice({ amount: Math.floor(sats) * 1000, description: description || '' }),
+    20000,
+    'Your wallet did not answer with an invoice.',
+  )
+  if (!tx?.invoice) throw new Error('Your wallet did not return an invoice.')
+  return tx.invoice
 }
 
 /** The unwrapped client. Throws if not unlocked — call ensureReady() first. */
@@ -159,13 +188,15 @@ async function probe(nwcUri) {
     try { client.close() } catch {}
     throw e
   }
-  // Best-effort alias lookup (some wallets don't implement get_info).
+  // Best-effort alias and method list (some wallets don't implement get_info).
   let alias = null
+  let methods = null
   try {
     const info = await withTimeout(client.getInfo(), 6000, 'info-timeout')
     if (info && typeof info.alias === 'string') alias = info.alias
+    if (Array.isArray(info?.methods)) methods = info.methods
   } catch {}
-  return { client, alias }
+  return { client, alias, methods }
 }
 
 /**
@@ -183,7 +214,12 @@ export async function connect(nwcUri, currentUser) {
     throw new Error('That doesn\'t look like a NWC connection string. It should start with nostr+walletconnect://')
   }
 
-  const { client, alias } = await probe(nwcUri)
+  const gen = generation
+  const { client, alias, methods } = await probe(nwcUri)
+  if (gen !== generation) {
+    try { client.close() } catch {}
+    throw new Error('You signed out while the wallet was connecting.')
+  }
 
   // Session-only path: no Nostr identity, so no signer, so nothing to
   // encrypt the URI to. The client is live for this page and the URI
@@ -194,6 +230,7 @@ export async function connect(nwcUri, currentUser) {
     activeClient = client
     activeOwnerNpub = null
     activeWalletAlias = alias
+    activeWalletMethods = methods
     activeSessionOnly = true
     notify()
     return { alias, sessionOnly: true }
@@ -227,6 +264,10 @@ export async function connect(nwcUri, currentUser) {
     throw new Error('Couldn\'t secure your wallet connection. Check that your signer is responsive and try again.')
   }
 
+  if (gen !== generation) {
+    try { client.close() } catch {}
+    throw new Error('You signed out while the wallet was connecting.')
+  }
   const ownerNpub = currentUser.npub || nip19.npubEncode(currentUser.pubkey)
   saveEncrypted({ ciphertext, ownerNpub })
 
@@ -234,6 +275,7 @@ export async function connect(nwcUri, currentUser) {
   activeClient = client
   activeOwnerNpub = ownerNpub
   activeWalletAlias = alias
+  activeWalletMethods = methods
   activeSessionOnly = false
   notify()
   return { alias, sessionOnly: false }
@@ -252,6 +294,7 @@ export async function connect(nwcUri, currentUser) {
 export async function ensureReady(currentUser) {
   if (activeClient) return true
   if (!currentUser?.pubkey) return false
+  const gen = generation
 
   const blob = loadEncrypted()
   if (!blob) return false
@@ -301,6 +344,7 @@ export async function ensureReady(currentUser) {
     throw new Error('Couldn\'t unlock your wallet connection. Reconnect to keep boosting.')
   }
 
+  if (gen !== generation) return false
   const client = new NWCClient({ nostrWalletConnectUrl: nwcUri })
   // Verify the connection is still alive — wallet may have revoked the
   // budget, the relay may have rotated, etc. Cheap getBalance round-trip.
@@ -314,6 +358,11 @@ export async function ensureReady(currentUser) {
     throw new Error('Saved wallet connection is no longer reachable. Reconnect to keep boosting.')
   }
 
+  // Signed out (or disconnected) while the wallet answered: drop it.
+  if (gen !== generation) {
+    try { client.close() } catch {}
+    return false
+  }
   activeClient = client
   activeOwnerNpub = currentNpub
   activeSessionOnly = false
@@ -321,8 +370,10 @@ export async function ensureReady(currentUser) {
   try {
     const info = await withTimeout(client.getInfo(), 5000, 'info-timeout')
     activeWalletAlias = info?.alias || null
+    activeWalletMethods = Array.isArray(info?.methods) ? info.methods : null
   } catch {
     activeWalletAlias = null
+    activeWalletMethods = null
   }
   console.info('[lb-nwc] ensureReady: connected')
   notify()
@@ -337,6 +388,7 @@ export async function ensureReady(currentUser) {
  *  must not silently delete the saved wallet of whoever uses this browser
  *  signed in. Same shape as the shared-browser rules in webln.js. */
 export function disconnect() {
+  generation++
   if (activeClient) {
     try { activeClient.close() } catch {}
   }
@@ -344,6 +396,7 @@ export function disconnect() {
   activeClient = null
   activeOwnerNpub = null
   activeWalletAlias = null
+  activeWalletMethods = null
   activeSessionOnly = false
   if (!wasSessionOnly) clearEncrypted()
   notify()
@@ -354,12 +407,14 @@ export function disconnect() {
  * stored blob. Next login as the same npub will unlock it again.
  */
 export function lockOnLogout() {
+  generation++
   if (activeClient) {
     try { activeClient.close() } catch {}
   }
   activeClient = null
   activeOwnerNpub = null
   activeWalletAlias = null
+  activeWalletMethods = null
   activeSessionOnly = false
   notify()
 }

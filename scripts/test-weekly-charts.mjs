@@ -340,6 +340,40 @@ for (const [kind, html] of [['shows', showsCard], ['artists', artistsCard]]) {
     assert.deepEqual(triplets(html), expect.map(triplet))
   })
 }
+console.log('\nThe /charts figure line (2026-11-29):')
+{
+  const cb = await import('../assets/js/chart-board.js')
+  const row = { guid: 'g', title: 'A Show', boost_count: 19, total_sats: 65432, booster_count: 1, r_sats: 1, r_boosts: 2, r_boosters: 1, peers_sats: 1, peers_boosts: 2, peers_boosters: 1, rank: 1, tied: false, top_ep_guid: 'e', top_ep_title: 'Ep' }
+  check('tightFigure: whole under 1,000, two figures under ten of a unit, whole units above', () => {
+    const got = [0, 999, 1000, 1234, 9949, 9950, 15432, 123456, 999499, 999500, 1500000, 12345678].map(cb.tightFigure)
+    assert.deepEqual(got, ['0', '999', '1k', '1.2k', '9.9k', '10k', '15k', '123k', '999k', '1M', '1.5M', '12M'])
+  })
+  check('figures: true adds the line in sats, boosts, boosters order, each iconed, the exact count in its tooltip', () => {
+    const h = cb.weekRowHtml('shows', row, { figures: true })
+    const line = h.slice(h.indexOf('<span class="cb-figs">'))
+    assert.ok(h.includes('<span class="cb-stand"><span class="cb-ranks"'), 'the triplet heads the column')
+    assert.deepEqual([...line.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), ['65,432 sats', '19 boosts', '1 booster'])
+    assert.deepEqual([...line.matchAll(/<\/svg>([^<]+)</g)].map((m) => m[1]), ['65k', '19', '1'])
+    assert.equal((line.match(/class="rt-ico"/g) || []).length, 3)
+  })
+  check('without the flag, and on a card, the row is the triplet alone', () => {
+    const plain = cb.weekRowHtml('shows', row)
+    assert.ok(!plain.includes('cb-figs') && !plain.includes('cb-stand'))
+    assert.ok(!cb.weekRowHtml('shows', row, { card: true, figures: true }).includes('cb-figs'))
+    assert.ok(!showsCard.includes('cb-figs'), 'the share card is unchanged')
+  })
+  check('only charts-block.js asks for the figures', () => {
+    assert.ok(readFileSync(join(ROOT, 'assets/js/charts-block.js'), 'utf8').includes('weekRowHtml(kind, r, { figures: true })'))
+    assert.ok(!/weekRowHtml\([^)]*figures/.test(readFileSync(join(ROOT, 'functions/_shared/year-page.js'), 'utf8')), '/charts/<year> prints none')
+    assert.ok(!readFileSync(join(ROOT, 'assets/js/hpw-board.js'), 'utf8').includes('cb-figs'), 'the #40HPW boards print none')
+  })
+  check('the /charts head links the year in the nav\'s gold, star and New pill', () => {
+    const page = readFileSync(join(ROOT, 'charts.html'), 'utf8')
+    assert.ok(page.includes('<a class="nav-2026 page-head-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>'))
+    assert.ok(!page.includes('The Top 33 of 2026'))
+    assert.ok(readFileSync(join(ROOT, 'assets/css/nav.css'), 'utf8').includes('.page-head-sub a.page-head-2026 {'))
+  })
+}
 check('the column head says these are ranks, and links the formula', () => {
   assert.ok(showsCard.includes('rank in sats/boosts/boosters'))
   const head = showsCard.slice(showsCard.indexOf('cb-colhead'), showsCard.indexOf('<ol'))

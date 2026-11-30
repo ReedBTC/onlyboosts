@@ -514,7 +514,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com;
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -569,20 +569,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v322" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v347" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v322" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v347" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}">
 
@@ -711,6 +711,13 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
               <summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
               <div class="nav-explore-sub">
                 <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+                <span class="nav-explore-label">Full Charts</span>
+                <a href="/podcasts/shows">Top Podcasts</a>
+                <a href="/podcasts/episodes">Top Episodes</a>
+                <a href="/music/artists">Top Artists</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/songs">Top Songs</a>
+                <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
@@ -752,6 +759,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
             <a href="/podcasts/episodes?range=1y">Top Episodes This Year</a>
             <a href="/discover/new-shows">New and Noteworthy</a>
             <a href="/discover/movers">Podcast Movers</a>
@@ -761,7 +769,6 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
             <a href="/#rail-follows">Top Podcasts From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Podcast This Week</span>
@@ -784,12 +791,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
             <span class="nav-ribbon-eyebrow">#1 Album This Month</span>
@@ -826,7 +833,10 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
       </details>
       <!-- The Charts ribbon (Reed, 2026-11-21): the weekly boards and the
            year's, one gesture from anywhere. Top Songs This Week first, the
-           board the podcast counts down. -->
+           board the podcast counts down. ⚠️ THE FULL CHARTS ARE NAMED HERE,
+           ALL FIVE, ABOVE THE WEEKLY ONES (Reed, 2026-11-29: he could not
+           find them; the two "See the Full … Charts" lines at the foot of
+           the columns were not enough). -->
       <details class="nav-ribbon" data-ribbon="charts">
         <summary><a href="/charts">Charts</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
         <div class="nav-ribbon-panel">
@@ -841,12 +851,17 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Charts</h4>
             <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+            <span class="nav-ribbon-group">Full Charts</span>
+            <a href="/podcasts/shows">Top Podcasts</a>
+            <a href="/podcasts/episodes">Top Episodes</a>
+            <a href="/music/artists">Top Artists</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/songs">Top Songs</a>
+            <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/charts#hpw">#40HPW Weekly Chart</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="songs-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Song This Week</span>
@@ -981,7 +996,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
       <ul>
         <li><a href="/about">ℹ️ About</a></li>
         <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
-        <li><a href="#" data-lb-bug-trigger">🐞 Report a bug</a></li>
+        <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
       </ul>
     </div>
 
@@ -1000,12 +1015,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v322" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v322" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v347" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v347" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v322"></script>
-<script src="/assets/js/sw-register.js?v=ob-v322" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v347"></script>
+<script src="/assets/js/sw-register.js?v=ob-v347" defer></script>
 </body>
 </html>`;
 }
@@ -1565,10 +1580,10 @@ function notFound(guid) {
   <meta name="robots" content="noindex" />
   <title>Show not found — OnlyBoosts</title>
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v322" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v347" />
 </head>
 <body>
 <section class="page-header">
@@ -1587,7 +1602,7 @@ function notFound(guid) {
     </div>
   </div>
 </main>
-<script src="/assets/js/sw-register.js?v=ob-v322" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v347" defer></script>
 </body>
 </html>`;
   return new Response(html, {

@@ -11,11 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain } from './cover-art.js?v=ob-v322'
-import { rankLabel } from './rank.js?v=ob-v322'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v322'
-import { boosterPageHref } from './booster-link.js?v=ob-v322'
-import { languageName } from './lang-name.js?v=ob-v322'
+import { coverChain } from './cover-art.js?v=ob-v347'
+import { rankLabel } from './rank.js?v=ob-v347'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v347'
+import { boosterPageHref } from './booster-link.js?v=ob-v347'
+import { languageName } from './lang-name.js?v=ob-v347'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v347'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -286,4 +287,78 @@ export function langRailHtml(n, lang, rows) {
   return `<div class="rail-head"><h2 id="rail-lang-${Number(n)}" data-lang="${esc(lang)}"><a href="${esc(href)}">${esc(langRailTitle(lang))}</a></h2>` +
     `<a class="rail-more" href="${esc(href)}">View the chart →</a></div>` +
     `<div class="rail-track">${railListHtml(rows.map(showTile), { empty: `No ${languageName(lang)}-language podcasts boosted this year.` })}</div>`
+}
+
+/* ── THE HEAD OF THE HOMEPAGE: THREE SLOTS, EACH THIS WEEK'S CHART OR LAST
+ * WEEK'S FINAL ONE (Reed's call, 2026-11-29). From 2026-11-23 the page
+ * opened on the last 7 days' podcasts and songs above the three weekly
+ * charts, and the first four rails mostly repeated each other; the last 7
+ * days were there because on a Monday morning the Pacific week has two rows
+ * or none. Now each slot is a weekly board, the same one /charts shows:
+ * LAST WEEK'S FINAL CHART until TUESDAY 08:00 US EASTERN (05:00 Pacific),
+ * for the visitor who comes to see where the week landed, then THIS WEEK'S,
+ * however full. ⚠️ ONE FIXED TIME FOR ALL THREE, NOT A ROW COUNT: Reed's
+ * call the same day, after a ten-row guard held a thin week's song and
+ * artist slots on last week's until Thursday ("I just want it to be
+ * consistent"). 29 hours after the Pacific Monday is that moment in every
+ * week: Eastern and Pacific change their clocks on the same Sundays, so
+ * neither Monday nor Tuesday ever spans a change. The heading says which
+ * week a slot shows. The marker pair wraps the heading, as the language
+ * slots' does, and `data-window` on the h2 is the mode the browser's rank
+ * explainer reads. No clock is read here: the caller passes `nowSec`. ── */
+export const WEEK_RAIL_MIN = 10   // the tiles a slot shows
+export const WEEK_FLIP_SEC = 29 * 3600   // Tuesday 05:00 Pacific, 08:00 Eastern
+export const WEEK_RAILS = {
+  'chart-shows': { kind: 'shows', noun: 'Podcast', plural: 'podcasts', hash: '#podcasts', tile: showTile },
+  'chart-songs': { kind: 'songs', noun: 'Song', plural: 'songs', hash: '#songs', tile: chartSongTile },
+  'chart-artists': { kind: 'artists', noun: 'Artist', plural: 'artists', hash: '#artists', tile: artistTile },
+}
+/** 'final' (last week's board) from the Pacific Monday until Tuesday
+ *  08:00 Eastern; 'chart' (this week's) after that. */
+export function weekRailMode(nowSec) {
+  const t = Number(nowSec)
+  return t - pacificWeekStart(t) < WEEK_FLIP_SEC ? 'final' : 'chart'
+}
+export function weekRailTitle(key, mode) {
+  const n = WEEK_RAILS[key].noun
+  return mode === 'chart' ? `OnlyBoosts Weekly ${n} Chart` : `Last Week's ${n} Chart`
+}
+export function weekRailEyebrow(key, mode) {
+  return `#1 ${WEEK_RAILS[key].noun} ${mode === 'chart' ? 'This Week' : 'Last Week'}`
+}
+/* "Nov 23 to Nov 29, 2026", chart-board.js's weekSpan restated (that module
+   imports this one). en-US in UTC: a Pacific Monday's UTC date is the same
+   day, Pacific being behind UTC; `+ 6 days` is Sunday under either offset. */
+function weekSpanOf(ws) {
+  const opts = { month: 'short', day: 'numeric', timeZone: 'UTC' }
+  const end = Number(ws) + 6 * 86400
+  const a = new Date(Number(ws) * 1000).toLocaleDateString('en-US', opts)
+  const b = new Date(end * 1000).toLocaleDateString('en-US', opts)
+  return `${a} to ${b}, ${new Date(end * 1000).toLocaleDateString('en-US', { year: 'numeric', timeZone: 'UTC' })}`
+}
+/** One slot, head and track, from the board for the week `weekStart`. */
+export function weekRailHtml(key, mode, rows, weekStart) {
+  const r = WEEK_RAILS[key]
+  const href = `/charts${r.hash}`
+  const more = `<a class="rail-more" href="${esc(href)}">See the weekly charts →</a>`
+  const head = `<div class="rail-head"><h2 id="rail-${esc(key)}" data-window="${esc(mode)}"><a href="${esc(href)}">${esc(weekRailTitle(key, mode))}</a></h2>` +
+    (mode === 'chart' || !weekStart ? more : `<span class="rail-sub">Final, ${esc(weekSpanOf(weekStart))} · ${more}</span>`) + `</div>`
+  const empty = mode === 'chart' ? `No ${r.plural} boosted yet this week.` : `No ${r.plural} were boosted last week.`
+  return head + `<div class="rail-track">${railListHtml((rows || []).slice(0, WEEK_RAIL_MIN).map(r.tile), { empty })}</div>`
+}
+
+/* ── THE #40HPW RAIL FOLLOWS THE SAME CLOCK (Reed's call, 2026-11-29): last
+ * week's final board until Tuesday 08:00 Eastern (`weekRailMode`), this
+ * week's after. Its marker pair wraps the heading and the note too, since
+ * both name the week. `members` are the hours endpoint's rows. ── */
+export function hpwRailHtml(mode, members, goalHours, weekStart) {
+  const final = mode === 'final'
+  const href = '/charts#hpw'
+  const more = `<a class="rail-more" href="${href}">The boards and the rules →</a>`
+  const title = final ? 'Last Week&#39;s #40HPW Challenge' : 'Nostr Gang #40HPW Challenge'
+  const head = `<div class="rail-head"><h2 id="rail-hpw-week" data-window="${final ? 'final' : 'chart'}"><a href="${href}">${title}</a></h2>` +
+    (final && weekStart ? `<span class="rail-sub">Final, ${esc(weekSpanOf(weekStart))} · ${more}</span>` : more) + `</div>`
+  const note = `<p class="rail-note">Share boosts for 40 hours of podcasts in a week. ${final ? 'Last week&#39;s final count' : 'This week so far'}, hours of podcasts boosted and the episodes that counted:</p>`
+  const tiles = (members || []).slice(0, WEEK_RAIL_MIN).map((m, i) => memberTile(m, i, goalHours))
+  return head + note + `<div class="rail-track">${railListHtml(tiles, { empty: final ? 'No qualifying boosts last week.' : 'No qualifying boosts yet this week.' })}</div>`
 }

@@ -43,6 +43,9 @@ const TARGETS = [
   // Not in flight, but mounted inside the same root with a typed message and
   // an amount behind it: a crash here loses the form.
   ['login-widget/src/components/GifPicker.jsx', 'export default function GifPicker'],
+  // Not in flight either, but it saves a key and publishes a profile from a
+  // press: a crash between the two leaves the account half made on screen.
+  ['login-widget/src/components/OnboardingModal.jsx', 'export default function OnboardingModal'],
 ]
 
 let passed = 0

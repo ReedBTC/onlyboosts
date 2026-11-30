@@ -348,7 +348,12 @@ Top 10s on the chart rule, and the **Members 40 HPW board** — each beside a
   column's bare position belongs to the visible list. Without both cues a
   triplet like `8/8/7` reads as counts. A component `T` is computed over the
   whole week's corpus — the `peers_*` window counts in `weeklyChart` — never
-  over the visible ten.
+  over the visible ten. **Since 2026-11-29 (Reed's ask) the `/charts`
+  boards add the raw figures back as one small line under the triplet**
+  (`weekRowHtml(kind, r, { figures: true })`, passed by `charts-block.js`
+  alone): sats, boosts and boosters behind the rails' three icons, rounded
+  by `tightFigure` ("1.2k", "15k", "123k"), the exact count in each
+  tooltip. The share cards, `/charts/<year>` and the #40HPW boards print none.
 - **The Members pair ranks by HOURS, not the chart rule.** Its left board is
   `hoursBoard` rendered through `hpw-board.js`'s own `boardHtml`, identical
   to the tab's weekly 40 HPW board by construction; `hpwWeeksAtNumberOne`

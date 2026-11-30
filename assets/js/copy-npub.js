@@ -33,10 +33,15 @@ export async function copyText(text) {
   } catch { return false }
 }
 
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v347'
+
 let toastTimer = null
 
-/** Transient centred toast. One element, reused. */
-export function showToast(msg, isError = false) {
+/** Transient centred toast. One element, reused. An error the site did
+ *  not expect carries a low-profile "Report this" (bug-link.js,
+ *  2026-11-29) and stays up longer, held while the link is pointed at or
+ *  focused; `where` names the surface for the report. */
+export function showToast(msg, isError = false, { where = '' } = {}) {
   let t = document.querySelector('.pcast-toast')
   if (!t) {
     t = document.createElement('div')
@@ -46,10 +51,19 @@ export function showToast(msg, isError = false) {
     document.body.appendChild(t)
   }
   t.textContent = msg
+  const hide = () => t.classList.remove('is-visible')
+  const report = isError ? reportButton(msg, where || location.pathname) : null
+  if (report) {
+    t.append(' ', report)
+    report.addEventListener('click', hide)
+    report.addEventListener('pointerenter', () => clearTimeout(toastTimer))
+    report.addEventListener('focus', () => clearTimeout(toastTimer))
+    report.addEventListener('pointerleave', () => { clearTimeout(toastTimer); toastTimer = setTimeout(hide, 2000) })
+  }
   t.classList.toggle('is-error', !!isError)
   t.classList.add('is-visible')
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => t.classList.remove('is-visible'), 2200)
+  toastTimer = setTimeout(hide, report ? 6000 : 2200)
 }
 
 /** Copy an npub, reporting success or failure through the toast. */

@@ -44,6 +44,7 @@ import { _isCleanDeclineForTests as isCleanDecline } from '../login-widget/src/l
 // codes moved here out of externalBoost.js, so this is the reader that
 // `payInvoiceVerified` (the live zap path) and `payAllLegs` actually see.
 import { isCleanPaymentDecline } from '../login-widget/src/lib/utils.js'
+import { keysendSupportOf } from '../login-widget/src/lib/walletCaps.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -522,6 +523,32 @@ try {
     assert.equal(isCleanDecline('Payment rejected by user'), true)
     assert.equal(isCleanDecline('no route'), true)
     assert.equal(isCleanDecline('method not found'), true, 'keysend capability')
+  })
+
+  // ── Said before Send (2026-11-28) ─────────────────────────────────────
+  // A wallet that has SAID it cannot keysend is the only one the boost modal
+  // warns about: a wallet that said nothing still attempts the keysend.
+  await ok('keysend support is a tri-state, and only an explicit list says no', () => {
+    assert.equal(keysendSupportOf(['pay_invoice', 'get_balance', 'pay_keysend']), 'yes')
+    assert.equal(keysendSupportOf(['pay_invoice', 'get_balance', 'make_invoice']), 'no')
+    assert.equal(keysendSupportOf([]), 'unknown', 'an empty list is silence, not a no')
+    assert.equal(keysendSupportOf(undefined), 'unknown')
+    assert.equal(keysendSupportOf(null), 'unknown')
+  })
+
+  await ok('the boost modal names the node splits before Send, from an explicit no only', () => {
+    const src = readFileSync(join(ROOT, 'login-widget/src/components/ExternalBoostModal.jsx'), 'utf8')
+    assert.match(src, /walletStatus\.connected && walletStatus\.keysend === 'no'/)
+    assert.match(src, /r\?\.type === 'node'/)
+    const note = src.indexOf('{unreachableLegs.length > 0 && (')
+    assert.ok(note > 0 && note < src.indexOf('<button onClick={handleBoost}'), 'the note sits above the Boost button')
+    const wallet = readFileSync(join(ROOT, 'login-widget/src/lib/wallet.js'), 'utf8')
+    assert.doesNotMatch(wallet, /keysend: [^\n]*'yes'/, 'WebLN never claims yes: Alby defines keysend whatever the account can do')
+  })
+
+  await ok('no shipped copy names Mutiny, which shut down in 2024', () => {
+    const bundle = readFileSync(join(ROOT, 'assets/widgets/login-widget.js'), 'utf8')
+    assert.doesNotMatch(bundle, /Mutiny/)
   })
 
   console.log(`\n${passed} assertions passed.`)

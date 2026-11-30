@@ -338,6 +338,25 @@ indexed Nostr boost; nothing about a visitor is stored.
   edge-rendered from the rails' own rows. The description is the subject's
   own (`podcasts.description`, `episodes.description`, `publishers.description`,
   `profiles.about`), cut to about 220 characters. No editorial picks.
+- **The head of the page** (2026-11-29, Reed's call): three slots, the
+  weekly Podcast, Song and Artist boards of `/charts` (the Pacific week).
+  Until **Tuesday 08:00 US Eastern** (05:00 Pacific, `WEEK_FLIP_SEC`, 29
+  hours after the Pacific Monday in every week) all three show LAST WEEK'S
+  FINAL board ("Last Week's Podcast Chart", "Final, Nov 23 to Nov 29,
+  2026"), for the visitor who comes to see where the week landed; from then
+  this week's, however full (`weekRailMode` in `assets/js/rail-tile.js`).
+  `/charts` opens each board on the same week. Reed chose a fixed time over
+  a ten-row guard the same day: the guard kept a thin week's song and
+  artist slots on last week's until Thursday, and he wants one consistent
+  moment, expecting more boosts, especially on songs. Measured 2026-11-29
+  over the four weeks from 2026-10-26 (rows on the live board,
+  shows/songs/artists): at Tuesday 08:00 Eastern 17-23/3-12/3-11; full
+  weeks 48-50/20-48/12-28. So on today's numbers the song and artist rails
+  open the week with three to twelve tiles. From 2026-11-23 to 2026-11-29
+  the head was the last 7 days' podcasts and songs above all three weekly
+  charts. The podcast and song slots lead a hero slide; the artist slot
+  does not. The #40HPW rail under them, and the `/charts#hpw` weekly
+  board, keep the same clock (Reed, 2026-11-29).
 - **The chart rails** (Top Podcasts This Week, Top Albums This Month, and since
   2026-10-22 the window rails at the foot: Episodes, Songs, Albums and Shows
   over the week, the month and the year, the two already at the head not

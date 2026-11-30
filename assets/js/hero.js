@@ -26,11 +26,11 @@
  * episode or song), which read the show off the slide's own data attributes
  * exactly as they read a card's. Those attribute names are their contract.
  */
-import { coverChain } from './cover-art.js?v=ob-v322'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v322'
-import { boosterPageHref } from './booster-link.js?v=ob-v322'
-import { episodeBoostLink } from './episode-link.js?v=ob-v322'
-import { statsLine, rankTripletHtml } from './rail-tile.js?v=ob-v322'
+import { coverChain } from './cover-art.js?v=ob-v347'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v347'
+import { boosterPageHref } from './booster-link.js?v=ob-v347'
+import { episodeBoostLink } from './episode-link.js?v=ob-v347'
+import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v347'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -42,10 +42,9 @@ function attr(name, v) { return v ? ` ${name}="${esc(v)}"` : '' }
 /** The eyebrow over each slide: the rail's rule in five words. Keyed by the
  *  rail so the edge and the browser print the same line for the same rail. */
 export const EYEBROWS = {
-  'shows-week': '#1 Podcast of the Last Week',
-  'songs-week': '#1 Song of the Last Week',
   'albums-month': '#1 Album This Month',
   'hpw-week': 'Leading the #40HPW Challenge This Week',
+  'hpw-final': 'Top of the #40HPW Challenge Last Week',
   'episodes-year': '#1 Episode This Year',
   'songs-year': '#1 Song This Year',
   'artists-week': '#1 Artist This Week',
@@ -95,6 +94,18 @@ export function episodeSlide(key, r, { eyebrow = EYEBROWS[key] } = {}) {
   }
 }
 
+/** A head slot's slide (2026-11-29): the podcast and song slots lead one,
+ *  this week's #1 or last week's, the artist slot none, as the weekly artist
+ *  rail never did. The rows are the weekly board's either way; a song is
+ *  mapped to the episodes endpoint's record, as chartSongTile maps it. */
+export function weekSlide(key, mode, r) {
+  if (!r || (key !== 'chart-shows' && key !== 'chart-songs')) return null
+  const eyebrow = weekRailEyebrow(key, mode)
+  if (key === 'chart-shows') return showSlide(key, r, { medium: 'podcast', eyebrow })
+  return episodeSlide(key, { ...r, img: r.image || r.p_image, boosters: r.booster_count, sats: r.total_sats,
+    show: { title: r.p_title, img: r.p_image, art2: r.artwork, medium: 'music', guid: r.feed_guid, feed: r.feed_url } }, { eyebrow })
+}
+
 /** An artist row (the weekly artists chart). No boost: the tier has no
  *  boost button anywhere (PI cannot resolve most publisher feeds). */
 export function artistSlide(key, r, { eyebrow = EYEBROWS[key] } = {}) {
@@ -108,7 +119,7 @@ export function artistSlide(key, r, { eyebrow = EYEBROWS[key] } = {}) {
 }
 
 /** A #40HPW member (the hours endpoint's member shape): a person, round. */
-export function memberSlide(key, m, goalHours = 40, { eyebrow = EYEBROWS[key] } = {}) {
+export function memberSlide(key, m, goalHours = 40, { eyebrow = EYEBROWS[key], when = 'this week' } = {}) {
   const h = Number(m.seconds) / 3600
   const eps = Number(m.episodes) || 0
   return {
@@ -116,7 +127,7 @@ export function memberSlide(key, m, goalHours = 40, { eyebrow = EYEBROWS[key] } 
     href: boosterPageHref(m.npub, m.pk),
     img: m.pic, art2: null, glyph: '👤', person: true, gold: h >= goalHours,
     ranks: null,
-    line: `${h.toFixed(1)} hours of podcasts boosted this week · ${eps} episode${eps === 1 ? '' : 's'}`,
+    line: `${h.toFixed(1)} hours of podcasts boosted ${when} · ${eps} episode${eps === 1 ? '' : 's'}`,
     from: null, cta: 'Open the profile', boost: null,
   }
 }

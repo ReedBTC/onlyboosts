@@ -59,6 +59,7 @@ import ConfirmLeaveOverlay from './ConfirmLeaveOverlay.jsx'
 import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
 import { createMentionMap, insertMention, mentionedPubkeys, emoticonAt } from '../../../assets/js/mention-search.js'
+import ReportLink from './ReportLink.jsx'
 
 // ⚠️ WHAT A BOOST IS "FROM" WHEN NOBODY TYPED ANYTHING. It fills the
 // boostagram's `sender_name` only — the field a podcaster's Helipad prints —
@@ -736,6 +737,19 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
 
   const [walletStatus, setWalletStatus] = useState(() => wallet.getStatus())
   useEffect(() => wallet.onChange(setWalletStatus), [])
+
+  // ⚠️ SAID BEFORE SEND, NOT DISCOVERED AFTER (Reed, 2026-11-28). A wallet
+  // that has said it cannot keysend cannot pay a split addressed to a node,
+  // and on the top 40 podcasts that is 58% of a boost by sats (17 of 39 pay
+  // nodes only; measured 2026-11-28, docs/money-paths.md). Only an explicit
+  // 'no' counts: a wallet that said nothing still attempts the keysend.
+  // Nothing about the payment changes; this is what the reader sees first.
+  const unreachableLegs = walletStatus.connected && walletStatus.keysend === 'no'
+    ? recipients.filter((r) => r?.type === 'node')
+    : []
+  const unreachableShare = totalWeight > 0
+    ? unreachableLegs.reduce((a, r) => a + (Number(r.splitWeight) || 0), 0) / totalWeight
+    : 0
 
   const guardedClose = () => {
     if (progressActive) setConfirmLeave(true)
@@ -1811,7 +1825,9 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       {!signedIn && onRequestSignIn && (
                         <>
                           <span className="self-center text-[10px] uppercase tracking-wider text-[var(--muted,#5a7488)] shrink-0" aria-hidden="true">or</span>
-                          <LoginButton variant="checkout" onClick={onRequestSignIn} className="shrink-0" />
+                          {/* The typed name travels with the press, so a newcomer who
+                              goes on to create an account starts with it filled in. */}
+                          <LoginButton variant="checkout" onClick={() => onRequestSignIn({ suggestedName: typedName })} className="shrink-0" />
                         </>
                       )}
                     </div>
@@ -1886,7 +1902,15 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                   </span>
                 </label>
 
-                {error && <p className="text-xs text-[var(--danger,#b3261e)]">{error}</p>}
+                {unreachableLegs.length > 0 && (
+                  <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] px-3 py-2">
+                    {unreachableLegs.length === recipients.length
+                      ? 'Your wallet can\u2019t pay these splits: they all go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. Nothing would be sent.'
+                      : `Your wallet can\u2019t pay ${unreachableLegs.length} of ${recipients.length} splits (${unreachableShare >= 0.995 ? 99 : Math.max(1, Math.round(unreachableShare * 100))}% of this boost): they go to node addresses, which need a wallet that can keysend, such as your own node or Alby Hub. The rest will be sent.`}
+                  </p>
+                )}
+
+                {error && <p className="text-xs text-[var(--danger,#b3261e)]">{error}<ReportLink message={error} where="Boost" /></p>}
 
                 <button onClick={handleBoost}
                   className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-sm font-medium text-white transition-colors">
@@ -2099,7 +2123,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                             why the offer is another attempt at the note rather
                             than anything that looks like unwinding a payment. */}
                         {shareState === 'error' && shareError && (
-                          <p className="text-[11px] text-[var(--danger,#b3261e)] leading-snug">{shareError}</p>
+                          <p className="text-[11px] text-[var(--danger,#b3261e)] leading-snug">{shareError}<ReportLink message={shareError} where="Boost note" /></p>
                         )}
                         <button onClick={handleShare} disabled={shareState === 'signing'}
                           className="w-full py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:bg-[var(--modal-inset,#e6f1f9)] disabled:text-[var(--muted,#5a7488)] text-xs font-medium text-white transition-colors">

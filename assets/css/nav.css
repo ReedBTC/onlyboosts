@@ -161,10 +161,16 @@ details.nav-ribbon { position: static; }
 }
 .nav-ribbon-discover a:hover { color: var(--brand-dd); }
 :root[data-theme="dark"] .nav-ribbon-discover a:hover { color: var(--brand-d); }
-/* The ribbons' way to the full charts (2026-11-22): the Discover column's
-   last line, set apart by a hairline and the accent. */
-.nav-ribbon-discover a.nav-full { margin-top: 0.35rem; padding-top: 0.45rem; border-top: 1px solid var(--border); font-weight: 700; color: var(--brand-dd); }
-.nav-ribbon-discover a.nav-full + a.nav-full { margin-top: 0; padding-top: 0.2rem; border-top: 0; }
+/* The ribbons' way to the full charts: the Discover column's FIRST line
+   since 2026-11-29 (its last from 2026-11-22, where Reed could not find
+   it), set apart by a hairline under it and the accent. */
+.nav-ribbon-discover a.nav-full { margin-bottom: 0.35rem; padding-bottom: 0.45rem; border-bottom: 1px solid var(--border); font-weight: 700; color: var(--brand-dd); }
+/* The Charts ribbon's two groups (2026-11-29), Full Charts and Weekly
+   Charts: the column heading's small capitals, a hairline above. */
+.nav-ribbon-group {
+  display: block; margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--border);
+  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
 :root[data-theme="dark"] .nav-ribbon-discover a.nav-full { color: var(--brand-d); }
 .nav-ribbon-discover a.nav-full:hover { text-decoration: underline; }
 /* The year's charts, dressed for the year's end (Reed, 2026-11-22): gold
@@ -192,6 +198,14 @@ details.nav-ribbon { position: static; }
   box-shadow: 0 0 0 1px rgba(198,150,32,0.35), 0 0 10px rgba(246,211,107,0.35);
 }
 .nav-ribbon-discover a.nav-2026:hover .nav-2026-text, .nav-explore-sub a.nav-2026:hover .nav-2026-text { text-decoration: underline; text-decoration-color: var(--g1); }
+/* The same link at the end of the /charts head's sub-line (Reed's ask,
+   2026-11-29: the gold, the star and the New pill, so the year's page is
+   seen from the weekly one). Inline, so it wraps as one piece. */
+.page-head-sub a.page-head-2026 {
+  display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700;
+  text-decoration: none; vertical-align: baseline; white-space: nowrap;
+}
+.page-head-sub a.page-head-2026:hover .nav-2026-text { text-decoration: underline; text-decoration-color: var(--g1); }
 @keyframes nav-2026-shimmer { 0%, 35% { background-position: 100% 0; } 75%, 100% { background-position: 0 0; } }
 @keyframes nav-2026-twinkle { 0%, 100% { opacity: 1; transform: scale(1) rotate(0); } 50% { opacity: 0.55; transform: scale(0.75) rotate(20deg); } }
 @media (prefers-reduced-motion: reduce) {
@@ -408,6 +422,12 @@ details.nav-ribbon { position: static; }
    2026-11-22: "I just want it to say somewhere so people know there is a
    full chart"), first in the list there, the ribbons' accent. */
 .nav-explore-sub a.nav-full { font-weight: 700; color: #4fd1ff; }
+/* The overlay's Charts accordion names its two groups (2026-11-29), as the
+   ribbon does. */
+.nav-explore-sub .nav-explore-label {
+  display: block; margin: 0.5rem 0 0.15rem; font-size: 0.68rem; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.55);
+}
 .nav-explore-group a.nav-full span { width: auto; }
 .nav-explore-group a.nav-2026 .nav-2026-text { flex-shrink: 1; min-width: 0; }
 .nav-explore-group a:hover { color: var(--brand); }

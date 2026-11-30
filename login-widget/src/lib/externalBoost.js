@@ -170,7 +170,8 @@ const KEYSEND_UNSUPPORTED_RE = /not_implemented|not implemented|unsupported|meth
 function friendlyError(msg) {
   const s = String(msg || '')
   if (KEYSEND_UNSUPPORTED_RE.test(s)) {
-    return 'Your wallet doesn\'t support keysend payments. Try connecting Alby or Mutiny.'
+    // Mutiny named here until 2026-11-28; it shut down in 2024.
+    return 'Your wallet can\'t pay node addresses (keysend). Your own node, or Alby Hub, can.'
   }
   if (/rejected|denied|declined/i.test(s)) return 'Payment declined in your wallet.'
   if (/insufficient|not enough|no funds|balance too low/i.test(s)) return 'Not enough balance in your wallet.'
@@ -646,6 +647,13 @@ async function payKeysendLeg(leg, ctx, update, timer, upgraded) {
 
   update({ status: STATUS.PAYING, startedAt: Date.now() })
   try {
+    // ⚠️ THE STARTER WALLET IS SPARK AND CANNOT KEYSEND. Refused here, before
+    // anything is sent, with a message the capability test reads as clean, so
+    // the leg is FAILED and never falls through to the WebLN branch below
+    // (which would pay it from a browser extension the member did not choose).
+    if (ctx.kind === 'spark') {
+      throw new Error('Your starter wallet can\'t pay node addresses: keysend is unsupported.')
+    }
     if (ctx.kind === 'nwc') {
       const client = nwc.getClient()
       // ⚠️ THE PAYMENT HASH IS KNOWN BEFORE THE WALLET IS ASKED, because the

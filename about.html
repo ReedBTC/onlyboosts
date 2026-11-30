@@ -9,7 +9,7 @@
        happens in lockstep. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com;
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -51,12 +51,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v322" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v347" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v322" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v322" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v347" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v347" />
 </head>
 <body>
 
@@ -185,6 +185,13 @@
               <summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
               <div class="nav-explore-sub">
                 <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+                <span class="nav-explore-label">Full Charts</span>
+                <a href="/podcasts/shows">Top Podcasts</a>
+                <a href="/podcasts/episodes">Top Episodes</a>
+                <a href="/music/artists">Top Artists</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/songs">Top Songs</a>
+                <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
@@ -226,6 +233,7 @@
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
             <a href="/podcasts/episodes?range=1y">Top Episodes This Year</a>
             <a href="/discover/new-shows">New and Noteworthy</a>
             <a href="/discover/movers">Podcast Movers</a>
@@ -235,7 +243,6 @@
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
             <a href="/#rail-follows">Top Podcasts From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Podcast This Week</span>
@@ -258,12 +265,12 @@
           </div>
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Discover</h4>
+            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
             <span class="nav-ribbon-eyebrow">#1 Album This Month</span>
@@ -300,7 +307,10 @@
       </details>
       <!-- The Charts ribbon (Reed, 2026-11-21): the weekly boards and the
            year's, one gesture from anywhere. Top Songs This Week first, the
-           board the podcast counts down. -->
+           board the podcast counts down. ⚠️ THE FULL CHARTS ARE NAMED HERE,
+           ALL FIVE, ABOVE THE WEEKLY ONES (Reed, 2026-11-29: he could not
+           find them; the two "See the Full … Charts" lines at the foot of
+           the columns were not enough). -->
       <details class="nav-ribbon" data-ribbon="charts">
         <summary><a href="/charts">Charts</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
         <div class="nav-ribbon-panel">
@@ -315,12 +325,17 @@
           <div class="nav-ribbon-col nav-ribbon-discover">
             <h4>Charts</h4>
             <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+            <span class="nav-ribbon-group">Full Charts</span>
+            <a href="/podcasts/shows">Top Podcasts</a>
+            <a href="/podcasts/episodes">Top Episodes</a>
+            <a href="/music/artists">Top Artists</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/songs">Top Songs</a>
+            <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/charts#hpw">#40HPW Weekly Chart</a>
-            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
-            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="songs-week" hidden>
             <span class="nav-ribbon-eyebrow">#1 Song This Week</span>
@@ -632,16 +647,16 @@
         <p>The front page is a set of rails, each a row of ten. Every rail is listed here with the exact rule that orders it, since a recommendation whose method is hidden is an opinion and one whose method is stated is a measurement. Every input is an indexed Nostr boost and nothing else; see <a href="#limits">Limitations and Disclaimers</a> for what that excludes. Nothing about a visitor is stored by any of them.</p>
 
         <h3>The Featured Carousel</h3>
-        <p>The rotating panel at the top of the front page is not an editorial pick. Each slide is the first place of one of the rails below it, in the order the rails appear: this week&rsquo;s top show, this month&rsquo;s top album, the member leading the #40HPW week, the newest noteworthy show, the week&rsquo;s biggest climber, the show most often recommended by other podcasters, the top podcast in the largest non-English language, and the year&rsquo;s top episode and song. The week and month rails at the foot of the page contribute no slide, since the same show or episode usually leads all three windows. The slides are the same for every visitor, signed in or not, and change only when the rails change. The description on a slide is the one the show, episode, artist or member published themselves.</p>
+        <p>The rotating panel at the top of the front page is not an editorial pick. Each slide is the first place of one of the rails below it, in the order the rails appear: the top podcast and top song of the week on the rails (last week&rsquo;s until Tuesday morning), the member leading the #40HPW week, this month&rsquo;s top album, the newest noteworthy podcast and album, the week&rsquo;s biggest climber, the show most often recommended by other podcasters, the top podcast in the largest non-English language, and the year&rsquo;s top episode and song. The week and month rails at the foot of the page contribute no slide, since the same show or episode usually leads all three windows. The slides are the same for every visitor, signed in or not, and change only when the rails change. The description on a slide is the one the show, episode, artist or member published themselves.</p>
 
         <h3>The Chart Rails</h3>
-        <p>Top Podcasts This Week and Top Albums This Month at the head of the page, and the run of Top Episodes, Top Songs, Top Albums and Top Podcasts over the week, the month and the year at its foot, are the <a href="#charts">OnlyBoosts Charts</a> computed over that window of boost time. Top Podcasts This Week is the week of the Charts page, Monday 00:00 to Sunday night US Pacific; every other window is trailing, the last 7, 30 or 365 days, which is the window of the chart view each rail links to. The ten tiles are the chart&rsquo;s first ten places, and the line under each tile prints the three component ranks that produced the place, in the order sats, boosts and boosters (&ldquo;#6 / #2 / #3&rdquo;, each marked by its icon: a Bitcoin sign, a speech bubble and a person), so any tile can be checked against the chart view it links to.</p>
+        <p>The three rails at the head of the page are the weekly Podcast, Song and Artist charts of the <a href="/charts">Charts page</a>, Monday 00:00 to Sunday night US Pacific. Until Tuesday at 8:00 a.m. US Eastern the three rails show last week&rsquo;s final charts, headed &ldquo;Last Week&rsquo;s Podcast Chart&rdquo; and so on, with the week&rsquo;s dates; from then until the week closes they show the week in progress, however many places it has filled. The Charts page opens on the same week. Top Albums This Month, and the run of Top Episodes, Top Songs, Top Albums and Top Podcasts over the week, the month and the year at the foot of the page, are the <a href="#charts">OnlyBoosts Charts</a> computed over that window of boost time; those windows are trailing, the last 7, 30 or 365 days, which is the window of the chart view each rail links to. The ten tiles are the chart&rsquo;s first ten places, and the line under each tile prints the three component ranks that produced the place, in the order sats, boosts and boosters (&ldquo;#6 / #2 / #3&rdquo;, each marked by its icon: a Bitcoin sign, a speech bubble and a person), so any tile can be checked against the chart view it links to.</p>
 
         <h3>Top Podcasts by Language</h3>
         <p>Three rails, one for each of the three largest non-English languages in the index, each the year&rsquo;s Shows chart filtered to that language. The three are chosen by the index, not by hand: the podcast side&rsquo;s languages ranked by indexed boosts, with English left out, taking the first three whose year chart holds at least five shows. On 2026-10-22 that was German and Spanish, with the third place empty until another language reaches five. A show&rsquo;s language is the one its own feed declares; a feed that declares none is not treated as English and is on no language rail.</p>
 
         <h3>Nostr Gang #40HPW Challenge</h3>
-        <p>The week&rsquo;s ten members by hours of podcasts boosted, counted exactly as the Members tab counts them: the published duration of every episode the member boosted this week, each episode once. A member past forty hours wears a gold badge. The rules dialog on the Members tab states the counting rules in full.</p>
+        <p>The week&rsquo;s ten members by hours of podcasts boosted, counted exactly as the Members tab counts them: the published duration of every episode the member boosted that week, each episode once. Like the three chart rails above it, the rail shows last week&rsquo;s final board until Tuesday at 8:00 a.m. US Eastern and the week in progress after that. A member past forty hours wears a gold badge. The rules dialog on the Members tab states the counting rules in full.</p>
 
         <h3>Podcasts Recommended For You and Music Recommended For You</h3>
         <p>These two rails are built from audience overlap, in six steps.</p>
@@ -874,7 +889,7 @@
       <ul>
         <li><a href="/about">ℹ️ About</a></li>
         <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
-        <li><a href="#" data-lb-bug-trigger">🐞 Report a bug</a></li>
+        <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
       </ul>
     </div>
 
@@ -936,15 +951,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v322"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v347"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v322" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v347" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v322" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v347" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v322" defer></script>
+<script src="/assets/js/nav.js?v=ob-v347" defer></script>
 
 </body>
 </html>

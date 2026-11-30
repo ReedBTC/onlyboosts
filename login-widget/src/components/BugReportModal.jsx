@@ -15,9 +15,11 @@
  * Close is X-only (no backdrop / Esc) — matches LB's modal convention so
  * a misclick can't discard a half-typed report.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { uploadToBlossom } from '../lib/blossom.js'
 import { publishBugReport } from '../lib/bugReport.js'
+import { scrubForReport } from '../../../assets/js/bug-link.js'
 
 const TEMPLATE = `What went wrong:
 
@@ -37,6 +39,33 @@ Anything else (optional):
 
 `
 
+/* Opened from a "Report this" link beside an error (2026-11-29): the error
+   leads, so the watcher's title (the first line that is not a template
+   header) is the error itself, and the one question is optional. */
+function errorTemplate({ message, where }) {
+  const lines = [`Error shown: ${scrubForReport(message)}`]
+  if (where) lines.push(`Where: ${where}`)
+  return lines.join('\n') + '\n\nWhat you were doing when it appeared (optional):\n\n'
+}
+
+/* The site's recent warnings and errors (assets/js/bug-capture.js, already
+   scrubbed; scrubbed again here), newest last, capped so a report stays a
+   readable note. */
+const LOG_CHARS = 3000
+function recentLog() {
+  let lines = []
+  try { lines = Array.isArray(window.__obLog) ? window.__obLog.slice() : [] } catch {}
+  if (!lines.length) return ''
+  const out = []
+  let n = 0
+  for (const l of lines.reverse()) {
+    const s = scrubForReport(l)
+    if (n + s.length > LOG_CHARS) break
+    out.unshift(s); n += s.length + 1
+  }
+  return `Recent site log (UTC, newest last):\n${out.join('\n')}\n`
+}
+
 function shortNpub(npub) {
   if (!npub || npub.length < 18) return npub || ''
   return npub.slice(0, 12) + '…' + npub.slice(-6)
@@ -55,12 +84,15 @@ function buildContextBlock() {
     if (tz) lines.push(`Timezone: ${tz}`)
   } catch {}
   try { lines.push(`Build: ${import.meta.env.MODE}`) } catch {}
+  try { if (window.__obBuild) lines.push(`Site version: ${window.__obBuild}`) } catch {}
   if (lines.length === 0) return ''
-  return `\n---\n${lines.join('\n')}\n`
+  const log = recentLog()
+  return `\n---\n${lines.join('\n')}\n${log ? '\n' + log : ''}`
 }
 
-export default function BugReportModal({ user, onClose }) {
-  const [content, setContent] = useState(() => TEMPLATE + buildContextBlock())
+export default function BugReportModal({ user, context = null, onClose }) {
+  const [initial] = useState(() => (context ? errorTemplate(context) : TEMPLATE) + buildContextBlock())
+  const [content, setContent] = useState(initial)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
@@ -69,6 +101,31 @@ export default function BugReportModal({ user, onClose }) {
   const taRef = useRef(null)
 
   const isLoggedIn = !!user?.pubkey
+
+  /* ⚠️ THE LOCK IS WHAT LOWERS THE PAGE'S STICKY NAV (Coordinator's check,
+     2026-11-29): without it the nav (z 100) covered this form's ✕ on a
+     phone, and a form opened from a toast or a failed board could not be
+     closed without a reload. scrollLock.js sets html[data-lb-modal-open],
+     as every other modal here does. */
+  useEffect(() => {
+    lockBodyScroll()
+    return () => unlockBodyScroll()
+  }, [])
+  /* Escape closes the form only while it is untouched: the ✕-only rule this
+     form was ported with exists so a stray key cannot discard a half-typed
+     report, and an untouched one has nothing to lose. Caught in the capture
+     phase and stopped there either way, so the screen under the form (the
+     login modal, say) does not close on the same key. */
+  const untouched = content === initial
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      if (untouched && !submitting && !done) onClose?.()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [untouched, submitting, done, onClose])
 
   async function handleImageFile(file) {
     if (!file || !file.type?.startsWith('image/')) return
@@ -141,10 +198,18 @@ export default function BugReportModal({ user, onClose }) {
         finalContent = `${content}\n\nContact npub (for follow-up): ${np}`
       }
     }
+    /* ⚠️ A REPORT FROM AN ERROR IS SENT WITHOUT A SIGNATURE PROMPT
+       (2026-11-29): signed by a single-use key, the member's npub named in
+       the text instead. With a remote signer the prompt lands on a phone
+       right after something broke, and the signer may be what broke. The
+       footer's report still signs with the member's own key. */
+    const anonymous = !!context && isLoggedIn
+    /* Labelled as what it is: the browser's login, not a signature. */
+    if (anonymous && user?.npub) finalContent = `${finalContent}\n\nLogged in as (not signed): ${user.npub}`
     setSubmitting(true)
     setError('')
     try {
-      await publishBugReport(finalContent)
+      await publishBugReport(finalContent, { anonymous })
       setDone(true)
     } catch (e) {
       setError(e?.message || 'Couldn\'t send. Try again in a moment.')
@@ -155,9 +220,11 @@ export default function BugReportModal({ user, onClose }) {
 
   return (
     <>
-      <div className="fixed inset-0 bg-[var(--scrim,rgba(11,58,82,0.55))] z-[70]" aria-hidden="true" />
+      {/* 80/81, above the other modals' 70/71: the form opens on top of
+          whichever screen the error was on, by rank, not by mount order. */}
+      <div className="fixed inset-0 bg-[var(--scrim,rgba(11,58,82,0.55))] z-[80]" aria-hidden="true" />
       <div
-        className="fixed inset-0 z-[71] flex items-center justify-center p-4 sm:p-6"
+        className="fixed inset-0 z-[81] flex items-center justify-center p-4 sm:p-6"
         role="dialog"
         aria-label="Report a bug"
       >
@@ -184,7 +251,7 @@ export default function BugReportModal({ user, onClose }) {
               <p className="text-sm text-[var(--ink,#0f2733)] font-medium">Report sent.</p>
               <p className="text-xs text-[var(--muted,#5a7488)] leading-snug">
                 Thanks for reporting! It'll be turned into a GitHub issue shortly. If we need
-                clarification we'll DM the npub you signed with.
+                clarification we'll DM the npub on the report.
               </p>
               <button
                 onClick={onClose}
@@ -198,7 +265,8 @@ export default function BugReportModal({ user, onClose }) {
               <div className="px-4 pt-3 pb-2 text-[11px] text-[var(--muted,#5a7488)] leading-snug shrink-0 space-y-1">
                 <p>
                   Drag, paste, or click to attach a screenshot. Edit anything below before sending — page URL,
-                  browser, screen size, timezone, and build mode are auto-included.
+                  browser, screen size, timezone, the site version and its recent log are auto-included,
+                  with keys and wallet strings removed.
                 </p>
                 <p className="text-rose-300/90">
                   ⚠️ Don't paste passwords, private keys (nsec…), or API tokens. Reports are public.
@@ -208,6 +276,7 @@ export default function BugReportModal({ user, onClose }) {
               {isLoggedIn ? (
                 <div className="px-4 pb-2 text-[11px] text-[var(--muted,#5a7488)] shrink-0">
                   Reporting as <code className="text-[var(--ink,#0f2733)]">{shortNpub(user.npub)}</code>
+                  {context ? ', named in the report; no signature needed' : ''}
                 </div>
               ) : (
                 <div className="px-4 pb-2 shrink-0">

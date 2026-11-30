@@ -19,23 +19,24 @@
  */
 import {
   getPublisherPage, searchPublishers, SEARCH_HITS, SEARCH_MIN_CHARS,
-} from '/assets/js/ob-live.js?v=ob-v322'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v322'
+} from '/assets/js/ob-live.js?v=ob-v347'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v347'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls, RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v322'
-import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v322'
+} from '/assets/js/feed-controls.js?v=ob-v347'
+import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v347'
 import {
   LANG_ALL, languageOptions, langControl, langNote, langNoMatchText, langLabelFor,
-} from '/assets/js/feed-lang.js?v=ob-v322'
-import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v322'
+} from '/assets/js/feed-lang.js?v=ob-v347'
+import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v347'
 import {
   COPY, toCard, publisherCardHtml, publisherRankValue,
   SORT_OPTIONS, RANKED_SORTS, PUBLISHER_CARDS_PER_PAGE,
   num, fmtSats, plural,
-} from '/assets/js/publisher-card.js?v=ob-v322'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v322'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v322'
+} from '/assets/js/publisher-card.js?v=ob-v347'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v347'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v347'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v347'
 
 /* The hash's language / view on an already-hydrated feed — the same two doors
  * every ranked renderer keeps; see the twin maps in shows-feed.js. */
@@ -75,7 +76,11 @@ function renderPlaceholder(list, title, body) {
   list.replaceChildren(h('div', { class: 'feed-placeholder' }, [
     h('strong', { text: title }), document.createTextNode(body || ''),
   ]))
+  // A failure placeholder ("Couldn’t load …") offers the report link (bug-link.js, 2026-11-29); an empty one does not.
+  const rb = /^Couldn[’']t load/.test(title) ? reportButton(`${title}.${body || ''}`, 'Artists feed') : null
+  if (rb) list.querySelector('.feed-placeholder')?.append(' ', rb)
 }
+
 
 /** One page of ranked artists, adapted into the card's shape. */
 async function loadPublisherPage({ follows = null, sort, range, lang, offset, q = null, signal }) {

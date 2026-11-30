@@ -42,9 +42,13 @@ export function getToasts() {
  * @param {'info'|'error'|'success'} [opts.kind] — visual variant
  * @param {number} [opts.durationMs] — auto-dismiss delay
  */
-export function pushToast({ message, kind = 'info', durationMs = DEFAULT_DURATION_MS }) {
+/* An error toast carries a "Report this" link when the error is one the
+   site did not expect (ToastHost, 2026-11-29), so it stays up long enough
+   to be read and pressed; `where` names the surface for the report. */
+const ERROR_DURATION_MS = 9000
+export function pushToast({ message, kind = 'info', durationMs = kind === 'error' ? ERROR_DURATION_MS : DEFAULT_DURATION_MS, where = '' }) {
   const id = ++nextId
-  const toast = { id, message: String(message || ''), kind }
+  const toast = { id, message: String(message || ''), kind, where }
   toasts.push(toast)
   notify()
   if (durationMs > 0) {

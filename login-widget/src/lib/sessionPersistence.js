@@ -1,9 +1,10 @@
-import { NDKNip07Signer } from '@nostr-dev-kit/ndk'
+import { NDKNip07Signer, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk'
 import { nip19 } from 'nostr-tools'
 import { getNDK, resetNDK, connectAndWait, ensureUserWriteRelays } from './ndk.js'
 import { withTimeout } from './utils.js'
 import { restoreFromSession } from './nip46Signer.js'
 import { storeSecret, readSecret, dropSecret } from './secretAtRest.js'
+import { readAccountKey, accountMeta } from './localAccount.js'
 
 function isHex64(s) {
   return typeof s === 'string' && /^[0-9a-f]{64}$/i.test(s)
@@ -20,6 +21,11 @@ function isHex64(s) {
 //             + { clientSecret }                                      (sessionStorage, and
 //                                                                      wrapped at rest since
 //                                                                      2026-10-29)
+//   local     — { method, pubkey, npub }                               (since 2026-11-28: the
+//                                                                      account the onboarding
+//                                                                      creates; its key is in
+//                                                                      lib/localAccount.js,
+//                                                                      under the browser lock)
 //
 // Why split: clientSecret is the local NIP-46 client identity's hex private
 // key — a bearer credential that, combined with bunkerPointer, lets anyone
@@ -47,8 +53,10 @@ function isHex64(s) {
 // IS the bunker, which requires clientSecret to talk to. Chicken-and-egg,
 // which is why the wrapping key is the browser's and not the user's.
 //
-// nsec logins are deliberately NOT persisted — the LoginScreen warns the key
-// is in-memory only. The site's "no npub-only mode" choice means there is no
+// A pasted nsec login is still NOT persisted — the LoginScreen warns the key
+// is in-memory only. The `local` method is the exception, and a different
+// thing: an account this site created (or restored from the backup it
+// handed out), whose owner was told at sign-up that this browser keeps it. The site's "no npub-only mode" choice means there is no
 // read-only flow: you're either logged in with a usable signer or anonymous.
 
 const SESSION_KEY = 'lb_nostr_session'
@@ -315,6 +323,45 @@ export async function restoreSession(record) {
     }
   }
 
+  if (record.method === 'local') {
+    // ⚠️ ONLY A KEY THAT IS TRULY GONE IS PERMANENT. For this method the key
+    // IS the account, and 'permanent' signs the member out. `missing` (no
+    // copy anywhere), `no-key` (the browser lost its lock, so the copy can
+    // never open here) and `bad` (a copy that does not open, or is someone
+    // else's) are gone; `error` is storage that failed this once, and stays
+    // transient so the next page load tries again with the account intact.
+    const { secret, reason } = await readAccountKey(record.pubkey)
+    if (!secret) {
+      return reason === 'error' ? { kind: 'transient' } : { kind: 'permanent', lostAccount: true }
+    }
+    try {
+      const signer = new NDKPrivateKeySigner(secret)
+      ndk.signer = signer
+      await connectAndWait(ndk)
+      await ensureUserWriteRelays(ndk, record.pubkey)
+      const user = await fetchUserProfile(ndk, record.pubkey)
+      // A profile the relays have not served yet (published a moment ago,
+      // or still waiting in the retry queue) falls back to what this
+      // browser saved when the account was made, so the nav shows the name
+      // the member chose rather than "Account".
+      if (!user.profile || !(user.profile.displayName || user.profile.name)) {
+        const meta = accountMeta(record.pubkey)
+        if (meta?.name) {
+          user.profile = {
+            ...(user.profile || {}),
+            name: meta.name,
+            displayName: meta.name,
+            image: meta.picture || user.profile?.image || '',
+            about: meta.about || user.profile?.about || '',
+          }
+        }
+      }
+      return { kind: 'ok', user }
+    } catch {
+      return { kind: 'transient' }
+    }
+  }
+
   return { kind: 'permanent' }
 }
 
@@ -364,6 +411,10 @@ export async function verifySignerMatches(ndk, record) {
 
 export function buildExtensionRecord(pubkey) {
   return { method: 'extension', pubkey, npub: nip19.npubEncode(pubkey) }
+}
+
+export function buildLocalRecord(pubkey) {
+  return { method: 'local', pubkey, npub: nip19.npubEncode(pubkey) }
 }
 
 export function buildNip46Record({ clientSecret, bunkerPointer, userPubkey }) {

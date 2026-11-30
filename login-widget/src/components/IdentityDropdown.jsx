@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { shouldNudge } from '../lib/starterWallet.js'
 import { createPortal } from 'react-dom'
 import AvatarPill from './AvatarPill.jsx'
 import LoginButton from './LoginButton.jsx'
@@ -38,11 +39,22 @@ export default function IdentityDropdown({
   walletStatus,         // { connected, kind, alias, sessionOnly }
   onConnectWallet,
   onDisconnectWallet,
+  onStarterWallet,
   onSignIn,             // only used on the signed-out branch
   onSignOut,
+  account,              // { local, backedUp } — see the backup section below
+  onBackup,
   onClose,
 }) {
   const menuRef = useRef(null)
+  // A created account's sign-out is two presses: the first says what
+  // signing out costs, the second does it.
+  const [confirmOut, setConfirmOut] = useState(false)
+  // Disconnecting the starter wallet is two presses too: the first says what
+  // happens to it (Reed, 2026-11-29: one press, and it was simply gone).
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  const localAccount = !!account?.local
+  const backedUp = !!account?.backedUp
   const profile = user?.profile
   const npub = user?.npub || ''
   const displayName = profile?.displayName || profile?.name || 'Anonymous'
@@ -140,6 +152,39 @@ export default function IdentityDropdown({
         </a>
       )}
 
+      {/* ⚠️ A CREATED ACCOUNT'S BACKUP LIVES HERE (2026-11-28,
+          docs/onboarding.md). The account exists only in this browser until
+          its owner takes a backup, so the menu says which state it is in
+          and offers the step, in the onboarding's own words. A Nostr login
+          (extension, signer app) has nothing to back up here and shows
+          nothing. */}
+      {localAccount && (
+        <div className="px-4 py-3 border-b border-[var(--modal-line,#b9d4e6)] space-y-2">
+          <p className="text-[11px] text-[var(--muted,#5a7488)] uppercase tracking-wide">Nostr Key Backup</p>
+          {backedUp ? (
+            <p className="text-xs text-[var(--ink,#0f2733)]">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--ok,#0b7a4b)] mr-1.5 align-middle" />
+              Backup saved
+            </p>
+          ) : (
+            <p className="text-xs text-[var(--warn,#b45309)] leading-snug">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--warn,#b45309)] mr-1.5 align-middle" />
+              Not backed up. If this browser&rsquo;s data is cleared, the account is lost with its key.
+            </p>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => { onClose(); onBackup?.() }}
+            className={backedUp
+              ? 'w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors'
+              : 'w-full px-3 py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-xs font-medium text-white transition-colors'}
+          >
+            {backedUp ? 'Back up again or show my key' : 'Back up your Nostr key'}
+          </button>
+        </div>
+      )}
+
       {/* Wallet section */}
       <div className="px-4 py-3 border-b border-[var(--modal-line,#b9d4e6)] space-y-2">
         <p className="text-[11px] text-[var(--muted,#5a7488)] uppercase tracking-wide">⚡ Lightning Wallet</p>
@@ -154,6 +199,46 @@ export default function IdentityDropdown({
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--ok,#0b7a4b)] mr-1.5 align-middle" />
               {walletKindLabel(walletStatus)}
             </p>
+            {/* The starter wallet (docs/onboarding.md): its window holds
+                adding sats, moving them out and the 12 words. At 35,000 sats
+                the line says it is time to move them (Reed's number). */}
+            {isStarterKind(walletStatus) && onStarterWallet && (
+              <>
+                {starterNudge(walletStatus) && (
+                  <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
+                    That is a lot for a starter wallet. Time to move it to a standalone wallet.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onStarterWallet('manage') }}
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-xs font-medium text-white transition-colors"
+                >
+                  Add or move sats
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onStarterWallet('backup') }}
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] border border-[var(--brand,#00aff0)] text-xs font-semibold text-[var(--brand-dd,#0a6fa8)] transition-colors"
+                >
+                  Back up starter wallet
+                </button>
+                {/* The way off the starter wallet, in the menu itself (Reed,
+                    2026-11-29: it was only inside the Add or move sats window,
+                    and Disconnect alone left him nowhere to go). Connecting
+                    there retires the starter wallet and opens the move. */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onConnectWallet() }}
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] border border-[var(--brand,#00aff0)] text-xs font-semibold text-[var(--brand-dd,#0a6fa8)] transition-colors"
+                >
+                  Switch to a standalone wallet
+                </button>
+              </>
+            )}
             {/* Said once, here, where the user can act on it. A saved
                 connection is encrypted to the user's own Nostr key, so
                 without an account there is nothing to encrypt to and the
@@ -185,14 +270,41 @@ export default function IdentityDropdown({
                 Reconnect to save it
               </button>
             )}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { onClose(); onDisconnectWallet() }}
-              className="w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
-            >
-              Disconnect wallet
-            </button>
+            {confirmDisconnect && isStarterKind(walletStatus) ? (
+              <div className="space-y-2">
+                <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
+                  The starter wallet stops paying for boosts. Its sats stay in it, saved on Nostr, and Connect
+                  Wallet can reopen it.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setConfirmDisconnect(false); onClose(); onDisconnectWallet() }}
+                    className="flex-1 px-3 py-2 rounded-lg border border-[var(--danger,#b3261e)] bg-transparent text-xs font-medium text-[var(--danger,#b3261e)] hover:bg-[rgba(179,38,30,0.08)] transition-colors"
+                  >
+                    Disconnect
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setConfirmDisconnect(false)}
+                    className="px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { if (isStarterKind(walletStatus)) { setConfirmDisconnect(true); return } onClose(); onDisconnectWallet() }}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
+              >
+                Disconnect wallet
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -206,6 +318,24 @@ export default function IdentityDropdown({
               Connect Lightning Wallet
             </button>
           </>
+        )}
+        {/* ⚠️ A RETIRED STARTER WALLET'S SATS ARE NEVER HIDDEN. Whatever it
+            held when another wallet took over stays on this line until it is
+            moved (docs/onboarding.md, "Replacing It Without It Coming Back"). */}
+        {starterLeftover(walletStatus) > 0 && onStarterWallet && (
+          <div className="rounded-lg border border-[var(--modal-line,#b9d4e6)] px-3 py-2 space-y-1.5">
+            <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
+              Your starter wallet still holds {Math.round(starterLeftover(walletStatus)).toLocaleString('en-US')} sats.
+            </p>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { onClose(); onStarterWallet('move') }}
+              className="text-[11px] font-medium text-[var(--brand-dd,#0a6fa8)] underline underline-offset-2 bg-transparent p-0"
+            >
+              Move them
+            </button>
+          </div>
         )}
       </div>
 
@@ -281,10 +411,47 @@ export default function IdentityDropdown({
         </div>
       ) : (
       <div className="px-4 py-3">
+        {confirmOut ? (
+          <div className="space-y-2">
+            <p className={`text-xs leading-snug ${backedUp ? 'text-[var(--ink,#0f2733)]' : 'text-[var(--danger,#b3261e)]'}`}>
+              {backedUp
+                ? 'Signing out removes your Nostr key from this browser. You will need your backup to log back in.'
+                : 'Your Nostr key has no backup. Signing out removes it from this browser for good, and the account with it.'}
+            </p>
+            <div className="flex gap-2">
+              {!backedUp && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { onClose(); onBackup?.() }}
+                  className="flex-1 px-3 py-2 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-xs font-medium text-white transition-colors"
+                >
+                  Back up first
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { onClose(); onSignOut() }}
+                className="flex-1 px-3 py-2 rounded-lg border border-[var(--danger,#b3261e)] bg-transparent text-xs font-medium text-[var(--danger,#b3261e)] hover:bg-[rgba(179,38,30,0.08)] transition-colors"
+              >
+                {backedUp ? 'Sign out' : 'Sign out anyway'}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setConfirmOut(false)}
+                className="px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
         <button
           type="button"
           role="menuitem"
-          onClick={() => { onClose(); onSignOut() }}
+          onClick={() => { if (localAccount) { setConfirmOut(true); return } onClose(); onSignOut() }}
           className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
         >
           <svg
@@ -304,6 +471,7 @@ export default function IdentityDropdown({
           </svg>
           Sign out
         </button>
+        )}
       </div>
       )}
     </div></div>,
@@ -451,11 +619,25 @@ function SettingsRows({ signedOut }) {
   )
 }
 
+function isStarterKind(status) {
+  return (status.kind || (status.remembered ? status.rememberedKind : null)) === 'spark'
+}
+function starterNudge(status) {
+  return shouldNudge(Number(status.balance))
+}
+function starterLeftover(status) {
+  const n = Number(status?.starter?.leftover)
+  return Number.isFinite(n) ? n : 0
+}
+
 function walletKindLabel(status) {
   const alias = sanitizeAlias(status.alias)
   // A remembered-but-not-yet-engaged wallet has no live `kind` (nothing is
   // active) — fall back to what we remember it was.
   const kind = status.kind || (status.remembered ? status.rememberedKind : null)
+  if (kind === 'spark') {
+    return Number.isFinite(status.balance) ? `Starter wallet · ${Math.round(status.balance).toLocaleString('en-US')} sats` : 'Starter wallet'
+  }
   if (kind === 'webln') {
     return alias ? `Browser extension · ${alias}` : 'Browser extension'
   }

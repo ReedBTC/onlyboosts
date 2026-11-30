@@ -41,7 +41,7 @@ const PUBLISH_TIMEOUT_MS = 10_000
  * relay gates on the tag, not the signer. Throws on signer failure, relay
  * reject, or 10s timeout — the modal surfaces the message inline.
  */
-export async function publishBugReport(content) {
+export async function publishBugReport(content, { anonymous = false } = {}) {
   if (typeof content !== 'string' || !content.trim()) {
     throw new Error('Bug report is empty.')
   }
@@ -52,7 +52,7 @@ export async function publishBugReport(content) {
   ev.content = content
   ev.tags    = [['t', BUG_TAG], ['client', 'onlyboosts']]
 
-  if (ndk?.signer) {
+  if (ndk?.signer && !anonymous) {
     await signWithTimeout(ev)
   } else {
     // Anonymous report — a fresh throwaway key, never persisted.
