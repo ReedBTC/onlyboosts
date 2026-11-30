@@ -251,8 +251,8 @@ def classify(tx, config, feeds, now, excludes=None):
         b = boostagram.normalize(raw, "lnaddress")
         if not b["message"]:
             b["message"] = memo["message"]
-    elif tx.get("boostagram"):
-        b = boostagram.normalize(tx["boostagram"], "keysend")
+    elif boostagram.keysend_record(tx):
+        b = boostagram.normalize(boostagram.keysend_record(tx), "keysend")
     else:
         return None, None
     if b["action"] and b["action"] != "boost":

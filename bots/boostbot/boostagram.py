@@ -3,7 +3,11 @@
 Two channels reach the wallet:
 
   keysend   the TLV record (7629169), which Alby Hub decodes onto the
-            transaction as `boostagram`.
+            transaction as `boostagram`. That decoding keeps only the fields
+            Alby knows and drops the rest, `guid` and `episode_guid` among
+            them, so the raw record is read too (`keysend_record`). Pod Monster
+            names its feed by `guid` alone; through Alby's copy alone its
+            boosts named no feed (3 of Adam's, 2026-11-23 to 11-30).
   lnaddress the invoice memo `rss::payment::boost <url> [message]`. The URL
             answers with an `x-rss-payment` header carrying the same bLIP-10
             JSON a keysend TLV would (the Helipad convention). Fountain serves
@@ -98,6 +102,23 @@ def normalize(d, channel):
         # One boost, several legs: every leg shares this. A note is per boost.
         "group": _first(d, "group", "boost_uuid", "uuid"),
     }
+
+
+def keysend_record(tx):
+    """A keysend boostagram as the sender wrote it: Alby Hub's decoded
+    `boostagram` with the raw 7629169 record laid over it, so a field Alby
+    drops still arrives. None when the payment carries neither."""
+    out = dict(tx.get("boostagram") or {})
+    for rec in (tx.get("metadata") or {}).get("tlv_records") or []:
+        if str(rec.get("type")) != "7629169":
+            continue
+        try:
+            raw = json.loads(bytes.fromhex(rec.get("value") or ""))
+        except (ValueError, TypeError):
+            continue
+        if isinstance(raw, dict):
+            out.update(raw)
+    return out or None
 
 
 def parse_description(desc):
