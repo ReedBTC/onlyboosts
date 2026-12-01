@@ -14,35 +14,36 @@
  * block we haven't resolved at render time, and a button that only ever
  * reports failure is worse than no button. See docs/show-pages-spec.md.
  */
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v348'
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v348'
-import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v348'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v348'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v349'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v349'
+import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v349'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v349'
 // The same "Sort: X ▾" dropdown the feeds use. feed-controls.js imports
 // nothing, so this costs the page ~4KB and no transitive dependencies;
 // rangeControl and mountFeedControls are deliberately not used (no range here,
 // and no sticky bar to mount into).
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v348'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v349'
 // The drawers' chart standing, the same function the Function ordered them by.
-import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v348'
+import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v349'
 // The drawer's per-row buttons are server-rendered, so only the busy-state
 // helper is needed here — the builder is for the feeds, which make theirs in JS.
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v348'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v349'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v348'
+} from '/assets/js/detail-page.js?v=ob-v349'
 // Its own module rather than a ninth export from detail-page.js, deliberately:
 // a stale copy of that file against a fresh copy of this one is a link-time
 // error that takes the whole page's JavaScript down. See the note at its head.
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v348'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v349'
 // The reaction bar and ⋮ on this page's server-rendered boost notes. Its own
 // module for the same reason show-desc.js is; see the note at its head.
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v348'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v348'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v349'
+import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v349'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v349'
 // The podcast drawer's catalogue: the rest of the show's episodes, from
 // Podcast Index, merged in when the drawer is opened. See the note at its head.
-import { initEpisodeCatalogue } from '/assets/js/episode-catalogue.js?v=ob-v348'
+import { initEpisodeCatalogue } from '/assets/js/episode-catalogue.js?v=ob-v349'
 
 const VALUE_API = '/api/value'
 
@@ -494,9 +495,10 @@ hydrateProfiles()
 // catalogue rather than one episode at a time, so this section is the show's
 // inbox rather than a sample of the last few days.
 //
-// The corpus is one bounded request — the heaviest show in the index carries
-// 1,404 boosts against a cap of 2,000 — and it is not made until a control moves
-// or "Load more" is pressed. Everything else is boost-section.js's, shared with
+// The corpus is every boost to the show, paged at 2,000 a request and walked to
+// the end (fetchWholeCorpus; the heaviest show carried 2,607 on 2026-12-01, past
+// the single capped response this used to be), and it is not fetched until a
+// control moves or "Load more" is pressed. Everything else is boost-section.js's, shared with
 // the identical section on /episode and /booster.
 initBoostSection({
   fetchCorpus: async () => {
@@ -504,19 +506,10 @@ initBoostSection({
     if (!guid) throw new Error('corpus: no show guid')
     // ?corpus=1 answers this and nothing else — no episode list, no supporter
     // GROUP BY. /api/v1/boosts?podcast=<guid> is deliberately not the source: it
-    // is cursor-paged at 200 a page, so the heaviest show would take seven round
-    // trips before the reader's chosen order could cover all of it.
-    const resp = await fetch(`/api/v1/podcasts/${encodeURIComponent(guid)}?corpus=1`, {
-      headers: { Accept: 'application/json' },
-    })
-    if (!resp.ok) throw new Error(`corpus: HTTP ${resp.status}`)
-    return (await resp.json())?.corpus || {}
+    // is cursor-paged at 200 a page, and it lists each boost once where this
+    // page counts a song-split boost on both sides it was credited to.
+    return fetchWholeCorpus(`/api/v1/podcasts/${encodeURIComponent(guid)}?corpus=1`)
   },
   sortTitle: 'Sort the boosts sent to this show',
   emptyText: 'Nobody boosted this show in this time range \u2014 try a wider one.',
-  // The cap is 2,000 against a measured heaviest show of 1,404, so this line is
-  // unreachable today. It is here because an order over a prefix must never pose
-  // as an order over everything.
-  truncatedNote:
-    'Sorted over this show\u2019s 2,000 most recent boosts. It has received more than that, so an older boost may be missing.',
 })

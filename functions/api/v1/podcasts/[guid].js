@@ -13,7 +13,8 @@
 //      with ?supporters=1 — the Shows feed doesn't need it and it's a GROUP BY.
 //   3. `?corpus=1` answers something else entirely: every boost sent to this
 //      show, in one bounded response, and none of the above. See fetchShowCorpus.
-import { json, preflight, corsHeaders, CREDITED_BOOST_SELECT, boostRecord, clampLimit } from "../_common.js";
+import { json, preflight, corsHeaders, CREDITED_BOOST_SELECT, boostRecord, clampLimit,
+         CORPUS_PAGE, corpusOrder, encodeCorpusCursor, corpusCursorWhere } from "../_common.js";
 import { CREDITED } from "../../../_shared/credited.js";
 import { lookupMentionNames } from "../../../_shared/detail-page.js";
 
@@ -25,16 +26,10 @@ export async function onRequestOptions({ request }) { return preflight(request);
 // pathological row rather than a page size — the landing page paints them all.
 const SUPPORTER_CAP = 500;
 
-/* ⚠️ NOT A PAGE SIZE, and generous on purpose. Measured against production on
- * 2026-08-15, the ten heaviest shows carry 1,404 / 1,010 / 910 / 861 / 643 /
- * 603 / 590 / 559 / 546 / 544 boosts, so this truncates nobody today and is a
- * guard against a future outlier rather than a window. If it ever bites,
- * `truncated` says so and the page passes that on rather than letting an order
- * over a prefix pose as an order over everything.
- *
- * The same number and the same reasoning as CORPUS_CAP in
- * functions/api/v1/boosters/[npub].js. */
-const CORPUS_CAP = 2000;
+/* The corpus used to be capped at 2,000 here, "a guard against a future
+ * outlier" when the heaviest show carried 1,404 boosts (2026-08-15). By
+ * 2026-12-01 Bitcoin And carried 2,607, so it is a page now: CORPUS_PAGE in
+ * _common.js, which says why. */
 
 export async function onRequestGet({ request, env, params }) {
   const guid = params.guid;
@@ -75,7 +70,9 @@ export async function onRequestGet({ request, env, params }) {
    * is cursor-paged at 200 a page, so the heaviest show would take seven round
    * trips before the reader's chosen order could be applied to all of it. */
   if (u.searchParams.get("corpus") === "1") {
-    return json(request, { corpus: await fetchShowCorpus(env, guid) });
+    const corpus = await fetchShowCorpus(env, guid, { cursor: u.searchParams.get("cursor") });
+    if (!corpus) return json(request, { error: "bad cursor" }, { status: 400 });
+    return json(request, { corpus });
   }
 
   // ?since=<unix> windows the EPISODE LIST to the boosts inside it, recomputing
@@ -153,7 +150,8 @@ export async function onRequestGet({ request, env, params }) {
   return json(request, body);
 }
 
-/* Every boost sent to one show, bounded and newest-first.
+/* Every boost sent to one show, newest-first, a page of CORPUS_PAGE at a time
+ * with `next_cursor` to the next (null on the last). Null on a malformed cursor.
  *
  * ⚠️ EXPORTED, so a future caller can run it inside a page's own Promise.all
  * rather than through a subrequest — which is what functions/show/[guid].js
@@ -174,21 +172,27 @@ export async function onRequestGet({ request, env, params }) {
  * detail-page.js#hydrateProfiles still catches what this misses; it is the
  * second line of defence rather than the first.
  */
-export async function fetchShowCorpus(env, guid) {
+export async function fetchShowCorpus(env, guid, { cursor = null } = {}) {
+  const where = ["b.podcast_guid = ?"];
+  const args = [guid];
+  if (!corpusCursorWhere(cursor, true, where, args)) return null;
   const { results } = await env.DB.prepare(
-    `${CREDITED_BOOST_SELECT} WHERE b.podcast_guid = ?
-     ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`
-  ).bind(guid, CORPUS_CAP + 1).all();
+    `${CREDITED_BOOST_SELECT} WHERE ${where.join(" AND ")}
+     ORDER BY ${corpusOrder(true)} LIMIT ?`
+  ).bind(...args, CORPUS_PAGE + 1).all();
 
   const rows = results || [];
-  const truncated = rows.length > CORPUS_CAP;
-  const kept = truncated ? rows.slice(0, CORPUS_CAP) : rows;
+  const truncated = rows.length > CORPUS_PAGE;
+  const kept = truncated ? rows.slice(0, CORPUS_PAGE) : rows;
   // A plain object rather than the Map lookupMentionNames returns: this crosses
   // the wire as JSON, and the client turns it back into a Map for renderMessage.
   const names = Object.fromEntries(
     await lookupMentionNames(env, kept.map((r) => r.message))
   );
-  return { boosts: kept.map(boostRecord), truncated, count: kept.length, names };
+  return {
+    boosts: kept.map(boostRecord), truncated, count: kept.length, names,
+    next_cursor: truncated ? encodeCorpusCursor(kept[kept.length - 1]) : null,
+  };
 }
 
 // Boosters ranked by sats sent to this show, all time.

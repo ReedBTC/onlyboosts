@@ -31,7 +31,7 @@
 // absolute `/assets/js/…` specifier cannot be bundled, so it is the one form a
 // two-sided module may not use. See the header of episode-card.js, and
 // scripts/stamp-assets.js, which stamps both shapes.
-import { coverChain } from './cover-art.js?v=ob-v348'
+import { coverChain } from './cover-art.js?v=ob-v349'
 
 /* ⚠️ THE FETCHING HALF OF THIS MODULE IS GONE, and this is what it was.
  *
@@ -134,8 +134,8 @@ export function normalizeBoosts(d, { keepOrder = false } = {}) {
   }
   // latest.json already arrives newest-first, but the month archives and the
   // per-show shards make no such promise — sort so callers never have to care.
-  // ⚠️ EXCEPT A PAGE THE SERVER ORDERED ON PURPOSE (Largest boost, Latest
-  // episode: orderedBoostReader in ob-live.js). Re-sorting it by time put the
+  // ⚠️ EXCEPT A PAGE THE SERVER ORDERED ON PURPOSE (Largest boost:
+  // orderedBoostReader in ob-live.js). Re-sorting it by time put the
   // newest of the 200 largest boosts first, which is the bug it was fixing.
   if (!keepOrder) out.sort((a, b) => b.ts - a.ts)
   return out

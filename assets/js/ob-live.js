@@ -19,7 +19,7 @@
  * per-user and change as boosts arrive, so a page-lifetime cache would serve a
  * stale feed. The endpoints set their own short Cache-Control.
  */
-import { normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v348'
+import { normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v349'
 
 const BASE = '/api/v1/'
 
@@ -215,7 +215,7 @@ export function followsBoostReader(authors) {
 
 /**
  * A page-at-a-time reader over the boost feed in an order the SERVER applies:
- * `sats` (Largest boost) or `episode` (Latest episode), over the window from
+ * `sats` (Largest boost), over the window from
  * `since` (epoch seconds; null is all time). `authors` scopes it to a follow
  * set; null is Global. Same interface as the two readers above.
  *

@@ -31,8 +31,8 @@
  * need only id + pubkey. The object handed to buildActionBar below is a
  * projection, not a verified event; don't pass it anywhere that assumes one.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v348'
-import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v348'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v349'
+import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v349'
 // ⚠️ wireNpubCopy WAS IMPORTED HERE and is not any more. The avatar and the name
 // were its only two callers on this feed, and both are now links to
 // /booster/<npub>. Unlike the Episodes drawer — where the per-boost ⋮ menu
@@ -40,23 +40,23 @@ import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.
 // from this feed means opening their page, which leads with the button.
 // Its own module rather than a third export from show-link.js; see the note at
 // the head of booster-link.js and the ob-v53 entry in CLAUDE.md.
-import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v348'
-import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v348'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v348'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v348'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v348'
-import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v348'
-import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v348'
-import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v348'
+import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v349'
+import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v349'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v349'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v349'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v349'
+import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v349'
+import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v349'
+import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v349'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v348'
+} from '/assets/js/feed-controls.js?v=ob-v349'
 
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v348'
-import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v348'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v348'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v348'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v349'
+import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v349'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v349'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v349'
 
 const PAGE_SIZE = 30
 
@@ -109,28 +109,18 @@ const UNWALKED = new Set(['all', '1y'])
 // Deliberately shorter than the Episodes rollup's menu: an episode card
 // aggregates many boosts and can be ranked by boosters / boosts / sats, but a
 // single boost's only quantitative axis is its own size.
+//
+// ⚠️ NO "LATEST EPISODE" HERE SINCE 2026-12-01, Reed's call: "this is a boost
+// list". Ordering every boost ever sent by its episode's air date says little
+// on a feed of the whole network; on a show's own #boosts it is how a podcaster
+// reads the latest episode's boosts first, so it stays there (boost-section.js).
 const SORT_OPTIONS = [
   ['recent', 'Latest boost'],
-  ['episode', 'Latest episode'],
   ['sats', 'Largest boost'],
 ]
 
-// `episode.date` is null on ~12% of records (and on every record with no
-// episode metadata at all), so undated boosts sort to the bottom of the
-// episode order rather than to the top, where a 0 would put them.
-function epTime(b) {
-  const t = b.episode?.date
-  return Number.isFinite(t) ? t : -Infinity
-}
 const SORTERS = {
   recent: (a, b) => b.ts - a.ts,
-  // Compared before subtracting: two undated rows would otherwise be
-  // -Infinity - -Infinity, i.e. NaN, in the comparator.
-  episode: (a, b) => {
-    const ea = epTime(a)
-    const eb = epTime(b)
-    return ea === eb ? b.ts - a.ts : eb - ea
-  },
   sats: (a, b) => ((b.sats || 0) - (a.sats || 0)) || (b.ts - a.ts),
 }
 

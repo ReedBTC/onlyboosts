@@ -19,19 +19,20 @@
  * `episode-section.js` attaches the controls and the verbs and nothing else.
  * That module is shared with the identical section on /episode/<guid>.
  */
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v348'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v348'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v349'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v349'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v348'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v348'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v348'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v348'
-import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v348'
-import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v348'
-import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v348'
-import { latestTile } from '/assets/js/rail-tile.js?v=ob-v348'
+} from '/assets/js/detail-page.js?v=ob-v349'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v349'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v349'
+import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v349'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v349'
+import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v349'
+import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v349'
+import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v349'
+import { latestTile } from '/assets/js/rail-tile.js?v=ob-v349'
 
 const PK = document.body.dataset.boosterPk || ''
 const NPUB = document.body.dataset.boosterNpub || PK
@@ -332,13 +333,9 @@ hydrateHeader()
 let corpusPromise = null
 function boosterCorpus() {
   if (!corpusPromise) {
-    corpusPromise = (async () => {
-      const resp = await fetch(`/api/v1/boosters/${encodeURIComponent(NPUB)}?corpus=1`, {
-        headers: { Accept: 'application/json' },
-      })
-      if (!resp.ok) throw new Error(`corpus: HTTP ${resp.status}`)
-      return (await resp.json())?.corpus || {}
-    })().catch((err) => { corpusPromise = null; throw err })
+    // Every page of it, not the first 2,000 (fetchWholeCorpus says why).
+    corpusPromise = fetchWholeCorpus(`/api/v1/boosters/${encodeURIComponent(NPUB)}?corpus=1`)
+      .catch((err) => { corpusPromise = null; throw err })
   }
   return corpusPromise
 }
@@ -361,11 +358,6 @@ initBoostSection({
   searchPlaceholder: 'Search messages, shows and episodes…',
   sortTitle: 'Sort the boosts this booster has sent',
   emptyText: 'This booster sent nothing in this time range \u2014 try a wider one.',
-  // The cap is 2,000 against a measured heaviest booster of 975, so this line is
-  // unreachable today. It is here because an order over a prefix must never pose
-  // as an order over everything.
-  truncatedNote:
-    'Sorted over this booster\u2019s 2,000 most recent boosts. They have sent more than that, so an older boost may be missing.',
 })
 
 /* ── The Primal fallback over the boost list ──────────────────────────
@@ -557,7 +549,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-opml-import]')
   if (!b) return
   e.preventDefault()
-  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v348').catch(() => null)
+  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v349').catch(() => null)
   window.OBFavorites?.importOpml?.()
 })
 

@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 /**
- * The Boosts feed's three orders, end to end: the SHIPPED readers in
- * `assets/js/ob-live.js`, over the SHIPPED `GET /api/v1/boosts` and
- * `POST /api/v1/boosts/follows`, over a `node:sqlite` build of the real
- * `schema.sql`.
+ * Every per-boost order on the site, end to end, over a `node:sqlite` build of
+ * the real `schema.sql`:
  *
- * Why it exists: until 2026-12-01 "Largest boost" and "Latest episode" on
- * All and 1Y sorted only the rows the browser had loaded, so Global · All ·
- * Largest boost topped out at 90,000 sats against a 2,100,000-sat boost in
- * the index. Those orders are now the server's, each with a keyset cursor,
- * and the one thing that can go wrong with a keyset is a row skipped or
- * repeated at a page boundary, most of all at a tie or a NULL. So the
- * expectations are a brute-force sort, never hand-written, over random corpora
- * built to be full of both: few distinct amounts, few distinct timestamps,
- * NULL amounts, undated episodes and boosts with no episode row at all.
+ *   - the Boosts feed: the SHIPPED readers in `assets/js/ob-live.js` over the
+ *     SHIPPED `GET /api/v1/boosts` and `POST /api/v1/boosts/follows`;
+ *   - the detail pages' #boosts: the SHIPPED `fetchWholeCorpus`
+ *     (`assets/js/boost-corpus.js`) over the SHIPPED `?corpus=1` on
+ *     `/api/v1/podcasts`, `/api/v1/publishers` and `/api/v1/boosters`.
+ *
+ * Why it exists: until 2026-12-01 the feed's "Largest boost" on All and 1Y
+ * sorted only the rows the browser had loaded (90,000 sats at the top against a
+ * 2,100,000-sat boost in the index), and the detail pages' corpus stopped at
+ * 2,000 rows, which two subjects had passed. Both are keyset-paged now, and the
+ * one thing that goes wrong with a keyset is a row skipped or repeated at a page
+ * boundary, most of all at a tie, a NULL, or (on a credited corpus) one boost
+ * listed twice. So the expectations are a brute-force sort, never hand-written,
+ * over random corpora built to be full of all three.
  *
  *   node scripts/test-boost-orders.mjs
  */
@@ -25,7 +28,11 @@ import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { onRequestGet } from '../functions/api/v1/boosts.js'
 import { onRequestPost } from '../functions/api/v1/boosts/follows.js'
-import { BOOST_SELECT, BOOST_ORDERS } from '../functions/api/v1/_common.js'
+import { onRequestGet as podcastGet } from '../functions/api/v1/podcasts/[guid].js'
+import { onRequestGet as publisherGet } from '../functions/api/v1/publishers/[guid].js'
+import { onRequestGet as boosterGet } from '../functions/api/v1/boosters/[npub].js'
+import { BOOST_SELECT, BOOST_ORDERS, CORPUS_PAGE } from '../functions/api/v1/_common.js'
+import { fetchWholeCorpus } from '../assets/js/boost-corpus.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SCHEMA = readFileSync(join(ROOT, 'bots/global-boost-scan/d1/schema.sql'), 'utf8')
@@ -59,6 +66,12 @@ globalThis.fetch = async (input, init = {}) => {
   const request = new Request(url, init)
   if (url.pathname === '/api/v1/boosts') return onRequestGet({ request, env })
   if (url.pathname === '/api/v1/boosts/follows') return onRequestPost({ request, env })
+  const m = url.pathname.match(/^\/api\/v1\/(podcasts|publishers|boosters)\/([^/]+)$/)
+  if (m) {
+    const key = decodeURIComponent(m[2])
+    const h = { podcasts: podcastGet, publishers: publisherGet, boosters: boosterGet }[m[1]]
+    return h({ request, env, params: { guid: key, npub: key }, waitUntil: () => {} })
+  }
   throw new Error(`unexpected fetch ${url}`)
 }
 const get = (qs) => onRequestGet({ request: new Request(`https://onlyboosts.social/api/v1/boosts?${qs}`), env })
@@ -66,8 +79,15 @@ const post = (body) => onRequestPost({ request: new Request('https://onlyboosts.
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), env })
 
 // ── Random corpora ──────────────────────────────────────────────────────────
+// mulberry32: 32-bit integer arithmetic throughout, so the stream cannot
+// collapse into a short cycle the way a float LCG does past 2^53.
 let seed = 20261201
-const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+const rand = () => {
+  seed = (seed + 0x6D2B79F5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
 const pick = (a) => a[Math.floor(rand() * a.length)]
 const hex = () => Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(rand() * 16)]).join('')
 const PKS = [hex(), hex(), hex(), hex()]
@@ -98,7 +118,6 @@ const nullLast = (a, b) => (a == null && b == null ? 0 : a == null ? 1 : b == nu
 const EXPECT = {
   recent:  (a, b) => desc(a.ts, b.ts) || desc(a.id, b.id),
   sats:    (a, b) => nullLast(a.sats, b.sats) || desc(a.ts, b.ts) || desc(a.id, b.id),
-  episode: (a, b) => nullLast(a.pub, b.pub) || desc(a.ts, b.ts) || desc(a.id, b.id),
 }
 
 async function pageAll(fetchPage) {
@@ -120,7 +139,7 @@ console.log('\nThe Boosts feed orders')
 await check('every order pages through the whole window exactly once (300 random corpora, both scopes)', async () => {
   for (let t = 0; t < 300; t++) {
     const rows = build(Math.floor(rand() * 40))
-    const order = pick(['recent', 'sats', 'episode'])
+    const order = pick(['recent', 'sats'])
     const limit = 1 + Math.floor(rand() * 6)
     const since = pick([null, null, 200, 400])
     const authors = pick([null, [PKS[0], PKS[2]]])
@@ -142,7 +161,7 @@ await check('every order pages through the whole window exactly once (300 random
 await check('orderedBoostReader appends pages in the server\'s order and never re-sorts them', async () => {
   for (let t = 0; t < 40; t++) {
     const rows = build(250 + Math.floor(rand() * 200))     // past one 200-row page
-    for (const sort of ['sats', 'episode']) {
+    for (const sort of ['sats']) {
       const authors = pick([null, [PKS[1], PKS[3]]])
       const want = rows.filter((r) => !authors || authors.includes(r.pk)).sort(EXPECT[sort]).map((r) => r.id)
       const reader = orderedBoostReader({ sort, authors })
@@ -169,23 +188,27 @@ await check('the regression itself: the largest boost leads Global · All, not t
   void rows
 })
 
-await check('a cursor from another order, or a mangled one, is a 400 on the new orders', async () => {
+await check('a cursor from another order, or a mangled one, is a 400 on the sats order', async () => {
   build(30)
   const d = await (await get('sort=recent&limit=5')).json()
   assert.ok(d.next_cursor)
-  assert.equal((await get(`sort=sats&cursor=${encodeURIComponent(d.next_cursor)}`)).status, 400)
-  assert.equal((await get('sort=episode&cursor=bm9wZQ%3D%3D')).status, 400)
+  assert.equal((await get(`sort=sats&cursor=${encodeURIComponent(d.next_cursor)}`)).status, 400, 'a default cursor on sats')
+  assert.equal((await get('sort=sats&cursor=bm9wZQ%3D%3D')).status, 400, 'garbage on sats')
   const s = await (await get('sort=sats&limit=5')).json()
-  assert.equal((await get(`sort=episode&cursor=${encodeURIComponent(s.next_cursor)}`)).status, 400)
-  assert.equal((await post({ authors: [PKS[0]], sort: 'sats', cursor: d.next_cursor })).status, 400)
+  // A sats cursor handed to the default order is not one it can read: the
+  // default keeps its old leniency and starts again, it does not misread it.
+  assert.equal((await get(`cursor=${encodeURIComponent(s.next_cursor)}`)).status, 200, 'sats cursor on default')
+  assert.equal((await post({ authors: [PKS[0]], sort: 'sats', cursor: d.next_cursor })).status, 400, 'default cursor on follows sats')
   // The chronological cursor keeps its old leniency: unreadable means page one.
   assert.equal((await get('cursor=bm9wZQ%3D%3D')).status, 200)
 })
 
-await check('an unknown sort is the default order, as it always was', async () => {
-  const rows = build(20)
-  const d = await (await get('sort=bogus&limit=50')).json()
-  assert.deepEqual(d.boosts.map((x) => x.id), rows.sort(EXPECT.recent).map((r) => r.id))
+await check('an unknown sort is the default order, as it always was, `episode` included since it left', async () => {
+  for (const sort of ['bogus', 'episode']) {
+    const rows = build(20)
+    const d = await (await get(`sort=${sort}&limit=50`)).json()
+    assert.deepEqual(d.boosts.map((x) => x.id), rows.sort(EXPECT.recent).map((r) => r.id))
+  }
 })
 
 await check('the nav ribbon\'s call is unchanged: sort=sats&range=1w&limit=5 answers the top five of the week', async () => {
@@ -208,6 +231,146 @@ await check('idx_boosts_sats encodes BOOST_ORDERS.sats, and all time reads it wi
     .map((r) => r.detail).join(' | ')
   assert.match(plan, /idx_boosts_sats/)
   assert.doesNotMatch(plan, /TEMP B-TREE/)
+})
+
+await check('the shipped sats query reads the index its window calls for (SATS_BY_TIME)', async () => {
+  build(60)
+  // Record what the handler prepares and binds, then ask SQLite for its plan.
+  const seen = []
+  const rec = (sql, args) => ({
+    bind: (...a) => rec(sql, a),
+    all: async () => { seen.push({ sql, args: args || [] }); return { results: db.prepare(sql).all(...(args || [])) } },
+  })
+  const planOf = async (qs) => {
+    seen.length = 0
+    const res = await onRequestGet({ request: new Request(`https://onlyboosts.social/api/v1/boosts?${qs}`),
+                                     env: { DB: { prepare: (sql) => rec(sql) } } })
+    assert.equal(res.status, 200, qs)
+    const { sql, args } = seen[0]
+    return db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map((r) => r.detail).join(' | ')
+  }
+  const now = Math.floor(Date.now() / 1000)
+  const d = await (await get('sort=sats&range=1w&limit=2')).json()
+  for (const [qs, want] of [
+    ['sort=sats', /idx_boosts_sats/],
+    ['sort=sats&range=1y', /idx_boosts_sats/],
+    [`sort=sats&since=${now - 300 * 86400}`, /idx_boosts_sats/],
+    ['sort=sats&range=1w&limit=5', /idx_boosts_created/],        // the nav ribbon
+    ['sort=sats&range=1m', /idx_boosts_created/],
+    [`sort=sats&since=${now - 7 * 86400}`, /idx_boosts_created/],
+    [`sort=sats&range=1w&cursor=${encodeURIComponent(d.next_cursor || '')}`, /idx_boosts_created/],
+    [`sort=sats&podcast=p`, /idx_boosts_podcast/],
+  ]) {
+    assert.match(await planOf(qs), want, qs)
+  }
+  assert.doesNotMatch(await planOf('sort=sats'), /TEMP B-TREE/)
+})
+
+// ── The detail pages' corpus ────────────────────────────────────────────────
+console.log('\nThe detail pages\' #boosts corpus')
+
+const SHOW = 'show-a', SONGS = 'songs-b', ARTIST = 'artist-1'
+/* Past one CORPUS_PAGE, with few distinct timestamps so page boundaries land
+ * inside tie groups, and song splits whose BOTH sides credit the same feed so
+ * one boost is two rows of one corpus. Returns the credited rows, which is
+ * what /show and /artist list, and the plain rows, which is /booster's. */
+function buildCorpus(n) {
+  db = new DatabaseSync(':memory:')
+  db.exec(SCHEMA)
+  db.prepare(`INSERT INTO publishers (publisher_guid, title) VALUES (?, 'Artist')`).run(ARTIST)
+  const pod = db.prepare(`INSERT INTO podcasts (podcast_guid, title, medium, publisher_guid) VALUES (?, ?, ?, ?)`)
+  pod.run(SHOW, 'Show', 'podcast', null)
+  pod.run(SONGS, 'Songs', 'music', ARTIST)
+  const ins = db.prepare(`INSERT INTO boosts (event_id, booster_pubkey, created_at, sats, podcast_guid, item_guid)
+                         VALUES (?, ?, ?, ?, ?, ?)`)
+  const cr = db.prepare(`INSERT INTO boost_credits (event_id, role, podcast_guid, item_guid, sats, pct, method)
+                         VALUES (?, ?, ?, ?, ?, 50, 'rss')`)
+  const plain = []
+  const credited = []
+  for (let i = 0; i < n; i++) {
+    const id = hex()
+    const pk = rand() < 0.6 ? PKS[0] : pick(PKS)
+    const ts = 1000 + Math.floor(rand() * 40)
+    const feed = pick([SHOW, SHOW, SONGS])
+    ins.run(id, pk, ts, 100, feed, 'ep')
+    plain.push({ id, pk, ts, role: '' })
+    const split = rand()
+    if (split < 0.08) {           // both sides on this feed: one boost, two rows
+      cr.run(id, 'track', feed, 'song', 50); cr.run(id, 'host', feed, 'ep', 50)
+      credited.push({ id, ts, role: 'track', feed }, { id, ts, role: 'host', feed })
+    } else if (split < 0.16) {    // a song on the music feed heard on the show
+      cr.run(id, 'track', SONGS, 'song', 50); cr.run(id, 'host', SHOW, 'ep', 50)
+      credited.push({ id, ts, role: 'track', feed: SONGS }, { id, ts, role: 'host', feed: SHOW })
+    } else {
+      credited.push({ id, ts, role: '', feed })
+    }
+  }
+  return { plain, credited }
+}
+const corpusOrderJs = (a, b) => desc(a.ts, b.ts) || desc(a.id, b.id) || desc(a.role, b.role)
+const keys = (rows) => rows.map((r) => `${r.id}|${r.role}`)
+
+await check('fetchWholeCorpus walks every page of /show, /artist and /booster: every row once, ties and double credits included', async () => {
+  for (let t = 0; t < 6; t++) {
+    // Sized so all three subjects span more than one page: the artist's music
+    // feed takes about a third of the rows, the main booster about two thirds.
+    const { plain, credited } = buildCorpus(3 * CORPUS_PAGE + 300 + Math.floor(rand() * 1500))
+    requests = 0
+    const show = await fetchWholeCorpus(`/api/v1/podcasts/${SHOW}?corpus=1`)
+    assert.deepEqual(keys(show.boosts.map((b) => ({ id: b.id, role: b.credit?.role || '' }))),
+      keys(credited.filter((r) => r.feed === SHOW).sort(corpusOrderJs)), `show, corpus ${t}`)
+    const art = await fetchWholeCorpus(`/api/v1/publishers/${ARTIST}?corpus=1`)
+    assert.deepEqual(keys(art.boosts.map((b) => ({ id: b.id, role: b.credit?.role || '' }))),
+      keys(credited.filter((r) => r.feed === SONGS).sort(corpusOrderJs)), `artist, corpus ${t}`)
+    const who = await fetchWholeCorpus(`/api/v1/boosters/${PKS[0]}?corpus=1`)
+    assert.deepEqual(who.boosts.map((b) => b.id),
+      plain.filter((r) => r.pk === PKS[0]).sort(corpusOrderJs).map((r) => r.id), `booster, corpus ${t}`)
+    assert.equal(show.truncated || art.truncated || who.truncated, false)
+    assert.ok(requests >= 6, `every subject took more than one page (${requests} requests)`)
+  }
+})
+
+await check('a page boundary BETWEEN the two rows of one double-credited boost loses neither', async () => {
+  // Random corpora reach this boundary only by luck, so it is built: a page's
+  // worth of newer boosts minus one, then one boost credited twice to the show
+  // ('track' sorts first, so it ends page one and 'host' must open page two).
+  db = new DatabaseSync(':memory:')
+  db.exec(SCHEMA)
+  db.prepare(`INSERT INTO podcasts (podcast_guid, title, medium) VALUES (?, 'Show', 'podcast')`).run(SHOW)
+  const ins = db.prepare(`INSERT INTO boosts (event_id, booster_pubkey, created_at, sats, podcast_guid, item_guid)
+                         VALUES (?, ?, ?, 100, ?, 'ep')`)
+  for (let i = 0; i < CORPUS_PAGE - 1; i++) ins.run(hex(), PKS[1], 5000 + i, SHOW)
+  const pair = hex()
+  ins.run(pair, PKS[1], 4000, SHOW)
+  const cr = db.prepare(`INSERT INTO boost_credits (event_id, role, podcast_guid, item_guid, sats, pct, method)
+                         VALUES (?, ?, ?, ?, 50, 50, 'rss')`)
+  cr.run(pair, 'track', SHOW, 'song'); cr.run(pair, 'host', SHOW, 'ep')
+  ins.run(hex(), PKS[1], 3000, SHOW)
+  const first = (await (await fetch(`/api/v1/podcasts/${SHOW}?corpus=1`)).json()).corpus
+  assert.equal(first.boosts.at(-1).id, pair, 'the setup puts the pair across the boundary')
+  assert.equal(first.boosts.at(-1).credit?.role, 'track')
+  const all = await fetchWholeCorpus(`/api/v1/podcasts/${SHOW}?corpus=1`)
+  assert.deepEqual(all.boosts.filter((b) => b.id === pair).map((b) => b.credit?.role), ['track', 'host'])
+  assert.equal(all.boosts.length, CORPUS_PAGE + 2)
+})
+
+await check('a corpus under one page is one request with no cursor, as before', async () => {
+  buildCorpus(50)
+  requests = 0
+  const r = await (await fetch(`/api/v1/podcasts/${SHOW}?corpus=1`)).json()
+  assert.equal(r.corpus.next_cursor, null)
+  assert.equal(r.corpus.truncated, false)
+  await fetchWholeCorpus(`/api/v1/podcasts/${SHOW}?corpus=1`)
+  assert.equal(requests, 2)
+})
+
+await check('a mangled corpus cursor is a 400 on all three, never a silent first page', async () => {
+  buildCorpus(10)
+  for (const path of [`/api/v1/podcasts/${SHOW}`, `/api/v1/publishers/${ARTIST}`, `/api/v1/boosters/${PKS[0]}`]) {
+    for (const c of ['bm9wZQ%3D%3D', encodeURIComponent(btoa('corpus:12:zz:host')), encodeURIComponent(btoa('corpus:12:' + 'a'.repeat(64) + ':guest'))]) {
+      assert.equal((await fetch(`${path}?corpus=1&cursor=${c}`)).status, 400, `${path} ${c}`)
+    }
+  }
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

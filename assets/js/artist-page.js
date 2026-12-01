@@ -10,16 +10,17 @@
  * here, so the page carries the shared boost-section machinery, the note
  * verbs, and the Primal backfill like its three siblings.
  */
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v348'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v349'
 // The drawers' chart standing, the same function the Function ordered them by.
-import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v348'
+import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v349'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v348'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v348'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v348'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v348'
+} from '/assets/js/detail-page.js?v=ob-v349'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v349'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v349'
+import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v349'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v349'
 
 const GUID = document.body.dataset.artistGuid || ''
 
@@ -160,16 +161,11 @@ initCommunityArtists()
 initBoostSection({
   fetchCorpus: async () => {
     if (!GUID) throw new Error('corpus: no artist guid')
-    const resp = await fetch(`/api/v1/publishers/${encodeURIComponent(GUID)}?corpus=1`, {
-      headers: { Accept: 'application/json' },
-    })
-    if (!resp.ok) throw new Error(`corpus: HTTP ${resp.status}`)
-    return (await resp.json())?.corpus || {}
+    // Every page of it, not the first 2,000 (fetchWholeCorpus says why).
+    return fetchWholeCorpus(`/api/v1/publishers/${encodeURIComponent(GUID)}?corpus=1`)
   },
   sortTitle: 'Sort the boosts sent to this artist’s albums',
   emptyText: 'Nobody boosted this artist in this time range — try a wider one.',
-  truncatedNote:
-    'Sorted over the 2,000 most recent boosts to this artist’s albums. They have received more than that, so an older boost may be missing.',
 })
 
 /* The shared Primal backfill, over the whole document — this page has no
