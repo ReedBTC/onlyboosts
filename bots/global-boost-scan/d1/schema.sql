@@ -31,6 +31,10 @@ CREATE INDEX IF NOT EXISTS idx_boosts_created ON boosts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_boosts_podcast ON boosts(podcast_guid, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_boosts_item    ON boosts(item_guid, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_boosts_booster ON boosts(booster_pubkey, created_at DESC);
+-- The Boosts feed's "Largest boost" order (BOOST_ORDERS.sats in the site's
+-- functions/api/v1/_common.js), tiebreakers included, so a page on all time
+-- reads its LIMIT rows rather than sorting the table. Added 2026-12-01.
+CREATE INDEX IF NOT EXISTS idx_boosts_sats    ON boosts(sats DESC, created_at DESC, event_id DESC);
 
 -- Value-time-split dual credit (split_credit.py). A boost made while a host
 -- episode played someone else's song has two rows here, role 'track' and role

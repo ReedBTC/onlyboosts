@@ -1,9 +1,11 @@
 // POST /api/v1/boosts/follows — the boost feed filtered to a follow set.
-// Body: { authors: [npub|hex, ...], since?, until?, cursor?, limit? }
+// Body: { authors: [npub|hex, ...], since?, until?, sort?, cursor?, limit? }
 // Follow lists get large, so this is a POST (server does an indexed IN query —
-// the thing that's painful to do client-side).
+// the thing that's painful to do client-side). `sort` is recent|sats, the same
+// orders and cursors as GET /api/v1/boosts (BOOST_ORDERS).
 import { json, preflight, BOOST_SELECT, boostRecord, toHexPubkey,
-         encodeCursor, decodeCursor, clampLimit } from "../_common.js";
+         BOOST_ORDERS, boostOrder, encodeOrderCursor, orderCursorWhere,
+         clampLimit } from "../_common.js";
 
 export async function onRequestOptions({ request }) { return preflight(request); }
 
@@ -64,24 +66,22 @@ const MAX_AUTHORS_FALLBACK = 1000;
 // matter rather than where the database does.
 const MAX_CORPUS_LIMIT = 2000;
 
-function buildTail(body, args) {
+// `order` has been validated by the caller, cursor included, so the cursor term
+// cannot fail here.
+function buildTail(body, order, args) {
   const where = [];
   if (Number.isFinite(body.since)) { where.push("b.created_at >= ?"); args.push(body.since); }
   if (Number.isFinite(body.until)) { where.push("b.created_at <= ?"); args.push(body.until); }
-  const cur = decodeCursor(body.cursor);
-  if (cur) {
-    where.push("(b.created_at < ? OR (b.created_at = ? AND b.event_id < ?))");
-    args.push(cur.ts, cur.ts, cur.id);
-  }
+  orderCursorWhere(order, body.cursor, where, args);
   return where;
 }
 
 // Primary: the follow set travels as a single bound JSON array.
-async function runJsonEach(env, hexes, body, limit) {
+async function runJsonEach(env, hexes, body, order, limit) {
   const args = [JSON.stringify(hexes)];
-  const where = ["b.booster_pubkey IN (SELECT value FROM json_each(?))", ...buildTail(body, args)];
+  const where = ["b.booster_pubkey IN (SELECT value FROM json_each(?))", ...buildTail(body, order, args)];
   const sql = `${BOOST_SELECT} WHERE ${where.join(" AND ")}
-    ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`;
+    ORDER BY ${BOOST_ORDERS[order]} LIMIT ?`;
   args.push(limit);
   return { ...(await env.DB.prepare(sql).bind(...args).all()), used: hexes.length };
 }
@@ -91,15 +91,15 @@ async function runJsonEach(env, hexes, body, limit) {
 // value has been through toHexPubkey and re-tested against HEX64 — both
 // branches of that helper return hex-only strings by construction, so nothing
 // can carry a quote or comma into the SQL. Do not generalize the pattern.
-async function runInterpolated(env, hexes, body, limit) {
+async function runInterpolated(env, hexes, body, order, limit) {
   const used = hexes.slice(0, MAX_AUTHORS_FALLBACK);
   const args = [];
   const where = [
     `b.booster_pubkey IN (${used.map((h) => `'${h}'`).join(",")})`,
-    ...buildTail(body, args),
+    ...buildTail(body, order, args),
   ];
   const sql = `${BOOST_SELECT} WHERE ${where.join(" AND ")}
-    ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`;
+    ORDER BY ${BOOST_ORDERS[order]} LIMIT ?`;
   args.push(limit);
   return { ...(await env.DB.prepare(sql).bind(...args).all()), used: used.length };
 }
@@ -116,16 +116,20 @@ export async function onRequestPost({ request, env }) {
   if (hexes.length === 0) return json(request, { error: "no valid authors" }, { status: 400 });
 
   const limit = clampLimit(body.limit, 50, MAX_CORPUS_LIMIT);
+  const order = boostOrder(body.sort);
+  if (!orderCursorWhere(order, body.cursor, [], [])) {
+    return json(request, { error: `bad cursor for sort=${order}` }, { status: 400 });
+  }
 
   let out;
   try {
-    out = await runJsonEach(env, hexes, body, limit);
+    out = await runJsonEach(env, hexes, body, order, limit);
   } catch (e) {
     // Only a missing json_each should land here. Anything else (a genuine
     // query error, a D1 outage) will fail the retry the same way and surface
     // as a 500, which is what it should be.
     console.warn("[follows] json_each unavailable, falling back:", e?.message);
-    out = await runInterpolated(env, hexes, body, limit);
+    out = await runInterpolated(env, hexes, body, order, limit);
   }
 
   const boosts = out.results.map(boostRecord);
@@ -134,7 +138,7 @@ export async function onRequestPost({ request, env }) {
     // unless something truncated it, so a client can tell the difference.
     matched_authors: out.used,
     count: boosts.length,
-    next_cursor: boosts.length === limit ? encodeCursor(out.results[out.results.length - 1]) : null,
+    next_cursor: boosts.length === limit ? encodeOrderCursor(order, out.results[out.results.length - 1]) : null,
     boosts,
   });
 }

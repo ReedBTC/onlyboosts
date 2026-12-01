@@ -19,7 +19,7 @@
  * per-user and change as boosts arrive, so a page-lifetime cache would serve a
  * stale feed. The endpoints set their own short Cache-Control.
  */
-import { normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v347'
+import { normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v349'
 
 const BASE = '/api/v1/'
 
@@ -76,12 +76,16 @@ async function postJson(path, body, { signal } = {}) {
  * @returns {Promise<{rows: object[], cursor: string|null, matchedAuthors: number}>}
  *   `cursor` is null when the server has no more rows to give.
  */
-export async function getFollowsBoostPage(authors, { cursor = null, limit = PAGE_LIMIT, signal } = {}) {
-  const data = await postJson('boosts/follows', {
-    authors, limit, cursor: cursor || null,
-  }, { signal })
+export async function getFollowsBoostPage(authors, { cursor = null, limit = PAGE_LIMIT, sort = null, since = null, signal } = {}) {
+  const body = { authors, limit, cursor: cursor || null }
+  // Only an ordered reader sends these (see orderedBoostReader); the
+  // chronological one keeps the request it always made.
+  if (sort) body.sort = sort
+  if (Number.isFinite(since)) body.since = since
+  const data = await postJson('boosts/follows', body, { signal })
   return {
-    rows: normalizeBoosts(data),
+    // A sorted page keeps the server's order; see normalizeBoosts.
+    rows: normalizeBoosts(data, { keepOrder: !!sort }),
     cursor: typeof data?.next_cursor === 'string' ? data.next_cursor : null,
     // The endpoint caps the author list at MAX_AUTHORS. Reporting what it
     // actually matched lets a caller tell a truncated follow set apart from
@@ -97,12 +101,13 @@ export async function getFollowsBoostPage(authors, { cursor = null, limit = PAGE
  * note feed's paging model is one reader interface with two backings, so the
  * renderer cannot tell the scopes apart.
  */
-export async function getGlobalBoostPage({ cursor = null, limit = PAGE_LIMIT, since = null, signal } = {}) {
+export async function getGlobalBoostPage({ cursor = null, limit = PAGE_LIMIT, since = null, sort = null, signal } = {}) {
   const qs = new URLSearchParams({ limit: String(limit) })
   if (cursor) qs.set('cursor', cursor)
-  // Passed through because the endpoint has it. The note feed does NOT use it —
-  // see the warning over globalBoostReader for why the window is applied over
-  // the rows in hand instead.
+  if (sort) qs.set('sort', sort)
+  // The chronological reader does NOT pass it (the warning over
+  // globalBoostReader says why); an ordered reader does, because its window
+  // is its whole subject and it never widens.
   if (since) qs.set('since', String(since))
   const resp = await fetch(`/api/v1/boosts?${qs}`, {
     headers: { Accept: 'application/json' }, signal,
@@ -110,7 +115,8 @@ export async function getGlobalBoostPage({ cursor = null, limit = PAGE_LIMIT, si
   if (!resp.ok) throw new Error(`boosts: HTTP ${resp.status}`)
   const data = await resp.json()
   return {
-    rows: normalizeBoosts(data),
+    // A sorted page keeps the server's order; see normalizeBoosts.
+    rows: normalizeBoosts(data, { keepOrder: !!sort }),
     cursor: typeof data?.next_cursor === 'string' ? data.next_cursor : null,
   }
 }
@@ -201,6 +207,51 @@ export function followsBoostReader(authors) {
         }
       }
       if (added) reader.rows.sort((a, b) => b.ts - a.ts)
+      return added
+    },
+  }
+  return reader
+}
+
+/**
+ * A page-at-a-time reader over the boost feed in an order the SERVER applies:
+ * `sats` (Largest boost), over the window from
+ * `since` (epoch seconds; null is all time). `authors` scopes it to a follow
+ * set; null is Global. Same interface as the two readers above.
+ *
+ * ⚠️ IT EXISTS BECAUSE THE BROWSER CANNOT RANK WHAT IT HAS NOT LOADED. The note
+ * feed used to sort the chronological reader's rows, so on All "Largest boost"
+ * meant the largest of the newest few hundred (Reed, 2026-12-01: 90,000 sats at
+ * the top against a 2,100,000-sat boost in the index). Here each page arrives
+ * already in its final place, so rows are APPENDED, never re-sorted: a page
+ * cannot outrank the one before it.
+ *
+ * One reader per (scope, order, window), and it never changes window. That is
+ * what lets it send `since`, which the chronological reader cannot.
+ */
+export function orderedBoostReader({ sort, since = null, authors = null }) {
+  const seen = new Set()
+  let cursor = null
+  let exhausted = false
+
+  const reader = {
+    rows: [],
+    get hasMore() { return !exhausted },
+    async loadMore() {
+      let added = 0
+      while (!exhausted && added === 0) {
+        const page = authors
+          ? await getFollowsBoostPage(authors, { cursor, sort, since })
+          : await getGlobalBoostPage({ cursor, sort, since })
+        cursor = page.cursor
+        if (!cursor) exhausted = true
+        for (const b of page.rows) {
+          if (seen.has(b.id)) continue
+          seen.add(b.id)
+          reader.rows.push(b)
+          added++
+        }
+      }
       return added
     },
   }

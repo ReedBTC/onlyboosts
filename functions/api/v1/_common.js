@@ -78,6 +78,146 @@ export function decodeCursor(c) {
   } catch { return null; }
 }
 
+// ── the boost feed's three orders, each with its own keyset cursor ────────────
+//
+// The note feed offers Latest boost and Largest boost. Until 2026-12-01 only the
+// first was a query; the second sorted whatever pages the browser had loaded, so
+// on All "Largest boost" ranked the newest 200 boosts and missed every bigger one
+// (90,000 sats at the top, against a 2,100,000-sat boost in the index). Each order
+// is now an ORDER BY with a cursor that resumes it.
+//
+// ⚠️ NO `episode` ORDER. It was built alongside `sats` the same day and dropped
+// before it shipped, with "Latest episode" leaving the feed's menu (Reed: "this is
+// a boost list"). It also had no index to use, since its key lives on the joined
+// episodes table, so every all-time page sorted the table. A show's #boosts keeps
+// that sort in the browser, over the show's own corpus.
+//
+// ⚠️ NULL SINKS, AS IT DID IN THE BROWSER. `sats` is null on ~100 boosts; SQLite
+// puts NULL last under DESC, and the cursor carries the null as an empty field.
+//
+// ⚠️ `sats` IS SERVED BY idx_boosts_sats (sats DESC, created_at DESC, event_id
+// DESC), which encodes this ORDER BY tiebreakers included. Change them together.
+export const BOOST_ORDERS = {
+  recent:  "b.created_at DESC, b.event_id DESC",
+  sats:    "b.sats DESC, b.created_at DESC, b.event_id DESC",
+};
+
+/* The same `sats` order, written so idx_boosts_sats cannot serve it (`+b.sats`
+ * is the same value, but SQLite matches an index to a bare column only).
+ *
+ * ⚠️ FOR A SHORT WINDOW, AND MEASURED, NOT GUESSED. Given idx_boosts_sats, the
+ * planner takes it for every unfiltered `sats` query, and walking it in size
+ * order until LIMIT rows fall inside a window costs rows in proportion to how
+ * rare the window is. On the 2026-12-01 corpus: the nav ribbon's 1W top five
+ * walked 1,385 rows against 238 for reading the week by time and sorting it, and
+ * a 1W page of 200 walked 34,675; a 1M page of 200 walked 9,579 against 1,149.
+ * At 1Y the size walk wins outright (422 rows against 17,358). So a window of
+ * SHORT_WINDOW_DAYS or less reads idx_boosts_created and sorts, and anything
+ * wider, or no window, walks idx_boosts_sats. A show, booster or follow-set
+ * filter needs neither: those take their own equality index either way. */
+export const SATS_BY_TIME = "+b.sats DESC, b.created_at DESC, b.event_id DESC";
+export const SHORT_WINDOW_DAYS = 31;
+const ORDER_KEY = { sats: "sats" };
+const ORDER_COL = { sats: "b.sats" };
+
+/** The order a request asked for; anything unrecognised is the default. */
+export function boostOrder(raw) {
+  return Object.hasOwn(BOOST_ORDERS, raw) ? raw : "recent";
+}
+
+/** The cursor that resumes `order` after `row` (a raw SQL row). */
+export function encodeOrderCursor(order, row) {
+  if (!row) return null;
+  if (order === "recent") return encodeCursor(row);
+  const v = row[ORDER_KEY[order]];
+  return btoa(`${order}:${v == null ? "" : v}:${row.created_at}:${row.event_id}`);
+}
+
+/**
+ * Adds the WHERE term that resumes `order` from cursor `c`, pushing its binds
+ * onto `args`. Returns true when the cursor is usable or absent, false when it
+ * is malformed or minted for another order, which the caller answers 400:
+ * quietly restarting from the first page would hand a paging client the same
+ * rows forever.
+ */
+export function orderCursorWhere(order, c, where, args) {
+  if (!c) return true;
+  const tail = "(b.created_at < ? OR (b.created_at = ? AND b.event_id < ?))";
+  if (order === "recent") {
+    // The original cursor keeps its original leniency: an unreadable one has
+    // always meant the first page, and other callers may rely on that.
+    const cur = decodeCursor(c);
+    if (cur) { where.push(tail); args.push(cur.ts, cur.ts, cur.id); }
+    return true;
+  }
+  let parts;
+  try { parts = atob(c).split(":"); } catch { return false; }
+  if (parts.length !== 4 || parts[0] !== order) return false;
+  const v = parts[1] === "" ? null : Number(parts[1]);
+  const ts = Number(parts[2]);
+  const id = parts[3];
+  if ((v !== null && !Number.isInteger(v)) || !Number.isInteger(ts) || !/^[0-9a-f]{64}$/.test(id)) return false;
+  const col = ORDER_COL[order];
+  if (v === null) {
+    where.push(`(${col} IS NULL AND ${tail})`);
+    args.push(ts, ts, id);
+  } else {
+    where.push(`(${col} < ? OR (${col} = ? AND ${tail}) OR ${col} IS NULL)`);
+    args.push(v, v, ts, ts, id);
+  }
+  return true;
+}
+
+// ── the detail pages' corpus, paged ────────────────────────────────────────────
+//
+// /show, /artist and /booster sort and search their #boosts section in the
+// browser, over every boost to the subject, fetched as `?corpus=1`. Until
+// 2026-12-01 that was ONE response capped at 2,000, "a guard against a future
+// outlier"; the outliers arrived (Bitcoin And 2,607 credited rows, one booster
+// 2,189), and past the cap the oldest boosts could not be sorted, searched or
+// reached at all. The cap is now a PAGE: a response holds up to CORPUS_PAGE rows
+// and a `next_cursor` when there are more, and the browser follows it to the end
+// (boost-section.js#fetchWholeCorpus).
+//
+// ⚠️ A CREDITED CORPUS CAN HOLD ONE BOOST TWICE. Both sides of a song-split boost
+// can land on the same feed (functions/_shared/credited.js), as two rows with one
+// event id, so the order and the cursor carry the credit role as a last
+// tiebreak; without it a page boundary between the two would drop one.
+export const CORPUS_PAGE = 2000;
+
+/** The corpus order: newest first, a total order on credited rows too. */
+export function corpusOrder(credited) {
+  return credited
+    ? "b.created_at DESC, b.event_id DESC, COALESCE(b.credit_role, '') DESC"
+    : "b.created_at DESC, b.event_id DESC";
+}
+
+/** The cursor that resumes a corpus after `row` (a raw SQL row). */
+export function encodeCorpusCursor(row) {
+  return row ? btoa(`corpus:${row.created_at}:${row.event_id}:${row.credit_role || ""}`) : null;
+}
+
+/** Adds the corpus cursor's WHERE term; false on a malformed cursor (a 400). */
+export function corpusCursorWhere(c, credited, where, args) {
+  if (!c) return true;
+  let parts;
+  try { parts = atob(c).split(":"); } catch { return false; }
+  if (parts.length !== 4 || parts[0] !== "corpus") return false;
+  const ts = Number(parts[1]);
+  const id = parts[2];
+  const role = parts[3];
+  if (!Number.isInteger(ts) || !/^[0-9a-f]{64}$/.test(id) || !/^(|track|host)$/.test(role)) return false;
+  if (credited) {
+    where.push("(b.created_at < ? OR (b.created_at = ? AND (b.event_id < ? OR "
+      + "(b.event_id = ? AND COALESCE(b.credit_role, '') < ?))))");
+    args.push(ts, ts, id, id, role);
+  } else {
+    where.push("(b.created_at < ? OR (b.created_at = ? AND b.event_id < ?))");
+    args.push(ts, ts, id);
+  }
+  return true;
+}
+
 export function clampLimit(v, def = 50, max = 200) {
   const n = parseInt(v, 10);
   if (!Number.isFinite(n) || n <= 0) return def;

@@ -21,7 +21,8 @@
 // /api/v1/podcasts/<guid>?since: the card above the drawer shows the range's
 // numbers, and a drawer of all-time ones would contradict the card it opened
 // from.
-import { json, preflight, CREDITED_BOOST_SELECT, boostRecord } from "../_common.js";
+import { json, preflight, CREDITED_BOOST_SELECT, boostRecord,
+         CORPUS_PAGE, corpusOrder, encodeCorpusCursor, corpusCursorWhere } from "../_common.js";
 import { CREDITED } from "../../../_shared/credited.js";
 // Dependency-free on both sides, which is what keeps this module importable by
 // node for scripts/test-publishers-api.mjs — _shared/detail-page.js re-exports
@@ -45,7 +46,9 @@ export async function onRequestGet({ request, env, params }) {
   // ?corpus=1 answers /artist's #boosts section and nothing else — no album
   // list. Same door, same reason, as /api/v1/podcasts/<guid>?corpus=1.
   if (u.searchParams.get("corpus") === "1") {
-    return json(request, { corpus: await fetchPublisherCorpus(env, guid) });
+    const corpus = await fetchPublisherCorpus(env, guid, { cursor: u.searchParams.get("cursor") });
+    if (!corpus) return json(request, { error: "bad cursor" }, { status: 400 });
+    return json(request, { corpus });
   }
 
   const since = parseInt(u.searchParams.get("since"), 10);
@@ -100,14 +103,12 @@ export async function onRequestHead(ctx) {
   return new Response(null, { status: r.status, headers: r.headers });
 }
 
-/* Every boost sent to this artist's albums, bounded and newest-first — the
- * publisher-tier twin of fetchShowCorpus, serving /artist's #boosts section
- * through ?corpus=1 and exported so the page Function could one day run it in
- * its own Promise.all. One row over the cap detects truncation; `names` rides
- * along for the same one-component-two-renders reason fetchShowCorpus
- * documents. Same cap, same reasoning: 2,000 against a heaviest artist well
- * under it. */
-const CORPUS_CAP = 2000;
+/* Every boost sent to this artist's albums, newest-first, a page of
+ * CORPUS_PAGE at a time — the publisher-tier twin of fetchShowCorpus, serving
+ * /artist's #boosts section through ?corpus=1 and exported so the page Function
+ * could one day run it in its own Promise.all. `names` rides along for the same
+ * one-component-two-renders reason fetchShowCorpus documents. It was one
+ * response capped at 2,000 until 2026-12-01; see CORPUS_PAGE in _common.js. */
 
 async function lookupNames(env, messages) {
   const names = {};
@@ -124,16 +125,22 @@ async function lookupNames(env, messages) {
   return names;
 }
 
-export async function fetchPublisherCorpus(env, guid) {
+export async function fetchPublisherCorpus(env, guid, { cursor = null } = {}) {
+  const where = ["b.podcast_guid IN (SELECT podcast_guid FROM podcasts WHERE publisher_guid = ? AND COALESCE(medium,'podcast') = 'music')"];
+  const args = [guid];
+  if (!corpusCursorWhere(cursor, true, where, args)) return null;
   const { results } = await env.DB.prepare(
     `${CREDITED_BOOST_SELECT}
-     WHERE b.podcast_guid IN (SELECT podcast_guid FROM podcasts WHERE publisher_guid = ? AND COALESCE(medium,'podcast') = 'music')
-     ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`
-  ).bind(guid, CORPUS_CAP + 1).all();
+     WHERE ${where.join(" AND ")}
+     ORDER BY ${corpusOrder(true)} LIMIT ?`
+  ).bind(...args, CORPUS_PAGE + 1).all();
 
   const rows = results || [];
-  const truncated = rows.length > CORPUS_CAP;
-  const kept = truncated ? rows.slice(0, CORPUS_CAP) : rows;
+  const truncated = rows.length > CORPUS_PAGE;
+  const kept = truncated ? rows.slice(0, CORPUS_PAGE) : rows;
   const names = await lookupNames(env, kept.map((r) => r.message));
-  return { boosts: kept.map(boostRecord), truncated, count: kept.length, names };
+  return {
+    boosts: kept.map(boostRecord), truncated, count: kept.length, names,
+    next_cursor: truncated ? encodeCorpusCursor(kept[kept.length - 1]) : null,
+  };
 }

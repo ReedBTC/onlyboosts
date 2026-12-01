@@ -3,7 +3,7 @@
 // Two shapes, and which one you get is the `corpus` parameter:
 //
 //   (default)   cursor-paged boosts, newest-first — the public API shape
-//   ?corpus=1   every boost this person has sent, in one bounded response
+//   ?corpus=1   every boost this person has sent, a CORPUS_PAGE at a time
 //
 // THE CORPUS MODE EXISTS FOR /booster/<npub>, which rolls one person's whole
 // history up by episode in the browser and cannot do that from a prefix of it.
@@ -11,19 +11,16 @@
 // /api/v1/episodes/<guid>: a client that has to GROUP BY needs the whole window
 // or its ranking is over whatever it happened to page in.
 //
-// ⚠️ THE CAP IS NOT A PAGE SIZE, and it is generous on purpose. Measured over
-// all 1,999 boosters in the live index, the heaviest has 975 boosts, the p99 has
-// 164 and the median has 2 — so CORPUS_CAP truncates nobody today and is a guard
-// against a future outlier rather than a window. If it ever bites, `truncated`
-// says so and the page passes that on rather than letting a ranking over a
-// prefix pose as a ranking over everything.
+// It was one response capped at 2,000 until 2026-12-01, "a guard against a
+// future outlier" when the heaviest booster had 975 boosts. One reached 2,189,
+// so the cap is a page now, with `next_cursor` to the next (CORPUS_PAGE in
+// _common.js says why); the browser follows it to the end.
 import { json, preflight, BOOST_SELECT, boostRecord, toHexPubkey,
-         encodeCursor, decodeCursor, clampLimit } from "../_common.js";
+         encodeCursor, decodeCursor, clampLimit,
+         CORPUS_PAGE, corpusOrder, encodeCorpusCursor, corpusCursorWhere } from "../_common.js";
 import { lookupMentionNames } from "../../../_shared/detail-page.js";
 
 import { headOf } from "../../../_shared/head.js";
-// See the note above: ~2x the heaviest booster in the index.
-const CORPUS_CAP = 2000;
 
 export async function onRequestOptions({ request }) { return preflight(request); }
 
@@ -66,12 +63,14 @@ export async function onRequestGet({ request, env, params }) {
 
   // ── the whole history, one response ────────────────────────────────────────
   if (u.searchParams.get("corpus") === "1") {
-    const { boosts, truncated, names, npub: seen } = await fetchBoosterCorpus(env, hex, { names: true });
+    const page = await fetchBoosterCorpus(env, hex, { names: true, cursor: u.searchParams.get("cursor") });
+    if (!page) return json(request, { error: "bad cursor" }, { status: 400 });
+    const { boosts, truncated, names, npub: seen, next_cursor } = page;
     return json(request, {
       booster: booster(seen),
       // Nested rather than flat, so a caller can never mistake this for the
-      // paged shape and start looking for a cursor that is deliberately absent.
-      corpus: { boosts, truncated, count: boosts.length, names },
+      // public paged shape; the corpus's own cursor rides inside it.
+      corpus: { boosts, truncated, count: boosts.length, names, next_cursor },
     });
   }
 
@@ -98,7 +97,8 @@ export async function onRequestGet({ request, env, params }) {
   });
 }
 
-/* Every boost one person has sent, bounded and newest-first.
+/* Every boost one person has sent, newest-first, a page of CORPUS_PAGE at a
+ * time with `next_cursor` to the next. Null on a malformed cursor.
  *
  * ⚠️ EXPORTED, AND functions/booster/[npub].js CALLS IT DIRECTLY. That page
  * server-renders the first thirty cards of its Episodes and Songs section, so it
@@ -125,15 +125,18 @@ export async function onRequestGet({ request, env, params }) {
  * messages, on the TTFB of every booster page to fill a map that render throws
  * away.
  */
-export async function fetchBoosterCorpus(env, hex, { names: wantNames = false } = {}) {
+export async function fetchBoosterCorpus(env, hex, { names: wantNames = false, cursor = null } = {}) {
+  const where = ["b.booster_pubkey = ?"];
+  const args = [hex];
+  if (!corpusCursorWhere(cursor, false, where, args)) return null;
   const { results } = await env.DB.prepare(
-    `${BOOST_SELECT} WHERE b.booster_pubkey = ?
-     ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`
-  ).bind(hex, CORPUS_CAP + 1).all();
+    `${BOOST_SELECT} WHERE ${where.join(" AND ")}
+     ORDER BY ${corpusOrder(false)} LIMIT ?`
+  ).bind(...args, CORPUS_PAGE + 1).all();
 
   const rows = results || [];
-  const truncated = rows.length > CORPUS_CAP;
-  const kept = truncated ? rows.slice(0, CORPUS_CAP) : rows;
+  const truncated = rows.length > CORPUS_PAGE;
+  const kept = truncated ? rows.slice(0, CORPUS_PAGE) : rows;
   return {
     boosts: kept.map(boostRecord),
     truncated,
@@ -143,6 +146,7 @@ export async function fetchBoosterCorpus(env, hex, { names: wantNames = false } 
       ? Object.fromEntries(await lookupMentionNames(env, kept.map((r) => r.message)))
       : null,
     npub: rows[0]?.booster_npub,
+    next_cursor: truncated ? encodeCorpusCursor(kept[kept.length - 1]) : null,
   };
 }
 

@@ -17,8 +17,9 @@
  *
  * Range and sort (feed-controls.js, shared with the Episodes rollup): the
  * range filters on when the boost was SENT, which is the axis a note feed is
- * ordered by. Sorting applies to the selected window, so a bounded window is
- * paged in completely before it's painted — see ensureCoverage below.
+ * ordered by. Sorting applies to the selected window: 1W and 1M are paged in
+ * completely and sorted here (ensureCoverage below), and All and 1Y, which are
+ * too big to page in, are sorted by the server (orderedBoostReader).
  *
  * Booster names and avatars are embedded in each record on both paths, so
  * unlike the old LB feed there is no profile round-trip and nothing to
@@ -30,8 +31,8 @@
  * need only id + pubkey. The object handed to buildActionBar below is a
  * projection, not a verified event; don't pass it anywhere that assumes one.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v347'
-import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v347'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v349'
+import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v349'
 // ⚠️ wireNpubCopy WAS IMPORTED HERE and is not any more. The avatar and the name
 // were its only two callers on this feed, and both are now links to
 // /booster/<npub>. Unlike the Episodes drawer — where the per-boost ⋮ menu
@@ -39,23 +40,23 @@ import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.
 // from this feed means opening their page, which leads with the button.
 // Its own module rather than a third export from show-link.js; see the note at
 // the head of booster-link.js and the ob-v53 entry in CLAUDE.md.
-import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v347'
-import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v347'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v347'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v347'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v347'
-import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v347'
-import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v347'
-import { followsBoostReader, globalBoostReader } from '/assets/js/ob-live.js?v=ob-v347'
+import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v349'
+import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v349'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v349'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v349'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v349'
+import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v349'
+import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v349'
+import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v349'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v347'
+} from '/assets/js/feed-controls.js?v=ob-v349'
 
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v347'
-import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v347'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v347'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v347'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v349'
+import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v349'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v349'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v349'
 
 const PAGE_SIZE = 30
 
@@ -85,9 +86,9 @@ function rangeTitle(key) {
 // widens their range again. That note still stands.
 //
 // What 1Y gets instead is the treatment **All already has**: it is not
-// pre-walked, a non-chronological sort ranks only what has been loaded, and the
-// count line says so in those words. The honesty was already built; 1Y was the
-// one bounded window big enough to need it. See UNWALKED below.
+// pre-walked, and a non-chronological sort is the server's query over the whole
+// window (since 2026-12-01; before that it ranked only what had been loaded,
+// and the count line said so). See UNWALKED below.
 /* Named for what it is rather than for what it filtered: it was
    `WALKED_RANGES`, a subset with '1y' removed, and both halves of that name are
    now wrong. */
@@ -95,34 +96,31 @@ const BOOST_RANGES = RANGE_OPTIONS
 
 /* The windows that are NOT paged in before they are painted. `all` has no
    cutoff to page to; `1y` has one and is deliberately left unwalked, because
-   reaching it costs ~70 sequential requests before the first card. */
+   reaching it costs ~70 sequential requests before the first card.
+
+   ⚠️ AND SO THE SERVER SORTS THEM. Since 2026-12-01 a non-chronological sort
+   on an unwalked window is its own query (orderedBoostReader), because the
+   browser can only rank the rows it holds: on All "Largest boost" ranked the
+   newest 200 boosts and topped out at 90,000 sats, against a 2,100,000-sat
+   boost in the index (Reed's report). A walked window still sorts in the
+   browser; it holds every boost in the window, so its ranking is complete. */
 const UNWALKED = new Set(['all', '1y'])
 
 // Deliberately shorter than the Episodes rollup's menu: an episode card
 // aggregates many boosts and can be ranked by boosters / boosts / sats, but a
 // single boost's only quantitative axis is its own size.
+//
+// ⚠️ NO "LATEST EPISODE" HERE SINCE 2026-12-01, Reed's call: "this is a boost
+// list". Ordering every boost ever sent by its episode's air date says little
+// on a feed of the whole network; on a show's own #boosts it is how a podcaster
+// reads the latest episode's boosts first, so it stays there (boost-section.js).
 const SORT_OPTIONS = [
   ['recent', 'Latest boost'],
-  ['episode', 'Latest episode'],
   ['sats', 'Largest boost'],
 ]
 
-// `episode.date` is null on ~12% of records (and on every record with no
-// episode metadata at all), so undated boosts sort to the bottom of the
-// episode order rather than to the top, where a 0 would put them.
-function epTime(b) {
-  const t = b.episode?.date
-  return Number.isFinite(t) ? t : -Infinity
-}
 const SORTERS = {
   recent: (a, b) => b.ts - a.ts,
-  // Compared before subtracting: two undated rows would otherwise be
-  // -Infinity - -Infinity, i.e. NaN, in the comparator.
-  episode: (a, b) => {
-    const ea = epTime(a)
-    const eb = epTime(b)
-    return ea === eb ? b.ts - a.ts : eb - ea
-  },
   sats: (a, b) => ((b.sats || 0) - (a.sats || 0)) || (b.ts - a.ts),
 }
 
@@ -468,6 +466,16 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   // while it's still running.
   let seq = 0
 
+  /* The server-ordered views (see UNWALKED), one reader per sort and window,
+     kept so switching back to one does not fetch it again. Keyed by the range
+     rather than its cutoff: a 1Y reader opened a minute ago is still 1Y. */
+  const orderedSources = new Map()
+  function serverOrdered() { return sortKey !== 'recent' && UNWALKED.has(rangeKey) }
+  function orderedSource() { return orderedSources.get(`${sortKey}|${rangeKey}`) || null }
+  // The reader behind the current view: the chronological source, or the
+  // view's own ordered one.
+  function activeSource() { return serverOrdered() ? orderedSource() : source }
+
   // The rows in the selected window, in the selected order. 'recent' over
   // 'all' is the source's own order, so the default view is the source's own
   // array — paging appends to it and nothing has to be copied or re-sorted.
@@ -485,6 +493,8 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
      a different subject than the one its controls described. See
      mountMemberLookup in members-board.js. */
   function buildView() {
+    // Already windowed and ordered by the query; appended page by page.
+    if (serverOrdered()) return orderedSource()?.rows || []
     const cutoff = rangeCutoff(rangeKey)
     const scoped = cutoff ? rows.filter((b) => b.ts >= cutoff) : rows
     return sortKey === 'recent' ? scoped : [...scoped].sort(SORTERS[sortKey])
@@ -497,6 +507,8 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   // be over whichever pages happened to be loaded rather than over the window
   // the user asked for.
   function needsCoverage() {
+    // A server-ordered view's window is the query's, never a walk's.
+    if (serverOrdered()) return false
     const cutoff = rangeCutoff(rangeKey)
     return !!cutoff && source.hasMore && oldestTs() > cutoff
   }
@@ -570,25 +582,30 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
        there is nothing left to fetch *for that window*, and the button goes.
        ⚠️ The 1Y button therefore disappears by itself when the year is covered,
        rather than sitting there loading rows the range filter discards. */
-    const canLoadOlder = source.hasMore && (rangeKey === 'all' || needsCoverage())
+    /* A server-ordered view pages in its own order, so its next page is
+       "more" rather than "older": under Largest boost it is smaller boosts. */
+    const ordered = serverOrdered()
+    const src = activeSource()
+    const canLoadOlder = src.hasMore && (ordered || rangeKey === 'all' || needsCoverage())
     if (remaining <= 0 && !canLoadOlder) return
 
     const btn = h('button', { class: 'pcast-showmore', type: 'button' },
-      remaining > 0 ? `Show more (${remaining} more)` : source.moreLabel)
+      remaining > 0 ? `Show more (${remaining} more)` : (ordered ? 'Load more boosts' : source.moreLabel))
     btn.addEventListener('click', async () => {
       if (remaining > 0) { paint(); return }
       btn.disabled = true
       btn.textContent = 'Loading…'
       let got = 0
       try {
-        got = await source.loadMore()
+        got = await src.loadMore()
       } catch (e) {
         console.warn('[boosts] load more failed', e)
       }
       // Older rows land after everything on screen in the chronological
-      // order, so that page can just be appended. Under any other sort they
+      // order, and a server-ordered page lands after everything in its own,
+      // so both can just be appended. Under a sort the browser applies they
       // can outrank what's painted, so the list is rebuilt instead.
-      if (got) paint({ reset: sortKey !== 'recent' })
+      if (got) paint({ reset: sortKey !== 'recent' && !ordered })
       else updateMoreButton()
     })
 
@@ -597,10 +614,14 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
        not can only describe what has been loaded, whatever button produced it.
        Keying this on `rangeKey !== 'all'` was right while every bounded window
        was pre-walked, and would have made a half-loaded 1Y claim completeness. */
-    const covered = rangeKey !== 'all' && !needsCoverage()
+    /* A server-ordered view is ranked over its whole window however little of
+       it is loaded, so it makes the same claim as a chronological page. The
+       "ranked over … loaded so far" line is left for a walked window whose
+       walk failed part way. */
+    const covered = !ordered && rangeKey !== 'all' && !needsCoverage()
     const note = covered
       ? `Showing ${shown} of ${view.length} in this window`
-      : (sortKey === 'recent'
+      : (sortKey === 'recent' || ordered
           ? `Showing ${shown} of ${view.length} loaded`
           : `Ranked over the ${view.length} boosts loaded so far`)
     moreWrap.appendChild(h('div', { class: 'pcast-more-group' }, [
@@ -613,7 +634,28 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   async function apply(fn) {
     fn()
     const mine = ++seq
-    if (needsCoverage()) {
+    if (serverOrdered() && !orderedSource()) {
+      const key = `${sortKey}|${rangeKey}`
+      shown = 0
+      cards.replaceChildren(h('div', { class: 'feed-placeholder' }, [
+        h('strong', { text: 'Sorting…' }),
+        ' Fetching the boosts in this order.',
+      ]))
+      moreWrap.replaceChildren()
+      const reader = orderedBoostReader({ sort: sortKey, since: rangeCutoff(rangeKey), authors: follows })
+      try {
+        await reader.loadMore()
+      } catch (e) {
+        console.error('[boosts] ordered fetch failed', e)
+        if (mine !== seq) return
+        // Not cached, so switching to another sort or window and back retries it.
+        renderPlaceholder(cards, 'Couldn’t load boosts',
+          ' This sort is unavailable right now; please try again later.')
+        return
+      }
+      orderedSources.set(key, reader)
+      if (mine !== seq) return
+    } else if (needsCoverage()) {
       shown = 0
       cards.replaceChildren(h('div', { class: 'feed-placeholder' }, [
         h('strong', { text: 'Loading this window…' }),

@@ -21,7 +21,7 @@ Every feed carries a range and a sort dropdown, built by
 | | Range filters on | Sorts |
 |---|---|---|
 | Episodes / Songs | when it was **boosted** (`b.ts`) | chart rank / latest boost / latest episode / most boosters / most boosts / most sats |
-| Boosts | when the boost was **sent** (`b.ts`) | latest boost / latest episode / largest boost |
+| Boosts | when the boost was **sent** (`b.ts`) | latest boost / largest boost |
 | Shows / Albums | when the show was **boosted** (`b.ts`) | chart rank / most boosters / boosts / sats / recently boosted |
 
 **⚠️ `range` MEANS BOOST TIME, EVERYWHERE — one reading since 2026-08-31.**
@@ -41,9 +41,10 @@ the date printed on the card — chronology by release is still a view, just
 not a window.
 
 The note feed's shorter menu is not an omission — a card there is one boost, so
-"most boosters" has nothing to count. Its `episode` sort has to sink undated rows
-explicitly: `episode.date` is null on ~12% of records, and a `0` fallback would
-float them to the top.
+"most boosters" has nothing to count. **It lost "Latest episode" on 2026-12-01**,
+Reed's call ("this is a boost list"): ordering every boost on the network by its
+episode's air date says little there. A show's `#boosts` keeps that sort, where
+it is how a podcaster reads the latest episode's boosts first.
 
 **Every feed offers 1W/1M/1Y/All.**
 On the ranked feeds the range is a **query parameter** — `RANGE_DAYS` in
@@ -57,9 +58,8 @@ QUERY.** *Reed's call, on seeing it missing beside the members wall's four
 buttons.* `/api/v1/boosts` does take `since`, but `globalBoostReader` still does
 not pass it — a `since`-bounded page returns no cursor, so the client could not
 page back **out** when the reader widens the range again. What 1Y got instead is
-**the treatment All already had**: it is not pre-walked, a non-chronological sort
-ranks only what has been loaded, and the count line says so in those words. The
-honesty was already built; 1Y was the one bounded window big enough to need it.
+**the treatment All already had**: it is not pre-walked, and (since 2026-12-01)
+a non-chronological sort on it is the server's query, below.
 
 **⚠️ `needsCoverage()` IS A FACT AND `shouldPreWalk()` IS A POLICY, and they are
 separate on purpose.** The first says the loaded corpus does not yet reach the
@@ -76,9 +76,40 @@ half-loaded 1Y claim completeness.
 **Sorting is over the selected window, so a bounded window is paged in completely
 before it's painted**; otherwise "largest boost" would rank whichever pages
 happened to be loaded. A bounded window that's fully covered therefore has **no**
-load-older button. On All the button stays, and a non-chronological order can
-only rank what's loaded, so the count line says so. Loading older rows re-sorts
-in place under those sorts; under `recent` it appends.
+load-older button.
+
+**⚠️ ON ALL AND 1Y THE SERVER SORTS (since 2026-12-01).** Those two windows are
+never walked (`UNWALKED`), and until that day a non-chronological sort on them
+ranked only the rows loaded, with a count line saying so. Reed found it anyway:
+"Largest boost" on Global · All topped out at 90,000 sats, the largest of the
+newest 200, against a 2,100,000-sat boost in the index. A caveat on the main use
+of a sort is not a fix. So `sort=sats` is now an order of `/api/v1/boosts` and
+`/api/v1/boosts/follows`, with a keyset cursor that resumes it (`BOOST_ORDERS`,
+`orderCursorWhere` in `_common.js`), and the feed opens one
+`orderedBoostReader` per window that appends pages in the order they arrive. 1W and 1M still walk and sort in the browser, which is
+complete for them. A cursor minted for one order is a 400 on another, because
+quietly restarting at page one would loop a paging client. `sort=sats` is served
+by `idx_boosts_sats (sats DESC, created_at DESC, event_id DESC)`, which matches
+its ORDER BY tiebreakers included (measured on a copy of the corpus: 1.1ms
+against an 81ms full sort without it; live on D1 since 2026-12-01, applied by the
+collector agent on Reed's go). **⚠️ But not for a short window**: given the index,
+SQLite walks it for every unfiltered size query, and finding the top boosts of
+one week that way walked 1,385 rows for the nav ribbon's five against 238 for
+reading the week by time. So a window of 31 days or less orders by `+b.sats`
+(`SATS_BY_TIME`), which the index cannot serve; 1Y and All walk the index (5
+rows against 17,358 at 1Y). `test-boost-orders.mjs` checks the plan the shipped
+query gets for each.
+
+**⚠️ THE DETAIL PAGES' `#boosts` SORT IN THE BROWSER, OVER EVERYTHING.** `/show`,
+`/artist` and `/booster` fetch the subject's whole history (`?corpus=1`) on the
+first control press and sort and search it there; `/episode` already holds every
+boost to the episode. Until 2026-12-01 that corpus was one response capped at
+2,000, and Bitcoin And (2,607 credited rows) and one booster (2,189) had passed
+it, so their oldest boosts could not be sorted, searched or reached. The cap is a
+page now (`CORPUS_PAGE`, `corpusCursorWhere` in `_common.js`) and
+`fetchWholeCorpus` in `boost-corpus.js` follows `next_cursor` to the end. A
+credited corpus can list one boost twice (once per side of a song split), so its
+order and cursor carry the credit role as the last tiebreak.
 
 **Neither Boosts scope pages backwards hunting for matches any more.** The D1
 query answers in one indexed hit, so an empty first page genuinely means empty.
