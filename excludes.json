@@ -786,6 +786,12 @@
       "reason": "Test data, not a payment: one of 117 boost notes that a Boost Me Bitch end-to-end test published to public relays on 2026-11-17 between 11:37 and 16:52 UTC (this one at 16:52:11 UTC), each signed by a one-time key. No sats were sent; 36 of the 117 claimed 9,999,999,999 sats. A deletion request is not possible because the keys were not kept.",
       "added": "2026-11-17",
       "source": "Reported by Chad Farrow on 2026-11-17 with the full list of event ids: https://gist.github.com/ChadFarrow/ea6fb45601de795dd9771c564483cb92"
+    },
+    {
+      "id": "009b598c32c277d0227a95bc9fc51157d0e5efa07681deeb0441eb18f870918b",
+      "reason": "Duplicate of a2f52439fde749c725a66162c3c3e91d0f09d064c25e47188b04a066ac8a83dc, the donor's own note for the same boost: 2,100,000 sats to Local Bitcoiners Ep. 015 (\"Privacy is Sovereignty w/Btcwrestle: Columbia, SC\"), message \"for the devs — code is speech.\", 2026-07-21 23:08 UTC. This is the Local Bitcoiners boost publisher's note for that payment, published 2026-07-22 01:20 UTC and claiming 693,000 sats, the 33% that reached the Local Bitcoiners node. The duplicate filter did not pair the two, so the boost counted twice.",
+      "added": "2026-12-01",
+      "source": "Reported by Reed on 2026-12-01"
     }
   ]
 }
