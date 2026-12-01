@@ -78,6 +78,80 @@ export function decodeCursor(c) {
   } catch { return null; }
 }
 
+// ── the boost feed's three orders, each with its own keyset cursor ────────────
+//
+// The note feed offers Latest boost, Largest boost and Latest episode. Until
+// 2026-12-01 only the first was a query; the other two sorted whatever pages the
+// browser had loaded, so on All "Largest boost" ranked the newest 200 boosts and
+// missed every bigger one (90,000 sats at the top, against a 2,100,000-sat boost
+// in the index). Each order is now an ORDER BY with a cursor that resumes it.
+//
+// ⚠️ NULL SINKS, AS IT DID IN THE BROWSER. `sats` is null on ~100 boosts and an
+// episode date is missing on ~12%; SQLite puts NULL last under DESC, and the
+// episode order says so explicitly because its NULL also covers a boost with no
+// episode row at all. The cursor carries the null as an empty field.
+//
+// ⚠️ `sats` IS SERVED BY idx_boosts_sats (sats DESC, created_at DESC, event_id
+// DESC), which encodes this ORDER BY tiebreakers included. Change them together.
+// The episode order has no index to use (its key lives on the joined table), so
+// it sorts the window; on all time that is a ~100ms scan, and it is the rarest
+// choice in the menu.
+export const BOOST_ORDERS = {
+  recent:  "b.created_at DESC, b.event_id DESC",
+  sats:    "b.sats DESC, b.created_at DESC, b.event_id DESC",
+  episode: "(e.published IS NULL), e.published DESC, b.created_at DESC, b.event_id DESC",
+};
+const ORDER_KEY = { sats: "sats", episode: "e_pub" };
+const ORDER_COL = { sats: "b.sats", episode: "e.published" };
+
+/** The order a request asked for; anything unrecognised is the default. */
+export function boostOrder(raw) {
+  return Object.hasOwn(BOOST_ORDERS, raw) ? raw : "recent";
+}
+
+/** The cursor that resumes `order` after `row` (a raw SQL row). */
+export function encodeOrderCursor(order, row) {
+  if (!row) return null;
+  if (order === "recent") return encodeCursor(row);
+  const v = row[ORDER_KEY[order]];
+  return btoa(`${order}:${v == null ? "" : v}:${row.created_at}:${row.event_id}`);
+}
+
+/**
+ * Adds the WHERE term that resumes `order` from cursor `c`, pushing its binds
+ * onto `args`. Returns true when the cursor is usable or absent, false when it
+ * is malformed or minted for another order, which the caller answers 400:
+ * quietly restarting from the first page would hand a paging client the same
+ * rows forever.
+ */
+export function orderCursorWhere(order, c, where, args) {
+  if (!c) return true;
+  const tail = "(b.created_at < ? OR (b.created_at = ? AND b.event_id < ?))";
+  if (order === "recent") {
+    // The original cursor keeps its original leniency: an unreadable one has
+    // always meant the first page, and other callers may rely on that.
+    const cur = decodeCursor(c);
+    if (cur) { where.push(tail); args.push(cur.ts, cur.ts, cur.id); }
+    return true;
+  }
+  let parts;
+  try { parts = atob(c).split(":"); } catch { return false; }
+  if (parts.length !== 4 || parts[0] !== order) return false;
+  const v = parts[1] === "" ? null : Number(parts[1]);
+  const ts = Number(parts[2]);
+  const id = parts[3];
+  if ((v !== null && !Number.isInteger(v)) || !Number.isInteger(ts) || !/^[0-9a-f]{64}$/.test(id)) return false;
+  const col = ORDER_COL[order];
+  if (v === null) {
+    where.push(`(${col} IS NULL AND ${tail})`);
+    args.push(ts, ts, id);
+  } else {
+    where.push(`(${col} < ? OR (${col} = ? AND ${tail}) OR ${col} IS NULL)`);
+    args.push(v, v, ts, ts, id);
+  }
+  return true;
+}
+
 export function clampLimit(v, def = 50, max = 200) {
   const n = parseInt(v, 10);
   if (!Number.isFinite(n) || n <= 0) return def;

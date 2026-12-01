@@ -2,11 +2,14 @@ import { headOf } from "../../_shared/head.js";
 // GET /api/v1/boosts — the boost feed, filterable + cursor-paginated (newest first).
 // Query params: id=<event id> podcast=<guid> item=<guid> booster=<npub|hex>
 //               since= until= cursor= limit=
-//               sort=sats range=1w|1m|1y  (the biggest boosts of a window,
-//               2026-10-20, for the nav's Members ribbon; no cursor in that
-//               order, since the cursor encodes the time ordering)
+//               sort=recent|sats|episode range=1w|1m|1y
+// `sort=sats` began as the biggest boosts of a window for the nav's Members
+// ribbon (2026-10-20). Since 2026-12-01 every order pages: `next_cursor` resumes
+// the order that minted it (BOOST_ORDERS in _common.js), and a cursor from
+// another order is a 400.
 import { json, preflight, BOOST_SELECT, boostRecord, toHexPubkey,
-         encodeCursor, decodeCursor, clampLimit } from "./_common.js";
+         BOOST_ORDERS, boostOrder, encodeOrderCursor, orderCursorWhere,
+         clampLimit } from "./_common.js";
 
 const RANGE_DAYS = { "1w": 7, "1m": 30, "1y": 365 };
 
@@ -55,7 +58,7 @@ export async function onRequestGet({ request, env }) {
   const until = parseInt(u.searchParams.get("until"), 10);
   if (Number.isFinite(until)) { where.push("b.created_at <= ?"); args.push(until); }
 
-  const bySats = u.searchParams.get("sort") === "sats";
+  const order = boostOrder(u.searchParams.get("sort"));
   const range = u.searchParams.get("range");
   if (range) {
     const days = RANGE_DAYS[range];
@@ -63,22 +66,22 @@ export async function onRequestGet({ request, env }) {
     where.push("b.created_at >= ?"); args.push(Math.floor(Date.now() / 1000) - days * 86400);
   }
 
-  const cur = bySats ? null : decodeCursor(u.searchParams.get("cursor"));
-  if (cur) { where.push("(b.created_at < ? OR (b.created_at = ? AND b.event_id < ?))");
-             args.push(cur.ts, cur.ts, cur.id); }
+  if (!orderCursorWhere(order, u.searchParams.get("cursor"), where, args)) {
+    return json(request, { error: `bad cursor for sort=${order}` }, { status: 400 });
+  }
 
   const sql = `${BOOST_SELECT}
     ${where.length ? "WHERE " + where.join(" AND ") : ""}
-    ORDER BY ${bySats ? "b.sats DESC, b.created_at DESC" : "b.created_at DESC, b.event_id DESC"} LIMIT ?`;
+    ORDER BY ${BOOST_ORDERS[order]} LIMIT ?`;
   args.push(limit);
 
   const { results } = await env.DB.prepare(sql).bind(...args).all();
   const boosts = results.map(boostRecord);
   return json(request, {
     count: boosts.length,
-    next_cursor: !bySats && boosts.length === limit ? encodeCursor(results[results.length - 1]) : null,
+    next_cursor: boosts.length === limit ? encodeOrderCursor(order, results[results.length - 1]) : null,
     boosts,
-  }, bySats ? { cache: 120 } : {});
+  }, order === "recent" ? {} : { cache: 120 });
 }
 
 // The GET's status and headers, no body — see _shared/head.js.
