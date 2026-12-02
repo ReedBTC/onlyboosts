@@ -43,7 +43,10 @@ window's percentage. The boost's position alone decides it, on a claim or an
 untagged note alike (Reed, 2026-12-02): this wallet's leg says nothing about
 whether the song's leg landed, and an untagged note carries no amount, so no
 index counts it either way. The song is the split classify() used; a remote
-item the feed does not list (remote_pct None) names no song.
+item the feed does not list (remote_pct None) names no song. One exception, where
+our leg DOES show it: when the show's whole share landed during a song (an app
+that couldn't read the song's block, or "pay the show instead"), the song got
+nothing, so the boost is the show's, verified and with no song named.
 """
 import argparse
 import fcntl
@@ -243,6 +246,18 @@ def _pending_or_drop(tx, now, why):
     return "unrouted", f"{why}; given up after 24h"
 
 
+def _amount_check(feed, item, split, total, our_msats):
+    """(verified, why): did this wallet's share of `total`, under `split`, land?"""
+    share = feedmod.show_share(feed, item, split, SHOW_ADDRESS)
+    expected = total * share
+    tol = max(AMOUNT_TOLERANCE_MSAT, AMOUNT_TOLERANCE_FRAC * expected)
+    if share <= 0:
+        return False, f"the feed gives {SHOW_ADDRESS} no share here"
+    if abs(our_msats - expected) > tol:
+        return False, f"landed {our_msats} msat, expected {expected:.0f} ({share:.2%} of {total})"
+    return True, f"{share:.2%} of the total landed, as the feed says"
+
+
 def classify(tx, config, feeds, now, excludes=None):
     """("boost", info) | ("defer", why) | ("unrouted", why) | (None, None) not a boost."""
     desc = tx.get("description") or ""
@@ -292,21 +307,25 @@ def classify(tx, config, feeds, now, excludes=None):
 
     our_msats = int(tx.get("amount") or 0)
     total = b["value_msat_total"]
+    played = split                      # the song at this moment, for the duplicate search
     verified, why = False, "no total reported"
-    if total and split is not None and split.get("remote_pct") is None:
-        why = "share unknown: the remote item is not in the feed's splits"
+    if total and b["recipient_address"] and b["recipient_address"].lower() != SHOW_ADDRESS:
+        why = f"descriptor names recipient {b['recipient_address']}, not {SHOW_ADDRESS}"
     elif total:
-        share = feedmod.show_share(feed, item, split, SHOW_ADDRESS)
-        expected = total * share
-        tol = max(AMOUNT_TOLERANCE_MSAT, AMOUNT_TOLERANCE_FRAC * expected)
-        if b["recipient_address"] and b["recipient_address"].lower() != SHOW_ADDRESS:
-            why = f"descriptor names recipient {b['recipient_address']}, not {SHOW_ADDRESS}"
-        elif share <= 0:
-            why = f"the feed gives {SHOW_ADDRESS} no share here"
-        elif abs(our_msats - expected) > tol:
-            why = f"landed {our_msats} msat, expected {expected:.0f} ({share:.2%} of {total})"
+        if split is not None and split.get("remote_pct") is None:
+            why = "share unknown: the remote item is not in the feed's splits"
         else:
-            verified, why = True, f"{share:.2%} of the total landed, as the feed says"
+            verified, why = _amount_check(feed, item, split, total, our_msats)
+        # ⚠️ THE MONEY DECIDES WHETHER THE SONG WAS PAID. An app that cannot read
+        # the song's value block, or a listener who picks "pay the show
+        # instead" (Pod Monster), pays the show's whole share during a song.
+        # When that is what landed, it is a boost to the show: verified, and
+        # no song named, guids or not, because the song got nothing from it.
+        if not verified and split is not None:
+            ok, show_why = _amount_check(feed, item, None, total, our_msats)
+            if ok:
+                verified, split = True, None
+                why = f"{show_why}: the show's whole share during a song, so a boost to the show"
 
     npub = b["sender_npub"] if b["sender_npub"] and npub_to_hex(b["sender_npub"]) else None
     pk_hex = npub_to_hex(npub) if npub else None
@@ -333,8 +352,9 @@ def classify(tx, config, feeds, now, excludes=None):
         "episode_guid": b["item_guid"],
         "episode_title": (item or {}).get("title") or b["item_title"],
         "split": split,
+        "played": played,
         # The duplicate check: a donor's app may file its note under the song.
-        "item_guids": {g for g in (b["item_guid"], (split or {}).get("item_guid")) if g},
+        "item_guids": {g for g in (b["item_guid"], (played or {}).get("item_guid")) if g},
     }
     why = excluded_why(info, b, excludes) if excludes is not None else None
     if why:
@@ -597,7 +617,7 @@ def main():
                 newest = settled
             continue
 
-        split = info["split"] or {}
+        split = info.get("played") or info["split"] or {}     # the song playing, even when unpaid
         scope = {"guids": [info["feed_guid"]] + ([split["feed_guid"]] if split.get("feed_guid") else []),
                  "show_pubkey": None}           # our own key is evidence: see coverage.py
         decision, why = coverage.decide(info, indexed_for(scope["guids"]), now, scope, consumed)
