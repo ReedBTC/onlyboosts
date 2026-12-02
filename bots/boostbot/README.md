@@ -9,8 +9,9 @@ site's edge signer uses for boosts made on onlyboosts.social, and take that
 note's shape (`buildExternalNoteTemplate` in
 `login-widget/src/lib/externalBoostagram.js`; keep the two in step).
 
-**Status: built and dry-run only.** `DRY_RUN = True`, no key on this box, no
-timer.
+**Status: live since 2026-11-22** on `onlyboosts-boostbot.timer`, every 2
+minutes since 2026-12-02 (`systemd/`, copied to `/etc/systemd/system/`). A boost
+with no note of its own is held 5 minutes (`coverage.py`, HOLD_WINDOW_SEC).
 
 ## Files
 
@@ -49,7 +50,7 @@ notes no relay has accepted yet), `state_deferred.json`, `last_seen.txt`,
 |---|---|---|
 | skip | another note covers the boost (the index, or the relays at the last look) | none |
 | excluded | the show, episode, song or sender is on the site's `excludes.json` (any guid slot, as the collector matches) | none; a list that will not parse stops the run |
-| hold | too early to tell (20 min, 60 if the donor is known) | none yet |
+| hold | too early to tell (5 min) | none yet |
 | claim | nobody covered it, amount verified | with `t` tags and `amount`: the index counts it |
 | untagged | nobody covered it, amount not verified | for readers only; no index counts it. The figure is what landed; at 5 sats or less the line reads "⚡Boosted via <app>" (Reed) |
 
@@ -57,10 +58,16 @@ notes no relay has accepted yet), `state_deferred.json`, `last_seen.txt`,
 and that note is the payment's note; LB's copy excluded its own key, which here
 would double every site boost that pays `onlyboosts@getalby.com`.
 
-**Song credit is the show's**, as the site's own boosts are today: the tags name
-the show and episode the boostagram names. Reed: keep what we do now; the music
-and time-split overhaul is later. The duplicate check still searches the song
-playing at that boost, because a donor's app may file its own note under it.
+**A boost during a song names the song** (Reed, 2026-12-02), in the site's and
+Boost Me Bitch's shape: show and episode pairs with `k` tags, then the song's
+`podcast:guid` and `podcast:item:guid` last with no `k`, plus a `🎵 <title>`
+line from the remoteItem's title, else Podcast Index's for that song. The
+collector's split_credit then credits song and host by the window's percentage.
+The boost's position decides it, claim or untagged: this wallet's leg can't show
+whether the song's leg landed, and an untagged note is counted nowhere. A remote
+item the feed doesn't list names the show alone. The duplicate check searches the
+song playing at that boost either way, because a donor's app may file its own
+note under it.
 
 ## Publishing
 

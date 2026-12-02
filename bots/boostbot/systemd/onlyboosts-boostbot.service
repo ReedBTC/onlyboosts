@@ -1,0 +1,17 @@
+[Unit]
+Description=OnlyBoosts OB Boostbot (publishes unshared boosts to onlyboosts@getalby.com)
+After=network-online.target
+Wants=network-online.target
+# Any non-zero exit is worth an issue: a locked or unreachable hub, a wrong key,
+# or an unreadable excludes.json. Same alerter as the collector; one open issue
+# per unit, filed in ReedBTC/localbitcoiners with label bot-failure.
+OnFailure=lb-bot-alert@%n.service
+
+[Service]
+Type=oneshot
+User=reed
+Environment=HOME=/home/reed
+WorkingDirectory=/home/reed/onlyboosts/bots/boostbot
+ExecStart=/usr/bin/python3 /home/reed/onlyboosts/bots/boostbot/onlyboosts_boostbot.py --live
+StandardOutput=journal
+StandardError=journal

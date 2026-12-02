@@ -32,10 +32,18 @@ WHAT KEEPS IT CORRECT
     note counts as published only when a relay accepted it, and one no relay
     accepted is re-sent next run as the SAME event (same created_at, same id).
 
-SONG CREDIT. Tags name the show and episode the boostagram names, as the
-site's own boosts do today; the site ignores time splits. Reed, 2026-11-22:
-keep what we do now; the music and time-split overhaul is a later project.
-The splits are still read, because the amount check needs them.
+SONG CREDIT. A boost made during a value time split names the song too, the
+way the site's and Boost Me Bitch's notes do (Reed, 2026-12-02, superseding
+his 2026-11-22 "keep what we do now"): the show and episode pairs with their
+`k` tags first, then the song's `podcast:guid` and `podcast:item:guid` LAST
+with no `k`, never more than two items, and a "🎵 <title>" line: the
+remoteItem's own title, else the song's from Podcast Index (song_title), else
+no line. The collector (split_credit) then credits song and host by the
+window's percentage. The boost's position alone decides it, on a claim or an
+untagged note alike (Reed, 2026-12-02): this wallet's leg says nothing about
+whether the song's leg landed, and an untagged note carries no amount, so no
+index counts it either way. The song is the split classify() used; a remote
+item the feed does not list (remote_pct None) names no song.
 """
 import argparse
 import fcntl
@@ -391,7 +399,37 @@ def _sender_line(info):
     return name or None
 
 
-def note_text(info):
+def song_of(info, decision):
+    """The song a note names, or None. See SONG CREDIT in the docstring."""
+    split = info.get("split") or {}
+    if (split.get("remote_pct") is None
+            or not (split.get("feed_guid") and split.get("item_guid"))
+            or not (info["feed_guid"] and info["episode_guid"])
+            or split["item_guid"] == info["episode_guid"]):
+        return None
+    return split
+
+
+def song_title(info, decision, config):
+    """Fill in the named song's title (and artist) from Podcast Index when the
+    feed's remoteItem carries none; the Social Hour's never do. A failed
+    lookup leaves the note without its 🎵 line, never without its tags."""
+    song = song_of(info, decision)
+    if not song or song.get("title"):
+        return
+    try:
+        ep = (_pi_get("episodes/byguid", {"guid": song["item_guid"], "podcastguid": song["feed_guid"]},
+                      config) or {}).get("episode") or {}
+    except Exception as e:
+        log(f"  [song] no title for {song['item_guid'][:12]}...: {type(e).__name__}")
+        return
+    if (ep.get("title") or "").strip():
+        # On info, never on the split: that dict is the feed cache's own.
+        info["song_title"] = ep["title"].strip()
+        info["song_artist"] = (ep.get("feedAuthor") or ep.get("author") or "").strip() or None
+
+
+def note_text(info, decision=None):
     """The site's bot note (buildExternalNoteTemplate), with the app the donor
     used in the via line where the site writes onlyboosts.social."""
     lines = [BOOST_BANNER_URL]
@@ -411,6 +449,11 @@ def note_text(info):
     lines.append("")
     show = info["feed_title"] or "a podcast"
     lines.append(f"🎙️ {show} • {info['episode_title']}" if info["episode_title"] else f"🎙️ {show}")
+    song = song_of(info, decision)
+    title = song and (song.get("title") or info.get("song_title"))
+    if title:
+        artist = f" - {info['song_artist']}" if not song.get("title") and info.get("song_artist") else ""
+        lines.append(f"🎵 {title}{artist}")
     return "\n".join(lines)
 
 
@@ -422,6 +465,12 @@ def note_tags(info, decision):
     tags += [["i", f"podcast:guid:{info['feed_guid']}"], ["k", "podcast:guid"]]
     if info["episode_guid"]:
         tags += [["i", f"podcast:item:guid:{info['episode_guid']}"], ["k", "podcast:item:guid"]]
+    # ⚠️ THE SONG'S PAIR GOES LAST, WITH NO `k`, AND THERE ARE NEVER MORE THAN
+    # TWO ITEMS: split_credit places a note naming exactly two items, filing
+    # it under the last pair (the song) with the host's share as a credit row.
+    song = song_of(info, decision)
+    if song:
+        tags += [["i", f"podcast:guid:{song['feed_guid']}"], ["i", f"podcast:item:guid:{song['item_guid']}"]]
     if decision == "claim":
         tags.append(["amount", str(int(info["total_sats"]) * 1000)])
     # No `p` and no `P`: the site's oracle refuses a mention tag on the bot
@@ -576,7 +625,8 @@ def main():
             text, tags, created_at = pending[ph]["text"], pending[ph]["tags"], pending[ph]["created_at"]
             log(f"  [resend] as first signed (created_at {created_at})")
         else:
-            text, tags, created_at = note_text(info), note_tags(info, decision), int(time.time())
+            song_title(info, decision, config)
+            text, tags, created_at = note_text(info, decision), note_tags(info, decision), int(time.time())
         log("─" * 50)
         log(text)
         log(f"  tags: {tags}")
