@@ -36,8 +36,8 @@ def feed_xml(show_split="100", boostr=None):
              if boostr else "")
     splits = "".join(
         f'<podcast:valueTimeSplit startTime="{s}" duration="{d}" remotePercentage="99">'
-        f'<podcast:remoteItem feedGuid="{f}" itemGuid="{i}"/></podcast:valueTimeSplit>'
-        for f, i, s, d in (SONG1, SONG2))
+        f'<podcast:remoteItem feedGuid="{f}" itemGuid="{i}"{t}/></podcast:valueTimeSplit>'
+        for (f, i, s, d), t in ((SONG1, ' title="Space Oddity"'), (SONG2, "")))
     return f"""<?xml version="1.0"?>
 <rss xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>
 <title>The OnlyBoosts Social Hour</title><podcast:guid>{SHOW}</podcast:guid>
@@ -131,8 +131,23 @@ check(kind == "boost" and info["amount_verified"] and info["total_sats"] == 1000
 check(info["item_guids"] == {EP, SONG1[1]}, "the song playing joins the duplicate check")
 tags = bot.note_tags(info, "claim")
 gi = [t[1] for t in tags if t[0] == "i"]
-check(gi == [f"podcast:guid:{SHOW}", f"podcast:item:guid:{EP}"],
-      "show credit, as the site does today: the show and episode only")
+check(gi == [f"podcast:guid:{SHOW}", f"podcast:item:guid:{EP}",
+             f"podcast:guid:{SONG1[0]}", f"podcast:item:guid:{SONG1[1]}"],
+      "a claim during a song: show and episode, then the song's pair last")
+check([t for t in tags if t[0] == "k"] == [["k", "podcast:guid"], ["k", "podcast:item:guid"]],
+      "k tags for the host pairs only, none for the song")
+check(tags.index(["i", f"podcast:item:guid:{SONG1[1]}"]) < tags.index(["amount", "1000000"]),
+      "the song pair sits before the amount, as the site writes it")
+check(bot.note_text(info, "claim").split("\n")[-1] == "🎵 Space Oddity",
+      "the 🎵 line follows 🎙️ when the remoteItem carries a title")
+check("🎵" not in bot.note_text(info, "untagged"), "no 🎵 line on an untagged note")
+_ut = [t[1] for t in bot.note_tags(info, "untagged") if t[0] == "i"]
+check(_ut == [f"podcast:guid:{SHOW}", f"podcast:item:guid:{EP}"],
+      "an untagged note during a song names the show alone: no leg evidence for the split")
+check(bot.song_of(dict(info, split=dict(info["split"], item_guid=EP)), "claim") is None,
+      "never a song pair when the song's item guid is the episode's")
+check(bot.song_of(dict(info, split={"remote_pct": None}), "claim") is None,
+      "a remote item the feed doesn't list names no song")
 check(["amount", "1000000"] in tags and ["t", "boostagram"] in tags and ["client", "onlyboosts.social"] in tags,
       "a claim carries the site's evidence tags and the full boost")
 check(not any(t[0] in ("p", "P") for t in tags), "no p or P: the donor is named in prose only")
@@ -146,6 +161,26 @@ check(not any(t[0] in ("t", "amount") for t in bot.note_tags(info, "untagged")),
 
 kind, info = cls(fountain_tx("b" * 64, 1000, 1_000_000, 100.0, "g2"))
 check(kind == "boost" and info["amount_verified"], "talk: the whole boost landed and verifies")
+check([t[1] for t in bot.note_tags(info, "claim") if t[0] == "i"] == [f"podcast:guid:{SHOW}", f"podcast:item:guid:{EP}"]
+      and "🎵" not in bot.note_text(info, "claim"), "a claim while the hosts talk names no song")
+kind, info = cls(fountain_tx("8" * 64, 1000, 10_000, 600.0, "g2b"))
+check(kind == "boost" and len([t for t in bot.note_tags(info, "claim") if t[0] == "i"]) == 4
+      and "🎵" not in bot.note_text(info, "claim"), "a song with no remoteItem title: the pair, no 🎵 line")
+kind2, info2 = cls(fountain_tx("71" * 32, 1000, 10_000, 600.0, "g2c"))
+check(kind2 == "boost", f"a second boost during the untitled song ({info2})")
+_real_pi = bot._pi_get
+bot._pi_get = lambda path, params, config: {"episode": {"title": "Eleanor Rigby", "feedAuthor": "Them"}}
+bot.song_title(info, "claim", {})
+check(bot.note_text(info, "claim").split("\n")[-1] == "🎵 Eleanor Rigby - Them",
+      "no remoteItem title: Podcast Index names the song")
+check(not info["split"].get("title"), "the title rides on the boost, never the feed's cached split")
+info = info2
+def _boom(*a): raise RuntimeError("down")
+bot._pi_get = _boom
+bot.song_title(info, "claim", {})
+check("🎵" not in bot.note_text(info, "claim") and len([t for t in bot.note_tags(info, "claim") if t[0] == "i"]) == 4,
+      "Podcast Index down: the song pair stays, the 🎵 line goes")
+bot._pi_get = _real_pi
 
 kind, info = cls(fountain_tx("c" * 64, 1000, 1_000_000, 300.0, "g3"))
 check(kind == "boost" and not info["amount_verified"], f"100% landing during a song does not verify ({info['amount_why']})")

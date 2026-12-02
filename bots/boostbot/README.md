@@ -57,10 +57,15 @@ notes no relay has accepted yet), `state_deferred.json`, `last_seen.txt`,
 and that note is the payment's note; LB's copy excluded its own key, which here
 would double every site boost that pays `onlyboosts@getalby.com`.
 
-**Song credit is the show's**, as the site's own boosts are today: the tags name
-the show and episode the boostagram names. Reed: keep what we do now; the music
-and time-split overhaul is later. The duplicate check still searches the song
-playing at that boost, because a donor's app may file its own note under it.
+**A claim during a song names the song** (Reed, 2026-12-02), in the site's and
+Boost Me Bitch's shape: show and episode pairs with `k` tags, then the song's
+`podcast:guid` and `podcast:item:guid` last with no `k`, plus a `🎵 <title>`
+line from the remoteItem's title, else Podcast Index's for that song. The collector's split_credit then
+credits song and host by the window's percentage. Only a claim names it: the bot
+sees only this wallet's leg, and a claim's amount check is the evidence that the
+app paid by the split. An untagged note, or a remote item the feed doesn't list,
+names the show alone. The duplicate check searches the song playing at that
+boost either way, because a donor's app may file its own note under it.
 
 ## Publishing
 
