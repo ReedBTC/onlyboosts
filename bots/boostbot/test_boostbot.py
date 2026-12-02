@@ -140,10 +140,11 @@ check(tags.index(["i", f"podcast:item:guid:{SONG1[1]}"]) < tags.index(["amount",
       "the song pair sits before the amount, as the site writes it")
 check(bot.note_text(info, "claim").split("\n")[-1] == "🎵 Space Oddity",
       "the 🎵 line follows 🎙️ when the remoteItem carries a title")
-check("🎵" not in bot.note_text(info, "untagged"), "no 🎵 line on an untagged note")
+check(bot.note_text(info, "untagged").split("\n")[-1] == "🎵 Space Oddity", "an untagged note names the song too")
 _ut = [t[1] for t in bot.note_tags(info, "untagged") if t[0] == "i"]
-check(_ut == [f"podcast:guid:{SHOW}", f"podcast:item:guid:{EP}"],
-      "an untagged note during a song names the show alone: no leg evidence for the split")
+check(_ut == [f"podcast:guid:{SHOW}", f"podcast:item:guid:{EP}",
+              f"podcast:guid:{SONG1[0]}", f"podcast:item:guid:{SONG1[1]}"],
+      "an untagged note during a song carries the song pair: the position decides, not the amount check")
 check(bot.song_of(dict(info, split=dict(info["split"], item_guid=EP)), "claim") is None,
       "never a song pair when the song's item guid is the episode's")
 check(bot.song_of(dict(info, split={"remote_pct": None}), "claim") is None,

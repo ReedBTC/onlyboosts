@@ -32,19 +32,18 @@ WHAT KEEPS IT CORRECT
     note counts as published only when a relay accepted it, and one no relay
     accepted is re-sent next run as the SAME event (same created_at, same id).
 
-SONG CREDIT. A claim made during a value time split names the song too, the
+SONG CREDIT. A boost made during a value time split names the song too, the
 way the site's and Boost Me Bitch's notes do (Reed, 2026-12-02, superseding
 his 2026-11-22 "keep what we do now"): the show and episode pairs with their
 `k` tags first, then the song's `podcast:guid` and `podcast:item:guid` LAST
 with no `k`, never more than two items, and a "🎵 <title>" line: the
 remoteItem's own title, else the song's from Podcast Index (song_title), else
-no line. The collector (split_credit) then credits
-song and host by the window's percentage. Only a CLAIM names the song: the
-bot sees only this wallet's leg, never the song's, and a claim's amount check
-has shown that leg matches the feed's share for that window, the best
-evidence there is that the app paid by the split. An untagged note names
-the show alone. The song is the split classify() used; a remote item the feed
-does not list (remote_pct None) names no song.
+no line. The collector (split_credit) then credits song and host by the
+window's percentage. The boost's position alone decides it, on a claim or an
+untagged note alike (Reed, 2026-12-02): this wallet's leg says nothing about
+whether the song's leg landed, and an untagged note carries no amount, so no
+index counts it either way. The song is the split classify() used; a remote
+item the feed does not list (remote_pct None) names no song.
 """
 import argparse
 import fcntl
@@ -403,7 +402,7 @@ def _sender_line(info):
 def song_of(info, decision):
     """The song a note names, or None. See SONG CREDIT in the docstring."""
     split = info.get("split") or {}
-    if (decision != "claim" or split.get("remote_pct") is None
+    if (split.get("remote_pct") is None
             or not (split.get("feed_guid") and split.get("item_guid"))
             or not (info["feed_guid"] and info["episode_guid"])
             or split["item_guid"] == info["episode_guid"]):
