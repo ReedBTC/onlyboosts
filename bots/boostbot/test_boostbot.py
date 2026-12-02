@@ -183,9 +183,33 @@ check("🎵" not in bot.note_text(info, "claim") and len([t for t in bot.note_ta
       "Podcast Index down: the song pair stays, the 🎵 line goes")
 bot._pi_get = _real_pi
 
+# The money decides (OB-web / Adam's agent, 2026-12-02): the show's whole share
+# landing during a song is a boost to the show, paid by an app that skipped the
+# song's block ("pay the show instead"). Verified, and no song is named.
 kind, info = cls(fountain_tx("c" * 64, 1000, 1_000_000, 300.0, "g3"))
-check(kind == "boost" and not info["amount_verified"], f"100% landing during a song does not verify ({info['amount_why']})")
-check("1,000 sats" in bot.note_text(info), "unverified and over 5 sats: the figure that landed")
+check(kind == "boost" and info["amount_verified"] and info["total_sats"] == 1000 and info["split"] is None,
+      f"the show's whole share during a song, no guids: a verified boost to the show ({info['amount_why']})")
+_t = bot.note_tags(info, "claim")
+check(len([t for t in _t if t[0] == "i"]) == 2 and "🎵" not in bot.note_text(info, "claim"),
+      "a boost to the show during a song: no song pair, no 🎵 line")
+check(SONG1[1] in info["item_guids"], "the duplicate search still covers the song playing")
+_gtx = fountain_tx("c3" * 32, 1000, 1_000_000, 300.0, "g3c")
+DESCRIPTORS[_gtx["description"].split()[1]].update(remote_feed_guid=SONG1[0], remote_item_guid=SONG1[1])
+kind, info = cls(_gtx)
+check(kind == "boost" and info["amount_verified"] and info["split"] is None
+      and len([t for t in bot.note_tags(info, "claim") if t[0] == "i"]) == 2,
+      f"the same with the song's guids sent: still the show's, the money decides ({info['amount_why']})")
+_gtx = fountain_tx("c4" * 32, 1000, 10_000, 300.0, "g3d")
+DESCRIPTORS[_gtx["description"].split()[1]].update(remote_feed_guid=SONG1[0], remote_item_guid=SONG1[1])
+kind, info = cls(_gtx)
+check(kind == "boost" and info["amount_verified"] and (info["split"] or {}).get("item_guid") == SONG1[1],
+      "the song's guids and 1% landed: a claim naming the song")
+kind, info = cls(fountain_tx("c5" * 32, 1000, 500_000, 300.0, "g3e"))
+check(kind == "boost" and not info["amount_verified"]
+      and len([t for t in bot.note_tags(info, "untagged") if t[0] == "i"]) == 4
+      and "1,000 sats" not in bot.note_text(info, "untagged"),
+      f"neither share matches: untagged, the song named by position ({info['amount_why']})")
+check("500 sats" in bot.note_text(info), "unverified and over 5 sats: the figure that landed")
 kind, info = cls(fountain_tx("c2" * 32, 1000, 5_000, 100.0, "g3b"))
 check(not info["amount_verified"] and bot.note_text(info).split("\n")[1] == "⚡Boosted via Fountain",
       "unverified and 5 sats or less: no figure (Reed)")
@@ -258,7 +282,7 @@ check(coverage.decide(info, [], SETTLED_TS + 240, scope)[0] == "hold", "inside t
 check(coverage.decide(info, [], SETTLED_TS + 301, scope)[0] == "claim", "past the 5-minute hold, verified: claim")
 check(coverage.HOLD_WINDOW_IDENTIFIED_SEC < coverage.MATCH_WINDOW_SEC,
       "the hold ends inside the match window, so the bot's own notes match their payment")
-_, unv = cls(fountain_tx("1b" * 32, 1000, 1_000_000, 300.0, "g6"))
+_, unv = cls(fountain_tx("1b" * 32, 1000, 500_000, 300.0, "g6"))
 check(coverage.decide(unv, [], SETTLED_TS + 4000, scope)[0] == "untagged", "unverified: published, never claimed")
 check(coverage.decide(info, None, SETTLED_TS + 4000, scope)[0] == "untagged",
       "index down past the window: never claimed blind")

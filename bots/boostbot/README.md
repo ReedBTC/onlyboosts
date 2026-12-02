@@ -65,7 +65,9 @@ line from the remoteItem's title, else Podcast Index's for that song. The
 collector's split_credit then credits song and host by the window's percentage.
 The boost's position decides it, claim or untagged: this wallet's leg can't show
 whether the song's leg landed, and an untagged note is counted nowhere. A remote
-item the feed doesn't list names the show alone. The duplicate check searches the
+item the feed doesn't list names the show alone. When the show's whole share
+landed during a song (the app paid only the show's block), it is a verified boost
+to the show and names no song: the money shows the song got nothing. The duplicate check searches the
 song playing at that boost either way, because a donor's app may file its own
 note under it.
 
