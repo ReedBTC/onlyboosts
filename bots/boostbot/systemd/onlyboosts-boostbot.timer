@@ -1,0 +1,11 @@
+[Unit]
+Description=Run OB Boostbot every 2 minutes
+
+[Timer]
+OnBootSec=3min
+# Every 2 minutes (Reed, 2026-12-02), with the 5-minute hold in coverage.py:
+# a boost nobody else published gets its note 5 to 7 minutes after it settles.
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target

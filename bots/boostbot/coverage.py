@@ -48,10 +48,15 @@ API_URL = "https://onlyboosts.social/api/v1/boosts"
 MATCH_WINDOW_SEC = 900                 # ±15 min
 MIN_MESSAGE_MATCH_CHARS = 12
 _NO_MESSAGE = {"", "undefined"}
-# Tuned in LB to OnlyBoosts' 2-minute incremental plus its sync. Fountain
-# publishes a donor's note late, so the identified window stays at an hour.
-HOLD_WINDOW_SEC = 1200
-HOLD_WINDOW_IDENTIFIED_SEC = 3600
+# Five minutes either way (Reed, 2026-12-02). Measured that day on the Social
+# Hour: of 62 payments to this wallet, the 23 with a donor's own note had it
+# signed 34 s after settlement at most, median 6 s. The wait covers our own
+# index (the collector's 2-minute tick plus its D1 push), not Nostr; the last
+# look at the relays before a claim covers the rest. The 20 min / 1 h this
+# replaced were inherited from LB's publisher, sized for a 5-minute collector.
+# Under MATCH_WINDOW_SEC, so the bot's own notes also match their payment.
+HOLD_WINDOW_SEC = 300
+HOLD_WINDOW_IDENTIFIED_SEC = 300
 QUERY_PAD_SEC = 1800
 RELAY_LIMIT = 500
 PAGE_LIMIT = 100

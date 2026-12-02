@@ -9,8 +9,9 @@ site's edge signer uses for boosts made on onlyboosts.social, and take that
 note's shape (`buildExternalNoteTemplate` in
 `login-widget/src/lib/externalBoostagram.js`; keep the two in step).
 
-**Status: built and dry-run only.** `DRY_RUN = True`, no key on this box, no
-timer.
+**Status: live since 2026-11-22** on `onlyboosts-boostbot.timer`, every 2
+minutes since 2026-12-02 (`systemd/`, copied to `/etc/systemd/system/`). A boost
+with no note of its own is held 5 minutes (`coverage.py`, HOLD_WINDOW_SEC).
 
 ## Files
 
@@ -49,7 +50,7 @@ notes no relay has accepted yet), `state_deferred.json`, `last_seen.txt`,
 |---|---|---|
 | skip | another note covers the boost (the index, or the relays at the last look) | none |
 | excluded | the show, episode, song or sender is on the site's `excludes.json` (any guid slot, as the collector matches) | none; a list that will not parse stops the run |
-| hold | too early to tell (20 min, 60 if the donor is known) | none yet |
+| hold | too early to tell (5 min) | none yet |
 | claim | nobody covered it, amount verified | with `t` tags and `amount`: the index counts it |
 | untagged | nobody covered it, amount not verified | for readers only; no index counts it. The figure is what landed; at 5 sats or less the line reads "⚡Boosted via <app>" (Reed) |
 

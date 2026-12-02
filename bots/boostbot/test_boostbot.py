@@ -254,6 +254,10 @@ site_bot = dict(under_song, booster={"npub": "npub1x", "pk": bot.BOT_PUBKEY}, ms
 check(coverage.decide(info, [site_bot], SETTLED_TS + 4000, scope)[0] == "skip",
       "OB Boostbot's own site note for the payment is evidence: no second note")
 check(coverage.decide(info, [], SETTLED_TS + 4000, scope)[0] == "claim", "nothing after the hour, verified: claim")
+check(coverage.decide(info, [], SETTLED_TS + 240, scope)[0] == "hold", "inside the 5-minute hold: wait")
+check(coverage.decide(info, [], SETTLED_TS + 301, scope)[0] == "claim", "past the 5-minute hold, verified: claim")
+check(coverage.HOLD_WINDOW_IDENTIFIED_SEC < coverage.MATCH_WINDOW_SEC,
+      "the hold ends inside the match window, so the bot's own notes match their payment")
 _, unv = cls(fountain_tx("1b" * 32, 1000, 1_000_000, 300.0, "g6"))
 check(coverage.decide(unv, [], SETTLED_TS + 4000, scope)[0] == "untagged", "unverified: published, never claimed")
 check(coverage.decide(info, None, SETTLED_TS + 4000, scope)[0] == "untagged",
