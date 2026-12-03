@@ -17,13 +17,13 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v349'
-import { competitionRanks } from '/assets/js/rank.js?v=ob-v349'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v349'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v349'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v349'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v349'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v349'
+import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v350'
+import { competitionRanks } from '/assets/js/rank.js?v=ob-v350'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v350'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v350'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v350'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v350'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v350'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -64,6 +64,9 @@ export async function renderChartsBlock(root, kind) {
   const host = root.querySelector('[data-charts-boards]')
   if (!host || !TAB_OF[kind]) return
   root.dataset.chartsState = 'loading'
+  /* Billboard's columns need the board's whole width: the pair stacks, the
+   * week's Top 10 over Weeks at #1 (the mockup's one layout change). */
+  host.classList.add('cb-boards--stacked')
   host.innerHTML = '<p class="cb-empty">Loading the charts…</p>'
 
   /* ══ THE WEEK PICKER'S STATE ══ — the members board's four values, per
@@ -75,10 +78,12 @@ export async function renderChartsBlock(root, kind) {
     board: `${kind}-week`,
     titleHtml: pickerHtml(ws, live, first),
     sub: isCurrent ? `In progress. ${weekSpan(ws)}.` : `${weekSpan(ws)}.`,
-    /* The raw figures under the triplet, this page's boards only (2026-11-29). */
-    rows: rows.map((r) => weekRowHtml(kind, r, { figures: true })),
+    /* The raw figures under the triplet, this page's boards only (2026-11-29),
+     * and Billboard's three columns (the billboard-columns mockup, 2026-12-03). */
+    rows: rows.map((r) => weekRowHtml(kind, r, { figures: true, billboard: true })),
     empty,
     colhead: true,
+    billboard: true,
   })
   const onesBoardHtml = (rows) => {
     const ranks = competitionRanks(rows, (r) => Number(r.weeks))
@@ -116,7 +121,7 @@ export async function renderChartsBlock(root, kind) {
     paint(weekBoardHtml(ws, [], isCurrent, 'Loading the chart…'))
     if (scroll) host.querySelector(`[data-cb-board="${kind}-week"]`)?.scrollIntoView({ block: 'nearest' })
     try {
-      const qs = isCurrent ? '' : `?week=${weekDateString(ws)}`
+      const qs = isCurrent ? '?history=1' : `?week=${weekDateString(ws)}&history=1`
       const data = await getJson(`${API}/${kind}${qs}`)
       if (mine !== seq) return
       // Render the week the SERVER resolved, never the one asked for.
@@ -137,7 +142,7 @@ export async function renderChartsBlock(root, kind) {
 
   try {
     let [week, ones] = await Promise.all([
-      getJson(`${API}/${kind}`),
+      getJson(`${API}/${kind}?history=1`),
       // The companion is allowed to fail on its own; the Top 10 still paints.
       getJson(`${API}/${kind}/weeks-at-1`).catch((err) => { console.warn(`[charts:${kind}] weeks-at-1 failed`, err); return null }),
     ])
@@ -148,7 +153,7 @@ export async function renderChartsBlock(root, kind) {
      * the picker's forward arrow reaches the week in progress. A failed
      * read keeps this week's. */
     if (live && weekRailMode(Math.floor(Date.now() / 1000)) === 'final' && (first == null || prevWeek(live) >= first)) {
-      week = await getJson(`${API}/${kind}?week=${weekDateString(prevWeek(live))}`)
+      week = await getJson(`${API}/${kind}?week=${weekDateString(prevWeek(live))}&history=1`)
         .catch((err) => { console.warn(`[charts:${kind}] last week failed`, err); return week })
     }
     shown = week.week_start || live

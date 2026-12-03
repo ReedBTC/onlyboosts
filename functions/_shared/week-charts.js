@@ -297,6 +297,69 @@ export async function weeksAtNumberOne(env, kind, before, limit = 10) {
   return results.map((r) => ({ ...r, last_week_start: weekStartOfBucket(r.last_wk) }));
 }
 
+/** The week's bucket number, the SQL `wk` expression's own arithmetic on the
+ *  JS side: the Pacific wall clock at `ws`, floored to its Monday. */
+export function bucketOf(ws) {
+  const local = Number(ws) + pacificOffset(Number(ws));
+  return Math.floor((local - MONDAY_EPOCH) / WEEK);
+}
+
+/** Billboard's three columns for the rows of one week's board (Reed's ask,
+ *  2026-12-03, a mockup on branch billboard-columns): for each guid, its
+ *  place on LAST week's chart, its PEAK place, and its WEEKS ON the chart, all
+ *  counted through the week ending at `we` and no further, so a past week
+ *  reads as it stood then.
+ *
+ *  "On the chart" is the board's own Top `size` on the chart rule, every
+ *  week ranked with the weekly board's exact ladder and corpus (the
+ *  weeks-at-#1 query's partitioned form). A tie at the cut counts as charted,
+ *  as RANK() places it. `wks` includes this week; `lw` is null when the
+ *  subject was not on last week's chart, and `debut` marks its first week
+ *  ever (Billboard's NEW), as opposed to a re-entry.
+ *
+ *  ⚠️ COST: the same full-corpus, per-week ranking weeksAtNumberOne runs, once
+ *  per board view. Fine for a preview; before it ships to every /charts
+ *  visitor it wants the KV cache (a completed week's history never changes). */
+export async function chartHistory(env, kind, ws, we, guids, size = 10) {
+  const out = new Map();
+  const list = [...new Set(guids.filter(Boolean))];
+  if (!list.length) return out;
+  const L = KIND_LEVEL[kind]();
+  const wk = `(b.created_at + ${pacificOffsetSql("b.created_at")} - ${MONDAY_EPOCH}) / ${WEEK}`;
+  const sql = `
+    WITH base AS (
+      SELECT ${L.key} AS guid,
+             ${wk} AS wk,
+             COUNT(DISTINCT b.event_id)       AS boost_count,
+             COALESCE(SUM(b.sats),0)          AS total_sats,
+             COUNT(DISTINCT b.booster_pubkey) AS booster_count
+      ${L.from}
+      WHERE ${L.where.join(" AND ")}
+        AND b.created_at < ?
+      GROUP BY wk, ${L.key}
+    ),${ladder("PARTITION BY wk ")}
+    SELECT guid, wk, rank FROM chart
+    WHERE rank <= ? AND guid IN (${list.map(() => "?").join(",")})
+    ORDER BY guid, wk`;
+  const { results } = await env.DB.prepare(sql).bind(we, size, ...list).all();
+  const cur = bucketOf(ws);
+  for (const r of results) {
+    const w = Number(r.wk), rank = Number(r.rank);
+    if (w > cur) continue;
+    const h = out.get(r.guid) || { lw: null, peak: null, wks: 0, first: w };
+    h.wks += 1;
+    if (h.peak === null || rank < h.peak) h.peak = rank;
+    if (w < h.first) h.first = w;
+    if (w === cur - 1) h.lw = rank;
+    out.set(r.guid, h);
+  }
+  for (const h of out.values()) {
+    h.debut = h.first === cur;
+    delete h.first;
+  }
+  return out;
+}
+
 /** The members companion: who has finished #1 on the weekly 40 HPW board the
  *  most completed weeks. NOT the chart ladder — the 40 HPW board ranks by
  *  HOURS, so its #1 is the hours leader, and this restates the hours

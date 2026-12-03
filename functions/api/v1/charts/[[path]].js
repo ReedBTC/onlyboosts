@@ -1,4 +1,5 @@
 // GET /api/v1/charts/<kind>?week=YYYY-MM-DD      one week's Top 10 on the chart rule
+//                       &history=1   plus lw / peak / wks / debut per row (Billboard columns)
 // GET /api/v1/charts/<kind>/weeks-at-1           the Weeks at #1 companion
 //
 // The JSON behind the chart boards on the Shows and Artists feeds
@@ -26,11 +27,13 @@
 
 import { json, preflight, clampLimit } from "../_common.js";
 import { pacificWeekStart, nextWeek, weekStartFromDate } from "../../../../assets/js/pacific-week.js";
-import { weeklyChart, weeksAtNumberOne, hpwWeeksAtNumberOne } from "../../../_shared/week-charts.js";
+import { weeklyChart, weeksAtNumberOne, hpwWeeksAtNumberOne, chartHistory } from "../../../_shared/week-charts.js";
 
 import { headOf } from "../../../_shared/head.js";
 const WEEKLY_KINDS = new Set(["shows", "artists", "songs"]);
 const ONES_KINDS = new Set(["shows", "artists", "songs", "members"]);
+/* A week's chart is its Top 10; "on the chart" in the history columns means that. */
+const CHART_SIZE = 10;
 
 export async function onRequestOptions({ request }) { return preflight(request); }
 
@@ -53,7 +56,8 @@ export async function onRequestGet({ request, env, params }) {
   }
   if (segs.length === 1 && WEEKLY_KINDS.has(segs[0])) {
     try {
-      const { body, cache } = await weekBoard(env, { kind: segs[0], week: u.searchParams.get("week"), limit });
+      const history = u.searchParams.get("history") === "1";
+      const { body, cache } = await weekBoard(env, { kind: segs[0], week: u.searchParams.get("week"), limit, history });
       return json(request, body, { cache });
     } catch (err) {
       console.error("[charts] week query failed", err);
@@ -75,13 +79,27 @@ function firstWeekOf(env) {
 /** One week's Top `limit` for `kind`, in the hours endpoint's envelope shape.
  *  Exported for the card frames in functions/charts/[[path]].js, which render
  *  the same envelope rather than fetching this over the network. */
-export async function weekBoard(env, { kind, week = null, limit = 10 } = {}) {
+export async function weekBoard(env, { kind, week = null, limit = 10, history = false } = {}) {
   const live = pacificWeekStart(Math.floor(Date.now() / 1000));
   const asked = weekStartFromDate(week);
   const ws = (asked === null || asked > live) ? live : asked;
   const isCurrent = ws === live;
   const we = nextWeek(ws);
   const [rows, first] = await Promise.all([weeklyChart(env, kind, ws, we, limit), firstWeekOf(env)]);
+  /* Billboard's columns, on request only (the /charts page's boards pass
+   * `history=1`; the card bot's hashed `rows` stay as they were). A failure
+   * costs the columns, never the board. */
+  if (history && rows.length) {
+    try {
+      const h = await chartHistory(env, kind, ws, we, rows.map((r) => r.guid), CHART_SIZE);
+      for (const r of rows) {
+        const x = h.get(r.guid);
+        if (x) Object.assign(r, { lw: x.lw, peak: x.peak, wks: x.wks, debut: x.debut });
+      }
+    } catch (err) {
+      console.warn("[charts] history failed", err);
+    }
+  }
   return {
     cache: isCurrent ? 60 : 300,
     body: {

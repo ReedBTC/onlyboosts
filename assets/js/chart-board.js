@@ -36,14 +36,14 @@
 // cards and /charts/<year> rows are unchanged, and the #40HPW boards are
 // hpw-board.js's and carry none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v349';
-import { httpsUrl } from './cover-art.js?v=ob-v349';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v349';
-import { boosterPageHref } from './booster-link.js?v=ob-v349';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v349';
-import { weekDateString } from './pacific-week.js?v=ob-v349';
-import { initials } from './hpw-board.js?v=ob-v349';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v349';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v350';
+import { httpsUrl } from './cover-art.js?v=ob-v350';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v350';
+import { boosterPageHref } from './booster-link.js?v=ob-v350';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v350';
+import { weekDateString } from './pacific-week.js?v=ob-v350';
+import { initials } from './hpw-board.js?v=ob-v350';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v350';
 
 const esc = htmlEscape;
 
@@ -168,12 +168,39 @@ function figuresHtml(r) {
   }).join("") + `</span>`;
 }
 
+/* ⚠️ BILLBOARD'S THREE COLUMNS (Reed's ask, 2026-12-03, a mockup on branch
+ * billboard-columns): last week's place, the peak place, and weeks on the
+ * chart, from `lw` / `peak` / `wks` / `debut` on the row
+ * (week-charts.js#chartHistory, through the week shown). A subject that was
+ * not on last week's chart reads "New" on its first week ever and
+ * "Re-entry" after that, Billboard's two labels. On a wide board these are
+ * columns under the head's labels; on a narrow one chart-board.css folds them
+ * into one line under the title, where `data-l` / `data-u` supply the words
+ * the column head supplies above. A row the history did not reach prints
+ * dashes rather than guessing. */
+function billboardHtml(r) {
+  const has = Number.isFinite(Number(r.wks)) && Number(r.wks) > 0;
+  const cell = (cls, text, title, attrs = "") =>
+    `<span class="cb-bb-c ${cls}" title="${esc(title)}"${attrs}>${esc(text)}</span>`;
+  let lw;
+  if (!has) lw = cell("cb-bb-lw", "–", "Last week's position");
+  else if (r.debut) lw = cell("cb-bb-lw cb-bb-new", "New", "New this week: first week on the chart");
+  else if (r.lw == null) lw = cell("cb-bb-lw cb-bb-re", "Re-entry", "Back on the chart after time off it");
+  else lw = cell("cb-bb-lw", String(r.lw), "Last week's position", ` data-l="Last week"`);
+  const peak = has ? cell("cb-bb-peak", String(r.peak), "Peak position", ` data-l="Peak"`)
+    : cell("cb-bb-peak", "–", "Peak position");
+  const wks = has
+    ? cell("cb-bb-wks", String(r.wks), "Weeks on the chart", ` data-u="${Number(r.wks) === 1 ? "week" : "weeks"}"`)
+    : cell("cb-bb-wks", "–", "Weeks on the chart");
+  return `<span class="cb-bb">${lw}${peak}${wks}</span>`;
+}
+
 /* One weekly-chart row. The position is the SERVER's rank and tie flag — a
  * tuple standing the renderer must never renumber (docs/feeds.md, the Charts
  * section) — and the triplet is the row's standing in each component, in the
  * column head's order: sats / boosts / boosters, the chart formula's own
  * (Reed's call, 2026-10-29: one order for the three figures site-wide). */
-export function weekRowHtml(kind, r, { card = false, figures = false } = {}) {
+export function weekRowHtml(kind, r, { card = false, figures = false, billboard = false } = {}) {
   /* A podcast's board row names the show and its top episode, no host credit
    * (Reed, 2026-11-21); the card keeps the credit, its only sub-line. */
   /* An artist's row names its top song the same way (2026-11-22),
@@ -191,11 +218,13 @@ export function weekRowHtml(kind, r, { card = false, figures = false } = {}) {
   const ranks = `<span class="cb-ranks" title="Rank in sats / boosts / boosters">` +
       `${esc(c(r.r_sats, r.peers_sats))}/${esc(c(r.r_boosts, r.peers_boosts))}/${esc(c(r.r_boosters, r.peers_boosters))}` +
     `</span>`;
-  return `<li class="cb-row">` +
+  const bb = billboard && !card;
+  return `<li class="cb-row${bb ? " cb-row--bb" : ""}">` +
     `<span class="cb-pos">${esc(rankLabel(r.rank, r.tied))}</span>` +
     art(r, w.glyph) +
     w.html +
     (figures && !card ? `<span class="cb-stand">${ranks}${figuresHtml(r)}</span>` : ranks) +
+    (bb ? billboardHtml(r) : "") +
     `</li>`;
 }
 
@@ -230,7 +259,7 @@ export function onesRowHtml(kind, r, rk, { weekHref = null } = {}) {
  * tab's weekly board passes the second, and only because its title IS the
  * week picker (hpw-board.js's rule). `card` marks the list for the
  * collector's clip guard (`data-card-list`); only a card frame passes it. */
-export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead = false, card = false, colheadLabel = "sats/boosts/boosters", list = "cb-list" }) {
+export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead = false, card = false, colheadLabel = "sats/boosts/boosters", list = "cb-list", billboard = false }) {
   const body = rows.length
     ? `<ol class="${esc(list)}"${card ? " data-card-list" : ""}>${rows.join("")}</ol>`
     : `<p class="cb-empty">${esc(empty)}</p>`;
@@ -238,10 +267,17 @@ export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead =
    * without it); the ⓘ is the feed note's own explainer link, same target,
    * same new-tab call — a reader mid-browse gets the formula beside the
    * board, not over it. */
-  const head = `<div class="cb-colhead">rank in ${esc(colheadLabel)} ` +
-    `<a class="cb-colhead-info" href="/about#charts" target="_blank" rel="noopener"` +
-    ` title="How the OnlyBoosts Charts work" aria-label="How the OnlyBoosts Charts work">ⓘ</a></div>`;
-  return `<section class="cb-board"${board ? ` data-cb-board="${esc(board)}"` : ""}>` +
+  const info = `<a class="cb-colhead-info" href="/about#charts" target="_blank" rel="noopener"` +
+    ` title="How the OnlyBoosts Charts work" aria-label="How the OnlyBoosts Charts work">ⓘ</a>`;
+  /* With Billboard's columns the head is a row of its own: the triplet's
+   * label ends over the triplet, and the three labels sit over their columns
+   * (the same fixed widths as the cells, so they line up by construction). */
+  const head = billboard
+    ? `<div class="cb-colhead cb-colhead--bb"><span class="cb-colhead-ranks">rank in ${esc(colheadLabel)} ${info}</span>` +
+      `<span class="cb-bb cb-bb-head" aria-hidden="true"><span class="cb-bb-c">last week</span>` +
+      `<span class="cb-bb-c">peak</span><span class="cb-bb-c">weeks on chart</span></span></div>`
+    : `<div class="cb-colhead">rank in ${esc(colheadLabel)} ${info}</div>`;
+  return `<section class="cb-board${billboard ? " cb-board--bb" : ""}"${board ? ` data-cb-board="${esc(board)}"` : ""}>` +
     `<h3 class="cb-head">${titleHtml || esc(title)}<small>${esc(sub)}</small></h3>` +
     (colhead && rows.length ? head : "") +
     body +
