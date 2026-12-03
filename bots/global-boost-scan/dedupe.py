@@ -114,6 +114,10 @@ better than a real boost filtered out).
                       pair two donors' payments. Nearest gap wins among a
                       donor's own burst of boosts to one episode (six such
                       bursts measured, the true partner ≤5s away in each).
+                      The waiver runs one way (2026-12-03): a bot prints
+                      less than the donor paid, or a rounding above it,
+                      never several times more, so a partner the bot's
+                      figure overstates is refused (`_overstates`).
 
   1. strong message   The two notes share a run of the donor's own words:
                       the longest common contiguous word sequence, counting
@@ -472,12 +476,30 @@ def _sender_match(conn, b, sender, claimed):
         and (loc["item_guid"] or "") == (b["item_guid"] or "")]
     best = None
     for o in cands:
-        if o["event_id"] in claimed:
+        if o["event_id"] in claimed or _overstates(b, o):
             continue
         gap = abs(o["created_at"] - b["created_at"])
         if best is None or gap < best[2]:
             best = (o, "sender", gap)
     return best
+
+
+def _overstates(b, o):
+    """Tier 0 waives `same sats` because a bot's figure is its reconstruction
+    of the payment, but that runs one way: from its own leg it prints less
+    than the donor paid (4 for 123, 200 for 2,237) or a rounding a little
+    above it (131 for 121, the x100 rounding of a small amount: 100 for 82).
+    It never sees more money than was sent. So a partner the bot's figure
+    exceeds by half again, beyond that rounding, is a different payment by
+    the same donor (2026-12-03: a chadf-boostbot 1,000-sat note on Social
+    Hour paired with the donor's 100-sat boost 165s later, because the true
+    partner sat on the song and its host credit was not written until the
+    next step of the tick). Measured over the 271 tier-0 marks on the day:
+    the highest bot/partner ratio was 1.22 (100 for 82), and the one mark
+    above 1.5 was that note, at 10."""
+    if b["sats"] is None or o["sats"] is None:
+        return False
+    return b["sats"] > max(1.5 * o["sats"], round(o["sats"] / 100) * 100)
 
 
 

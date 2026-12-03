@@ -9,7 +9,8 @@ the donor in a `["sender", npub]` tag, and the partner note is signed by that
 very key — evidence the amount cannot contradict.
 
 What it holds:
-  * a sender-tagged relay note pairs with the donor's own note, sats ignored;
+  * a sender-tagged relay note pairs with the donor's own note, sats ignored,
+    except that a bot figure far ABOVE the donor's is another payment;
   * among the donor's burst to one episode, the nearest note wins, one-to-one;
   * a named donor with no note of their own is LET THROUGH, never paired with
     a same-amount note signed by somebody else;
@@ -107,6 +108,22 @@ conn = fresh([
     note("bot1", BOT, T0 + 2, 100, "⚡ Boost ⚡", "boostr-bot", sender=DONOR),
 ])
 check("bot1" not in pairs_of(conn), "same sats, same app, same second — still two donors, both stand")
+
+print("the waiver runs one way: a bot figure far above the donor's is another payment")
+conn = fresh([
+    note("bot1", BOT, T0, 1000, "⚡ Boost ⚡", "boostr-bot", sender=DONOR),
+    note("app1", DONOR, T0 + 165, 100, "a different boost", "fountain"),
+])
+check("bot1" not in pairs_of(conn), "1,000 printed against a 100-sat note: let through, not paired")
+conn = fresh([
+    note("app1", DONOR, T0, 82, "", "fountain"),
+    note("bot1", BOT, T0 + 2, 100, "⚡ Boost ⚡", "boostr-bot", sender=DONOR),
+    note("app2", DONOR, T0 + 60, 121, "", "fountain"),
+    note("bot2", BOT, T0 + 62, 131, "⚡ Boost ⚡", "boostr-bot", sender=DONOR),
+])
+p = pairs_of(conn)
+check(p.get("bot1", (None,))[0] == "app1", "100 for 82 (the x100 rounding) still pairs")
+check(p.get("bot2", (None,))[0] == "app2", "131 for 121 (a rounding above) still pairs")
 
 print("outside the window: the donor's note 11 minutes away is not the partner")
 conn = fresh([
