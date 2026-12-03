@@ -145,11 +145,15 @@ button.cb-sub.hpw-week-jump { font-size: 0.68rem; color: var(--muted); }
 /* ── Billboard's three columns (the billboard-columns mockup, 2026-12-03) ──
    last week / peak / weeks on chart, at the row's right edge, under the
    column head's labels: chart-board.js#billboardHtml. They need the board's
-   whole width, so on /charts the pair stacks (charts-block.js adds
-   .cb-boards--stacked). A board narrower than 36rem folds the three into one
-   line under the title ("Last week 3 · Peak 1 · 5 weeks"), the words coming
-   from the cells' data-l / data-u, since a phone row has no room for three
-   more columns. The container is the board, not the viewport. */
+   whole width, so on /charts the week's board stands alone (charts-block.js
+   adds .cb-boards--stacked; Weeks at #1 came off, Reed 2026-12-03).
+
+   A board narrower than 36rem (phones) has no room for three more columns.
+   There the row becomes a grid: words on the left (title, credit), numbers
+   on the right (the rank triplet, the figures, then "Peak 2 · 4 weeks"),
+   and last week turns into the chart apps' movement marker under the
+   position (▲6, ▼2, –, New, Back). The container is the board, not the
+   viewport. */
 .hpw-boards.cb-boards--stacked { grid-template-columns: minmax(0, 1fr); }
 .cb-board--bb { container-type: inline-size; }
 
@@ -160,7 +164,8 @@ button.cb-sub.hpw-week-jump { font-size: 0.68rem; color: var(--muted); }
   font-variant-numeric: tabular-nums;
 }
 .cb-bb-new { color: var(--accent-d); font-weight: 700; font-size: 0.72rem; }
-.cb-bb-re { color: var(--muted); font-size: 0.64rem; }
+.cb-bb-re { color: var(--muted); font-size: 0.72rem; }
+.cb-move { display: none; }
 
 /* The head: the triplet's label ends over the triplet, the three labels sit
    over their columns at the cells' own width. */
@@ -171,19 +176,42 @@ button.cb-sub.hpw-week-jump { font-size: 0.68rem; color: var(--muted); }
 .cb-bb-head .cb-bb-c { font-size: 0.62rem; color: var(--muted); line-height: 1.15; }
 
 @container (max-width: 36rem) {
-  .cb-row--bb { flex-wrap: wrap; row-gap: 0.1rem; }
   .cb-bb-head { display: none; }
-  /* Under the title: indented past the position and the art, the
-     sub-line's size and colour. */
-  .cb-row--bb .cb-bb {
-    order: 9; flex-basis: 100%;
-    padding-left: calc(1.7rem + 26px + 1.1rem);
-    gap: 0; font-size: 0.68rem; color: var(--muted);
+  .cb-row--bb {
+    display: grid;
+    grid-template-columns: 1.7rem 26px minmax(0, 1fr) auto;
+    column-gap: 0.55rem; row-gap: 0;
+    align-items: center;
   }
-  .cb-row--bb .cb-bb-c { width: auto; text-align: left; font-size: inherit; color: inherit; }
-  .cb-row--bb .cb-bb-c + .cb-bb-c::before { content: "\00a0·\00a0"; color: var(--muted); font-weight: 400; }
-  .cb-row--bb .cb-bb-c[data-l]::before { content: attr(data-l) "\00a0"; }
-  .cb-row--bb .cb-bb-c + .cb-bb-c[data-l]::before { content: "\00a0·\00a0" attr(data-l) "\00a0"; }
-  .cb-row--bb .cb-bb-c[data-u]::after { content: "\00a0" attr(data-u); }
-  .cb-row--bb .cb-bb-new { color: var(--accent-d); }
+  .cb-row--bb .cb-pos,
+  .cb-row--bb .cb-art,
+  .cb-row--bb .cb-who { grid-row: 1 / span 2; }
+  .cb-row--bb .cb-stand { grid-column: 4; grid-row: 1; align-self: end; }
+  .cb-row--bb .cb-bb { grid-column: 4; grid-row: 2; align-self: start; justify-content: flex-end; }
+
+  /* The position over its movement marker. */
+  .cb-row--bb .cb-pos {
+    display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15;
+  }
+  .cb-row--bb .cb-move {
+    display: block; font-size: 0.56rem; font-weight: 700; color: var(--muted);
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .cb-row--bb .cb-move--up,
+  .cb-row--bb .cb-move--new { color: var(--accent-d); }
+  .cb-row--bb .cb-move--same { font-weight: 400; }
+
+  /* "Peak 2 · 4 weeks" under the figures: the numbers in ink, the words
+     muted, at the figure line's size. Last week is the marker now. */
+  .cb-row--bb .cb-bb-lw { display: none; }
+  .cb-row--bb .cb-bb-c {
+    width: auto; text-align: right; white-space: nowrap;
+    font-size: 0.68rem; font-weight: 600; color: var(--ink); line-height: 1.2;
+  }
+  .cb-row--bb .cb-bb-peak[data-l]::before,
+  .cb-row--bb .cb-bb-wks::before,
+  .cb-row--bb .cb-bb-wks[data-u]::after { color: var(--muted); font-weight: 400; }
+  .cb-row--bb .cb-bb-peak[data-l]::before { content: attr(data-l) "\00a0"; }
+  .cb-row--bb .cb-bb-wks::before { content: "\00a0·\00a0"; }
+  .cb-row--bb .cb-bb-wks[data-u]::after { content: "\00a0" attr(data-u); }
 }

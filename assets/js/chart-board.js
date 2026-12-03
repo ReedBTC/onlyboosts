@@ -36,14 +36,14 @@
 // cards and /charts/<year> rows are unchanged, and the #40HPW boards are
 // hpw-board.js's and carry none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v350';
-import { httpsUrl } from './cover-art.js?v=ob-v350';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v350';
-import { boosterPageHref } from './booster-link.js?v=ob-v350';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v350';
-import { weekDateString } from './pacific-week.js?v=ob-v350';
-import { initials } from './hpw-board.js?v=ob-v350';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v350';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v351';
+import { httpsUrl } from './cover-art.js?v=ob-v351';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v351';
+import { boosterPageHref } from './booster-link.js?v=ob-v351';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v351';
+import { weekDateString } from './pacific-week.js?v=ob-v351';
+import { initials } from './hpw-board.js?v=ob-v351';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v351';
 
 const esc = htmlEscape;
 
@@ -174,10 +174,15 @@ function figuresHtml(r) {
  * (week-charts.js#chartHistory, through the week shown). A subject that was
  * not on last week's chart reads "New" on its first week ever and
  * "Re-entry" after that, Billboard's two labels. On a wide board these are
- * columns under the head's labels; on a narrow one chart-board.css folds them
- * into one line under the title, where `data-l` / `data-u` supply the words
- * the column head supplies above. A row the history did not reach prints
- * dashes rather than guessing. */
+ * columns under the head's labels. On a narrow board (phones) chart-board.css
+ * shows last week as the chart apps' movement marker under the position
+ * (moveHtml: ▲6, ▼2, –, New, Back) and folds peak and weeks into one short
+ * line under the title, where `data-l` / `data-u` supply the words the
+ * column head supplies above. A row the history did not reach prints
+ * dashes rather than guessing.
+ *
+ * "Back" is Billboard's re-entry (Reed, 2026-12-03: "re-entry" was not
+ * obvious): on the chart before, off it last week, on it again now. */
 function billboardHtml(r) {
   const has = Number.isFinite(Number(r.wks)) && Number(r.wks) > 0;
   const cell = (cls, text, title, attrs = "") =>
@@ -185,7 +190,7 @@ function billboardHtml(r) {
   let lw;
   if (!has) lw = cell("cb-bb-lw", "–", "Last week's position");
   else if (r.debut) lw = cell("cb-bb-lw cb-bb-new", "New", "New this week: first week on the chart");
-  else if (r.lw == null) lw = cell("cb-bb-lw cb-bb-re", "Re-entry", "Back on the chart after time off it");
+  else if (r.lw == null) lw = cell("cb-bb-lw cb-bb-re", "Back", "Back on the chart: off it last week, on it before");
   else lw = cell("cb-bb-lw", String(r.lw), "Last week's position", ` data-l="Last week"`);
   const peak = has ? cell("cb-bb-peak", String(r.peak), "Peak position", ` data-l="Peak"`)
     : cell("cb-bb-peak", "–", "Peak position");
@@ -193,6 +198,20 @@ function billboardHtml(r) {
     ? cell("cb-bb-wks", String(r.wks), "Weeks on the chart", ` data-u="${Number(r.wks) === 1 ? "week" : "weeks"}"`)
     : cell("cb-bb-wks", "–", "Weeks on the chart");
   return `<span class="cb-bb">${lw}${peak}${wks}</span>`;
+}
+
+/* Last week as a movement marker, for the narrow board's position column
+ * (hidden on a wide board, where the Last Week column says it). Up is the
+ * accent, down and unchanged are muted. Nothing when the history is absent. */
+function moveHtml(r) {
+  if (!(Number(r.wks) > 0)) return "";
+  const m = (cls, text, title) => `<span class="cb-move ${cls}" title="${esc(title)}">${esc(text)}</span>`;
+  if (r.debut) return m("cb-move--new", "New", "New this week: first week on the chart");
+  if (r.lw == null) return m("cb-move--back", "Back", "Back on the chart: off it last week, on it before");
+  const d = Number(r.lw) - Number(r.rank);
+  if (d > 0) return m("cb-move--up", `▲${d}`, `Up ${d} from #${r.lw} last week`);
+  if (d < 0) return m("cb-move--down", `▼${-d}`, `Down ${-d} from #${r.lw} last week`);
+  return m("cb-move--same", "–", `Same as last week, #${r.lw}`);
 }
 
 /* One weekly-chart row. The position is the SERVER's rank and tie flag — a
@@ -220,7 +239,7 @@ export function weekRowHtml(kind, r, { card = false, figures = false, billboard 
     `</span>`;
   const bb = billboard && !card;
   return `<li class="cb-row${bb ? " cb-row--bb" : ""}">` +
-    `<span class="cb-pos">${esc(rankLabel(r.rank, r.tied))}</span>` +
+    `<span class="cb-pos">${esc(rankLabel(r.rank, r.tied))}${bb ? moveHtml(r) : ""}</span>` +
     art(r, w.glyph) +
     w.html +
     (figures && !card ? `<span class="cb-stand">${ranks}${figuresHtml(r)}</span>` : ranks) +

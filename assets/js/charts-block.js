@@ -1,6 +1,6 @@
-/* The chart boards on the Shows and Artists feeds: the week's Top 10 with the
- * week picker in its title, beside Weeks at #1 — the #40HPW pair's exact
- * arrangement, one feed over. Reed's ask, 2026-09-03: the three default feeds
+/* The chart boards on /charts: the week's Top 10 with the week picker in its
+ * title and Billboard's last week / peak / weeks columns (2026-12-03; until
+ * then it sat beside Weeks at #1, the #40HPW pair's arrangement). Reed's ask, 2026-09-03: the three default feeds
  * (Shows, Artists, Members' boosts) each read chart, then search, then the
  * sortable feed, and the Charts page comes down once they do.
  *
@@ -17,13 +17,12 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, onesRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v350'
-import { competitionRanks } from '/assets/js/rank.js?v=ob-v350'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v350'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v350'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v350'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v350'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v350'
+import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v351'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v351'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v351'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v351'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v351'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v351'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -64,8 +63,11 @@ export async function renderChartsBlock(root, kind) {
   const host = root.querySelector('[data-charts-boards]')
   if (!host || !TAB_OF[kind]) return
   root.dataset.chartsState = 'loading'
-  /* Billboard's columns need the board's whole width: the pair stacks, the
-   * week's Top 10 over Weeks at #1 (the mockup's one layout change). */
+  /* Billboard's columns need the board's whole width, so the week's Top 10
+   * stands alone: its Weeks at #1 companion came off with the columns (Reed,
+   * 2026-12-03: "with the billboard style charts ... we don't need the weeks
+   * at number one anymore"). /api/v1/charts/<kind>/weeks-at-1 and its card
+   * still serve; only this page stopped asking. */
   host.classList.add('cb-boards--stacked')
   host.innerHTML = '<p class="cb-empty">Loading the charts…</p>'
 
@@ -85,17 +87,6 @@ export async function renderChartsBlock(root, kind) {
     colhead: true,
     billboard: true,
   })
-  const onesBoardHtml = (rows) => {
-    const ranks = competitionRanks(rows, (r) => Number(r.weeks))
-    return boardHtml({
-      board: `${kind}-ones`,
-      title: 'Weeks at #1',
-      sub: COPY.sections[kind].onesSub,
-      // No weekHref: the row's week is the picker's jump button.
-      rows: rows.map((r, i) => onesRowHtml(kind, r, ranks[i])),
-      empty: COPY.emptyOnes,
-    })
-  }
   const shareWeek = () => {
     const el = host.querySelector(`[data-cb-board="${kind}-week"]`)
     if (!el || !shown) return
@@ -141,37 +132,31 @@ export async function renderChartsBlock(root, kind) {
   }
 
   try {
-    let [week, ones] = await Promise.all([
-      getJson(`${API}/${kind}?history=1`),
-      // The companion is allowed to fail on its own; the Top 10 still paints.
-      getJson(`${API}/${kind}/weeks-at-1`).catch((err) => { console.warn(`[charts:${kind}] weeks-at-1 failed`, err); return null }),
-    ])
+    /* The history is asked for only on the week that will be shown: before
+     * Tuesday 08:00 Eastern that is last week, and this first read is for
+     * the envelope alone (live, first). */
+    const finalMode = weekRailMode(Math.floor(Date.now() / 1000)) === 'final'
+    let week = await getJson(`${API}/${kind}${finalMode ? '' : '?history=1'}`)
     live = week.current_week || week.week_start || null
     first = week.first_week ?? null
     /* THE BOARD OPENS ON THE WEEK THE HOMEPAGE'S SLOT SHOWS (2026-11-29):
      * last week's final chart until Tuesday 08:00 Eastern (weekRailMode);
      * the picker's forward arrow reaches the week in progress. A failed
      * read keeps this week's. */
-    if (live && weekRailMode(Math.floor(Date.now() / 1000)) === 'final' && (first == null || prevWeek(live) >= first)) {
+    if (live && finalMode && (first == null || prevWeek(live) >= first)) {
       week = await getJson(`${API}/${kind}?week=${weekDateString(prevWeek(live))}&history=1`)
         .catch((err) => { console.warn(`[charts:${kind}] last week failed`, err); return week })
+    } else if (finalMode) {
+      week = await getJson(`${API}/${kind}?history=1`).catch(() => week)
     }
     shown = week.week_start || live
     const cur = week.is_current !== false
-    host.innerHTML =
-      weekBoardHtml(shown, week.rows || [], cur, cur ? COPY.emptyLive : COPY.emptyPast) +
-      (ones
-        ? onesBoardHtml(ones.rows || [])
-        : `<section class="cb-board" data-cb-board="${kind}-ones"><h3 class="cb-head">Weeks at #1</h3><p class="cb-empty">This board is unavailable right now.${reportButtonHtml(`The ${kind} Weeks at #1 board did not load`, 'Weekly charts')}</p></section>`)
+    host.innerHTML = weekBoardHtml(shown, week.rows || [], cur, cur ? COPY.emptyLive : COPY.emptyPast)
     wireWeekPicker(root, {
       go: (ws, { jump } = {}) => showWeek(ws, { scroll: !!jump }),
       step: (dir) => { const to = steppedWeek(shown || live, dir, { live, first }); if (to) showWeek(to) },
     })
     shareWeek()
-    if (ones) {
-      const el = host.querySelector(`[data-cb-board="${kind}-ones"]`)
-      if (el) mountShare(el, shareOpts(kind, { key: `${kind}-weeks-at-1`, title: 'Weeks at #1', isLive: false }))
-    }
     root.dataset.chartsState = 'done'
   } catch (err) {
     console.warn(`[charts:${kind}] boards failed`, err)
