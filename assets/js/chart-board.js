@@ -32,18 +32,19 @@
 // THE RAW FIGURES CAME BACK ON /charts ALONE, UNDER THE TRIPLET (Reed's ask,
 // 2026-11-29): `figures: true` adds one small line, sats / boosts /
 // boosters behind the rails' three icons, rounded (`tightFigure`) with the
-// exact count in the tooltip. Only charts-block.js passes it; the share
-// cards and /charts/<year> rows are unchanged, and the #40HPW boards are
-// hpw-board.js's and carry none.
+// exact count in the tooltip. charts-block.js and the share cards pass it
+// (the cards since 2026-12-05: a card is the page's board); /charts/<year>
+// rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
+// none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v351';
-import { httpsUrl } from './cover-art.js?v=ob-v351';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v351';
-import { boosterPageHref } from './booster-link.js?v=ob-v351';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v351';
-import { weekDateString } from './pacific-week.js?v=ob-v351';
-import { initials } from './hpw-board.js?v=ob-v351';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v351';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v352';
+import { httpsUrl } from './cover-art.js?v=ob-v352';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v352';
+import { boosterPageHref } from './booster-link.js?v=ob-v352';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v352';
+import { weekDateString } from './pacific-week.js?v=ob-v352';
+import { initials } from './hpw-board.js?v=ob-v352';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v352';
 
 const esc = htmlEscape;
 
@@ -139,9 +140,10 @@ function who(kind, r, subline, extra = "") {
  * show on the weekly Podcasts board, the one episode with the most boosters
  * that week (then sats, then boosts: the chart's own tiebreak order), from
  * `top_ep_guid` / `top_ep_title` on the row (week-charts.js). A show boosted
- * only at the show level has none, and the line is simply absent. The card
- * frames leave it off (`card`): their rows are measured to the pixel against
- * the 720x900 frame, and a second sub-line costs the tenth show. */
+ * only at the show level has none, and the line is simply absent. It
+ * replaces the host credit rather than adding a line, so the share card,
+ * whose rows are measured to the pixel against the 720x900 frame, carries it
+ * too (2026-12-05). */
 function droveHtml(r, label = "Top Episode") {
   const title = (r.top_ep_title || "").trim();
   if (!r.top_ep_guid || !title) return "";
@@ -219,13 +221,13 @@ function moveHtml(r) {
  * section) — and the triplet is the row's standing in each component, in the
  * column head's order: sats / boosts / boosters, the chart formula's own
  * (Reed's call, 2026-10-29: one order for the three figures site-wide). */
-export function weekRowHtml(kind, r, { card = false, figures = false, billboard = false } = {}) {
+export function weekRowHtml(kind, r, { figures = false, billboard = false } = {}) {
   /* A podcast's board row names the show and its top episode, no host credit
-   * (Reed, 2026-11-21); the card keeps the credit, its only sub-line. */
-  /* An artist's row names its top song the same way (2026-11-22),
-   * from attachTopSongs. */
-  const w = !card && kind === "shows" ? who(kind, r, "", droveHtml(r))
-    : !card && kind === "artists" ? who(kind, r, "", droveHtml(r, "Top Song"))
+   * (Reed, 2026-11-21); an artist's names its top song the same way
+   * (2026-11-22), from attachTopSongs. The share card is the page's row since
+   * 2026-12-05 (Reed: a share card should look like a screenshot). */
+  const w = kind === "shows" ? who(kind, r, "", droveHtml(r))
+    : kind === "artists" ? who(kind, r, "", droveHtml(r, "Top Song"))
     : kind === "songs" ? who(kind, r, songCreditHtml(r))
     : who(kind, r);
   /* `#2`, or `T#9` when the component place is shared — the detail tiles'
@@ -237,12 +239,12 @@ export function weekRowHtml(kind, r, { card = false, figures = false, billboard 
   const ranks = `<span class="cb-ranks" title="Rank in sats / boosts / boosters">` +
       `${esc(c(r.r_sats, r.peers_sats))}/${esc(c(r.r_boosts, r.peers_boosts))}/${esc(c(r.r_boosters, r.peers_boosters))}` +
     `</span>`;
-  const bb = billboard && !card;
+  const bb = billboard;
   return `<li class="cb-row${bb ? " cb-row--bb" : ""}">` +
     `<span class="cb-pos">${esc(rankLabel(r.rank, r.tied))}${bb ? moveHtml(r) : ""}</span>` +
     art(r, w.glyph) +
     w.html +
-    (figures && !card ? `<span class="cb-stand">${ranks}${figuresHtml(r)}</span>` : ranks) +
+    (figures ? `<span class="cb-stand">${ranks}${figuresHtml(r)}</span>` : ranks) +
     (bb ? billboardHtml(r) : "") +
     `</li>`;
 }
@@ -393,7 +395,7 @@ export function memberFaceName(m) {
 export const COPY = {
   eyebrow: "OnlyBoosts Charts",
   sections: {
-    shows: { heading: "Shows", onesSub: "Most weeks finishing #1 on the weekly Shows chart. Completed weeks only." },
+    shows: { heading: "Podcasts", onesSub: "Most weeks finishing #1 on the weekly Podcasts chart. Completed weeks only." },
     artists: { heading: "Artists", onesSub: "Most weeks finishing #1 on the weekly Artists chart. Completed weeks only." },
     songs: { heading: "Songs", onesSub: "Most weeks finishing #1 on the weekly Songs chart. Completed weeks only." },
     members: { heading: "Members", onesSub: "Most weeks finishing #1 on the weekly 40 HPW board. Completed weeks only." },

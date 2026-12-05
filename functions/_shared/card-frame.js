@@ -46,7 +46,9 @@
 // ⚠️ THE WEEKLY CHART CARDS ARE THE TIGHT ONES: the `rank in sats/boosts/
 // boosters` column head costs 27.4px of the list box, so a weekly row may grow
 // 3.1px before the tenth show drops off the card. The rank triplet itself
-// does not make a row taller. Change a number in any card's css and have the
+// does not make a row taller. Since 2026-12-05 the weekly card is the /charts
+// page's board at an 18px base (functions/charts/[[path]].js, WEEK_CARD_CSS):
+// list 285 → 831, rows 50.8–51.8px, ceiling 54.6px, 2.8px in hand. Change a number in any card's css and have the
 // bot re-measure (`bots/hpw-cards/test-clip-guard.py <origin>` reads every
 // kind's `[data-card-list]` box) before believing a budget.
 

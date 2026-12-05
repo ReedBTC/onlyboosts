@@ -356,14 +356,16 @@ console.log('\nThe /charts figure line (2026-11-29):')
     assert.deepEqual([...line.matchAll(/<\/svg>([^<]+)</g)].map((m) => m[1]), ['65k', '19', '1'])
     assert.equal((line.match(/class="rt-ico"/g) || []).length, 3)
   })
-  check('without the flag, and on a card, the row is the triplet alone', () => {
+  check('without the flag the row is the triplet alone; the share card is the page\'s row (2026-12-05)', () => {
     const plain = cb.weekRowHtml('shows', row)
     assert.ok(!plain.includes('cb-figs') && !plain.includes('cb-stand'))
-    assert.ok(!cb.weekRowHtml('shows', row, { card: true, figures: true }).includes('cb-figs'))
-    assert.ok(!showsCard.includes('cb-figs'), 'the share card is unchanged')
+    assert.ok(showsCard.includes('cb-figs') && showsCard.includes('cb-stand'), 'the card carries the figure line')
+    assert.ok(showsCard.includes('Top Episode: <a'), 'and the page\'s "Top Episode:" line, not the host credit')
   })
-  check('only charts-block.js asks for the figures', () => {
-    assert.ok(/weekRowHtml\(kind, r, \{ figures: true[ ,}]/.test(readFileSync(join(ROOT, 'assets/js/charts-block.js'), 'utf8')))
+  check('charts-block.js and the share card ask for the figures and the columns; no one else does', () => {
+    const want = /weekRowHtml\(kind, r, \{ figures: true, billboard: true \}\)/
+    assert.ok(want.test(readFileSync(join(ROOT, 'assets/js/charts-block.js'), 'utf8')), 'the /charts boards')
+    assert.ok(want.test(readFileSync(join(ROOT, 'functions/charts/[[path]].js'), 'utf8')), 'the week card')
     assert.ok(!/weekRowHtml\([^)]*figures/.test(readFileSync(join(ROOT, 'functions/_shared/year-page.js'), 'utf8')), '/charts/<year> prints none')
     assert.ok(!readFileSync(join(ROOT, 'assets/js/hpw-board.js'), 'utf8').includes('cb-figs'), 'the #40HPW boards print none')
   })
@@ -386,7 +388,6 @@ console.log('\nThe /charts figure line (2026-11-29):')
     assert.ok(bb({ lw: null, peak: 2, wks: 4 }).includes('cb-move--back'))
     assert.ok(!bb({}).includes('cb-move'), 'no history, no marker')
     assert.ok(!bb({}).includes('data-l'), 'no history: dashes, no labels')
-    assert.ok(!cb.weekRowHtml('shows', { ...base, lw: 3, peak: 1, wks: 5 }, { card: true, billboard: true }).includes('cb-bb'), 'never on a card')
     assert.ok(!cb.weekRowHtml('shows', { ...base, lw: 3, peak: 1, wks: 5 }).includes('cb-bb'), 'off unless asked')
     const head = cb.boardHtml({ title: 'T', sub: 's', rows: [held], empty: '', colhead: true, billboard: true })
     assert.ok(head.includes('cb-board--bb') && head.includes('cb-colhead--bb') && head.includes('weeks on chart'))
@@ -402,6 +403,32 @@ check('the column head says these are ranks, and links the formula', () => {
   assert.ok(showsCard.includes('rank in sats/boosts/boosters'))
   const head = showsCard.slice(showsCard.indexOf('cb-colhead'), showsCard.indexOf('<ol'))
   assert.ok(head.includes('href="/about#charts"'))
+})
+/* Billboard's columns on the W1 card, brute-forced: every completed week up
+ * to W1 ranked from scratch, a subject "on the chart" in a week it placed in
+ * the Top 10. The card is the page's board (2026-12-05), columns included. */
+const cells = (html) => html.split('<li class="cb-row').slice(1).map((li) => {
+  const c = (cls) => (li.match(new RegExp(`class="cb-bb-c ${cls}[^"]*"[^>]*>([^<]*)<`)) || [])[1]
+  return [c('cb-bb-lw'), c('cb-bb-peak'), c('cb-bb-wks')]
+})
+const seen = []
+for (const [kind, html] of [['shows', showsCard], ['artists', artistsCard]]) {
+  check(`${kind} card: last week, peak and weeks on chart match a brute force over every week`, () => {
+    assert.ok(html.includes('cb-board--bb') && html.includes('weeks on chart'), 'the columns and their head')
+    const weeks = COMPLETED.filter(([ws]) => ws <= W1).map(([ws, we]) => [ws, bruteChart(corpus(kind, ws, we))])
+    const expect = bruteChart(corpus(kind, W1, W0)).map((r) => {
+      const on = weeks.map(([ws, rows]) => [ws, rows.find((x) => x.guid === r.guid && x.rank <= 10)]).filter(([, x]) => x)
+      const lw = on.find(([ws]) => ws === W2)?.[1].rank ?? null
+      const peak = Math.min(...on.map(([, x]) => x.rank))
+      const debut = on[0][0] === W1
+      return [debut ? 'New' : lw == null ? 'Back' : String(lw), String(peak), String(on.length)]
+    })
+    assert.deepEqual(cells(html), expect)
+    seen.push(...expect.map(([lw]) => (/^\d+$/.test(lw) ? 'number' : lw)))
+  })
+}
+check('the fixture reaches each kind of last-week cell it can (a number and a New)', () => {
+  assert.ok(seen.includes('number') && seen.includes('New'), JSON.stringify(seen))
 })
 check('the medium partition holds: no album on Shows, video counts as a show', () => {
   assert.ok(!showsCard.includes(TITLE.A1) && !showsCard.includes(TITLE.A2))
@@ -581,7 +608,7 @@ console.log('\nThe card frames (/charts/<key>/card/<kind>):')
     const expect = bruteChart(corpus('shows', W1, W0))
     assert.deepEqual(names(card), expect.map((r) => TITLE[r.guid]))
     assert.deepEqual(triplets(card), expect.map(triplet))
-    assert.ok(card.includes('Shows Top 10'))
+    assert.ok(card.includes('Podcasts Top 10'))
     assert.doesNotMatch(card, /This Week/)
     assert.match(card, /<footer class="card-foot">onlyboosts\.social\/charts#podcasts<\/footer>/)
   })
@@ -600,7 +627,7 @@ console.log('\nThe card frames (/charts/<key>/card/<kind>):')
   const ones = await (await get(`/charts/${ONES_KEY}/card/shows`)).text()
   check('the Shows weeks-at-1 card: the ones rows, the list marked, the tab in the footer', () => {
     assert.match(ones, /<ol class="cb-list" data-card-list>/)
-    assert.ok(ones.includes('Shows: Weeks at #1'))
+    assert.ok(ones.includes('Podcasts: Weeks at #1'))
     assert.ok(figs(ones).length > 0)
     assert.match(ones, /onlyboosts\.social\/charts#podcasts/)
   })

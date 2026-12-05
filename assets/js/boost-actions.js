@@ -19,10 +19,10 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v351'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v351'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v351'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v351'
+} from '/assets/js/boosts-thread.js?v=ob-v352'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v352'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v352'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v352'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {

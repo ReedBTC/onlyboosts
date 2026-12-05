@@ -86,9 +86,11 @@ export async function weekBoard(env, { kind, week = null, limit = 10, history = 
   const isCurrent = ws === live;
   const we = nextWeek(ws);
   const [rows, first] = await Promise.all([weeklyChart(env, kind, ws, we, limit), firstWeekOf(env)]);
-  /* Billboard's columns, on request only (the /charts page's boards pass
-   * `history=1`; the card bot's hashed `rows` stay as they were). A failure
-   * costs the columns, never the board. */
+  /* Billboard's columns, on request only: the /charts page's boards pass
+   * `history=1` and the week card frames ask for them directly. The card
+   * bot hashes the plain `rows`, which is enough: past weeks are settled, so
+   * the columns move only when this week's rows do. A failure costs the
+   * columns, never the board. */
   if (history && rows.length) {
     try {
       const h = await chartHistory(env, kind, ws, we, rows.map((r) => r.guid), CHART_SIZE);

@@ -8,7 +8,9 @@
 //   /charts/weeks-at-1/card/songs        Songs: Weeks at #1
 //   /charts/weeks-at-1/card/members      Members: Weeks at #1 on the 40 HPW board
 //
-// Each is the board in the fixed 720x900 frame (functions/_shared/card-frame.js)
+// A week card is the /charts page's board, columns and figure line included
+// (Reed, 2026-12-05: a share card should look like a screenshot). Each is the
+// board in the fixed 720x900 frame (functions/_shared/card-frame.js)
 // the collector's bot (bots/hpw-cards/) screenshots at 2x and publishes as
 // shards/charts/<key>.png, which /api/og/charts/<key>.png proxies and the
 // share modal (hpw-share.js) uploads to Blossom. noindex. A non-Monday date
@@ -90,7 +92,7 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
   if (canon !== key) return redirect(request, `/charts/${canon}/card/${kind}`);
 
   let data;
-  try { data = await weekBoard(env, { kind, week: canon, limit: ROWS }); }
+  try { data = await weekBoard(env, { kind, week: canon, limit: ROWS, history: true }); }
   catch (err) { console.error("[charts] week card failed", err); return unavailable(); }
   const b = data.body;
   /* A card for a week before the index began is a URL with nothing behind it. */
@@ -158,14 +160,15 @@ function unavailable() {
    the stepper's .hpw-nav grammar, the members board is .hpw-* rows in a
    .cb-board shell. Written here so scripts/stamp-assets.js sees an href it
    can restamp. */
-const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v351" />
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v351" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v351" />`;
+const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v352" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v352" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v352" />`;
 
 /* The rows sized to the frame. ⚠️ MEASURED BY THE BOT, 2026-09-03: the weekly
    cards' list box is 296.9 → 829 (the column head costs 27.4px), ceiling
    53.3px a row against rows of 49.2–50.2px — 3.1px in hand before the tenth
-   show drops off the card. The weeks-at-1 cards have the hpw card's 56.0px
+   show drops off the card (the week card's own numbers since 2026-12-05 are
+   at WEEK_CARD_CSS). The weeks-at-1 cards have the hpw card's 56.0px
    ceiling. Change a number here and have the bot re-measure
    (bots/hpw-cards/test-clip-guard.py) before believing a budget. */
 const CARD_CSS = `
@@ -186,6 +189,28 @@ const CARD_CSS = `
     .card .hpw-week, .card .hpw-week-jump { font-size: 0.62rem; }
     .card .hpw-hours { font-size: 1.05rem; }`;
 
+/* ⚠️ THE WEEK CARD IS THE /charts PAGE'S BOARD (Reed, 2026-12-05: a share
+   card should look like a screenshot): the same rows, with the figure line,
+   "Top Episode:" / "Top Song:" and Billboard's three columns. Those columns
+   do not fit the frame's 21px base, so the week card is set at 18px with the
+   wide board's columns forced on (`container-type: normal` switches off
+   chart-board.css's narrow-board layout, which would cost the tenth row),
+   and the frame's own head and footer are restated at their 21px sizes so
+   the card still matches the #40HPW and Weeks at #1 cards.
+   ⚠️ MEASURED 2026-12-05 with the bot's own clip_report at its viewport,
+   on all three kinds, live and past: list box 285 → 831 (546.2px), rows
+   50.8–51.8px, ceiling 54.6px, so 2.8px in hand. Re-measure
+   (bots/hpw-cards/test-clip-guard.py) after touching any number here. */
+const WEEK_CARD_CSS = `
+    html { font-size: 18px; }
+    .card-kicker { font-size: 1.4rem; }
+    .card-kicker small { font-size: 0.863rem; }
+    .card-foot { font-size: 0.84rem; }
+    .card .cb-board--bb { container-type: normal; }
+    .card .cb-row { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+    .card .cb-ranks { font-size: 0.9rem; }
+    .card .cb-bb-c { width: 2.7rem; }`;
+
 /* The footer names the board's section of the Charts page (its #address
    since 2026-11-22, its view 2026-10-21, the feed tab before that), which is
    the share note's link. */
@@ -197,10 +222,11 @@ export function renderWeekCard({ kind, ws, isCurrent, rows }) {
     board: `${kind}-week`,
     title: `Week of ${weekLabel(ws)}`,
     sub: isCurrent ? `In progress. ${weekSpan(ws)}.` : `${weekSpan(ws)}.`,
-    rows: rows.map((r) => weekRowHtml(kind, r, { card: true })),
+    rows: rows.map((r) => weekRowHtml(kind, r, { figures: true, billboard: true })),
     empty: isCurrent ? COPY.emptyLive : COPY.emptyPast,
     colhead: true,
     card: true,
+    billboard: true,
   });
   return cardHtml({
     title: `OnlyBoosts Charts: ${heading}, Week of ${weekLabel(ws)}`,
@@ -209,7 +235,7 @@ export function renderWeekCard({ kind, ws, isCurrent, rows }) {
     board,
     footer: `onlyboosts.social${TAB_OF[kind]}`,
     links: CARD_LINKS,
-    css: CARD_CSS,
+    css: CARD_CSS + WEEK_CARD_CSS,
   });
 }
 
