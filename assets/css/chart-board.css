@@ -137,11 +137,12 @@ a.cb-name:hover { color: var(--accent-d); text-decoration: underline; }
    board stands alone (charts-block.js adds .cb-boards--stacked).
 
    A board narrower than 36rem (phones) has no room for the columns. There
-   the history runs as a third line under the credit ("#8 last week · 15
-   weeks on chart"), the numbers stay on the right (the rank triplet over the
-   figures), and the position carries the movement arrow (▲6, ▼2, –) for a
-   row that was on last week's chart. The container is the board, not the
-   viewport. */
+   each row is three lines on both sides: on the left the title, the credit
+   and the history ("#8 last week"); on the right the rank triplet, the
+   figures and "15 wks on chart" (on one line at the end of the left side
+   it truncated on a 390px phone). The position carries the movement arrow
+   (▲6, ▼2, –) for a row that was on last week's chart. The container is the
+   board, not the viewport. */
 .hpw-boards.cb-boards--stacked { grid-template-columns: minmax(0, 1fr); }
 .cb-board--bb { container-type: inline-size; }
 
@@ -176,7 +177,8 @@ a.cb-name:hover { color: var(--accent-d); text-decoration: underline; }
   .cb-row--bb .cb-pos,
   .cb-row--bb .cb-art { grid-row: 1 / span 2; }
   .cb-row--bb .cb-who { grid-column: 3; grid-row: 1; align-self: end; }
-  .cb-row--bb .cb-stand { grid-column: 4; grid-row: 1 / span 2; }
+  .cb-row--bb .cb-stand { grid-column: 4; grid-row: 1; align-self: end; }
+  .cb-row--bb .cb-bb { display: contents; }
 
   /* The position over its movement arrow. */
   .cb-row--bb .cb-pos {
@@ -189,22 +191,20 @@ a.cb-name:hover { color: var(--accent-d); text-decoration: underline; }
   .cb-row--bb .cb-move--up { color: var(--accent-d); }
   .cb-row--bb .cb-move--same { font-weight: 400; }
 
-  /* The history as one line under the credit, the sub-line's size: the
-     figures in ink, the words muted. A first week reads "New this week"
-     alone; its one week on the chart says nothing more. */
-  .cb-row--bb .cb-bb {
-    grid-column: 3; grid-row: 2; align-self: start; display: block; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* The history under the credit, weeks on chart under the figures, both
+     at the sub-line's size: the figures in ink, the words muted. A first
+     week reads "New this week" and says nothing on the right. */
+  .cb-row--bb .cb-bb-c {
+    display: block; width: auto; min-width: 0; grid-row: 2; align-self: start;
     font-size: 0.68rem; color: var(--muted); line-height: 1.2;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .cb-row--bb .cb-bb-c { display: inline; width: auto; font-size: inherit; color: inherit; }
+  .cb-row--bb .cb-bb-last { grid-column: 3; text-align: left; }
+  .cb-row--bb .cb-bb-wks { grid-column: 4; text-align: right; }
   .cb-row--bb .cb-bb-big,
   .cb-row--bb .cb-bb-wks { color: var(--ink); font-weight: 600; }
   .cb-row--bb .cb-bb-new .cb-bb-big { color: var(--accent-d); font-size: inherit; }
   .cb-row--bb .cb-bb-small { font-size: inherit; }
   .cb-row--bb .cb-bb-wks--first { display: none; }
-  .cb-row--bb .cb-bb-wks::before,
-  .cb-row--bb .cb-bb-wks[data-u]::after { color: var(--muted); font-weight: 400; }
-  .cb-row--bb .cb-bb-wks::before { content: "\00a0·\00a0"; }
-  .cb-row--bb .cb-bb-wks[data-u]::after { content: "\00a0" attr(data-u); }
+  .cb-row--bb .cb-bb-wks[data-u]::after { color: var(--muted); font-weight: 400; content: "\00a0" attr(data-u); }
 }

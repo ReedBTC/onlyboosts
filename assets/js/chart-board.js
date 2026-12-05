@@ -37,14 +37,14 @@
 // rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
 // none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v354';
-import { httpsUrl } from './cover-art.js?v=ob-v354';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v354';
-import { boosterPageHref } from './booster-link.js?v=ob-v354';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v354';
-import { weekDateString } from './pacific-week.js?v=ob-v354';
-import { initials } from './hpw-board.js?v=ob-v354';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v354';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v355';
+import { httpsUrl } from './cover-art.js?v=ob-v355';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v355';
+import { boosterPageHref } from './booster-link.js?v=ob-v355';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v355';
+import { weekDateString } from './pacific-week.js?v=ob-v355';
+import { initials } from './hpw-board.js?v=ob-v355';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v355';
 
 const esc = htmlEscape;
 
@@ -183,10 +183,11 @@ function figuresHtml(r) {
  *
  * On a wide board they are columns under the head's labels, the big figure
  * over its caption as the rank triplet sits over the figures. On a narrow
- * board (phones) chart-board.css runs them as one line under the credit
- * ("#8 last week · 15 weeks on chart", `data-u` supplying the unit), and the
- * position carries the chart apps' movement arrow when the row was on last
- * week's chart (moveHtml). A row the history did not reach prints dashes
+ * board (phones) chart-board.css puts the history under the credit ("#8
+ * last week") and weeks on chart under the figures ("15 wks on chart",
+ * `data-u` supplying the unit, Billboard's own abbreviation, short enough
+ * for a 360px phone), and the position carries the chart apps' movement
+ * arrow when the row was on last week's chart (moveHtml). A row the history did not reach prints dashes
  * rather than guessing. */
 function billboardHtml(r) {
   const wks = Number(r.wks);
@@ -207,7 +208,7 @@ function billboardHtml(r) {
   }
   const weeks = has
     ? cell(`cb-bb-wks${r.debut ? " cb-bb-wks--first" : ""}`, esc(String(wks)), "Weeks on the chart",
-        ` data-u="${wks === 1 ? "week" : "weeks"} on chart"`)
+        ` data-u="${wks === 1 ? "wk" : "wks"} on chart"`)
     : cell("cb-bb-wks", "–", "Weeks on the chart");
   return `<span class="cb-bb">${last}${weeks}</span>`;
 }
