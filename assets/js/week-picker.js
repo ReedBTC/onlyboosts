@@ -46,9 +46,9 @@
  * same call `.drawer-hint`'s chevron makes. Putting a character back in here
  * stacks a glyph on top of the drawn one.
  */
-import { weekSeries, weekDateString, weekStartFromDate, prevWeek, nextWeek } from './pacific-week.js?v=ob-v357'
-import { weekTitle } from './hpw-board.js?v=ob-v357'
-import { htmlEscape as esc } from './nostr-text.js?v=ob-v357'
+import { weekSeries, weekDateString, weekStartFromDate, prevWeek, nextWeek } from './pacific-week.js?v=ob-v358'
+import { weekTitle } from './hpw-board.js?v=ob-v358'
+import { htmlEscape as esc } from './nostr-text.js?v=ob-v358'
 
 /* The stepper over a week: ‹ [This Week ▾] ›. `ws` is the week on screen,
  * `live` the live week, `first` the index's first week or null. */

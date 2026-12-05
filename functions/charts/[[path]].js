@@ -94,6 +94,10 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
   let data;
   try { data = await weekBoard(env, { kind, week: canon, limit: ROWS, history: true, cache: chartCacheOf({ env, waitUntil }) }); }
   catch (err) { console.error("[charts] week card failed", err); return unavailable(); }
+  /* A card with its columns dashed out would be photographed and kept, and a
+   * share uploads it for good; a 503 leaves the bot's last good card standing
+   * and it retries next tick. */
+  if (data.historyFailed) return unavailable();
   const b = data.body;
   /* A card for a week before the index began is a URL with nothing behind it. */
   if (b.first_week != null && ws < b.first_week) return notFound();
@@ -160,9 +164,9 @@ function unavailable() {
    the stepper's .hpw-nav grammar, the members board is .hpw-* rows in a
    .cb-board shell. Written here so scripts/stamp-assets.js sees an href it
    can restamp. */
-const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v357" />
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v357" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v357" />`;
+const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v358" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v358" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v358" />`;
 
 /* The rows sized to the frame. ⚠️ MEASURED BY THE BOT, 2026-09-03: the weekly
    cards' list box is 296.9 → 829 (the column head costs 27.4px), ceiling

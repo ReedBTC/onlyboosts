@@ -4,7 +4,7 @@
 //                                    the chart ladder (sort=chart's exact rule)
 //                                    computed over the boosts in [ws, we).
 //   chartRuns + chartHistory         Billboard's columns for a week's rows:
-//                                    last week, peak, weeks on chart, from
+//                                    last on chart and weeks on chart, from
 //                                    every COMPLETED week's Top 10 (KV-cached).
 //
 // The content boards' Weeks at #1 (weeksAtNumberOne) was retired on
@@ -33,7 +33,7 @@
 // music-only server-side. Literal predicates rather than bound, the
 // publishers.js precedent, so extracted-SQL tests keep their parameter shape.
 
-import { WEEK, MONDAY_EPOCH, PST, pacificOffset } from "../../assets/js/pacific-week.js";
+import { WEEK, MONDAY_EPOCH, PST, pacificOffset, prevWeek } from "../../assets/js/pacific-week.js";
 import { pacificOffsetSql } from "../api/v1/members/hours.js";
 import { PUBLISHERS } from "../api/v1/_common.js";
 import { CREDITED } from "./credited.js";
@@ -292,9 +292,18 @@ export function bucketOf(ws) {
  * every COMPLETED week's Top `size` per kind in one KV record, keyed by the
  * live week so the Monday rollover starts a new one, and refreshed in the
  * background after RUNS_FRESH_SECS for boosts that land late. The week shown
- * comes from the board's own rows, so a row's position and its peak can never
- * disagree. Without a KV binding (tests, a bare preview) it computes per call.
- * Verified against the per-view query it replaced (2026-12-05). */
+ * comes from the board's own rows, so a row's position and its history can
+ * never disagree. Without a KV binding (tests, a bare preview) it computes per
+ * call. Verified against the per-view query it replaced (2026-12-05).
+ *
+ * ⚠️ THE MONDAY ROLLOVER IS SEEDED, NOT RECOMPUTED. The new live week's key
+ * starts empty, and until the first put lands every request misses (the
+ * bot's history reads alone are dozens a tick). So a miss builds the record
+ * from LAST week's, still in KV, plus the one week that just completed: a
+ * one-week query, not the corpus. The seed keeps the old record's `t`, so
+ * the hourly full refresh, under its lock, still catches late boosts. A
+ * miss with no previous record (a first deploy, a quiet week) computes it
+ * all, as before. The Coordinator's review, 2026-12-05. */
 const RUNS_VERSION = 1;
 const RUNS_FRESH_SECS = 3600;
 const RUNS_KV_TTL_SECS = 8 * 86400;
@@ -303,7 +312,7 @@ const RUNS_LOCK_SECS = 60;
 /** Every completed week's Top `size` for `kind`, before `live` (the live
  *  week's Monday): `{ t, live, guids: { <guid>: [[wk, rank], ...] } }`, each
  *  list in week order. */
-async function computeRuns(env, kind, live, size) {
+async function computeRuns(env, kind, live, size, from = null) {
   const L = KIND_LEVEL[kind]();
   const wk = `(b.created_at + ${pacificOffsetSql("b.created_at")} - ${MONDAY_EPOCH}) / ${WEEK}`;
   const sql = `
@@ -315,13 +324,15 @@ async function computeRuns(env, kind, live, size) {
              COUNT(DISTINCT b.booster_pubkey) AS booster_count
       ${L.from}
       WHERE ${L.where.join(" AND ")}
-        AND b.created_at < ?
+        AND b.created_at < ?${from == null ? "" : `
+        AND b.created_at >= ?`}
       GROUP BY wk, ${L.key}
     ),${ladder("PARTITION BY wk ")}
     SELECT guid, wk, rank FROM chart
     WHERE rank <= ?
     ORDER BY wk, rank, guid`;
-  const { results } = await env.DB.prepare(sql).bind(live, size).all();
+  const binds = from == null ? [live, size] : [live, from, size];
+  const { results } = await env.DB.prepare(sql).bind(...binds).all();
   const by = new Map();
   for (const r of results || []) {
     if (r.guid == null) continue;
@@ -366,7 +377,31 @@ export async function chartRuns(env, kind, live, size = 10, cache = {}) {
     }
     return hit;
   }
+  const seeded = await seedRuns(env, kv, kind, live, size).catch((err) => {
+    console.warn("[week-charts] runs seed failed", err);
+    return null;
+  });
+  if (seeded) return seeded;
   return refreshRuns(env, kv, key, kind, live, size, false);
+}
+
+/** The rollover's record: last week's (`live`'s previous Monday) plus the
+ *  week that just completed, put under this week's key with the old `t`.
+ *  null when there is no usable previous record. */
+async function seedRuns(env, kv, kind, live, size) {
+  const prevLive = prevWeek(live);
+  const prev = await kv.get(`chart-runs:v${RUNS_VERSION}:${kind}:${size}:${prevLive}`, { type: "json" });
+  if (!prev || !prev.guids || typeof prev.guids !== "object" || !Number.isFinite(prev.t)) return null;
+  const week = await computeRuns(env, kind, live, size, prevLive);
+  const guids = {};
+  for (const [g, list] of Object.entries(prev.guids)) guids[g] = list.slice();
+  for (const [g, list] of Object.entries(week.guids)) (guids[g] || (guids[g] = [])).push(...list);
+  const runs = { t: prev.t, live, guids };
+  const key = `chart-runs:v${RUNS_VERSION}:${kind}:${size}:${live}`;
+  await kv.put(key, JSON.stringify(runs), { expirationTtl: RUNS_KV_TTL_SECS }).catch((err) => {
+    console.warn("[week-charts] runs cache put failed", err);
+  });
+  return runs;
 }
 
 /** The history for `rows` (one week's board, the week starting `ws`), from

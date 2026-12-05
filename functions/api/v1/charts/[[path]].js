@@ -5,8 +5,9 @@
 // The JSON behind the chart boards on the Shows and Artists feeds
 // (assets/js/charts-block.js) and the #40HPW section's Weeks at #1 board
 // (members-board.js), and the change-detection source for the collector's
-// card bot (bots/hpw-cards/), which hashes `rows` and re-renders a card only
-// when they move. The queries are functions/_shared/week-charts.js's — the
+// card bot (bots/hpw-cards/), which hashes `rows` (asked with history=1, so
+// the columns the card draws are in it) and re-renders a card only when they
+// move. The queries are functions/_shared/week-charts.js's — the
 // /charts page's own — so a board on the tab, on the page and in a screenshot
 // is one computation.
 //
@@ -83,33 +84,43 @@ function firstWeekOf(env) {
 
 /** One week's Top `limit` for `kind`, in the hours endpoint's envelope shape.
  *  Exported for the card frames in functions/charts/[[path]].js, which render
- *  the same envelope rather than fetching this over the network. */
+ *  the same envelope rather than fetching this over the network.
+ *  `historyFailed` (beside `body`, never in it) says the columns were asked
+ *  for and could not be had: the API then answers uncached, and the card
+ *  frame answers 503 so the bot keeps its last good card. */
 export async function weekBoard(env, { kind, week = null, limit = 10, history = false, cache = null } = {}) {
   const live = pacificWeekStart(Math.floor(Date.now() / 1000));
   const asked = weekStartFromDate(week);
   const ws = (asked === null || asked > live) ? live : asked;
   const isCurrent = ws === live;
   const we = nextWeek(ws);
-  const [rows, first] = await Promise.all([weeklyChart(env, kind, ws, we, limit), firstWeekOf(env)]);
-  /* Billboard's columns, on request only: the /charts page's boards pass
-   * `history=1` and the week card frames ask for them directly. The card
-   * bot hashes the plain `rows`, which is enough: past weeks are settled, so
-   * the columns move only when this week's rows do. A failure costs the
-   * columns, never the board. */
+  /* Billboard's columns, on request only: the /charts page's boards and the
+   * card bot pass `history=1`, and the week card frames ask for them
+   * directly. The completed weeks do not depend on this week's rows, so they
+   * are read alongside the board, not after it. A failure costs the columns,
+   * never the board. */
+  const runsP = history
+    ? chartRuns(env, kind, live, CHART_SIZE, cache || {}).catch((err) => {
+        console.warn("[charts] history failed", err);
+        return null;
+      })
+    : null;
+  const [rows, first, runs] = await Promise.all([weeklyChart(env, kind, ws, we, limit), firstWeekOf(env), runsP]);
+  let historyFailed = false;
   if (history && rows.length) {
-    try {
-      const runs = await chartRuns(env, kind, live, CHART_SIZE, cache || {});
+    if (runs) {
       const h = chartHistory(runs, ws, rows, CHART_SIZE);
       for (const r of rows) {
         const x = h.get(r.guid);
         if (x) Object.assign(r, { last_rank: x.last_rank, last_ago: x.last_ago, wks: x.wks, debut: x.debut });
       }
-    } catch (err) {
-      console.warn("[charts] history failed", err);
+    } else {
+      historyFailed = true;
     }
   }
   return {
-    cache: isCurrent ? 60 : 300,
+    historyFailed,
+    cache: historyFailed ? 0 : isCurrent ? 60 : 300,
     body: {
       kind,
       week_start: ws,

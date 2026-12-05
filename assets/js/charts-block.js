@@ -1,6 +1,7 @@
 /* The chart boards on /charts: the week's Top 10 with the week picker in its
- * title and Billboard's last week / peak / weeks columns (2026-12-03; until
- * then it sat beside Weeks at #1, the #40HPW pair's arrangement). Reed's ask, 2026-09-03: the three default feeds
+ * title and Billboard's columns, last on chart and weeks on chart (2026-12-03,
+ * peak dropped 2026-12-05; until then it sat beside Weeks at #1, the #40HPW
+ * pair's arrangement). Reed's ask, 2026-09-03: the three default feeds
  * (Shows, Artists, Members' boosts) each read chart, then search, then the
  * sortable feed, and the Charts page comes down once they do.
  *
@@ -17,12 +18,12 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v357'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v357'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v357'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v357'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v357'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v357'
+import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v358'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v358'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v358'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v358'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v358'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v358'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -137,11 +138,12 @@ export async function renderChartsBlock(root, kind) {
   }
 
   try {
-    /* The history is asked for only on the week that will be shown: before
-     * Tuesday 08:00 Eastern that is last week, and this first read is for
-     * the envelope alone (live, first). */
+    /* The first read carries the history too, even when last week is the
+     * one shown: it is the fallback if that read fails, and with the
+     * completed weeks in KV the columns cost the server almost nothing
+     * (the Coordinator's review, 2026-12-05). */
     const finalMode = weekRailMode(Math.floor(Date.now() / 1000)) === 'final'
-    let week = await getJson(`${API}/${kind}${finalMode ? '' : '?history=1'}`)
+    let week = await getJson(`${API}/${kind}?history=1`)
     live = week.current_week || week.week_start || null
     first = week.first_week ?? null
     /* THE BOARD OPENS ON THE WEEK THE HOMEPAGE'S SLOT SHOWS (2026-11-29):
@@ -151,8 +153,6 @@ export async function renderChartsBlock(root, kind) {
     if (live && finalMode && (first == null || prevWeek(live) >= first)) {
       week = await getJson(`${API}/${kind}?week=${weekDateString(prevWeek(live))}&history=1`)
         .catch((err) => { console.warn(`[charts:${kind}] last week failed`, err); return week })
-    } else if (finalMode) {
-      week = await getJson(`${API}/${kind}?history=1`).catch(() => week)
     }
     shown = week.week_start || live
     const cur = week.is_current !== false

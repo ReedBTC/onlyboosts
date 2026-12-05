@@ -359,7 +359,11 @@ Top 10s on the chart rule, and the **Members 40 HPW board** — each beside a
   up and red down (`--ok`, `--danger`), at every width; peak was dropped
   (Reed: little signal). The history is `chartRuns` + `chartHistory` in `week-charts.js`, behind
   `?history=1`; every completed week's Top 10 cached in KV per kind, keyed by
-  the live week). The Shows, Artists and Songs Weeks at #1 boards, their
+  the live week; the Monday rollover is seeded from last week's record plus
+  the one week that completed, never the whole corpus, and read alongside the
+  board rather than after it). A failed history read leaves the API board
+  uncached and without columns, and makes the week card frame answer 503 so
+  the bot keeps its last good card; the bot hashes `?history=1`'s rows. The Shows, Artists and Songs Weeks at #1 boards, their
   `weeks-at-1` endpoint kinds, card frames and PNG names were retired (Reed:
   weeks on chart says more); only the members' Weeks at #1 remains. The week
   share card is the page's board, at an 18px base. Songs lead `/charts`.

@@ -558,6 +558,75 @@ for (const kind of ['shows', 'artists', 'songs', 'albums']) {
     assert.deepEqual(cols(cached), cols(plain))
     assert.ok(cols(plain).some(([, , , wks]) => wks > 0))
   })
+
+  /* The Monday rollover is SEEDED (the Coordinator's review, 2026-12-05):
+   * a miss on the new live week's key builds from last week's record plus
+   * the one week that just completed, never the corpus. W1's record (live =
+   * W1) is in the store from the rollover check above; W0 is the new week. */
+  const sqls = []
+  const seedEnv = { DB: { prepare: (sql) => { if (/PARTITION BY wk/.test(sql)) sqls.push(sql); return env.DB.prepare(sql) } } }
+  const prevKey = `chart-runs:v1:shows:10:${W1}`
+  const prevT = JSON.parse(store.get(prevKey)).t - 7
+  store.set(prevKey, JSON.stringify({ ...JSON.parse(store.get(prevKey)), t: prevT }))
+  store.delete(key)
+  const seeded = await chartRuns(seedEnv, 'shows', W0, 10, cache)
+  check('the rollover seeds from last week\'s record: one one-week query, the same runs as the corpus', () => {
+    assert.equal(sqls.length, 1)
+    assert.ok(/created_at >= \?/.test(sqls[0]), 'the seed query is bounded below')
+    assert.deepEqual(flatRuns(seeded), runsBrute('shows'))
+    assert.ok(flatRuns(JSON.parse(store.get(prevKey))).length < flatRuns(seeded).length, 'the week that completed was added')
+  })
+  check('the seed is stored under the new week with the OLD record\'s time, so the hourly full refresh still runs', () => {
+    const rec = JSON.parse(store.get(key))
+    assert.equal(rec.live, W0)
+    assert.equal(rec.t, prevT)
+    assert.deepEqual(flatRuns(rec), runsBrute('shows'))
+  })
+  for (const size of [2]) {
+    const k2 = `chart-runs:v1:shows:${size}:`
+    await chartRuns(seedEnv, 'shows', W1, size, cache)
+    store.delete(k2 + W0)
+    sqls.length = 0
+    const cut = await chartRuns(seedEnv, 'shows', W0, size, cache)
+    check(`a seeded record keeps the cut (Top ${size})`, () => {
+      assert.ok(/created_at >= \?/.test(sqls[0]))
+      assert.deepEqual(flatRuns(cut), runsBrute('shows', size))
+    })
+  }
+  store.set(prevKey, JSON.stringify({ guids: 'not an object', t: 1 }))
+  store.delete(key)
+  sqls.length = 0
+  const unseeded = await chartRuns(seedEnv, 'shows', W0, 10, cache)
+  check('an unusable previous record computes the whole history, as before', () => {
+    assert.equal(sqls.length, 1)
+    assert.ok(!/created_at >= \?/.test(sqls[0]))
+    assert.deepEqual(flatRuns(unseeded), runsBrute('shows'))
+  })
+
+  /* When the history cannot be had (the runs query fails), the board still
+   * answers, uncached, and the card frame refuses rather than be photographed
+   * with its columns dashed out. */
+  const failEnv = { DB: { prepare: (sql) => { if (/PARTITION BY wk/.test(sql)) throw new Error('D1 down'); return env.DB.prepare(sql) } } }
+  const warn = console.warn
+  console.warn = () => {}
+  const failed = await weekBoard(failEnv, { kind: 'shows', week: weekDateString(W1), history: true })
+  const failedApi = await apiGet({ request: new Request(`https://ob.invalid/api/v1/charts/shows?week=${weekDateString(W1)}&history=1`), env: failEnv, params: { path: ['shows'] } })
+  const failedCard = await onRequestGet({ request: new Request(`https://ob.invalid/charts/${weekDateString(W1)}/card/shows`), env: failEnv, params: { path: [weekDateString(W1), 'card', 'shows'] } })
+  console.warn = warn
+  const okBoard = await weekBoard(env, { kind: 'shows', week: weekDateString(W1), history: true })
+  check('a failed history read keeps the board, says so, and is not cached', () => {
+    assert.equal(failed.historyFailed, true)
+    assert.equal(failed.cache, 0)
+    assert.ok(failed.body.rows.length > 0 && failed.body.rows.every((r) => r.wks === undefined))
+    assert.ok(!('historyFailed' in failed.body), 'the flag never reaches the JSON')
+    assert.equal(failedApi.status, 200)
+    assert.equal(failedApi.headers.get('cache-control'), 'public, max-age=0')
+    assert.equal(okBoard.historyFailed, false)
+  })
+  check('⚠️ the week card frame answers 503 when its history fails, so the bot keeps its last good card', () => {
+    assert.equal(failedCard.status, 503)
+    assert.equal(failedCard.headers.get('cache-control'), 'no-store')
+  })
 }
 
 console.log('\nWeeks at #1 (the members\' board, the one left):')
