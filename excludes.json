@@ -792,6 +792,42 @@
       "reason": "Duplicate of a2f52439fde749c725a66162c3c3e91d0f09d064c25e47188b04a066ac8a83dc, the donor's own note for the same boost: 2,100,000 sats to Local Bitcoiners Ep. 015 (\"Privacy is Sovereignty w/Btcwrestle: Columbia, SC\"), message \"for the devs — code is speech.\", 2026-07-21 23:08 UTC. This is the Local Bitcoiners boost publisher's note for that payment, published 2026-07-22 01:20 UTC and claiming 693,000 sats, the 33% that reached the Local Bitcoiners node. The duplicate filter did not pair the two, so the boost counted twice.",
       "added": "2026-12-01",
       "source": "Reported by Reed on 2026-12-01"
+    },
+    {
+      "id": "03dd5990edf7d7f06e413828b0236d2478554b4f5f3a0e259316b59fc97ac5af",
+      "reason": "Misattributed: a payment to Chad and Reeds Podcast, not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it as a Local Bitcoiners boost of 333 sats via Castamatic on 2026-07-22 02:00 UTC, so it counted toward the wrong show. One of seven such notes; the seventh (b0ad07f5caa891e12534e9e619942735082ce047849e56219e89e280fed41608) is already hidden as a duplicate of a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275.",
+      "added": "2026-12-05",
+      "source": "Identified by the Local Bitcoiners publisher's own audit on 2026-12-05; exclusion approved by Reed the same day"
+    },
+    {
+      "id": "9b6848c14bb390ce94bb85b10b4a3088d707d38303c3089e8d03a92b2733f45b",
+      "reason": "Misattributed: a payment to Chad and Reeds Podcast, not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it as a Local Bitcoiners boost of 100 sats via BoostMeBitch on 2026-08-10 03:09 UTC, so it counted toward the wrong show. One of seven such notes; the seventh (b0ad07f5caa891e12534e9e619942735082ce047849e56219e89e280fed41608) is already hidden as a duplicate of a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275.",
+      "added": "2026-12-05",
+      "source": "Identified by the Local Bitcoiners publisher's own audit on 2026-12-05; exclusion approved by Reed the same day"
+    },
+    {
+      "id": "a99728e55e9548fbd9d79945a3ba4c5e70cec46372f600c77b0b40ad6d501a1f",
+      "reason": "Misattributed: a payment to Chad and Reeds Podcast, not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it as a Local Bitcoiners boost of 100 sats via BoostMeBitch on 2026-08-10 03:19 UTC, so it counted toward the wrong show. One of seven such notes; the seventh (b0ad07f5caa891e12534e9e619942735082ce047849e56219e89e280fed41608) is already hidden as a duplicate of a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275.",
+      "added": "2026-12-05",
+      "source": "Identified by the Local Bitcoiners publisher's own audit on 2026-12-05; exclusion approved by Reed the same day"
+    },
+    {
+      "id": "a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275",
+      "reason": "Misattributed: a payment to Chad and Reeds Podcast, not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it as a Local Bitcoiners boost of 100 sats via BoostMeBitch on 2026-08-28 16:29 UTC, so it counted toward the wrong show. One of seven such notes; the seventh (b0ad07f5caa891e12534e9e619942735082ce047849e56219e89e280fed41608) is already hidden as a duplicate of a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275.",
+      "added": "2026-12-05",
+      "source": "Identified by the Local Bitcoiners publisher's own audit on 2026-12-05; exclusion approved by Reed the same day"
+    },
+    {
+      "id": "271ea85d63e5aa35084032b8bf87b5d567895b830084c2b48f759408441280c8",
+      "reason": "Misattributed: a payment to Chad and Reeds Podcast, not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it as a Local Bitcoiners boost of 109 sats via BoostMeBitch on 2026-09-19 15:04 UTC, so it counted toward the wrong show. One of seven such notes; the seventh (b0ad07f5caa891e12534e9e619942735082ce047849e56219e89e280fed41608) is already hidden as a duplicate of a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275.",
+      "added": "2026-12-05",
+      "source": "Identified by the Local Bitcoiners publisher's own audit on 2026-12-05; exclusion approved by Reed the same day"
+    },
+    {
+      "id": "ad998acc3898eff0349c9b5d22c4d26f6ec93b62f62a92846b0b156c4d8afd95",
+      "reason": "Misattributed: a payment to Chad and Reeds Podcast, not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it as a Local Bitcoiners boost of 109 sats via BoostMeBitch on 2026-10-04 14:54 UTC, so it counted toward the wrong show. One of seven such notes; the seventh (b0ad07f5caa891e12534e9e619942735082ce047849e56219e89e280fed41608) is already hidden as a duplicate of a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275.",
+      "added": "2026-12-05",
+      "source": "Identified by the Local Bitcoiners publisher's own audit on 2026-12-05; exclusion approved by Reed the same day"
     }
   ]
 }
