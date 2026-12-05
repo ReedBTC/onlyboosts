@@ -1,5 +1,5 @@
 // GET /api/v1/charts/<kind>?week=YYYY-MM-DD      one week's Top 10 on the chart rule
-//                       &history=1   plus lw / peak / wks / debut per row (Billboard columns)
+//                       &history=1   plus last_rank / last_ago / wks / debut per row (the history columns)
 // GET /api/v1/charts/members/weeks-at-1          the members' Weeks at #1 (40 HPW)
 //
 // The JSON behind the chart boards on the Shows and Artists feeds
@@ -102,7 +102,7 @@ export async function weekBoard(env, { kind, week = null, limit = 10, history = 
       const h = chartHistory(runs, ws, rows, CHART_SIZE);
       for (const r of rows) {
         const x = h.get(r.guid);
-        if (x) Object.assign(r, { lw: x.lw, peak: x.peak, wks: x.wks, debut: x.debut });
+        if (x) Object.assign(r, { last_rank: x.last_rank, last_ago: x.last_ago, wks: x.wks, debut: x.debut });
       }
     } catch (err) {
       console.warn("[charts] history failed", err);

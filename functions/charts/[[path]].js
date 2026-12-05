@@ -160,9 +160,9 @@ function unavailable() {
    the stepper's .hpw-nav grammar, the members board is .hpw-* rows in a
    .cb-board shell. Written here so scripts/stamp-assets.js sees an href it
    can restamp. */
-const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v353" />
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v353" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v353" />`;
+const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v354" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v354" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v354" />`;
 
 /* The rows sized to the frame. ⚠️ MEASURED BY THE BOT, 2026-09-03: the weekly
    cards' list box is 296.9 → 829 (the column head costs 27.4px), ceiling
@@ -196,7 +196,8 @@ const CARD_CSS = `
    wide board's columns forced on (`container-type: normal` switches off
    chart-board.css's narrow-board layout, which would cost the tenth row),
    and the frame's own head and footer are restated at their 21px sizes so
-   the card still matches the #40HPW and Weeks at #1 cards.
+   the card still matches the #40HPW and Weeks at #1 cards. The history
+   columns are last on chart and weeks on chart since 2026-12-05.
    ⚠️ MEASURED 2026-12-05 with the bot's own clip_report at its viewport,
    on all three kinds, live and past: list box 285 → 831 (546.2px), rows
    50.8–51.8px, ceiling 54.6px, so 2.8px in hand. Re-measure
@@ -209,7 +210,8 @@ const WEEK_CARD_CSS = `
     .card .cb-board--bb { container-type: normal; }
     .card .cb-row { padding-top: 0.3rem; padding-bottom: 0.3rem; }
     .card .cb-ranks { font-size: 0.9rem; }
-    .card .cb-bb-c { width: 2.7rem; }`;
+    .card .cb-bb-c { width: 3rem; }
+    .card .cb-bb-last { width: 4.4rem; }`;
 
 /* The footer names the board's section of the Charts page (its #address
    since 2026-11-22, its view 2026-10-21, the feed tab before that), which is

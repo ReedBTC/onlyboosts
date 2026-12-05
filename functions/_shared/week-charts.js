@@ -273,16 +273,17 @@ export function bucketOf(ws) {
   return Math.floor((local - MONDAY_EPOCH) / WEEK);
 }
 
-/* ══ BILLBOARD'S THREE COLUMNS ══ (Reed's ask, 2026-12-03): for each row of
- * one week's board, its place on LAST week's chart, its PEAK place, and its
- * WEEKS ON the chart, counted through the week shown and no further, so a
- * past week reads as it stood then.
+/* ══ THE HISTORY COLUMNS ══ (Reed's ask, 2026-12-03; peak dropped and "last
+ * week" made "last on chart" on 2026-12-05): for each row of one week's
+ * board, WHERE AND WHEN it was last on the chart before this week
+ * (`last_rank`, `last_ago` in weeks, 1 being last week) and its WEEKS ON the
+ * chart, counted through the week shown and no further, so a past week reads
+ * as it stood then.
  *
  * "On the chart" is the board's own Top `size` on the chart rule, every week
  * ranked with the weekly board's exact ladder and corpus. A tie at the cut
- * counts as charted, as RANK() places it. `wks` includes the week shown; `lw`
- * is null when the subject was not on last week's chart, and `debut` marks
- * its first week ever (shown as New), as opposed to a return (shown as Back).
+ * counts as charted, as RANK() places it. `wks` includes the week shown;
+ * `debut` marks its first week ever (New), when `last_*` are null.
  *
  * ⚠️ THE COMPLETED WEEKS ARE CACHED IN KV, THE WEEK SHOWN NEVER IS. Ranking
  * every week since the index began is a full-corpus query (0.2 to 0.35s on
@@ -368,10 +369,10 @@ export async function chartRuns(env, kind, live, size = 10, cache = {}) {
   return refreshRuns(env, kv, key, kind, live, size, false);
 }
 
-/** The three columns for `rows` (one week's board, the week starting `ws`),
- *  from `runs` (chartRuns) for the weeks before it and from each row's own
- *  rank for the week itself. A Map of guid → { lw, peak, wks, debut }; a row
- *  never on the chart through this week is absent. */
+/** The history for `rows` (one week's board, the week starting `ws`), from
+ *  `runs` (chartRuns) for the weeks before it and from each row's own rank
+ *  for the week itself. A Map of guid → { last_rank, last_ago, wks, debut };
+ *  a row never on the chart through this week is absent. */
 export function chartHistory(runs, ws, rows, size = 10) {
   const cur = bucketOf(ws);
   const guids = (runs && runs.guids) || {};
@@ -383,12 +384,14 @@ export function chartHistory(runs, ws, rows, size = 10) {
     const weeks = past.filter(([w]) => w < cur);
     if (Number(r.rank) <= size) weeks.push([cur, Number(r.rank)]);
     if (!weeks.length) continue;
-    const h = { lw: null, peak: null, wks: weeks.length, debut: weeks[0][0] === cur };
-    for (const [w, rank] of weeks) {
-      if (h.peak === null || rank < h.peak) h.peak = rank;
-      if (w === cur - 1) h.lw = rank;
-    }
-    out.set(r.guid, h);
+    const before = weeks.filter(([w]) => w < cur);
+    const last = before.length ? before[before.length - 1] : null;
+    out.set(r.guid, {
+      last_rank: last ? last[1] : null,
+      last_ago: last ? cur - last[0] : null,
+      wks: weeks.length,
+      debut: weeks[0][0] === cur,
+    });
   }
   return out;
 }

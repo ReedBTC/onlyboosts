@@ -37,14 +37,14 @@
 // rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
 // none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v353';
-import { httpsUrl } from './cover-art.js?v=ob-v353';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v353';
-import { boosterPageHref } from './booster-link.js?v=ob-v353';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v353';
-import { weekDateString } from './pacific-week.js?v=ob-v353';
-import { initials } from './hpw-board.js?v=ob-v353';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v353';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v354';
+import { httpsUrl } from './cover-art.js?v=ob-v354';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v354';
+import { boosterPageHref } from './booster-link.js?v=ob-v354';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v354';
+import { weekDateString } from './pacific-week.js?v=ob-v354';
+import { initials } from './hpw-board.js?v=ob-v354';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v354';
 
 const esc = htmlEscape;
 
@@ -170,50 +170,59 @@ function figuresHtml(r) {
   }).join("") + `</span>`;
 }
 
-/* ⚠️ BILLBOARD'S THREE COLUMNS (Reed's ask, 2026-12-03, a mockup on branch
- * billboard-columns): last week's place, the peak place, and weeks on the
- * chart, from `lw` / `peak` / `wks` / `debut` on the row
- * (week-charts.js#chartHistory, through the week shown). A subject that was
- * not on last week's chart reads "New" on its first week ever and
- * "Re-entry" after that, Billboard's two labels. On a wide board these are
- * columns under the head's labels. On a narrow board (phones) chart-board.css
- * shows last week as the chart apps' movement marker under the position
- * (moveHtml: ▲6, ▼2, –, New, Back) and folds peak and weeks into one short
- * line under the title, where `data-l` / `data-u` supply the words the
- * column head supplies above. A row the history did not reach prints
- * dashes rather than guessing.
+/* ⚠️ THE HISTORY COLUMNS (Reed's ask, 2026-12-03, on branch
+ * billboard-columns; peak dropped and "last week" made "last on chart" on
+ * 2026-12-05, his reading: the column is the row's history, not last week).
+ * Two columns from the row's `last_rank` / `last_ago` / `wks` / `debut`
+ * (week-charts.js#chartHistory, through the week shown):
  *
- * "Back" is Billboard's re-entry (Reed, 2026-12-03: "re-entry" was not
- * obvious): on the chart before, off it last week, on it again now. */
+ *   last on chart    where and when it was last on the chart before this
+ *                    week: "#8" over "last week", "#4" over "3 weeks ago",
+ *                    or "New" over "this week" on its first week ever
+ *   weeks on chart   how many weeks it has been on the chart, this one included
+ *
+ * On a wide board they are columns under the head's labels, the big figure
+ * over its caption as the rank triplet sits over the figures. On a narrow
+ * board (phones) chart-board.css runs them as one line under the credit
+ * ("#8 last week · 15 weeks on chart", `data-u` supplying the unit), and the
+ * position carries the chart apps' movement arrow when the row was on last
+ * week's chart (moveHtml). A row the history did not reach prints dashes
+ * rather than guessing. */
 function billboardHtml(r) {
-  const has = Number.isFinite(Number(r.wks)) && Number(r.wks) > 0;
-  const cell = (cls, text, title, attrs = "") =>
-    `<span class="cb-bb-c ${cls}" title="${esc(title)}"${attrs}>${esc(text)}</span>`;
-  let lw;
-  if (!has) lw = cell("cb-bb-lw", "–", "Last week's position");
-  else if (r.debut) lw = cell("cb-bb-lw cb-bb-new", "New", "New this week: first week on the chart");
-  else if (r.lw == null) lw = cell("cb-bb-lw cb-bb-re", "Back", "Back on the chart: off it last week, on it before");
-  else lw = cell("cb-bb-lw", String(r.lw), "Last week's position", ` data-l="Last week"`);
-  const peak = has ? cell("cb-bb-peak", String(r.peak), "Peak position", ` data-l="Peak"`)
-    : cell("cb-bb-peak", "–", "Peak position");
-  const wks = has
-    ? cell("cb-bb-wks", String(r.wks), "Weeks on the chart", ` data-u="${Number(r.wks) === 1 ? "week" : "weeks"}"`)
+  const wks = Number(r.wks);
+  const has = Number.isFinite(wks) && wks > 0;
+  const cell = (cls, inner, title, attrs = "") =>
+    `<span class="cb-bb-c ${cls}" title="${esc(title)}"${attrs}>${inner}</span>`;
+  const two = (big, small) =>
+    `<span class="cb-bb-big">${esc(big)}</span> <span class="cb-bb-small">${esc(small)}</span>`;
+  let last;
+  if (has && r.debut) {
+    last = cell("cb-bb-last cb-bb-new", two("New", "this week"), "New this week: its first week on the chart");
+  } else if (has && r.last_rank != null && Number(r.last_ago) >= 1) {
+    const ago = Number(r.last_ago);
+    const when = ago === 1 ? "last week" : `${ago} weeks ago`;
+    last = cell("cb-bb-last", two(`#${r.last_rank}`, when), `Last on the chart ${when}, at #${r.last_rank}`);
+  } else {
+    last = cell("cb-bb-last", "–", "Last on the chart");
+  }
+  const weeks = has
+    ? cell(`cb-bb-wks${r.debut ? " cb-bb-wks--first" : ""}`, esc(String(wks)), "Weeks on the chart",
+        ` data-u="${wks === 1 ? "week" : "weeks"} on chart"`)
     : cell("cb-bb-wks", "–", "Weeks on the chart");
-  return `<span class="cb-bb">${lw}${peak}${wks}</span>`;
+  return `<span class="cb-bb">${last}${weeks}</span>`;
 }
 
-/* Last week as a movement marker, for the narrow board's position column
- * (hidden on a wide board, where the Last Week column says it). Up is the
- * accent, down and unchanged are muted. Nothing when the history is absent. */
+/* The movement arrow under the position on a narrow board, against last
+ * week's place; only for a row that was on last week's chart (hidden on a
+ * wide board, where the Last on Chart column says it). Up is the accent,
+ * down and unchanged are muted. */
 function moveHtml(r) {
-  if (!(Number(r.wks) > 0)) return "";
+  if (!(Number(r.wks) > 0) || r.debut || r.last_rank == null || Number(r.last_ago) !== 1) return "";
   const m = (cls, text, title) => `<span class="cb-move ${cls}" title="${esc(title)}">${esc(text)}</span>`;
-  if (r.debut) return m("cb-move--new", "New", "New this week: first week on the chart");
-  if (r.lw == null) return m("cb-move--back", "Back", "Back on the chart: off it last week, on it before");
-  const d = Number(r.lw) - Number(r.rank);
-  if (d > 0) return m("cb-move--up", `▲${d}`, `Up ${d} from #${r.lw} last week`);
-  if (d < 0) return m("cb-move--down", `▼${-d}`, `Down ${-d} from #${r.lw} last week`);
-  return m("cb-move--same", "–", `Same as last week, #${r.lw}`);
+  const d = Number(r.last_rank) - Number(r.rank);
+  if (d > 0) return m("cb-move--up", `▲${d}`, `Up ${d} from #${r.last_rank} last week`);
+  if (d < 0) return m("cb-move--down", `▼${-d}`, `Down ${-d} from #${r.last_rank} last week`);
+  return m("cb-move--same", "–", `Same as last week, #${r.last_rank}`);
 }
 
 /* One weekly-chart row. The position is the SERVER's rank and tie flag — a
@@ -279,13 +288,13 @@ export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead =
    * board, not over it. */
   const info = `<a class="cb-colhead-info" href="/about#charts" target="_blank" rel="noopener"` +
     ` title="How the OnlyBoosts Charts work" aria-label="How the OnlyBoosts Charts work">ⓘ</a>`;
-  /* With Billboard's columns the head is a row of its own: the triplet's
-   * label ends over the triplet, and the three labels sit over their columns
-   * (the same fixed widths as the cells, so they line up by construction). */
+  /* With the history columns the head is a row of its own: the triplet's
+   * label ends over the triplet, and the two labels sit over their columns
+   * (the cells' own classes and widths, so they line up by construction). */
   const head = billboard
     ? `<div class="cb-colhead cb-colhead--bb"><span class="cb-colhead-ranks">rank in ${esc(colheadLabel)} ${info}</span>` +
-      `<span class="cb-bb cb-bb-head" aria-hidden="true"><span class="cb-bb-c">last week</span>` +
-      `<span class="cb-bb-c">peak</span><span class="cb-bb-c">weeks on chart</span></span></div>`
+      `<span class="cb-bb cb-bb-head" aria-hidden="true"><span class="cb-bb-c cb-bb-last">last on chart</span>` +
+      `<span class="cb-bb-c cb-bb-wks">weeks on chart</span></span></div>`
     : `<div class="cb-colhead">rank in ${esc(colheadLabel)} ${info}</div>`;
   return `<section class="cb-board${billboard ? " cb-board--bb" : ""}"${board ? ` data-cb-board="${esc(board)}"` : ""}>` +
     `<h3 class="cb-head">${titleHtml || esc(title)}<small>${esc(sub)}</small></h3>` +

@@ -374,28 +374,33 @@ console.log('\nThe /charts figure line (2026-11-29):')
     assert.ok(!/weekRowHtml\([^)]*figures/.test(readFileSync(join(ROOT, 'functions/_shared/year-page.js'), 'utf8')), '/charts/<year> prints none')
     assert.ok(!readFileSync(join(ROOT, 'assets/js/hpw-board.js'), 'utf8').includes('cb-figs'), 'the #40HPW boards print none')
   })
-  check('Billboard\'s columns (the billboard-columns mockup): last week, peak, weeks', () => {
+  check('the history columns (2026-12-05): last on chart, weeks on chart; no peak', () => {
     const base = { guid: 'g', title: 'A Show', rank: 2, tied: false, r_sats: 1, r_boosts: 2, r_boosters: 3 }
     const bb = (extra) => cb.weekRowHtml('shows', { ...base, ...extra }, { figures: true, billboard: true })
-    const held = bb({ lw: 3, peak: 1, wks: 5, debut: false })
+    const lastCell = (h) => h.match(/class="cb-bb-c cb-bb-last[^"]*" title="([^"]*)">(.*?)<\/span><span class="cb-bb-c cb-bb-wks/).slice(1)
+    const text = (html) => html.replace(/<[^>]+>/g, '')
+    const held = bb({ last_rank: 8, last_ago: 1, wks: 5, debut: false })
     assert.ok(held.includes('cb-row--bb'))
-    assert.ok(held.includes('data-l="Last week">3<'), 'last week')
-    assert.ok(held.includes('data-l="Peak">1<'), 'peak')
-    assert.ok(held.includes('data-u="weeks">5<'), 'weeks, plural')
-    assert.ok(bb({ lw: null, peak: 2, wks: 1, debut: true }).includes('cb-bb-new" title="New this week: first week on the chart">New<'))
-    assert.ok(bb({ lw: null, peak: 2, wks: 1, debut: true }).includes('data-u="week">1<'), 'one week, singular')
-    assert.ok(bb({ lw: null, peak: 2, wks: 4, debut: false }).includes('cb-bb-re" title="Back on the chart: off it last week, on it before">Back<'), 'off last week, charted before')
-    // The phone's movement marker under the position, from last week to this.
-    assert.ok(bb({ lw: 8, peak: 2, wks: 4 }).includes('cb-move--up" title="Up 6 from #8 last week">▲6<'))
-    assert.ok(bb({ lw: 1, peak: 1, wks: 4 }).includes('cb-move--down" title="Down 1 from #1 last week">▼1<'))
-    assert.ok(bb({ lw: 2, peak: 1, wks: 4 }).includes('cb-move--same'))
-    assert.ok(bb({ lw: null, peak: 2, wks: 1, debut: true }).includes('cb-move--new'))
-    assert.ok(bb({ lw: null, peak: 2, wks: 4 }).includes('cb-move--back'))
-    assert.ok(!bb({}).includes('cb-move'), 'no history, no marker')
-    assert.ok(!bb({}).includes('data-l'), 'no history: dashes, no labels')
-    assert.ok(!cb.weekRowHtml('shows', { ...base, lw: 3, peak: 1, wks: 5 }).includes('cb-bb'), 'off unless asked')
+    assert.deepEqual([lastCell(held)[0], text(lastCell(held)[1])], ['Last on the chart last week, at #8', '#8 last week'])
+    assert.ok(held.includes('<span class="cb-bb-big">#8</span> <span class="cb-bb-small">last week</span>'), 'the big figure over its caption')
+    assert.ok(held.includes('data-u="weeks on chart">5<'), 'weeks, plural')
+    const back = bb({ last_rank: 4, last_ago: 3, wks: 6, debut: false })
+    assert.deepEqual([lastCell(back)[0], text(lastCell(back)[1])], ['Last on the chart 3 weeks ago, at #4', '#4 3 weeks ago'], 'a return says where and when')
+    const debut = bb({ last_rank: null, last_ago: null, wks: 1, debut: true })
+    assert.equal(text(lastCell(debut)[1]), 'New this week')
+    assert.ok(debut.includes('cb-bb-wks cb-bb-wks--first" title="Weeks on the chart" data-u="week on chart">1<'), 'one week, singular, hidden on phones')
+    assert.ok(!/peak|Peak|Back|Re-entry/.test(held + back + debut), 'no peak, no Back')
+    // The phone's movement arrow, only against last week.
+    assert.ok(held.includes('cb-move--up" title="Up 6 from #8 last week">▲6<'))
+    assert.ok(bb({ last_rank: 1, last_ago: 1, wks: 4 }).includes('cb-move--down" title="Down 1 from #1 last week">▼1<'))
+    assert.ok(bb({ last_rank: 2, last_ago: 1, wks: 4 }).includes('cb-move--same'))
+    assert.ok(!back.includes('cb-move') && !debut.includes('cb-move'), 'no arrow without a last-week place')
+    assert.ok(!bb({}).includes('cb-move'), 'no history, no arrow')
+    assert.ok(!bb({}).includes('data-u') && text(lastCell(bb({}))[1]) === '–', 'no history: dashes')
+    assert.ok(!cb.weekRowHtml('shows', { ...base, last_rank: 3, last_ago: 1, wks: 5 }).includes('cb-bb'), 'off unless asked')
     const head = cb.boardHtml({ title: 'T', sub: 's', rows: [held], empty: '', colhead: true, billboard: true })
-    assert.ok(head.includes('cb-board--bb') && head.includes('cb-colhead--bb') && head.includes('weeks on chart'))
+    assert.ok(head.includes('cb-board--bb') && head.includes('cb-colhead--bb'))
+    assert.deepEqual([...head.matchAll(/class="cb-bb-c[^"]*">([^<]+)</g)].map((m) => m[1]), ['last on chart', 'weeks on chart'])
   })
   check('the /charts head links the year in the nav\'s gold, star and New pill', () => {
     const page = readFileSync(join(ROOT, 'charts.html'), 'utf8')
@@ -409,31 +414,36 @@ check('the column head says these are ranks, and links the formula', () => {
   const head = showsCard.slice(showsCard.indexOf('cb-colhead'), showsCard.indexOf('<ol'))
   assert.ok(head.includes('href="/about#charts"'))
 })
-/* Billboard's columns on the W1 card, brute-forced: every completed week up
+/* The history columns on the W1 card, brute-forced: every completed week up
  * to W1 ranked from scratch, a subject "on the chart" in a week it placed in
  * the Top 10. The card is the page's board (2026-12-05), columns included. */
 const cells = (html) => html.split('<li class="cb-row').slice(1).map((li) => {
-  const c = (cls) => (li.match(new RegExp(`class="cb-bb-c ${cls}[^"]*"[^>]*>([^<]*)<`)) || [])[1]
-  return [c('cb-bb-lw'), c('cb-bb-peak'), c('cb-bb-wks')]
+  const last = li.match(/class="cb-bb-c cb-bb-last[^"]*"[^>]*>(.*?)<\/span><span class="cb-bb-c cb-bb-wks/)
+  const wks = li.match(/class="cb-bb-c cb-bb-wks[^"]*"[^>]*>([^<]*)</)
+  return [last && last[1].replace(/<[^>]+>/g, ''), wks && wks[1]]
 })
 const seen = []
 for (const [kind, html] of [['shows', showsCard], ['artists', artistsCard]]) {
-  check(`${kind} card: last week, peak and weeks on chart match a brute force over every week`, () => {
-    assert.ok(html.includes('cb-board--bb') && html.includes('weeks on chart'), 'the columns and their head')
+  check(`${kind} card: last on chart and weeks on chart match a brute force over every week`, () => {
+    assert.ok(html.includes('cb-board--bb') && html.includes('weeks on chart') && html.includes('last on chart'), 'the columns and their head')
     const weeks = COMPLETED.filter(([ws]) => ws <= W1).map(([ws, we]) => [ws, bruteChart(corpus(kind, ws, we))])
     const expect = bruteChart(corpus(kind, W1, W0)).map((r) => {
       const on = weeks.map(([ws, rows]) => [ws, rows.find((x) => x.guid === r.guid && x.rank <= 10)]).filter(([, x]) => x)
-      const lw = on.find(([ws]) => ws === W2)?.[1].rank ?? null
-      const peak = Math.min(...on.map(([, x]) => x.rank))
-      const debut = on[0][0] === W1
-      return [debut ? 'New' : lw == null ? 'Back' : String(lw), String(peak), String(on.length)]
+      const before = on.filter(([ws]) => ws < W1)
+      if (!before.length) return ['New this week', '1']
+      const [lastWs, lastRow] = before[before.length - 1]
+      const ago = Math.round((W1 - lastWs) / (7 * 86400))
+      return [`#${lastRow.rank} ${ago === 1 ? 'last week' : `${ago} weeks ago`}`, String(on.length)]
     })
     assert.deepEqual(cells(html), expect)
-    seen.push(...expect.map(([lw]) => (/^\d+$/.test(lw) ? 'number' : lw)))
+    seen.push(...expect.map(([last]) => (last.endsWith('last week') ? 'last week' : last.endsWith('ago') ? 'ago' : last)))
   })
 }
-check('the fixture reaches each kind of last-week cell it can (a number and a New)', () => {
-  assert.ok(seen.includes('number') && seen.includes('New'), JSON.stringify(seen))
+// "N weeks ago" is not in the fixture's W1 boards (W3 is empty and nothing
+// returns from W4 to W1's Top 10); chartHistory's and the row's unit checks
+// above hold that case.
+check('the fixture reaches a last-week cell and a New on the cards', () => {
+  assert.ok(seen.includes('last week') && seen.includes('New this week'), JSON.stringify(seen))
 })
 check('the medium partition holds: no album on Shows, video counts as a show', () => {
   assert.ok(!showsCard.includes(TITLE.A1) && !showsCard.includes(TITLE.A2))
@@ -482,15 +492,17 @@ for (const kind of ['shows', 'artists', 'songs', 'albums']) {
   })
   check('chartHistory: the week shown comes from the rows; a row off the chart in every week is absent', () => {
     const h = chartHistory({ guids: { g: [[bucketOf(W2), 4]] } }, W1, [{ guid: 'g', rank: 2 }, { guid: 'x', rank: 11 }, { guid: 'y', rank: 3 }])
-    assert.deepEqual(h.get('g'), { lw: 4, peak: 2, wks: 2, debut: false })
+    assert.deepEqual(h.get('g'), { last_rank: 4, last_ago: 1, wks: 2, debut: false })
     assert.ok(!h.has('x'), 'rank 11 is off the chart, and it has no past')
-    assert.deepEqual(h.get('y'), { lw: null, peak: 3, wks: 1, debut: true })
+    assert.deepEqual(h.get('y'), { last_rank: null, last_ago: null, wks: 1, debut: true })
     const back = chartHistory({ guids: { g: [[bucketOf(W4), 1]] } }, W1, [{ guid: 'g', rank: 7 }])
-    assert.deepEqual(back.get('g'), { lw: null, peak: 1, wks: 2, debut: false }, 'charted before, off last week: Back')
+    assert.deepEqual(back.get('g'), { last_rank: 1, last_ago: 3, wks: 2, debut: false }, 'off last week: where and when it was last on')
+    const twice = chartHistory({ guids: { g: [[bucketOf(W4), 2], [bucketOf(W2), 9]] } }, W1, [{ guid: 'g', rank: 7 }])
+    assert.deepEqual(twice.get('g'), { last_rank: 9, last_ago: 1, wks: 3, debut: false }, 'the MOST RECENT week before this one')
     const later = chartHistory({ guids: { g: [[bucketOf(W2), 5], [bucketOf(W1), 1]] } }, W2, [{ guid: 'g', rank: 5 }])
-    assert.deepEqual(later.get('g'), { lw: null, peak: 5, wks: 1, debut: true }, 'a past week reads as it stood then')
+    assert.deepEqual(later.get('g'), { last_rank: null, last_ago: null, wks: 1, debut: true }, 'a past week reads as it stood then')
     const proto = chartHistory({ guids: JSON.parse('{"__proto__": [[1, 1]]}') }, W1, [{ guid: 'constructor', rank: 3 }])
-    assert.deepEqual(proto.get('constructor'), { lw: null, peak: 3, wks: 1, debut: true }, 'an inherited name is not a guid')
+    assert.deepEqual(proto.get('constructor'), { last_rank: null, last_ago: null, wks: 1, debut: true }, 'an inherited name is not a guid')
   })
 
   /* The KV path, on a stub that models Workers KV's get/put (type json,
@@ -542,7 +554,7 @@ for (const kind of ['shows', 'artists', 'songs', 'albums']) {
   const plain = await weekBoard(env, { kind: 'shows', week: weekDateString(W1), history: true })
   const cached = await weekBoard(countingEnv, { kind: 'shows', week: weekDateString(W1), history: true, cache })
   check('a board read through the cache has the same columns as one computed fresh', () => {
-    const cols = (b) => b.body.rows.map((r) => [r.guid, r.lw, r.peak, r.wks, r.debut])
+    const cols = (b) => b.body.rows.map((r) => [r.guid, r.last_rank, r.last_ago, r.wks, r.debut])
     assert.deepEqual(cols(cached), cols(plain))
     assert.ok(cols(plain).some(([, , , wks]) => wks > 0))
   })
@@ -630,9 +642,9 @@ const api = async (path) => {
   check('a future week is the live one, and says so', () => assert.equal(fut.body.week_start, W0))
   const hist = await api(`/api/v1/charts/shows?week=${weekDateString(W1)}&history=1`)
   const bare = await api(`/api/v1/charts/shows?week=${weekDateString(W1)}`)
-  check('&history=1 adds lw / peak / wks / debut; without it the rows the bot hashes are untouched', () => {
-    assert.ok(hist.body.rows.every((r) => 'wks' in r && 'peak' in r && 'lw' in r && 'debut' in r))
-    assert.ok(bare.body.rows.every((r) => !('wks' in r) && !('lw' in r)))
+  check('&history=1 adds last_rank / last_ago / wks / debut; without it the rows the bot hashes are untouched', () => {
+    assert.ok(hist.body.rows.every((r) => 'wks' in r && 'last_rank' in r && 'last_ago' in r && 'debut' in r && !('peak' in r)))
+    assert.ok(bare.body.rows.every((r) => !('wks' in r) && !('last_rank' in r)))
   })
   const m = await api('/api/v1/charts/members/weeks-at-1')
   check('⚠️ members weeks-at-1 never credits a publisher key', () => {
