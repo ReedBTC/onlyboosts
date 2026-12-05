@@ -314,12 +314,15 @@ stale-card-is-the-designed-failure rule, and the same `/api/data/` limitation
 
 ```
 charts/index.json                the manifest — read this first
+charts/songs-<YYYY-MM-DD>.png    that week's Songs Top 10 (optional: a week may have none)
 charts/shows-<YYYY-MM-DD>.png    that week's Shows Top 10 on the chart rule
 charts/artists-<YYYY-MM-DD>.png  that week's Artists Top 10
-charts/shows-weeks-at-1.png      Shows: Weeks at #1, over all completed weeks
-charts/artists-weeks-at-1.png    Artists: Weeks at #1
-charts/members-weeks-at-1.png    Members: Weeks at #1 on the 40 HPW board
+charts/members-weeks-at-1.png  Members: Weeks at #1
 ```
+
+The Shows and Artists Weeks at #1 cards were retired with the Billboard-style
+weekly charts (2026-12-05); the bot renders `members` only (`CHART_ONES_KINDS`)
+and their old PNGs were deleted.
 
 The Members WEEKLY board and Proof of #40HPW are not here; they are
 `hpw/<date>.png` and `hpw/high-scores.png`. Dates are Pacific Mondays, as for
@@ -330,12 +333,10 @@ rule.
 {
   "generated": 1788476910,
   "weeks_at_1": {                        // where hpw/ has `high_scores`
-    "shows":   { "sha256": "…", "bytes": 340072, "rendered_at": 1788476903, "source_hash": "…" },
-    "artists": { /* the same four fields */ },
-    "members": { … }
+    "members": { "sha256": "…", "bytes": 340072, "rendered_at": 1788476903, "source_hash": "…" }
   },
   "weeks": {                             // newest first, then by kind
-    "2026-08-31": { "artists": { … }, "shows": { … } },
+    "2026-08-31": { "artists": { … }, "shows": { … }, "songs": { … } },
     "2026-08-24": { … }
   }
 }
@@ -348,7 +349,7 @@ hours endpoint calls `members` — with the same meaning: equal hashes are the
 same board whatever the PNG bytes did.
 
 **Which boards move.** Each cycle re-checks the live week and the **12 most
-recent weeks** of Shows and Artists, and the three Weeks at #1 boards; a past
+recent weeks** of Songs, Shows and Artists, and the Members Weeks at #1 board; a past
 week's chart moves on a dedupe or an exclusion the way a past week's hours
 move on a late duration. A week may be missing from `weeks` for the same
 reasons as under `hpw/`, and a kind may be missing from a week's entry (a week

@@ -361,6 +361,11 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
 - **The heart ships `hidden`** and is revealed for a signed-in member only. A
   podcast show is Followed; everything else is Favorited. The favorites merge is
   the spec's reference implementation, vendored from main, never a PR branch.
+- **⚠️ LOSING A MEMBER'S FAVORITES LIST IS THE WORST THING THE SITE CAN DO.**
+  The browser's copy is a floor, an empty read waits for every relay, a shrunk
+  list gets nothing published on top of it, restore only adds, and nothing the
+  member did not remove leaves the list before signing (`docs/favorites.md`,
+  Protecting The List). Never loosen one without Reed.
 
 ## Vocabulary
 

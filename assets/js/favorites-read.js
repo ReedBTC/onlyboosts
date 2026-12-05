@@ -32,7 +32,11 @@
  * `connect` and `verify` are injectable so the test can script relays that
  * hang, refuse, forge and disagree; production takes the defaults.
  */
-import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v359'
+import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v360'
+
+/* Re-exported for the writer, which checks the browser's own copy of the
+ * list with it (favorites-sync.js#loadCopy) and has no bundle import of its own. */
+export { verifyEvent }
 
 export const FAVORITES_KIND = 10333
 export const RELAY_LIST_KIND = 10002
@@ -144,7 +148,7 @@ export function newest(events) {
 
 /** One relay, one REQ, one verdict. Never throws. `stops` collects a way to
  *  end the wait early (the quorum's grace running out). */
-function readOne(url, pubkey, kind, { connect, verify, timeoutMs, now, dTag = null, stops = null, onAnswer = null }) {
+function readOne(url, pubkey, kind, { connect, verify, timeoutMs, now, dTag = null, stops = null, onAnswer = null, onEvent = null }) {
   return new Promise((resolve) => {
     const t0 = now()
     const subId = 'fav-' + Math.random().toString(36).slice(2, 10)
@@ -184,7 +188,7 @@ function readOne(url, pubkey, kind, { connect, verify, timeoutMs, now, dTag = nu
       if (!Array.isArray(msg)) return
       const [type, id, payload] = msg
       if (type === 'EVENT' && id === subId) {
-        if (acceptsEvent(pubkey, payload, verify, kind, dTag)) events.push(payload)
+        if (acceptsEvent(pubkey, payload, verify, kind, dTag)) { events.push(payload); onEvent?.() }
         return
       }
       if (type === 'EOSE' && id === subId) { finish('answered'); return }
@@ -209,6 +213,7 @@ function readOne(url, pubkey, kind, { connect, verify, timeoutMs, now, dTag = nu
  *             point: it is not an empty list
  *   relays    one row per relay: url, status, ms, createdAt of what it held
  *   holding   relays that hold the winning event; stale ones are in `relays`
+ *   seen      every distinct verified version read, newest first
  */
 export async function readFavorites(pubkey, options = {}) {
   return readNewestEvent(pubkey, FAVORITES_KIND, options)
@@ -245,17 +250,37 @@ export async function readNewestEvent(pubkey, kind, {
 } = {}) {
   const urls = relaySet(relays, extraRelays)
   /* The quorum: once enough relays have answered, the rest get `graceMs`
-     to answer too (a newer copy there still wins), then count as hung. */
+     to answer too (a newer copy there still wins), then count as hung.
+
+     ⚠️ ONLY WITH A LIST IN HAND (2026-12-05). "Nobody holds a list" is the
+     one answer that can cost a member everything: the next heart publishes a
+     one-entry list over the real one, which is how BoostMeBitch wiped Reed's
+     81 favorites on 2026-11-18. So when the grace runs out and no relay has
+     sent an event, the read keeps waiting for every relay until the timeout,
+     and a holder that is merely slow still counts. A relay that hangs costs
+     that wait and then counts as hung, as before; the quorum rule itself is
+     unchanged. An event arriving after the grace has run out gives the rest
+     one more grace, so a newer copy elsewhere still wins. */
   const need = Math.max(1, Math.min(minAnswers, urls.length))
   const stops = []
+  const stopAll = () => { for (const stop of stops) stop() }
   let answers = 0
   let grace = null
+  let late = null
+  let graceOver = false
+  let anyEvent = false
   const onAnswer = () => {
-    if (++answers === need && !grace) grace = setTimeout(() => { for (const stop of stops) stop() }, graceMs)
+    if (++answers === need && !grace) grace = setTimeout(() => { graceOver = true; if (anyEvent) stopAll() }, graceMs)
   }
-  const opts = { connect, verify, timeoutMs, now, dTag, stops, onAnswer }
+  const onEvent = () => {
+    if (anyEvent) return
+    anyEvent = true
+    if (graceOver) late = setTimeout(stopAll, graceMs)
+  }
+  const opts = { connect, verify, timeoutMs, now, dTag, stops, onAnswer, onEvent }
   const rows = await Promise.all(urls.map((url) => readOne(url, pubkey, kind, opts)))
   clearTimeout(grace)
+  clearTimeout(late)
 
   const candidates = rows.flatMap((r) => r.events)
   const event = newest(candidates)
@@ -275,6 +300,12 @@ export async function readNewestEvent(pubkey, kind, {
     }
   })
   const holding = relaysOut.filter((r) => r.current).map((r) => r.url)
+  // Every distinct verified version this read saw, newest first. A stale
+  // relay's older copy is how the writer notices, on a browser with no copy
+  // of its own, that the newest list is much shorter than the one before it.
+  const byId = new Map()
+  for (const ev of candidates) if (!byId.has(ev.id)) byId.set(ev.id, ev)
+  const seen = [...byId.values()].sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))
 
   return {
     trusted,
@@ -284,5 +315,6 @@ export async function readNewestEvent(pubkey, kind, {
     answered,
     relays: relaysOut,
     holding,
+    seen,
   }
 }

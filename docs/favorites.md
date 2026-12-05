@@ -556,3 +556,85 @@ the bytes an export writes (`buildOpml`).
 ## A Button In Flight Keeps Its Word
 
 A click reads the list again before it decides add or remove, and that read's first `paintAll` painted every button from the list, the pressed one included, so "Saving…" became "Follow" again for as long as the relays took (Reed, 2026-11-08: a press that looked ignored for twenty seconds). `paint` in `favorites-ui.js` leaves an `is-busy` button alone; `setBusy(btn, false)` repaints it when the cycle ends. The pill pulses while busy. A list with no private content counts as opened on the first read, so a new member's click no longer re-reads the list before writing.
+
+## Protecting The List
+
+**Losing a member's list is the worst outcome this site can cause** (Reed,
+2026-12-05: "if I lose my favorites list, I lose my entire music library").
+On 2026-11-18 BoostMeBitch published a 2-entry list over Reed's 81 after a
+read that timed out (its #600, fixed in #601). Relays keep only the newest
+version of a replaceable event. `relay.ditto.pub` keeps the 20 newest versions
+per list, which was about one week of Reed's edits when measured on
+2026-12-05, so the November list was already gone from it. Five guards
+followed, modelled on Amethyst's `BackupConflictGuard`, Nostur's
+`FollowingGuardian`, Wisp's empty-list guard (its #309) and applesauce's
+timestamp rule. The header of `favorites-sync.js` is the specification;
+`test-favorites-sync.mjs` and `test-favorites-read.mjs` prove each guard by
+failing when it is removed.
+
+1. **The browser's copy.** The newest signed list this browser has read or
+   published is kept whole in `localStorage` (`ob-fav-copy:<pubkey>`, checked
+   again on the way out) and read beside the relays, newest first, as NIP-01
+   orders a replaceable event. A relay holding an older list cannot take this
+   browser backwards, and "nobody holds a list" is not believed while the copy
+   holds one: the next heart publishes the copy with the heart added. The
+   copy moves to a newer list only when that list is not a shrink and both
+   counts could be made (a private half this read could not open leaves it
+   where it was).
+2. **An empty read waits for every relay** (`favorites-read.js`). The quorum
+   of 2026-10-30 still ends a read 1.5 seconds after two relays answer, but
+   only when one of them sent a list. When the grace runs out with no list in
+   hand, the read keeps waiting until the timeout, so two fast relays that
+   hold nothing cannot outrun a slow one that holds the list. A relay that
+   hangs costs a member with no list the six-second wait, then counts as hung
+   as before.
+3. **The shrink check.** A newest list much shorter than the version before it
+   is `shrunk`. The version before it is the copy, or, on a browser with no
+   copy, the fullest older version a stale relay still returned in the same
+   read. The threshold is BoostMeBitch's (#601): at least three gone and more
+   than half. Nothing is published on top of a shrunk list. The member sees a
+   card ("Your follows and favorites went from 81 to 2") on the first read
+   that finds it, and again on any press: **Restore them**, **Keep 2**, or
+   Not now. A heart pressed while the list is shrunk rides along with either
+   answer.
+4. **Restore adds and never removes.** `restoreFrom` puts back every entry of
+   the older version that the list no longer holds, keeps anything added
+   since, and applies the pending heart, in one publish. A restore that brings
+   back private entries keeps the whole list private, so a restore can never
+   disclose an entry. "Keep" makes the shorter list the copy, so the card does
+   not return.
+5. **The pre-sign check.** Before signing, every entry the read held must still
+   be on the list, in either half and in either item form, unless the member
+   removed it in this change; an opaque private half must be carried byte for
+   byte. Anything else is `would-drop`, nothing reaches the signer, and the
+   toast offers Report this. The merge never drops an entry on purpose; this
+   exists for the day it does by mistake.
+
+**The timestamp** is `max(now, newest read + 1)`, so a device whose clock runs
+slow cannot sign a list the relays would treat as older than the one they
+hold. Past fifteen minutes ahead of the device's clock the publish is refused
+(`future-list`), Amethyst's limit.
+
+**Considered and declined** (Reed, 2026-12-05): a version-history screen on
+`/booster` ("overkill... for something that hopefully never happens"), and an
+archive keeping every version of every list on the collector ("I don't want
+to commit to that kind of overhead forever"). The restore source is therefore
+the browser's copy, or an older version a relay still holds. **The known
+limit:** a list wiped by another app and first noticed on a browser that
+never saw the good version, after every relay that held it has moved on,
+cannot be restored from here.
+
+**The other apps, measured 2026-12-05** (BoostMeBitch main `f23ac5bc`,
+StableKraft `stablekraft-app` main `5b6e2fa8`): BoostMeBitch reads and
+publishes the member's NIP-65 write relays plus damus, primal, nos.lol and
+fountain; it requires two empty answers before it creates a list and never
+creates one on sign-in, and it confirms a removal of three or more that is
+more than half (its Restore does not pass through that confirmation). Its
+backup is a manual download. StableKraft reads and publishes only its five
+defaults for a signer login (nos.lol, snort, primal, theforest, damus), takes
+one empty answer as no list, and pulls then publishes on every page load.
+`relay.snort.social` is an in-memory relay (memlay) and held no kind 10333 at
+all, and theforest refuses the write, so two of those five always answer
+empty. Nothing about this has gone to Chad; Reed will decide whether to raise
+it. The spec (`pc20-favorites.md`) is unchanged since `ca652a9`; its
+2026-11-29 review notes propose the timestamp rule and NIP-65 relays.

@@ -41,10 +41,40 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent } from '/assets/js/favorites-read.js?v=ob-v359'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v360'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf,
-} from '/assets/js/favorites-merge.js?v=ob-v359'
+} from '/assets/js/favorites-merge.js?v=ob-v360'
+
+/* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
+ * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
+ * library... worse than losing your follower list"). On 2026-11-18 another
+ * app published a 2-entry list over his 81 after a read that timed out, and
+ * relays keep only the newest version (relay.ditto.pub keeps 20, about a
+ * week of his edits). Five guards here, after Amethyst's BackupConflictGuard,
+ * Nostur's FollowingGuardian and applesauce's timestamp rule:
+ *
+ *   1. THE BROWSER'S COPY. The newest signed list this browser has read or
+ *      published is kept (`ob-fav-copy:<pubkey>`) and read beside the relays,
+ *      newest wins (NIP-01), so a stale or empty relay answer can never take
+ *      this browser backwards, and "no list" is not believed while the copy
+ *      holds one.
+ *   2. THE SHRINK CHECK. A newest list much shorter than the version before
+ *      it (the copy, or on a browser with none an older version a stale relay
+ *      still holds) is `shrunk`: the copy is not moved to it, and nothing is
+ *      published on top of it until the member restores or keeps it.
+ *      BoostMeBitch's threshold (its #601): at least 3 gone and more than half.
+ *   3. THE PRE-SIGN CHECK. Before signing, every entry the read held must still
+ *      be on the list unless the member removed it in this change, in either
+ *      half; anything else is `would-drop` and nothing is signed. A defect in
+ *      the merge would otherwise cost a member entries without a word.
+ *   4. RESTORE ADDS, NEVER REMOVES. `restoreFrom` adds back every entry of an
+ *      older version that the list no longer holds, in one publish, and a
+ *      restore that brings back private entries keeps the whole list private,
+ *      so restoring can never disclose anything.
+ *   5. THE TIMESTAMP. A new list is signed at max(now, newest read + 1), so a
+ *      slow clock cannot sign a list the relays would treat as older; past
+ *      fifteen minutes ahead of this clock it refuses (`future-list`). */
 
 /**
  * Where a list is published. The read set less relay.mostr.pub, which held a
@@ -86,6 +116,12 @@ export const PUBLISH_TIMEOUT_MS = 8000
 export const PUBLISH_GRACE_MS = 1500
 const BASELINE_PREFIX = 'ob-fav-baseline:'
 const MODE_PREFIX = 'ob-fav-mode:'
+const COPY_PREFIX = 'ob-fav-copy:'
+/* The shrink rule, BoostMeBitch's (its #601): at least this many gone, and
+ * more than half of the list. One rule across the apps a member uses. */
+export const SHRINK_MIN = 3
+/* How far ahead of this clock a new list may be signed (Amethyst's limit). */
+export const FUTURE_SLACK_S = 900
 const EMPTY_BASELINE = Object.freeze({ public: [], private: [] })
 
 // ---------------------------------------------------------------------------
@@ -132,6 +168,115 @@ export function saveMode(store, pubkey, mode) {
     if (mode === 'public' || mode === 'private') store?.setItem?.(MODE_PREFIX + pubkey, mode)
     else store?.removeItem?.(MODE_PREFIX + pubkey)
   } catch {}
+}
+
+/**
+ * This browser's copy of the member's list: the whole signed event, checked
+ * again on the way out of storage, so an edited or foreign copy is no copy.
+ */
+export function loadCopy(store, pubkey, verify = verifyEvent) {
+  try {
+    const raw = store?.getItem?.(COPY_PREFIX + pubkey)
+    if (!raw) return null
+    const ev = JSON.parse(raw)
+    return acceptsEvent(pubkey, ev, verify) ? ev : null
+  } catch {
+    return null
+  }
+}
+
+export function saveCopy(store, pubkey, ev) {
+  try {
+    if (ev && ev.pubkey === pubkey && ev.kind === KIND) store?.setItem?.(COPY_PREFIX + pubkey, JSON.stringify(ev))
+  } catch {}
+}
+
+/**
+ * How many favorites an event holds: its public `i` tags plus the private
+ * half's. NULL when it has a private half that was not opened, because a
+ * count that leaves out a half compares nothing.
+ */
+export function entryCount(ev, privateTags) {
+  if (!ev) return 0
+  const pub = ev.tags.filter((t) => t[0] === 'i').length
+  if (!ev.content) return pub
+  if (!Array.isArray(privateTags)) return null
+  return pub + privateTags.filter((t) => t[0] === 'i').length
+}
+
+/** At least SHRINK_MIN gone, and more than half of what there was. */
+export function isShrink(from, to) {
+  if (from == null || to == null) return false
+  const lost = from - to
+  return lost >= SHRINK_MIN && lost * 2 > from
+}
+
+/* An `i` tag's identity: its last element, the way BoostMeBitch counts. An
+ * item is the same favorite in its legacy form and its three-element form. */
+const identityOf = (tag) => tag[tag.length - 1]
+const identities = (tags) => (tags ?? []).filter((t) => t[0] === 'i' && t.length > 1).map(identityOf)
+
+/**
+ * Guard 3: the identities the read held that the publish would not, less the
+ * ones the member removed in this change. Empty means the publish is safe.
+ *
+ *   readTags / readPrivate   the list as read (readPrivate NULL when opaque)
+ *   readContent              the read's `content`
+ *   publish                  plan's publish: { tags, content, privatePlaintext }
+ */
+export function droppedEntries({ readTags, readPrivate, readContent, publish, removed = [] }) {
+  // An opaque half is carried byte for byte (rule 4); anything else lost it.
+  if (readPrivate === null && readContent) {
+    if (publish.content !== readContent) return ['<the private half>']
+  }
+  const before = new Set([...identities(readTags), ...identities(readPrivate ?? [])])
+  let afterPrivate = []
+  if (typeof publish.privatePlaintext === 'string') {
+    afterPrivate = decodePlaintext(publish.privatePlaintext) ?? []
+  } else if (publish.content && publish.content === readContent) {
+    afterPrivate = readPrivate ?? []
+  }
+  const after = new Set([...identities(publish.tags), ...identities(afterPrivate)])
+  const allowed = new Set(removed)
+  return [...before].filter((id) => !after.has(id) && !allowed.has(id))
+}
+
+/** What a change removes, as identities (the last element of its tag). */
+function removedBy(changes) {
+  const out = []
+  for (const c of changes) {
+    if (c.op !== 'remove') continue
+    out.push(c.kind === 'item' ? c.itemId : c.id)
+  }
+  return out
+}
+
+/**
+ * Guard 4: the changes that put back every entry of `reference` that
+ * `current` no longer holds. Adds only. An item whose feed is unknown (a
+ * legacy entry with nothing above it) cannot be placed and is left out.
+ */
+export function restoreChanges(current, reference) {
+  const key = (e) => (e.kind === 'podcast:item:guid' ? `${e.id} @ ${e.feed ?? ''}` : e.id)
+  const have = new Set((current ?? []).map(key))
+  const out = []
+  for (const e of reference ?? []) {
+    const k = key(e)
+    if (have.has(k)) continue
+    have.add(k)
+    if (e.kind === 'podcast:guid') out.push({ op: 'add', kind: 'feed', id: e.id, medium: e.medium ?? null })
+    else if (e.kind === 'podcast:publisher:guid') out.push({ op: 'add', kind: 'artist', id: e.id, medium: e.medium ?? null })
+    else if (e.kind === 'podcast:item:guid' && e.feed) out.push({ op: 'add', kind: 'item', feedId: feedIdOf(e.feed), itemId: e.id, medium: e.medium ?? null })
+  }
+  return out
+}
+
+/** Both halves of an event as entries, the private half when opened. */
+function entriesOf(ev, privateTags) {
+  if (!ev) return []
+  const pub = parse({ tags: ev.tags, content: '' }).entries
+  const priv = Array.isArray(privateTags) ? parseTags(privateTags).entries : []
+  return [...pub, ...priv]
 }
 
 // ---------------------------------------------------------------------------
@@ -329,17 +474,80 @@ export async function widgetDeps(LBLogin) {
  * read, `parsedPrivate` null when the half could not be opened.
  */
 export async function fetchFavorites(pubkey, deps = {}) {
-  const extra = await safeWriteRelays(pubkey, deps)
-  const r = await readFavorites(pubkey, readOptions(deps, extra))
-  if (!r.trusted) return { trusted: false, event: r.event, entries: [], parsed: null, parsedPrivate: null, readPrivate: null, relays: r.relays }
-  const readPrivate = await openPrivateHalf(r.read.content, deps)
-  const parsed = parse(r.read, readPrivate)
-  const parsedPrivate = readPrivate ? parseTags(readPrivate) : null
+  const L = await readList(pubkey, deps)
+  if (!L.trusted) return { trusted: false, event: L.relayEvent, entries: [], parsed: null, parsedPrivate: null, readPrivate: null, relays: L.relays, shrunk: null }
+  const parsed = parse(L.read, L.readPrivate)
+  const parsedPrivate = L.readPrivate ? parseTags(L.readPrivate) : null
   const entries = [
     ...parsed.entries.map((e) => ({ ...e, half: 'public' })),
     ...(parsedPrivate?.entries ?? []).map((e) => ({ ...e, half: 'private' })),
   ]
-  return { trusted: true, event: r.event, entries, parsed, parsedPrivate, readPrivate, relays: r.relays, read: r.read }
+  return {
+    trusted: true, event: L.event, entries, parsed, parsedPrivate, readPrivate: L.readPrivate,
+    relays: L.relays, read: L.read, fromCopy: L.fromCopy, shrunk: L.shrunk,
+  }
+}
+
+/**
+ * The read every cycle starts from: the relays, with this browser's copy
+ * folded in (guard 1) and the shrink check run (guard 2). Resolves to
+ *
+ *   trusted     as the reader says; the copy never makes a bad read good
+ *   event       the newest of the relays' event and the copy
+ *   read        `{tags, content}` of that event, or the empty list
+ *   readPrivate its private half, opened when `deps.decrypt` can
+ *   fromCopy    the copy was newer than anything a relay held
+ *   shrunk      null, or { from, to, fromAt, at, reference, current } when
+ *               the newest list is much shorter than the version before it
+ *   relayEvent  what the relays alone answered, for the UI
+ *
+ * The copy moves to the newest list only when that list is not a shrink and
+ * both counts could be made; a shrink leaves it where it was, as the
+ * version to restore.
+ */
+async function readList(pubkey, deps) {
+  const extra = await safeWriteRelays(pubkey, deps)
+  const r = await readFavorites(pubkey, readOptions(deps, extra))
+  const store = deps.store ?? null
+  const copy = store ? loadCopy(store, pubkey, deps.verify ?? verifyEvent) : null
+  const base = { extra, relays: r.relays, relayEvent: r.event }
+  if (!r.trusted) return { ...base, trusted: false }
+
+  let event = r.event
+  let fromCopy = false
+  if (copy && copy.id !== event?.id && (!event || newest([event, copy]) === copy)) {
+    event = copy
+    fromCopy = true
+  }
+  const read = event ? { tags: event.tags, content: event.content } : { tags: [], content: '' }
+  const readPrivate = await openPrivateHalf(read.content, deps)
+
+  // The version before this one: the copy when the relays hold something
+  // newer, else (a browser with no copy) the fullest older version a stale
+  // relay still held in this same read.
+  let reference = null
+  if (copy && !fromCopy && copy.id !== event?.id) reference = copy
+  else if (!copy && event) {
+    let best = -1
+    for (const ev of r.seen ?? []) {
+      if (ev.id === event.id || ev.created_at > event.created_at) continue
+      const n = entryCount(ev, ev.content ? null : [])
+      if (n !== null && n > best) { best = n; reference = ev }
+    }
+  }
+
+  let shrunk = null
+  let comparable = true
+  if (reference && event) {
+    const refPrivate = await openPrivateHalf(reference.content, deps)
+    const from = entryCount(reference, refPrivate)
+    const to = entryCount(event, readPrivate)
+    comparable = from !== null && to !== null
+    if (isShrink(from, to)) shrunk = { from, to, fromAt: reference.created_at, at: event.created_at, reference, current: event }
+  }
+  if (store && event && !fromCopy && event.id !== copy?.id && !shrunk && comparable) saveCopy(store, pubkey, event)
+
+  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk }
 }
 
 /**
@@ -369,35 +577,69 @@ export async function syncFavorites(change, deps) {
   if (!pubkey) return { status: 'signed-out' }
   // One change, or an array of them applied in order and published ONCE (the
   // OPML import, 2026-11-07: a 54-show file is one event, not 54).
-  const changes = Array.isArray(change) ? change : change ? [change] : []
+  // A copy: a restore puts its own changes in front, and the caller's array
+  // is the caller's.
+  const changes = Array.isArray(change) ? [...change] : change ? [change] : []
   for (const c of changes) {
     const why = validateChange(c)
     if (why) return { status: 'bad-change', reason: why }
   }
 
-  const extra = await safeWriteRelays(pubkey, deps)
-  const r = await readFavorites(pubkey, readOptions(deps, extra))
-  if (!r.trusted) return { status: 'degraded', relays: r.relays }
+  const L = await readList(pubkey, deps)
+  if (!L.trusted) return { status: 'degraded', relays: L.relays }
+  const verify = deps.verify ?? verifyEvent
+
+  // Guard 2: nothing is published on top of a list that just lost most of
+  // itself until the member has restored it or said to keep it. A restore is
+  // the answer to exactly that, so it goes through.
+  const restoreFrom = deps.restoreFrom ?? null
+  if (L.shrunk && !restoreFrom && !deps.acceptShrink) {
+    return { status: 'shrunk', shrunk: L.shrunk, relays: L.relays }
+  }
 
   const canReadPrivate = !!deps.canDecrypt
-  const readPrivate = await openPrivateHalf(r.read.content, deps)
-  const parsed = parse(r.read, readPrivate)
+  const read = L.read
+  const readPrivate = L.readPrivate
+  const parsed = parse(read, readPrivate)
   const parsedPrivate = readPrivate ? parseTags(readPrivate) : null
   const adopted = adoptLocal(parsed, parsedPrivate)
 
-  const mode = deps.mode !== undefined ? deps.mode : loadMode(store, pubkey)
-  const userChose = !!deps.userChose
-  const stated = statedVisibility(r.read.tags)
-  const hasPublic = r.read.tags.some((t) => t[0] === 'i')
+  let mode = deps.mode !== undefined ? deps.mode : loadMode(store, pubkey)
+  let userChose = !!deps.userChose
+
+  let restoredN = 0
+  // Guard 4: a restore adds back what the older version held and this one
+  // does not, ahead of the member's own change, in one publish.
+  if (restoreFrom) {
+    if (!acceptsEvent(pubkey, restoreFrom, verify)) return { status: 'bad-change', reason: 'the version to restore is not this member\'s' }
+    const refPrivate = await openPrivateHalf(restoreFrom.content, deps)
+    if (restoreFrom.content && refPrivate === null) return { status: 'no-nip44' }
+    const back = restoreChanges(
+      [...parsed.entries, ...(parsedPrivate?.entries ?? [])],
+      entriesOf(restoreFrom, refPrivate),
+    )
+    const valid = back.filter((c) => validateChange(c) === null)
+    restoredN = valid.length
+    changes.unshift(...valid)
+    // Restoring entries that were private never puts them in the public tags:
+    // the whole list goes private, the member's own earlier choice.
+    if ((refPrivate ?? []).some((t) => t[0] === 'i') && statedVisibility(read.tags) !== 'private') {
+      mode = 'private'
+      userChose = true
+    }
+  }
+
+  const stated = statedVisibility(read.tags)
+  const hasPublic = read.tags.some((t) => t[0] === 'i')
   const hasPrivate = (readPrivate ?? []).some((t) => t[0] === 'i')
   const listMode = stated ?? (hasPublic && !hasPrivate ? 'public' : hasPrivate && !hasPublic ? 'private' : null)
   // An empty, untagged list is public by rule (the spec's vector 16), and
   // `plan` defaults it so; only a list that HOLDS something and cannot say
   // where is a question for the member.
-  const listEmpty = !hasPublic && r.read.content === ''
+  const listEmpty = !hasPublic && read.content === ''
   if (mode === null && listMode === null && !listEmpty) return { status: 'needs-mode' }
 
-  const common = { read: r.read, mode, canReadPrivate, userChose, readPrivate }
+  const common = { read, mode, canReadPrivate, userChose, readPrivate }
 
   // HYDRATE: adopt what is there and record the claims when the bytes agree.
   let baseline = loadBaseline(store, pubkey)
@@ -407,7 +649,7 @@ export async function syncFavorites(change, deps) {
     saveBaseline(store, pubkey, baseline)
   }
   if (!changes.length) {
-    if (hydrate.publish === null) return { status: 'unchanged', event: r.event }
+    if (hydrate.publish === null) return { status: 'unchanged', event: L.event }
     // The list itself wants a rewrite (a legacy tag, a migration). Publish it.
   }
 
@@ -415,8 +657,22 @@ export async function syncFavorites(change, deps) {
   const result = plan({ ...common, local, baseline })
   if (result.publish === null) {
     saveBaseline(store, pubkey, result.baselineIfLanded)
-    return { status: 'unchanged', event: r.event }
+    return { status: 'unchanged', event: L.event }
   }
+
+  // Guard 3: nothing the read held leaves the list unless this change
+  // removed it. The merge never does that on purpose; if it ever does, the
+  // member keeps their list and the site says something went wrong.
+  const dropped = droppedEntries({
+    readTags: read.tags, readPrivate, readContent: read.content,
+    publish: result.publish, removed: removedBy(changes),
+  })
+  if (dropped.length) return { status: 'would-drop', dropped: dropped.length }
+
+  // Guard 5: newer than anything read, so no relay keeps the old one instead.
+  const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
+  const createdAt = Math.max(nowS, (L.event?.created_at ?? 0) + 1)
+  if (createdAt - nowS > FUTURE_SLACK_S) return { status: 'future-list', at: L.event.created_at }
 
   let content = result.publish.content
   if (content === null) {
@@ -429,23 +685,22 @@ export async function syncFavorites(change, deps) {
     kind: KIND,
     tags: result.publish.tags,
     content,
-    created_at: Math.floor((deps.now?.() ?? Date.now()) / 1000),
+    created_at: createdAt,
   }
   let signed
   try { signed = await deps.sign(template) } catch (e) { return { status: 'sign-failed', reason: String(e?.message ?? e) } }
-  if (!acceptsEvent(pubkey, signed, deps.verify ?? defaultVerify)) return { status: 'sign-failed', reason: 'signer returned an event this member did not sign' }
+  if (!acceptsEvent(pubkey, signed, verify)) return { status: 'sign-failed', reason: 'signer returned an event this member did not sign' }
 
-  const relays = relaySet(deps.publishRelays ?? PUBLISH_RELAYS, extra)
+  const relays = relaySet(deps.publishRelays ?? PUBLISH_RELAYS, L.extra)
   const sent = await publishEvent(signed, relays, { connect: deps.connect, now: deps.now, timeoutMs: deps.publishTimeoutMs })
   if (!sent.landed) return { status: 'not-landed', event: signed, relays: sent.relays }
 
   saveBaseline(store, pubkey, result.baselineIfLanded)
-  return { status: 'published', event: signed, relays: sent.relays, mode: mode ?? listMode }
+  saveCopy(store, pubkey, signed)
+  return { status: 'published', event: signed, relays: sent.relays, mode: mode ?? listMode, ...(restoreFrom ? { restored: restoredN } : {}) }
 }
 
 // ---------------------------------------------------------------------------
-
-const defaultVerify = (ev) => !!ev && typeof ev.sig === 'string' && typeof ev.id === 'string'
 
 function readOptions(deps, extra) {
   const o = { extraRelays: extra }

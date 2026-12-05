@@ -343,6 +343,207 @@ await check('an event the signer returns under another key is refused before it 
   assert.equal(w.relays['wss://a'].published.length, 0)
 })
 
+// ---- protecting the list (2026-12-05): the copy, the shrink check, the
+// pre-sign check, restore, the timestamp. See the header of favorites-sync.js.
+const fid = (n) => `podcast:guid:00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const feedsList = (ns, created_at, extra = []) => list([
+  ['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['medium', 'podcast'],
+  ...ns.map((n) => ['i', fid(n)]), ...extra, ['k', 'podcast:guid'],
+], '', created_at)
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+const idsOf = (ev) => iTags(ev).map((t) => t[t.length - 1])
+
+await check('the browser\'s copy is a floor: relays holding an OLDER list cannot take a heart backwards', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const old = feedsList(range(1, 3), 1000)
+  const mine = feedsList(range(1, 6), 2000)
+  w.relays['wss://a'].hold(old); w.relays['wss://b'].hold(old)
+  S.saveCopy(store, pk, mine)
+  const r = await S.syncFavorites(addFeed(fid(7)), deps(w, store))
+  assert.equal(r.status, 'published', JSON.stringify(r))
+  assert.deepEqual(idsOf(r.event).sort(), range(1, 7).map(fid).sort(), 'built on the copy\'s six, not the relays\' three')
+  assert.ok(r.event.created_at > mine.created_at)
+  assert.equal(S.loadCopy(store, pk, verifyEvent).id, r.event.id, 'the copy follows the publish')
+})
+
+await check('"no list" is not believed while the copy holds one: a heart publishes the copy plus the heart', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  S.saveCopy(store, pk, feedsList(range(1, 40), 2000))
+  const r = await S.syncFavorites(addFeed(fid(41)), deps(w, store))
+  assert.equal(r.status, 'published')
+  assert.equal(iTags(r.event).length, 41, 'never a one-entry list over forty')
+})
+
+await check('a tampered copy is no copy', async () => {
+  const store = makeStore()
+  const ev = feedsList(range(1, 5), 2000)
+  store.setItem('ob-fav-copy:' + pk, JSON.stringify({ ...ev, tags: ev.tags.slice(0, 4) }))
+  assert.equal(S.loadCopy(store, pk, verifyEvent), null)
+  store.setItem('ob-fav-copy:' + pk, '{not json')
+  assert.equal(S.loadCopy(store, pk, verifyEvent), null)
+})
+
+await check('shrunk: a newer list with most of the copy gone publishes nothing and leaves the copy where it was', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const before = feedsList(range(1, 81), 1000)
+  const wiped = feedsList([1, 2], 2000)
+  S.saveCopy(store, pk, before)
+  w.relays['wss://a'].hold(wiped); w.relays['wss://b'].hold(wiped)
+  const r = await S.syncFavorites(addFeed(fid(90)), deps(w, store))
+  assert.equal(r.status, 'shrunk')
+  assert.deepEqual({ from: r.shrunk.from, to: r.shrunk.to, fromAt: r.shrunk.fromAt, at: r.shrunk.at }, { from: 81, to: 2, fromAt: 1000, at: 2000 })
+  assert.equal(r.shrunk.reference.id, before.id)
+  assert.equal(w.relays['wss://a'].published.length, 0)
+  assert.equal(S.loadCopy(store, pk, verifyEvent).id, before.id, 'the copy stays the version to restore')
+  const f = await S.fetchFavorites(pk, deps(w, store))
+  assert.equal(f.trusted, true)
+  assert.equal(f.shrunk.from, 81, 'the page-load read reports it too, for the card')
+  assert.equal(f.entries.length, 2, 'and paints what the relays hold')
+})
+
+await check('shrunk on a browser with no copy: a stale relay\'s older, fuller version is the reference', async () => {
+  const before = feedsList(range(1, 20), 1000)
+  const wiped = feedsList([1], 2000)
+  const w = twoRelays()
+  w.relays['wss://a'].hold(before); w.relays['wss://b'].hold(wiped)
+  const store = makeStore()
+  const r = await S.syncFavorites(addFeed(fid(30)), deps(w, store))
+  assert.equal(r.status, 'shrunk')
+  assert.equal(r.shrunk.from, 20)
+  assert.equal(S.loadCopy(store, pk, verifyEvent), null, 'no copy is taken from a shrunk read')
+})
+
+await check('not a shrink: two gone, or under half, moves the copy along and publishes', async () => {
+  for (const [from, to] of [[range(1, 10), range(1, 8)], [range(1, 10), range(1, 6)]]) {
+    const w = twoRelays()
+    const store = makeStore()
+    S.saveCopy(store, pk, feedsList(from, 1000))
+    const now = feedsList(to, 2000)
+    w.relays['wss://a'].hold(now); w.relays['wss://b'].hold(now)
+    const r = await S.syncFavorites(addFeed(fid(50)), deps(w, store))
+    assert.equal(r.status, 'published', `${from.length} → ${to.length}`)
+    assert.equal(iTags(r.event).length, to.length + 1)
+  }
+  assert.equal(S.isShrink(10, 4), true, 'six gone of ten')
+  assert.equal(S.isShrink(10, 7), false, 'three gone of ten is under half')
+  assert.equal(S.isShrink(10, 5), false, 'exactly half is not more than half')
+  assert.equal(S.isShrink(4, 1), true)
+  assert.equal(S.isShrink(2, 0), false, 'fewer than three gone')
+  assert.equal(S.isShrink(null, 1), false, 'an uncountable side compares nothing')
+})
+
+await check('keep: the member keeps the shorter list, and the heart goes on it', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  S.saveCopy(store, pk, feedsList(range(1, 81), 1000))
+  const wiped = feedsList([1, 2], 2000)
+  w.relays['wss://a'].hold(wiped); w.relays['wss://b'].hold(wiped)
+  S.saveCopy(store, pk, wiped) // what "Keep" does
+  const r = await S.syncFavorites(addFeed(fid(90)), deps(w, store))
+  assert.equal(r.status, 'published')
+  assert.deepEqual(idsOf(r.event).sort(), [1, 2, 90].map(fid).sort())
+})
+
+await check('restore adds back what is missing, keeps what was added since, and applies the heart, in one publish', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const before = feedsList(range(1, 81), 1000)
+  const wiped = feedsList([1, 2, 99], 2000) // 99 was added after the wipe
+  S.saveCopy(store, pk, before)
+  w.relays['wss://a'].hold(wiped); w.relays['wss://b'].hold(wiped)
+  const r = await S.syncFavorites(addFeed(fid(100)), deps(w, store, { restoreFrom: before }))
+  assert.equal(r.status, 'published', JSON.stringify(r))
+  assert.equal(r.restored, 79)
+  assert.deepEqual(idsOf(r.event).sort(), [...range(1, 81), 99, 100].map(fid).sort())
+  assert.equal(w.relays['wss://a'].published.length, 1, 'one publish')
+  assert.equal(S.loadCopy(store, pk, verifyEvent).id, r.event.id)
+  // and the next heart is ordinary
+  clock += 10
+  const next = await S.syncFavorites(removeFeed(fid(100)), deps(w, store))
+  assert.equal(next.status, 'published')
+  assert.equal(iTags(next.event).length, 82)
+})
+
+await check('restoring private entries never puts them in the public tags: the list goes private', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const secret = M.encodePlaintext([['medium', 'podcast'], ...range(1, 10).map((n) => ['i', fid(n)])])
+  const before = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private'], ['k', 'podcast:guid']], await encrypt(secret), 1000)
+  const wiped = feedsList([50], 2000) // another app wrote a public one-entry list over it
+  S.saveCopy(store, pk, before)
+  w.relays['wss://a'].hold(wiped); w.relays['wss://b'].hold(wiped)
+  const shr = await S.syncFavorites(addFeed(fid(60)), deps(w, store))
+  assert.equal(shr.status, 'shrunk', 'counted through the private half')
+  const r = await S.syncFavorites(null, deps(w, store, { restoreFrom: before }))
+  assert.equal(r.status, 'published', JSON.stringify(r))
+  assert.deepEqual(iTags(r.event), [], 'nothing disclosed')
+  assert.ok(r.event.tags.some((t) => t[0] === 'visibility' && t[1] === 'private'))
+  const inside = M.decodePlaintext(await decrypt(r.event.content)).filter((t) => t[0] === 'i').map((t) => t[1])
+  assert.deepEqual(inside.sort(), [...range(1, 10), 50].map(fid).sort())
+})
+
+await check('restore refuses a version another key signed', async () => {
+  const w = twoRelays()
+  const forged = finalizeEvent({ kind: 10333, created_at: 1000, tags: [['i', fid(1)]], content: '' }, generateSecretKey())
+  const r = await S.syncFavorites(null, deps(w, makeStore(), { restoreFrom: forged }))
+  assert.equal(r.status, 'bad-change')
+  assert.equal(w.relays['wss://a'].published.length, 0)
+})
+
+await check('the timestamp: one past the newest read when this clock is behind, refused past fifteen minutes ahead', async () => {
+  const w = twoRelays()
+  const ahead = feedsList([1], clock + 100)
+  w.relays['wss://a'].hold(ahead); w.relays['wss://b'].hold(ahead)
+  const r = await S.syncFavorites(addFeed(fid(2)), deps(w, makeStore()))
+  assert.equal(r.status, 'published')
+  assert.equal(r.event.created_at, ahead.created_at + 1, 'newer than what the relays hold, or they keep the old one')
+  const w2 = twoRelays()
+  const far = feedsList([1], clock + 2000)
+  w2.relays['wss://a'].hold(far); w2.relays['wss://b'].hold(far)
+  const r2 = await S.syncFavorites(addFeed(fid(2)), deps(w2, makeStore()))
+  assert.equal(r2.status, 'future-list')
+  assert.equal(w2.relays['wss://a'].published.length, 0)
+})
+
+await check('droppedEntries: only what the change removed may leave, in either half, in either item form', () => {
+  const pub = [['i', fid(1)], ['i', fid(2)], ['i', ITEM]]
+  const D = (publish, removed = [], readPrivate = [], readContent = '') => S.droppedEntries({ readTags: pub, readPrivate, readContent, publish, removed })
+  assert.deepEqual(D({ tags: [['i', fid(1)], ['i', fid(2)], ['i', FEED, ITEM]], content: '' }), [], 'a legacy item rewritten is the same favorite')
+  assert.deepEqual(D({ tags: [['i', fid(1)], ['i', ITEM]], content: '' }), [fid(2)])
+  assert.deepEqual(D({ tags: [['i', fid(1)], ['i', ITEM]], content: '' }, [fid(2)]), [], 'removed on purpose')
+  assert.deepEqual(D({ tags: [], content: null, privatePlaintext: M.encodePlaintext(pub) }), [], 'a move into the private half keeps everything')
+  assert.deepEqual(D({ tags: pub, content: 'OTHER' }, [], null, 'OPAQUE'), ['<the private half>'], 'an opaque half must be carried byte for byte')
+  assert.deepEqual(D({ tags: pub, content: 'OPAQUE' }, [], null, 'OPAQUE'), [])
+  assert.deepEqual(D({ tags: pub, content: 'CT' }, [], [['i', ARTIST]], 'CT'), [], 'a private half carried as read keeps its entries')
+  assert.deepEqual(D({ tags: pub, content: '' }, [], [['i', ARTIST]], 'CT'), [ARTIST], 'an emptied private half lost them')
+})
+
+await check('the pre-sign check is wired: a merge that drops an entry gets nothing signed', async () => {
+  // The shipped writer, over a merge module whose plan() loses the first
+  // entry of every publish: the defect the guard exists for.
+  const BROKEN = dataUrl(
+    `export * from '${MERGE_URL}'\nimport { plan as realPlan } from '${MERGE_URL}'\n` +
+    `export function plan(a) { const r = realPlan(a); if (r.publish) { const i = r.publish.tags.findIndex((t) => t[0] === 'i'); if (i >= 0) r.publish.tags = r.publish.tags.filter((_, j) => j !== i) } return r }\n`,
+  )
+  const SB = await import(dataUrl(
+    syncSrc
+      .replace(/from '\/assets\/js\/favorites-read\.js[^']*'/, `from '${READ_URL}'`)
+      .replace(/from '\/assets\/js\/favorites-merge\.js[^']*'/, `from '${BROKEN}'`),
+  ))
+  const w = twoRelays()
+  const held = feedsList(range(1, 5), 1000)
+  w.relays['wss://a'].hold(held); w.relays['wss://b'].hold(held)
+  let signed = 0
+  const r = await SB.syncFavorites(addFeed(fid(6)), deps(w, makeStore(), { sign: async (t) => { signed++; return sign(t) } }))
+  assert.equal(r.status, 'would-drop')
+  assert.equal(r.dropped, 1)
+  assert.equal(signed, 0, 'nothing reached the signer')
+  assert.equal(w.relays['wss://a'].published.length, 0)
+})
+
 // ---- the pure parts
 await check('adoptLocal: feeds, artists and items become groups; a legacy item with no feed is left to be carried', () => {
   const parsed = M.parseTags([['medium', 'music'], ['i', ARTIST], ['i', FEED2], ['i', FEED2, ITEM], ['medium', 'podcast'], ['i', ITEM]])
