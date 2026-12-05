@@ -299,6 +299,99 @@ try:
     check(False, "a page cap that is reached raises")
 except coverage.CoverageUnavailable:
     check(True, "a page cap that is reached raises (unknown, never absence)")
+print("an @Name in the payment agrees with a nostr: mention in the note")
+NPROF = "nostr:npub1nmd7u4f5ewsjn6wp4zd9pc4jnadtmluanfhm2g0xryrdga7e7xxq0as4ck"
+check(coverage.message_agreement("Great episode @Business Cat, more please",
+                                 f"⚡ Boost ⚡\n\nGreat episode {NPROF}, more please") is True,
+      "@Name against the nostr: mention agrees")
+check(coverage.message_agreement("Great episode @Business Cat, more please",
+                                 "⚡ Boost ⚡\n\nGreat episode, more please") is False,
+      "…and not without a mention in the note")
+check(coverage.message_agreement("Great episode @Business Cat, more please",
+                                 f"Terrible episode {NPROF}, no more please") is False,
+      "different words around the mention still disagree")
+bmb = dict(info, message="Shout out to @Business Cat for this one", sender_npub=None, sender_pubkey_hex=None)
+bmb_note = {"id": "m1", "ts": SETTLED_TS + 20, "sats": 1000,
+            "msg": f"⚡ Boost ⚡\n\nShout out to {NPROF} for this one",
+            "booster": {"npub": "npub1someone", "pk": "cc" * 32}, "episode": {"guid": EP}}
+check(coverage.decide(bmb, [bmb_note], SETTLED_TS + 4000, scope)[0] == "skip",
+      "the donor's own note with the mention covers the boost: no second note")
+
+print("a last look that could not be made is never filed as covered")
+def down(since, guids):
+    raise coverage.CoverageUnavailable("HTTP 502")
+ok, vwhy = coverage.verify_before_claim(info, scope, fetch=down)
+check(ok is None, "index unreachable at the last look: None, not False")
+ok2, vwhy2 = coverage.verify_before_claim(info, scope, ["wss://r.test"],
+                                          lambda r, f: [{"id": str(i), "pubkey": "bb" * 32, "tags": [], "content": ""}
+                                                        for i in range(coverage.RELAY_LIMIT)],
+                                          fetch=lambda since, guids: [])
+check(ok2 is None, "a relay at its limit at the last look: None, not False")
+check(bot.after_last_look("claim", "w", None, vwhy, info, SETTLED_TS + 600)[0] == "hold",
+      "could not tell inside the retry window: hold, nothing recorded")
+check(bot.after_last_look("untagged", "w", None, vwhy, info, SETTLED_TS + coverage.LAST_LOOK_RETRY_SEC + 1)[0] == "untagged",
+      "could not tell past the retry window: untagged, never claimed and never lost")
+check(bot.after_last_look("claim", "w", False, "a note", info, SETTLED_TS + 600) == ("skip", "a note"),
+      "a note found is still a skip")
+check(bot.after_last_look("claim", "w", True, "clear", info, SETTLED_TS + 600) == ("claim", "w"),
+      "a clear look keeps the decision")
+
+print("one booster's two boosts, one note: the figure decides")
+D = "npub1samedonor"
+p500 = dict(info, total_sats=500, message="Ausome entropy to my bitcoin content. Thanks guys",
+            sender_npub=D, sender_pubkey_hex="dd" * 32)
+p2000 = dict(info, total_sats=2000, message="", sender_npub=D, sender_pubkey_hex="dd" * 32)
+note2000 = {"id": "n2000", "ts": SETTLED_TS + 125, "sats": 2000, "msg": "",
+            "booster": {"npub": D, "pk": "dd" * 32}, "episode": {"guid": EP}}
+check(coverage.find_match([note2000], p500, SETTLED_TS, scope)[0] is None,
+      "a 500-sat payment with a comment does not take the booster's 2,000-sat note with none")
+check(coverage.find_match([note2000], p2000, SETTLED_TS + 121, scope)[0] is not None,
+      "the 2,000-sat payment keeps its own note")
+check(coverage.find_match([dict(note2000, sats=1999)], p2000, SETTLED_TS + 121, scope)[0] is not None,
+      "a sat of rounding is not a different boost")
+
+print("a named booster's note is reserved for their own payments")
+NAMED = "npub1named"
+anon = dict(info, total_sats=420, amount_verified=False, message="#freesamourai and more words",
+            sender_npub=None, sender_pubkey_hex=None)
+named = dict(info, total_sats=2100, message="#freesamourai and more words",
+             sender_npub=NAMED, sender_pubkey_hex="ee" * 32)
+note_named = {"id": "nn", "ts": SETTLED_TS + 187, "sats": 2100, "msg": "#freesamourai and more words",
+              "booster": {"npub": NAMED, "pk": "ee" * 32}, "episode": {"guid": EP}}
+res = dict(scope, reserved=[{"npub": NAMED, "pk": "ee" * 32, "settled": SETTLED_TS + 210}])
+check(coverage.find_match([note_named], anon, SETTLED_TS, scope)[0] is not None,
+      "without the reservation the anonymous payment takes it on the message tier (the hole, pinned)")
+check(coverage.find_match([note_named], anon, SETTLED_TS, res)[0] is None,
+      "with it, the anonymous payment passes it over")
+check(coverage.find_match([note_named], named, SETTLED_TS + 210, res)[0] is not None,
+      "and the named booster's own payment still takes it")
+ev_named = {"id": "nn", "pubkey": "ee" * 32, "created_at": SETTLED_TS + 187,
+            "content": "#freesamourai and more words", "tags": [["t", "boost"], ["i", f"podcast:guid:{SHOW}"]]}
+ev, _ = coverage.relay_note_for(anon, SETTLED_TS, res, ["wss://r.test"], lambda r, f: [ev_named])
+check(ev is None, "the relay look honours the reservation too")
+
+print("the box bot's note for one payment never covers another")
+short = dict(info, message="great show", sender_npub=None, sender_pubkey_hex=None)
+mine_a = {"id": "a" * 64, "ts": SETTLED_TS + 310, "sats": 1000, "msg": "love it",
+          "booster": {"npub": "npub1bot", "pk": bot.BOT_PUBKEY}, "episode": {"guid": EP}}
+check(coverage.decide(short, [mine_a], SETTLED_TS + 400, scope)[0] == "skip",
+      "without own_ids, our claim for A reads as B's note (the hole, pinned)")
+own_scope = dict(scope, own_ids={"a" * 64})
+check(coverage.decide(short, [mine_a], SETTLED_TS + 400, own_scope)[0] == "claim",
+      "with A's id in own_ids, B is claimed")
+ev_a = {"id": "a" * 64, "pubkey": bot.BOT_PUBKEY, "created_at": SETTLED_TS + 310,
+        "content": "⚡ 1,000 sats", "tags": [["t", "boost"], ["i", f"podcast:guid:{SHOW}"],
+                                             ["i", f"podcast:item:guid:{EP}"], ["amount", "1000000"]]}
+ok, _ = coverage.verify_before_claim(short, own_scope, ["wss://r.test"], lambda r, f: [ev_a],
+                                     fetch=lambda since, guids: [])
+check(ok, "the last look on the relays passes over our own note for A too")
+ok, _ = coverage.verify_before_claim(short, scope, ["wss://r.test"], lambda r, f: [ev_a],
+                                     fetch=lambda since, guids: [])
+check(not ok, "without own_ids the relay look vetoes (the hole, pinned)")
+site_b = dict(site_bot, id="s" * 64)
+check(coverage.decide(info, [site_b], SETTLED_TS + 4000, own_scope)[0] == "skip",
+      "a site-signed note, never in own_ids, still covers its payment")
+
 full = [{"id": str(i), "pubkey": "bb" * 32, "tags": [], "content": ""} for i in range(coverage.RELAY_LIMIT)]
 ev, why = coverage.relay_note_for(info, SETTLED_TS, scope, ["wss://r.test"], lambda r, f: full)
 check(ev is not None and "limit" in why, "a relay answer at its limit vetoes")

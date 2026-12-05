@@ -498,6 +498,23 @@ def note_tags(info, decision):
     return tags
 
 
+def after_last_look(decision, why, ok, vwhy, info, now):
+    """The decision once the last look has answered. A note found is a skip;
+    a look that could not be made (ok None) is never filed as covered: it is
+    asked again next run, and past LAST_LOOK_RETRY_SEC the boost goes out
+    untagged, readable and counted by nobody, as decide() does when the index
+    is down."""
+    if ok:
+        return decision, why
+    if ok is False:
+        return "skip", vwhy
+    age = now - (boostagram.settled_ts(info.get("settled_at")) or now)
+    if age < coverage.LAST_LOOK_RETRY_SEC:
+        return "hold", f"{vwhy} — asking again next run"
+    return "untagged", (f"{vwhy} — still unknown after {int(age // 60)} min: "
+                        "published for readers, never claimed")
+
+
 def write_preview(text, tags, suffix):
     DRY_RUN_DIR.mkdir(exist_ok=True)
     ev = {"kind": 1, "pubkey": BOT_PUBKEY, "created_at": int(time.time()), "tags": tags, "content": text}
@@ -535,6 +552,7 @@ def main():
 
     published = load_json(PUBLISHED_FILE, {})
     groups = {v.get("group"): k for k, v in published.items() if v.get("group")}
+    own_ids = {v["event_id"] for v in published.values() if v.get("event_id")}
     pending = load_json(PENDING_FILE, {})
     DEFERRED.update(load_json(DEFERRED_FILE, {}))
     last_seen = args.since if (args.since and dry) else (
@@ -574,6 +592,14 @@ def main():
         if kind in ("defer", "unrouted"):
             log(f"[{kind}] {(tx.get('paymentHash') or '')[:12]}... {info}")
         classified.append((tx, kind, info))
+
+    # Notes by a booster some payment of this run names are that booster's
+    # (coverage._reserved_for_another); held boosts are re-read every run.
+    reserved = [{"npub": info["sender_npub"], "pk": info["sender_pubkey_hex"],
+                 "settled": boostagram.settled_ts(info["settled_at"])}
+                for _, kind, info in classified
+                if kind == "boost" and (info["sender_npub"] or info["sender_pubkey_hex"])
+                and boostagram.settled_ts(info["settled_at"]) is not None]
 
     # One index query per guid per run. Each boost's scope is its show plus
     # the song playing at that boost, never a whole episode's songs.
@@ -619,12 +645,13 @@ def main():
 
         split = info.get("played") or info["split"] or {}     # the song playing, even when unpaid
         scope = {"guids": [info["feed_guid"]] + ([split["feed_guid"]] if split.get("feed_guid") else []),
-                 "show_pubkey": None}           # our own key is evidence: see coverage.py
+                 "show_pubkey": None,           # our own key is evidence: see coverage.py
+                 "own_ids": own_ids,            # but not our notes for other payments
+                 "reserved": reserved}
         decision, why = coverage.decide(info, indexed_for(scope["guids"]), now, scope, consumed)
         if decision in ("claim", "untagged") and ph not in pending:
             ok, vwhy = coverage.verify_before_claim(info, scope, NOSTR_RELAYS, query_relay)
-            if not ok:
-                decision, why = "skip", vwhy
+            decision, why = after_last_look(decision, why, ok, vwhy, info, now)
         log(f"[{decision}] {ph[:12]}... {info['feed_title']!r} — {why} (amount: {info['amount_why']})")
         if decision == "hold":
             blocked = True
@@ -662,6 +689,7 @@ def main():
                 continue
             pending.pop(ph, None)
             save_json(PENDING_FILE, pending)
+            own_ids.add(event_id)
             published[ph] = {"event_id": event_id, "settled_at": settled,
                              "group": info["group"], "decision": decision}
             save_json(PUBLISHED_FILE, published)            # per boost: the note is already out
