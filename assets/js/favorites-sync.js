@@ -456,9 +456,18 @@ export async function syncFavorites(change, deps) {
  * landing (step 6), and the baseline is recorded for a list that never took
  * effect. The next read takes the newer list back, the baseline names the new
  * entry, and the merge reads that as another app removing it: the favorite is
- * gone with no error. Signing after the list that was read removes the case on
- * every relay. The 2026-11-29 review of the spec, finding 1; BMB does the same
- * (`nextCreatedAt` in lib/nostr/favorites-list.ts, BMB #818).
+ * gone with no error. Signing after the list that was read removes the case for
+ * every copy this read SAW; a newer copy on a relay that hung, or on a write
+ * relay outside the read set, can still win. The 2026-11-29 review of the spec,
+ * finding 1; BMB does the same (`nextCreatedAt` in lib/nostr/favorites-list.ts,
+ * BMB #818).
+ *
+ * NO FAR-FUTURE GUARD. The review also says to warn and not publish when the
+ * read is far in the future; neither app does yet (it needs a visible state, and
+ * a writer that refuses leaves the member unable to favorite at all). A list
+ * dated ahead is followed one second at a time, and strfry refuses any
+ * `created_at` more than 900 s ahead (`invalid: created_at too late`), so such a
+ * write lands only on the relays that do not check.
  */
 export function nextCreatedAt(nowSec, readEvent) {
   const read = Number.isFinite(readEvent?.created_at) ? Math.floor(readEvent.created_at) : -Infinity
