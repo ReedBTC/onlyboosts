@@ -902,8 +902,10 @@ placeholder's mark, word, padding, radius and type size are all pinned to it in
 `BOOST_BANNER_URL` in `externalBoostagram.js` is a bare image URL on line one,
 which is what Nostr clients render inline, so it is the note's picture rather
 than a link in it. `functions/api/sign-boost.js` restates it as its own constant
-and accepts **two** openings and no others: the boost line, or that URL plus a
-newline plus the boost line. **The lazy version tests `/^⚡Just boosted /m` and
+and accepts the boost line, or a banner URL plus a newline plus the boost line,
+and nothing else. The banners are `BOOST_BANNERS` there: the current one and,
+since the 2026-12-05 rotation to the D5 mark, the previous nostr.build one,
+which a cached widget can still send. Each is an exact constant. **The lazy version tests `/^⚡Just boosted /m` and
 lets anything precede it**, which hands a caller a free paragraph of arbitrary
 text at the top of a note published under our identity — a far better vehicle
 for abuse than the boost line under it. The two copies must move together;

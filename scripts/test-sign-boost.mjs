@@ -18,7 +18,7 @@ import { SITE_SIGN_MAX_SATS } from '../login-widget/src/lib/siteSign.js'
 import { BOOST_BANNER_URL, DONATION_BANNER_URL, DONATION_URL } from '../login-widget/src/lib/externalBoostagram.js'
 import { buildLnurlComment } from '../login-widget/src/lib/externalBoostagram.js'
 import { GIF_URL_RE, isGifUrl, withGif, splitGif, pickedGif, sliceWholeUrls } from '../login-widget/src/lib/gif.js'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 
 let passed = 0
 // ⚠️ AWAITS. It used to call fn() bare, so an async assertion that failed became
@@ -373,6 +373,22 @@ rejects('a lookalike banner from another host', {
   ...realTemplate(),
   content: realTemplate().content.replace(BOOST_BANNER_URL, 'https://evil.example/x.png'),
 }, /not a boost note/)
+await ok('⚠️ every banner URL on this site names a file that ships', () => {
+  // The constants are compared as strings everywhere else; a renamed or deleted
+  // PNG would pass those and take the picture off every note that carries it.
+  const sources = ['login-widget/src/lib/externalBoostagram.js', 'functions/api/sign-boost.js',
+    'bots/boostbot/onlyboosts_boostbot.py', 'assets/js/nostr-text.js']
+  const re = /https:\/\/onlyboosts\.social\/(assets\/note-banner-[A-Za-z0-9._-]+)/g
+  const root = new URL('../', import.meta.url)
+  for (const src of sources) {
+    const found = [...readFileSync(new URL(src, root), 'utf8').matchAll(re)].map((m) => m[1])
+    assert.ok(found.length > 0, `${src} names no onlyboosts.social banner`)
+    for (const path of found) assert.ok(existsSync(new URL(path, root)), `${src}: ${path} does not exist`)
+  }
+  for (const url of [BOOST_BANNER_URL, DONATION_BANNER_URL]) {
+    assert.ok(existsSync(new URL(url.replace('https://onlyboosts.social/', ''), root)), url)
+  }
+})
 await ok('the banner before 2026-12-05 still validates (a cached widget sends it)', () => {
   validateBoostTemplate({
     ...realTemplate(),
