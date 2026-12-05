@@ -249,7 +249,8 @@ Four pieces hold the ids up, in four files:
 
 ### The hash follows the scroll
 
-`initHashSpy()`. An `rAF`-throttled scroll handler finds the last
+`initHashSpy()` (`assets/js/hash-spy.js`, re-exported by `detail-page.js`;
+`/charts` runs it over its sections too). An `rAF`-throttled scroll handler finds the last
 `.show-section[id]` whose top has crossed the line and `replaceState`s its id.
 **Copying the URL at any point yields a link back to that spot.**
 

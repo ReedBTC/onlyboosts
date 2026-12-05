@@ -38,9 +38,6 @@ a `--delete` mirror run does not prune them:
 ../global-boost-scan/data/shards/charts/shows-<YYYY-MM-DD>.png     the week's Shows Top 10
 ../global-boost-scan/data/shards/charts/songs-<YYYY-MM-DD>.png     the week's Songs Top 10
 ../global-boost-scan/data/shards/charts/artists-<YYYY-MM-DD>.png   the week's Artists Top 10
-../global-boost-scan/data/shards/charts/shows-weeks-at-1.png       Shows: Weeks at #1
-../global-boost-scan/data/shards/charts/songs-weeks-at-1.png       Songs: Weeks at #1
-../global-boost-scan/data/shards/charts/artists-weeks-at-1.png     Artists: Weeks at #1
 ../global-boost-scan/data/shards/charts/members-weeks-at-1.png     Members: Weeks at #1
 ../global-boost-scan/data/shards/charts/index.json                 the manifest
 ```
@@ -63,7 +60,8 @@ is hashed instead — the `members` array of an hpw board's API response, the
 skipped. That hash travels into the manifest as `source_hash`, which is how a
 consumer tells a real re-render from a re-encode.
 
-Each cycle checks the live week, high-scores, the three Weeks at #1 boards,
+Each cycle checks the live week, high-scores, the Members Weeks at #1 board
+(Shows, Songs and Artists retired 2026-12-05),
 and the **12 most recent weeks** of every weekly kind: the collector fills in
 episode durations after the fact, and a dedupe or an exclusion re-ranks a
 past chart, so a *past* board can still move with no board code touched.

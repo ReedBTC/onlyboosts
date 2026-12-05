@@ -2,9 +2,11 @@
 //
 //   /api/og/charts/shows-<YYYY-MM-DD>.png      that week's Shows Top 10
 //   /api/og/charts/artists-<YYYY-MM-DD>.png    that week's Artists Top 10
-//   /api/og/charts/shows-weeks-at-1.png        Shows: Weeks at #1
-//   /api/og/charts/artists-weeks-at-1.png      Artists: Weeks at #1
+//   /api/og/charts/songs-<YYYY-MM-DD>.png      that week's Songs Top 10
 //   /api/og/charts/members-weeks-at-1.png      Members: Weeks at #1
+//
+// The Shows, Artists and Songs Weeks at #1 images were retired on 2026-12-05
+// with their boards; their names are 404s here.
 //
 // The same arrangement as /api/og/hpw/<name>.png, and it shares that route's
 // fetch: a Chromium screenshot of the matching /charts/…/card frame, taken on
@@ -20,8 +22,8 @@ import { bannerResponse } from "../../../_shared/og-image.js";
 import { fetchCard } from "../hpw/[name].js";
 
 export const UPSTREAM_BASE = "https://relay.mynostr.app/onlyboosts/charts/";
-// The five shapes the collector writes. Literal kinds, never a wildcard.
-export const NAME_RE = /^((shows|artists|songs)-(\d{4}-\d{2}-\d{2})|(shows|artists|songs|members)-weeks-at-1)\.png$/;
+// The shapes the collector writes. Literal kinds, never a wildcard.
+export const NAME_RE = /^((shows|artists|songs)-(\d{4}-\d{2}-\d{2})|(members)-weeks-at-1)\.png$/;
 
 export async function onRequestGet({ request, env, params }) {
   let name = params.name;

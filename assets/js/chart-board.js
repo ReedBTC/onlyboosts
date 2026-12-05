@@ -32,18 +32,19 @@
 // THE RAW FIGURES CAME BACK ON /charts ALONE, UNDER THE TRIPLET (Reed's ask,
 // 2026-11-29): `figures: true` adds one small line, sats / boosts /
 // boosters behind the rails' three icons, rounded (`tightFigure`) with the
-// exact count in the tooltip. Only charts-block.js passes it; the share
-// cards and /charts/<year> rows are unchanged, and the #40HPW boards are
-// hpw-board.js's and carry none.
+// exact count in the tooltip. charts-block.js and the share cards pass it
+// (the cards since 2026-12-05: a card is the page's board); /charts/<year>
+// rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
+// none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v349';
-import { httpsUrl } from './cover-art.js?v=ob-v349';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v349';
-import { boosterPageHref } from './booster-link.js?v=ob-v349';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v349';
-import { weekDateString } from './pacific-week.js?v=ob-v349';
-import { initials } from './hpw-board.js?v=ob-v349';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v349';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v358';
+import { httpsUrl } from './cover-art.js?v=ob-v358';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v358';
+import { boosterPageHref } from './booster-link.js?v=ob-v358';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v358';
+import { weekDateString } from './pacific-week.js?v=ob-v358';
+import { initials } from './hpw-board.js?v=ob-v358';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v358';
 
 const esc = htmlEscape;
 
@@ -139,9 +140,10 @@ function who(kind, r, subline, extra = "") {
  * show on the weekly Podcasts board, the one episode with the most boosters
  * that week (then sats, then boosts: the chart's own tiebreak order), from
  * `top_ep_guid` / `top_ep_title` on the row (week-charts.js). A show boosted
- * only at the show level has none, and the line is simply absent. The card
- * frames leave it off (`card`): their rows are measured to the pixel against
- * the 720x900 frame, and a second sub-line costs the tenth show. */
+ * only at the show level has none, and the line is simply absent. It
+ * replaces the host credit rather than adding a line, so the share card,
+ * whose rows are measured to the pixel against the 720x900 frame, carries it
+ * too (2026-12-05). */
 function droveHtml(r, label = "Top Episode") {
   const title = (r.top_ep_title || "").trim();
   if (!r.top_ep_guid || !title) return "";
@@ -168,18 +170,73 @@ function figuresHtml(r) {
   }).join("") + `</span>`;
 }
 
+/* ⚠️ THE HISTORY COLUMNS (Reed's ask, 2026-12-03, on branch
+ * billboard-columns; peak dropped and "last week" made "last on chart" on
+ * 2026-12-05, his reading: the column is the row's history, not last week).
+ * Two columns from the row's `last_rank` / `last_ago` / `wks` / `debut`
+ * (week-charts.js#chartHistory, through the week shown):
+ *
+ *   last on chart    where and when it was last on the chart before this
+ *                    week: "#8" over "last week", "#4" over "3 weeks ago",
+ *                    or "New" over "this week" on its first week ever
+ *   weeks on chart   how many weeks it has been on the chart, this one included
+ *
+ * On a wide board they are columns under the head's labels, the big figure
+ * over its caption as the rank triplet sits over the figures. On a narrow
+ * board (phones) chart-board.css puts the history under the credit ("#8
+ * last week") and weeks on chart under the figures ("15 wks on chart",
+ * `data-u` supplying the unit, Billboard's own abbreviation, short enough
+ * for a 360px phone). At every width the position carries the chart apps'
+ * movement arrow when the row was on last week's chart (moveHtml). A row the history did not reach prints dashes
+ * rather than guessing. */
+function billboardHtml(r) {
+  const wks = Number(r.wks);
+  const has = Number.isFinite(wks) && wks > 0;
+  const cell = (cls, inner, title, attrs = "") =>
+    `<span class="cb-bb-c ${cls}" title="${esc(title)}"${attrs}>${inner}</span>`;
+  const two = (big, small) =>
+    `<span class="cb-bb-big">${esc(big)}</span> <span class="cb-bb-small">${esc(small)}</span>`;
+  let last;
+  if (has && r.debut) {
+    last = cell("cb-bb-last cb-bb-new", two("New", "this week"), "New this week: its first week on the chart");
+  } else if (has && r.last_rank != null && Number(r.last_ago) >= 1) {
+    const ago = Number(r.last_ago);
+    const when = ago === 1 ? "last week" : `${ago} weeks ago`;
+    last = cell("cb-bb-last", two(`#${r.last_rank}`, when), `Last on the chart ${when}, at #${r.last_rank}`);
+  } else {
+    last = cell("cb-bb-last", "–", "Last on the chart");
+  }
+  const weeks = has
+    ? cell(`cb-bb-wks${r.debut ? " cb-bb-wks--first" : ""}`, esc(String(wks)), "Weeks on the chart",
+        ` data-u="${wks === 1 ? "wk" : "wks"} on chart"`)
+    : cell("cb-bb-wks", "–", "Weeks on the chart");
+  return `<span class="cb-bb">${last}${weeks}</span>`;
+}
+
+/* The movement arrow under the position, against last week's place; only
+ * for a row that was on last week's chart. Every width since 2026-12-05
+ * (Reed); up is green, down red, unchanged muted (chart-board.css). */
+function moveHtml(r) {
+  if (!(Number(r.wks) > 0) || r.debut || r.last_rank == null || Number(r.last_ago) !== 1) return "";
+  const m = (cls, text, title) => `<span class="cb-move ${cls}" title="${esc(title)}">${esc(text)}</span>`;
+  const d = Number(r.last_rank) - Number(r.rank);
+  if (d > 0) return m("cb-move--up", `▲${d}`, `Up ${d} from #${r.last_rank} last week`);
+  if (d < 0) return m("cb-move--down", `▼${-d}`, `Down ${-d} from #${r.last_rank} last week`);
+  return m("cb-move--same", "–", `Same as last week, #${r.last_rank}`);
+}
+
 /* One weekly-chart row. The position is the SERVER's rank and tie flag — a
  * tuple standing the renderer must never renumber (docs/feeds.md, the Charts
  * section) — and the triplet is the row's standing in each component, in the
  * column head's order: sats / boosts / boosters, the chart formula's own
  * (Reed's call, 2026-10-29: one order for the three figures site-wide). */
-export function weekRowHtml(kind, r, { card = false, figures = false } = {}) {
+export function weekRowHtml(kind, r, { figures = false, billboard = false } = {}) {
   /* A podcast's board row names the show and its top episode, no host credit
-   * (Reed, 2026-11-21); the card keeps the credit, its only sub-line. */
-  /* An artist's row names its top song the same way (2026-11-22),
-   * from attachTopSongs. */
-  const w = !card && kind === "shows" ? who(kind, r, "", droveHtml(r))
-    : !card && kind === "artists" ? who(kind, r, "", droveHtml(r, "Top Song"))
+   * (Reed, 2026-11-21); an artist's names its top song the same way
+   * (2026-11-22), from attachTopSongs. The share card is the page's row since
+   * 2026-12-05 (Reed: a share card should look like a screenshot). */
+  const w = kind === "shows" ? who(kind, r, "", droveHtml(r))
+    : kind === "artists" ? who(kind, r, "", droveHtml(r, "Top Song"))
     : kind === "songs" ? who(kind, r, songCreditHtml(r))
     : who(kind, r);
   /* `#2`, or `T#9` when the component place is shared — the detail tiles'
@@ -191,11 +248,13 @@ export function weekRowHtml(kind, r, { card = false, figures = false } = {}) {
   const ranks = `<span class="cb-ranks" title="Rank in sats / boosts / boosters">` +
       `${esc(c(r.r_sats, r.peers_sats))}/${esc(c(r.r_boosts, r.peers_boosts))}/${esc(c(r.r_boosters, r.peers_boosters))}` +
     `</span>`;
-  return `<li class="cb-row">` +
-    `<span class="cb-pos">${esc(rankLabel(r.rank, r.tied))}</span>` +
+  const bb = billboard;
+  return `<li class="cb-row${bb ? " cb-row--bb" : ""}">` +
+    `<span class="cb-pos">${esc(rankLabel(r.rank, r.tied))}${bb ? moveHtml(r) : ""}</span>` +
     art(r, w.glyph) +
     w.html +
-    (figures && !card ? `<span class="cb-stand">${ranks}${figuresHtml(r)}</span>` : ranks) +
+    (figures ? `<span class="cb-stand">${ranks}${figuresHtml(r)}</span>` : ranks) +
+    (bb ? billboardHtml(r) : "") +
     `</li>`;
 }
 
@@ -212,25 +271,14 @@ function lastWeek(cls, r, weekHref) {
     : `<button type="button" class="${cls} hpw-week-jump" data-hpw-goweek="${esc(date)}" title="Show the whole board for this week">${label}</button>`;
 }
 
-/* One weeks-at-#1 row. The sub-line is the most recent #1 week (see lastWeek).
- * Ranks are competitionRanks over the weeks figure, computed by the caller so
- * a board is ranked once, not per row. */
-export function onesRowHtml(kind, r, rk, { weekHref = null } = {}) {
-  const sub = lastWeek("cb-sub", r, weekHref);
-  const w = who(kind, r, sub);
-  return `<li class="cb-row">` +
-    `<span class="cb-pos">${esc(rankLabel(rk.rank, rk.tied))}</span>` +
-    art(r, w.glyph) +
-    w.html +
-    `<span class="cb-fig">${esc(fmt(r.weeks))}<span class="cb-unit"> wk${Number(r.weeks) === 1 ? "" : "s"}</span></span>` +
-    `</li>`;
-}
+/* onesRowHtml, the content boards' Weeks at #1 row, was retired with those
+ * boards on 2026-12-05 (Reed: weeks on chart says more); git has it. */
 
 /* `title` is escaped text; `titleHtml` is markup and overrides it — only the
  * tab's weekly board passes the second, and only because its title IS the
  * week picker (hpw-board.js's rule). `card` marks the list for the
  * collector's clip guard (`data-card-list`); only a card frame passes it. */
-export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead = false, card = false, colheadLabel = "sats/boosts/boosters", list = "cb-list" }) {
+export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead = false, card = false, colheadLabel = "sats/boosts/boosters", list = "cb-list", billboard = false }) {
   const body = rows.length
     ? `<ol class="${esc(list)}"${card ? " data-card-list" : ""}>${rows.join("")}</ol>`
     : `<p class="cb-empty">${esc(empty)}</p>`;
@@ -238,10 +286,17 @@ export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead =
    * without it); the ⓘ is the feed note's own explainer link, same target,
    * same new-tab call — a reader mid-browse gets the formula beside the
    * board, not over it. */
-  const head = `<div class="cb-colhead">rank in ${esc(colheadLabel)} ` +
-    `<a class="cb-colhead-info" href="/about#charts" target="_blank" rel="noopener"` +
-    ` title="How the OnlyBoosts Charts work" aria-label="How the OnlyBoosts Charts work">ⓘ</a></div>`;
-  return `<section class="cb-board"${board ? ` data-cb-board="${esc(board)}"` : ""}>` +
+  const info = `<a class="cb-colhead-info" href="/about#charts" target="_blank" rel="noopener"` +
+    ` title="How the OnlyBoosts Charts work" aria-label="How the OnlyBoosts Charts work">ⓘ</a>`;
+  /* With the history columns the head is a row of its own: the triplet's
+   * label ends over the triplet, and the two labels sit over their columns
+   * (the cells' own classes and widths, so they line up by construction). */
+  const head = billboard
+    ? `<div class="cb-colhead cb-colhead--bb"><span class="cb-colhead-ranks">rank in ${esc(colheadLabel)} ${info}</span>` +
+      `<span class="cb-bb cb-bb-head" aria-hidden="true"><span class="cb-bb-c cb-bb-last">last on chart</span>` +
+      `<span class="cb-bb-c cb-bb-wks">weeks on chart</span></span></div>`
+    : `<div class="cb-colhead">rank in ${esc(colheadLabel)} ${info}</div>`;
+  return `<section class="cb-board${billboard ? " cb-board--bb" : ""}"${board ? ` data-cb-board="${esc(board)}"` : ""}>` +
     `<h3 class="cb-head">${titleHtml || esc(title)}<small>${esc(sub)}</small></h3>` +
     (colhead && rows.length ? head : "") +
     body +
@@ -338,9 +393,9 @@ export function memberFaceName(m) {
 export const COPY = {
   eyebrow: "OnlyBoosts Charts",
   sections: {
-    shows: { heading: "Shows", onesSub: "Most weeks finishing #1 on the weekly Shows chart. Completed weeks only." },
-    artists: { heading: "Artists", onesSub: "Most weeks finishing #1 on the weekly Artists chart. Completed weeks only." },
-    songs: { heading: "Songs", onesSub: "Most weeks finishing #1 on the weekly Songs chart. Completed weeks only." },
+    shows: { heading: "Podcasts" },
+    artists: { heading: "Artists" },
+    songs: { heading: "Songs" },
     members: { heading: "Members", onesSub: "Most weeks finishing #1 on the weekly 40 HPW board. Completed weeks only." },
   },
   emptyLive: "No Nostr boosts yet this week.",

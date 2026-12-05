@@ -132,7 +132,8 @@ check('both site toasts carry the link on an error, and stay up longer for it', 
 })
 check('the inline failures offer it: rails, the weekly and #40HPW boards, the drawers, the feeds', () => {
   assert.ok(read('assets/js/discover.js').includes("reportButtonHtml(`Rail ${key} could not load"))
-  assert.equal((read('assets/js/charts-block.js').match(/reportButtonHtml\(/g) || []).length, 3)
+  // Two since Weeks at #1 came off /charts (2026-12-03): the week, the boards.
+  assert.equal((read('assets/js/charts-block.js').match(/reportButtonHtml\(/g) || []).length, 2)
   assert.equal((read('assets/js/members-board.js').match(/reportButtonHtml\(/g) || []).length, 3)
   for (const f of ['show-card-actions', 'publisher-card-actions', 'episode-card-actions']) assert.ok(read(`assets/js/${f}.js`).includes('reportButton('), f)
   for (const f of ['artists-feed', 'boosts-feed', 'feeds-podcasts', 'feeds', 'shows-feed'])

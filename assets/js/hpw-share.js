@@ -1,4 +1,5 @@
-/* The board share control: one button, one modal, one kind-1 note.
+/* The board share control: one button, one modal, one kind-1 note (and, on
+ * the /charts sections since 2026-12-05, a second button for the link).
  *
  * A VERB, attached after a board is painted: on the Members tab
  * (members-board.js mounts one per board), on /hpw/<week> (hpw-page.js) and,
@@ -48,18 +49,25 @@
  * while a week's card is not rendered yet (X-OB-Image: fallback); that is
  * refused with a note rather than uploaded as "the board".
  */
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v349'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v349'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v349'
+import { showToast, copyText } from '/assets/js/copy-npub.js?v=ob-v358'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v358'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v358'
 
 const SITE = 'https://onlyboosts.social'
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v349'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v358'
 /* The box-with-arrow share glyph (the iOS / most-websites one), inline so it
  * scales with the button and takes currentColor in either theme. Reed's call,
  * 2026-08-29: the icon rather than the word. */
 const SHARE_ICON =
   '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>'
+
+/* The three-circles share glyph (Android's, and most share sheets'), for the
+ * link button beside the picture button (Reed, 2026-12-05). */
+const LINK_ICON =
+  '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+  '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>' +
+  '<path d="M8.6 13.5l6.8 4"/><path d="M15.4 6.5l-6.8 4"/></svg>'
 
 // ── the pure parts, exported for scripts/test-hpw-cards.mjs ─────────────────
 
@@ -108,17 +116,51 @@ export function buildShareTags({ link, imageUrl, sha256, title, tag = '40hpw', a
  * The rest are the chart boards' overrides, each defaulting to the 40 HPW
  * board's own value: `image` (a same-origin /api/og/… path), `link` (the
  * absolute URL the note carries), `alt` (the imeta alt), `tag` (the t tag),
- * `filename` (the download's name) and `placeholder` (the textarea's). */
-export function mountShare(boardEl, { key, title, isLive = false, image = null, link = null, alt = null, tag = '40hpw', filename = null, placeholder = null }) {
+ * `filename` (the download's name) and `placeholder` (the textarea's).
+ *
+ * `pageLink` ({ url, title }) adds a second button beside the picture one
+ * that shares only the board's address (Reed, 2026-12-05: the #section
+ * links were too hard to get at, and the picture button is for the
+ * picture). Only the /charts sections pass it. */
+export function mountShare(boardEl, { key, title, isLive = false, image = null, link = null, alt = null, tag = '40hpw', filename = null, placeholder = null, pageLink = null }) {
   if (!boardEl) return
   boardEl.querySelector(':scope > .hpw-share')?.remove()
   const host = document.createElement('div')
-  host.className = 'hpw-share'
+  host.className = pageLink ? 'hpw-share hpw-share--two' : 'hpw-share'
+  // Beside a link button the picture button says which share it is.
+  const pictureLabel = pageLink ? 'Share a picture of this chart on Nostr' : 'Share on Nostr'
   host.innerHTML =
-    `<button type="button" class="pcast-sort-btn hpw-share-btn" aria-label="Share on Nostr" title="Share on Nostr">${SHARE_ICON}</button>`
+    (pageLink ? `<button type="button" class="pcast-sort-btn hpw-share-btn" data-share-link aria-label="Share a link to this chart" title="Share a link to this chart">${LINK_ICON}</button>` : '') +
+    `<button type="button" class="pcast-sort-btn hpw-share-btn" data-share-picture aria-label="${pictureLabel}" title="${pictureLabel}">${SHARE_ICON}</button>`
   boardEl.appendChild(host)
-  host.querySelector('button').addEventListener('click', () =>
+  host.querySelector('[data-share-picture]').addEventListener('click', () =>
     openShareModal({ key, title, isLive, image, link, alt, tag, filename, placeholder }))
+  if (pageLink) host.querySelector('[data-share-link]').addEventListener('click', () => shareChartLink(pageLink))
+}
+
+/* The link button's press: the phone's own share sheet where there is one
+ * and the reader is on a touch screen (Messages, Signal, a Nostr app), the
+ * clipboard everywhere else, where a desktop share dialog is a detour. The
+ * toast names the link either way it lands, so a failed copy still hands the
+ * reader something to copy by hand. A dismissed share sheet is the reader's
+ * answer, not a failure. */
+export async function shareChartLink({ url, title }) {
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  if (touch && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, url })
+      return 'shared'
+    } catch (err) {
+      if (err && err.name === 'AbortError') return 'dismissed'
+    }
+  }
+  const bare = url.replace(/^https?:\/\//, '')
+  if (await copyText(url)) {
+    showToast(`Link copied: ${bare}`)
+    return 'copied'
+  }
+  showToast(`Copy this link: ${bare}`)
+  return 'shown'
 }
 
 // ── the modal ───────────────────────────────────────────────────────────────

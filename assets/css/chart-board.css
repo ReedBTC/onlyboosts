@@ -1,6 +1,6 @@
-/* The OnlyBoosts Charts boards: a weekly Top 10 beside its Weeks at #1
-   companion, on the Shows and Artists feeds of the homepage (charts-block.js)
-   and in the share cards (/charts/<key>/card/<kind>). Markup comes from
+/* The OnlyBoosts Charts boards: each week's Top 10 on /charts
+   (charts-block.js) and in the share cards (/charts/<key>/card/<kind>); the
+   Weeks at #1 companions of the content boards were retired on 2026-12-05. Markup comes from
    assets/js/chart-board.js, two-sided. The /charts page these were written
    for was torn down on 2026-09-04.
 
@@ -94,21 +94,8 @@ a.cb-name:hover { color: var(--accent-d); text-decoration: underline; }
   font-size: 0.68rem; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* On Weeks at #1 the sub-line is the most recent #1 week — a LINK to that
-   week's page on /charts, a jump BUTTON on the homepage (the picker's own
-   `data-hpw-goweek`, since 2026-09-03) — dressed the same way either way: the
-   Proof of #40HPW board's discovery idiom. The button carries `.cb-sub` and
-   hpw-board.css's `.hpw-week-jump` reset; this only keeps the sub-line's
-   size and ellipsis on it, which that reset's `font-size` would otherwise
-   override. */
-.cb-week-jump {
-  align-self: flex-start; max-width: 100%;
-  text-decoration: underline; text-decoration-style: dotted;
-  text-decoration-color: var(--border); text-underline-offset: 2px;
-}
-button.cb-sub.hpw-week-jump { font-size: 0.68rem; color: var(--muted); }
-.cb-week-jump:hover { color: var(--accent-d); text-decoration-color: currentColor; }
-.cb-week-jump:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+/* The content boards' Weeks at #1 sub-line rules (.cb-week-jump) went with
+   those boards on 2026-12-05; the members' board wears hpw-board.css's. */
 /* The Podcasts board's "Top episode:" line (2026-11-21): the sub-line's size
    and ellipsis, the title a quiet link. */
 .cb-drove a { color: inherit; text-decoration: none; }
@@ -140,4 +127,86 @@ button.cb-sub.hpw-week-jump { font-size: 0.68rem; color: var(--muted); }
 .cb-sr {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ── the history columns (the billboard-columns branch, 2026-12-03) ──
+   last on chart / weeks on chart, at the row's right edge, under the column
+   head's labels: chart-board.js#billboardHtml. Peak came off and "last
+   week" became "last on chart" on 2026-12-05 (Reed: the column is the row's
+   history). They need the board's whole width, so on /charts the week's
+   board stands alone (charts-block.js adds .cb-boards--stacked).
+
+   A board narrower than 36rem (phones) has no room for the columns. There
+   each row is three lines on both sides: on the left the title, the credit
+   and the history ("#8 last week"); on the right the rank triplet, the
+   figures and "15 wks on chart" (on one line at the end of the left side
+   it truncated on a 390px phone). The position carries the movement arrow
+   (▲6, ▼2, –) for a row that was on last week's chart. The container is the
+   board, not the viewport. */
+.hpw-boards.cb-boards--stacked { grid-template-columns: minmax(0, 1fr); }
+.cb-board--bb { container-type: inline-size; }
+
+.cb-bb { flex: none; display: flex; align-items: center; }
+.cb-bb-c {
+  width: 3.6rem; text-align: center;
+  font-size: 0.84rem; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+/* The big figure over its caption: the rank triplet's own pairing. */
+.cb-bb-last { width: 4.8rem; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+.cb-bb-small { font-size: 0.62rem; color: var(--muted); white-space: nowrap; }
+.cb-bb-new .cb-bb-big { color: var(--accent-d); font-weight: 700; font-size: 0.78rem; }
+/* The movement arrow under the position, against last week's place, at
+   every width (Reed, 2026-12-05: desktop too, and red and green, the chart
+   apps' own colours; --ok and --danger are theme.css's, both themes). */
+.cb-row--bb .cb-pos {
+  display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15;
+}
+.cb-move {
+  display: block; font-size: 0.56rem; font-weight: 700; color: var(--muted);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.cb-move--up { color: var(--ok); }
+.cb-move--down { color: var(--danger); }
+.cb-move--same { font-weight: 400; }
+
+/* The head: the triplet's label ends over the triplet, the two labels sit
+   over their columns at the cells' own width. */
+.cb-colhead--bb {
+  display: flex; justify-content: flex-end; align-items: flex-end; gap: 0.55rem;
+}
+/* Lowercase, the triplet label's own voice beside it. */
+.cb-bb-head .cb-bb-c { font-size: 0.62rem; color: var(--muted); line-height: 1.15; }
+
+@container (max-width: 36rem) {
+  .cb-bb-head { display: none; }
+  .cb-row--bb {
+    display: grid;
+    grid-template-columns: 1.7rem 26px minmax(0, 1fr) auto;
+    column-gap: 0.55rem; row-gap: 0;
+    align-items: center;
+  }
+  .cb-row--bb .cb-pos,
+  .cb-row--bb .cb-art { grid-row: 1 / span 2; }
+  .cb-row--bb .cb-who { grid-column: 3; grid-row: 1; align-self: end; }
+  .cb-row--bb .cb-stand { grid-column: 4; grid-row: 1; align-self: end; }
+  .cb-row--bb .cb-bb { display: contents; }
+
+
+  /* The history under the credit, weeks on chart under the figures, both
+     at the sub-line's size: the figures in ink, the words muted. A first
+     week reads "New this week" and says nothing on the right. */
+  .cb-row--bb .cb-bb-c {
+    display: block; width: auto; min-width: 0; grid-row: 2; align-self: start;
+    font-size: 0.68rem; color: var(--muted); line-height: 1.2;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .cb-row--bb .cb-bb-last { grid-column: 3; text-align: left; }
+  .cb-row--bb .cb-bb-wks { grid-column: 4; text-align: right; }
+  .cb-row--bb .cb-bb-big,
+  .cb-row--bb .cb-bb-wks { color: var(--ink); font-weight: 600; }
+  .cb-row--bb .cb-bb-new .cb-bb-big { color: var(--accent-d); font-size: inherit; }
+  .cb-row--bb .cb-bb-small { font-size: inherit; }
+  .cb-row--bb .cb-bb-wks--first { display: none; }
+  .cb-row--bb .cb-bb-wks[data-u]::after { color: var(--muted); font-weight: 400; content: "\00a0" attr(data-u); }
 }

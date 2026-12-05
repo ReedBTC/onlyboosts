@@ -81,20 +81,20 @@
 
   <!-- Shared note / card styles (.note-card, .embed-note) — the boosts
        feeds render through the same kind-1 card as boosts-thread.js. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v349" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v358" />
   <!-- Action bar, toast, and zap-modal styles for the cards' reply /
        like / repost / zap buttons (renderer reuses boost-actions.js). -->
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v349" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v358" />
   <!-- The episode card and its drawer, extracted from the inline block below
        when /episode/<guid> pages needed the same cards. See the file header. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v349" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v349" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v358" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v358" />
   <!-- The 40 HPW boards on the Members tab; shared with the /hpw/<week> pages. -->
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v349" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v358" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. Must stay last
        among the stylesheets so the inline block below still wins. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v349" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v358" />
 
   <style>
     :root {
@@ -905,12 +905,12 @@
       .pcast-details { margin-left: 2.1rem; padding-left: 0.7rem; }
     }
   </style>
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v349" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v349" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v358" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v358" />
   <!-- The chart boards on the Shows and Artists feeds (charts-block.js) wear
        the Charts page's .cb-* grammar; hpw-board.css above dresses their
        week picker and the members' Weeks at #1 rows. -->
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v349" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v358" />
 </head>
 <body data-page="podcasts" data-view="shows" data-active-feed="shows-global">
 
@@ -1289,13 +1289,13 @@
     </header>
     <header class="page-head" data-page-head="charts" hidden>
       <h1>Weekly Charts</h1>
-      <p class="page-head-sub">Each week&rsquo;s Top 10, who has held #1 the longest, and the #40HPW Challenge; every past week is a click back. <a class="nav-2026 page-head-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a></p>
+      <p class="page-head-sub">Each week&rsquo;s Top 10 songs, podcasts and artists, and the #40HPW Challenge; every past week is a click back. <a class="nav-2026 page-head-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a></p>
       <!-- ⚠️ JUMP LINKS, NOT TABS (2026-11-22): the four boards are one page,
            each at a #section that is its shareable address. No data-view, so
            the controller's tab rewrite leaves them alone. -->
       <nav class="page-tabs charts-jump" aria-label="Weekly charts">
-        <a href="#podcasts">Podcasts</a>
         <a href="#songs">Songs</a>
+        <a href="#podcasts">Podcasts</a>
         <a href="#artists">Artists</a>
         <a href="#hpw">#40HPW</a>
       </nav>
@@ -1314,20 +1314,21 @@
          ⚠️ NO SUB-LINE UNDER THE BOARD HEADINGS. Reed, 2026-09-03: the charts
          speak for themselves; the formula's ⓘ is on the board's column head. -->
     <div class="charts-page" data-charts-page>
-      <section class="mb-section charts-block" id="podcasts" data-charts-block="shows" aria-label="OnlyBoosts Weekly Podcast Chart">
-      <div class="mb-section-head">
-        <h2>OnlyBoosts Weekly Podcast Chart</h2>
-        <a class="mb-full" href="/podcasts/shows">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
-      </div>
-      <div class="hpw-boards" data-charts-boards></div>
-    </section>
-
-      <!-- Songs lead the Music view (2026-11-21, Reed's call: the OnlyBoosts
-           podcast counts down the week's Top 10 songs), Artists under them. -->
+      <!-- ⚠️ SONGS LEAD THE PAGE (Reed, 2026-12-05): the OnlyBoosts podcast
+           counts down the week's Top 10 songs, so that is the chart most
+           readers come for. Podcasts, Artists and #40HPW follow. -->
       <section class="mb-section charts-block" id="songs" data-charts-block="songs" aria-label="OnlyBoosts Weekly Song Chart">
       <div class="mb-section-head">
         <h2>OnlyBoosts Weekly Song Chart</h2>
         <a class="mb-full" href="/music/songs">See the Full Song Charts <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="hpw-boards" data-charts-boards></div>
+    </section>
+
+      <section class="mb-section charts-block" id="podcasts" data-charts-block="shows" aria-label="OnlyBoosts Weekly Podcast Chart">
+      <div class="mb-section-head">
+        <h2>OnlyBoosts Weekly Podcast Chart</h2>
+        <a class="mb-full" href="/podcasts/shows">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
       </div>
       <div class="hpw-boards" data-charts-boards></div>
     </section>
@@ -2225,17 +2226,17 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v349"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v358"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v349" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v358" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v349" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v358" defer></script>
 
 <!-- Feed hydration — lazily loads the active feed on first view. -->
-<script type="module" src="/assets/js/feeds.js?v=ob-v349"></script>
-<script src="/assets/js/nav.js?v=ob-v349" defer></script>
+<script type="module" src="/assets/js/feeds.js?v=ob-v358"></script>
+<script src="/assets/js/nav.js?v=ob-v358" defer></script>
 
 </body>
 </html>

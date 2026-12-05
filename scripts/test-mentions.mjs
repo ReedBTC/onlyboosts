@@ -291,7 +291,7 @@ console.log('\nthe share modal’s tags:')
 /* hpw-share.js is browser-only; its three absolute imports become stubs, the
  * same trick test-hpw-cards.mjs uses. */
 const shareSrc = readFileSync(join(ROOT, 'assets/js/hpw-share.js'), 'utf8')
-  .replace(/from '\/assets\/js\/copy-npub\.js\?v=[^']+'/, "from 'data:text/javascript,export const showToast = () => {}'")
+  .replace(/from '\/assets\/js\/copy-npub\.js\?v=[^']+'/, "from 'data:text/javascript,export const showToast = () => {}; export const copyText = async () => true'")
   .replace(/from '\/assets\/js\/follow-set\.js\?v=[^']+'/, "from 'data:text/javascript,export const getSessionPubkey = () => null'")
   .replace(/from '\/assets\/js\/mention-picker\.js\?v=[^']+'/, "from 'data:text/javascript,export const attachMentionPicker = () => null'")
 const shareDir = mkdtempSync(join(tmpdir(), 'ob-mentions-'))
