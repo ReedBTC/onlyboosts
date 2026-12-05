@@ -434,6 +434,12 @@ check('the author\u2019s line breaks survive', () => {
   assert.equal((out.match(/\n/g) || []).length, 2, 'newlines were collapsed')
 })
 
+check('the banner since 2026-12-05 comes off too', () => {
+  const out = renderMessage(NOTE.replace('https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png',
+    'https://onlyboosts.social/assets/note-banner-boost-2026-12.png'), new Map())
+  assert.equal(out, 'still testing\non a second line\nand a third')
+})
+
 // ⚠️ REVERSED 2026-11-07, Reed's ask: a shared GIF shows as the GIF, in a
 // bounded box (`a.msg-media` in theme.css). It was a link from 2026-08-21.
 const GIF_NOTE = [

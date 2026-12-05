@@ -72,9 +72,17 @@ import { finalizeEvent, getPublicKey, nip19 } from '../_shared/nostr-sign.js'
 // the widget source, so **the two must be changed together**;
 // `scripts/test-sign-boost.mjs` feeds this validator from the shipped builder
 // and asserts they agree, so a drift fails there rather than in production.
-const BOOST_BANNER_URL = 'https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png'
+const BOOST_BANNER_URL = 'https://onlyboosts.social/assets/note-banner-boost-2026-12.png'
+// The banner before 2026-12-05 (the old mark). A visitor's cached widget can
+// still emit it, so it stays an allowed opening; it is a constant, so it opens
+// no more room than the current one does.
+const LEGACY_BOOST_BANNER_URL = 'https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png'
 const CONTENT_PREFIX = '⚡Just boosted '
-const ALLOWED_OPENINGS = [CONTENT_PREFIX, `${BOOST_BANNER_URL}\n${CONTENT_PREFIX}`]
+const ALLOWED_OPENINGS = [
+  CONTENT_PREFIX,
+  `${BOOST_BANNER_URL}\n${CONTENT_PREFIX}`,
+  `${LEGACY_BOOST_BANNER_URL}\n${CONTENT_PREFIX}`,
+]
 const MAX_CONTENT = 2000
 
 // ── The donation shape ───────────────────────────────────────────────────────
@@ -89,7 +97,10 @@ const MAX_CONTENT = 2000
 //
 // ⚠️ RESTATED FROM `DONATION_BANNER_URL` THERE, same rule as the boost banner:
 // change both in one commit, and `scripts/test-sign-boost.mjs` fails on drift.
-const DONATION_BANNER_URL = 'https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png'
+const DONATION_BANNER_URL = 'https://onlyboosts.social/assets/note-banner-donation-2026-12.png'
+// The donation banner before 2026-12-05, accepted for the same cached-widget
+// reason as `LEGACY_BOOST_BANNER_URL`.
+const DONATION_BANNERS = [DONATION_BANNER_URL, 'https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png']
 
 // ⚠️ THE WHOLE LINE, NOT A PREFIX, AND THAT IS DELIBERATE. The boost family can
 // afford a prefix test because its figure rides an `amount` tag this validator
@@ -377,7 +388,7 @@ export function validateDonationTemplate(body) {
   // did; a donation note has no such history, so there is nothing to be
   // backward-compatible with and no reason to accept a second opening.
   const lines = body.content.split('\n')
-  if (lines[0] !== DONATION_BANNER_URL) throw new Error('not a donation note')
+  if (!DONATION_BANNERS.includes(lines[0])) throw new Error('not a donation note')
   const m = DONATION_LINE_RE.exec(lines[1] || '')
   if (!m) throw new Error('not a donation note')
 
@@ -433,7 +444,7 @@ export function validateDonationTemplate(body) {
  */
 export function validateTemplate(body, opts = {}) {
   const content = body && typeof body.content === 'string' ? body.content : ''
-  return content.startsWith(DONATION_BANNER_URL)
+  return DONATION_BANNERS.some((b) => content.startsWith(b))
     ? validateDonationTemplate(body)
     : validateBoostTemplate(body, opts)
 }

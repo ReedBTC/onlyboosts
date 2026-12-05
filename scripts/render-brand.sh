@@ -32,6 +32,22 @@ shot $B/onlyboosts_bot_pfp_d5.svg  1024 1024 $B/nostr_pfp_boostbot.png
 shot $B/banner.html 1800 600 assets/onlyboosts_banner_clear.png
 sed 's/--ground:transparent/--ground:#ffffff/' $B/banner.html > "$TMP/white.html"; cp "$TMP/white.html" "$B/.banner_white.html"
 shot $B/.banner_white.html 1800 600 assets/onlyboosts_banner.png; rm -f "$B/.banner_white.html"
+# The banners boost and donation notes open with (BOOST_BANNER_URL, DONATION_BANNER_URL), rendered
+# in place. ⚠️ A NOTE CARRIES THE URL FOREVER: a changed banner gets a new filename, never this one.
+fc-list | grep -q "URBAN SPRAY" || { echo "the note banners need the font URBAN SPRAY in ~/.local/share/fonts" >&2; exit 1; }
+banner() { # out  query
+  "$CHROME" --headless --no-sandbox --disable-gpu --hide-scrollbars --force-device-scale-factor=1 \
+    --default-background-color=00000000 --window-size=2100,420 --virtual-time-budget=2000 --screenshot="$1" \
+    "file://$PWD/$B/note_banner.html$2" >/dev/null 2>&1
+  echo "$1"
+}
+banner assets/note-banner-boost-2026-12.png    ""
+banner assets/note-banner-donation-2026-12.png "?donation"
+# Chromium writes them at ~330 KB; every client loads one per note, so they go through
+# libimagequant (256 colours, dithered: ~125 KB, no banding). Pillow's own quantizer bands
+# the gradient. Not on this box; a throwaway venv:
+#   python3 -m venv /tmp/iq && /tmp/iq/bin/pip install imagequant pillow && /tmp/iq/bin/python -c "import imagequant, sys; from PIL import Image
+#   [imagequant.quantize_pil_image(Image.open(f).convert('RGBA'), dithering_level=1.0, max_colors=256).save(f, optimize=True) for f in sys.argv[1:]]" assets/note-banner-*.png
 # The link-preview cards (assets/brand/og_card.html), 1200x630, rendered in place: the
 # template loads ../fonts/outfit.woff2 and the mark beside it. The generic card is every
 # page's og:image and the fallback of the image routes; a page card adds ?t=<title>&s=<sub>.

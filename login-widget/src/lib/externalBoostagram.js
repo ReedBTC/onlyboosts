@@ -68,7 +68,10 @@ const APP_NAME = 'OnlyBoosts'
  * and this index both read as "what this note is about". A second one pointing
  * at a decoration would make that ambiguous.
  */
-export const BOOST_BANNER_URL = 'https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png'
+// Since 2026-12-05 the banner carries the D5 mark and is served by the site itself
+// (assets/brand/note_banner.html renders it). ⚠️ A PUBLISHED NOTE CARRIES THIS URL
+// FOREVER: a new banner gets a new filename, never a new file at this one.
+export const BOOST_BANNER_URL = 'https://onlyboosts.social/assets/note-banner-boost-2026-12.png'
 
 /**
  * The banner a SITE DONATION note opens with.
@@ -83,7 +86,7 @@ export const BOOST_BANNER_URL = 'https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.pn
  * change it here and there in one commit, and `scripts/test-sign-boost.mjs`
  * fails if the two drift.
  */
-export const DONATION_BANNER_URL = 'https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png'
+export const DONATION_BANNER_URL = 'https://onlyboosts.social/assets/note-banner-donation-2026-12.png'
 
 /** Where a donation note points. The site itself: there is no episode. */
 export const DONATION_URL = 'https://onlyboosts.social/'

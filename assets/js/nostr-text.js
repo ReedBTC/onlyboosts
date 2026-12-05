@@ -390,8 +390,10 @@ export function isImageUrl(url) {
  * note itself is untouched; this is only how a message looks here. */
 const SHARE_CARD_PATH_RE = /\/og\/boost\.png$/i;
 const APP_BANNERS = new Set([
-  "https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png", // OnlyBoosts, a boost
-  "https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png", // OnlyBoosts, a donation
+  "https://onlyboosts.social/assets/note-banner-boost-2026-12.png", // OnlyBoosts, a boost
+  "https://onlyboosts.social/assets/note-banner-donation-2026-12.png", // OnlyBoosts, a donation
+  "https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png", // OnlyBoosts, a boost, before 2026-12-05
+  "https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png", // OnlyBoosts, a donation, before 2026-12-05
   "https://i.nostr.build/a6G5FkkfTlSyfJ7z.png",       // Local Bitcoiners' bot
 ]);
 const LISTEN_LINK_RE = new RegExp("^https?://(?:www\\.)?(?:" + [
