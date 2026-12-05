@@ -28,43 +28,46 @@
  * to be authentic to a high-score table; collapsing the repeats is exactly what
  * the rename did, once the repeats stopped being a story and became a backfill.
  */
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v355'
-import { httpsUrl } from '/assets/js/cover-art.js?v=ob-v355'
-import { htmlEscape } from '/assets/js/nostr-text.js?v=ob-v355'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v355'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v356'
+import { httpsUrl } from '/assets/js/cover-art.js?v=ob-v356'
+import { htmlEscape } from '/assets/js/nostr-text.js?v=ob-v356'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v356'
 /* ⚠️ THE SAME WALL /show AND /episode RENDER, not a copy of it. It moved out of
  * functions/_shared/detail-page.js into a two-sided module for exactly this;
  * that file re-exports every name, so both Functions were untouched. A reader
  * who screenshots the wall here and on a show page must not be able to tell
  * them apart. */
-import { renderSupporters, initShowMore, compact } from '/assets/js/supporter-wall.js?v=ob-v355'
+import { renderSupporters, initShowMore, compact } from '/assets/js/supporter-wall.js?v=ob-v356'
 /* ⚠️ EXACT BOOST COUNTS HERE, COMPACT SATS. On the wall a row is one of a
  * hundred and `1k` is plenty; here there are four rows and the count is the
  * disclosure itself — "35 boosts for listeners with no identity" is the claim
  * the section exists to make, and `1k` rounds the evidence away. */
-import { num } from '/assets/js/boost-list.js?v=ob-v355'
-import { rangeControl, sortControl } from '/assets/js/feed-controls.js?v=ob-v355'
+import { num } from '/assets/js/boost-list.js?v=ob-v356'
+import { rangeControl, sortControl } from '/assets/js/feed-controls.js?v=ob-v356'
 /* ⚠️ THE SAME WEEK RULE THE ENDPOINT CUTS ON, not a second copy of it. That
  * module is two-sided for exactly this: the picker steps and enumerates weeks
  * without a round trip per press, and a Pacific week containing a DST
  * transition is 167 or 169 hours, so a client that stepped by a flat 604800
  * would drift an hour past every March and every November while still
  * producing Mondays. */
-import { weekDateString, prevWeek, pacificWeekStart } from '/assets/js/pacific-week.js?v=ob-v355'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v355'
-import { weekLabel, boardHtml, initials, COPY } from '/assets/js/hpw-board.js?v=ob-v355'
+import { weekDateString, prevWeek, pacificWeekStart } from '/assets/js/pacific-week.js?v=ob-v356'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v356'
+import { weekLabel, boardHtml, initials, COPY } from '/assets/js/hpw-board.js?v=ob-v356'
 /* The picker's markup and delegate moved to week-picker.js on 2026-09-03, when
  * the chart boards on the Shows and Artists feeds needed the same stepper;
  * flipHtml is the same shape over the two stacked all-time boards. */
-import { pickerHtml, flipHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v355'
+import { pickerHtml, flipHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v356'
 /* The members' Weeks at #1 board — the Charts page's own, two-sided since the
  * same day, stacked behind Proof of #40HPW here. */
-import { memberOnesBoardHtml } from '/assets/js/chart-board.js?v=ob-v355'
+import { memberOnesBoardHtml } from '/assets/js/chart-board.js?v=ob-v356'
 /* The share control: Post to Nostr, Copy link, Share image. A verb, mounted
  * onto each board after it is painted; the same module /hpw/<week> uses. */
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v355'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v356'
 
 const esc = htmlEscape
+/* The weekly board's link button: the section's address on /charts, the
+ * charts boards' own (Reed, 2026-12-05). */
+const HPW_LINK = { url: 'https://onlyboosts.social/charts#hpw', title: 'Nostr Gang #40HPW Challenge' }
 const HOURS_API = '/api/v1/members/hours'
 const MEMBERS_API = '/api/v1/members'
 const ROWS = 10
@@ -246,7 +249,7 @@ async function showWeek(root, ws, { scroll = false } = {}) {
      the week the SERVER resolved, and the loading board has no rows to share. */
   const share = () => {
     const el = root.querySelector('[data-hpw-board="week"]')
-    if (el && shownWeek) mountShare(el, { key: weekDateString(shownWeek), title: `Week of ${weekLabel(shownWeek)}`, isLive: !liveWeek || shownWeek >= liveWeek })
+    if (el && shownWeek) mountShare(el, { key: weekDateString(shownWeek), title: `Week of ${weekLabel(shownWeek)}`, isLive: !liveWeek || shownWeek >= liveWeek, pageLink: HPW_LINK })
   }
   paint(weeklyBoardHtml(ws, [], isCurrent, 'Loading the board…'))
   if (scroll) root.querySelector('[data-hpw-board="week"]')?.scrollIntoView({ block: 'nearest' })
@@ -585,7 +588,7 @@ export async function renderMembersBoards(root) {
       },
     })
     const weekEl = root.querySelector('[data-hpw-board="week"]')
-    if (weekEl && shownWeek) mountShare(weekEl, { key: weekDateString(shownWeek), title: `Week of ${weekLabel(shownWeek)}`, isLive: !liveWeek || shownWeek >= liveWeek })
+    if (weekEl && shownWeek) mountShare(weekEl, { key: weekDateString(shownWeek), title: `Week of ${weekLabel(shownWeek)}`, isLive: !liveWeek || shownWeek >= liveWeek, pageLink: HPW_LINK })
     root.dataset.hpwState = 'done'
   } catch (err) {
     console.warn('[hpw] boards failed', err)

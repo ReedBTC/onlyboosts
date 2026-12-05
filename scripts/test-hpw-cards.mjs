@@ -87,12 +87,79 @@ await check('dates are en-US in UTC', () => {
    module under test is still the shipped file. */
 console.log('\nhpw-share.js: the note, the link, the tags:')
 const shareSrc = readFileSync(join(ROOT, 'assets/js/hpw-share.js'), 'utf8')
-  .replace(/from '\/assets\/js\/copy-npub\.js\?v=[^']+'/, "from 'data:text/javascript,export const showToast = () => {}'")
+  .replace(/from '\/assets\/js\/copy-npub\.js\?v=[^']+'/, "from 'data:text/javascript,export const showToast = (m) => globalThis.__obToasts.push(m); export const copyText = async (t) => globalThis.__obCopy(t)'")
   .replace(/from '\/assets\/js\/follow-set\.js\?v=[^']+'/, "from 'data:text/javascript,export const getSessionPubkey = () => null'")
   .replace(/from '\/assets\/js\/mention-picker\.js\?v=[^']+'/, "from 'data:text/javascript,export const attachMentionPicker = () => null'")
 const shareDir = mkdtempSync(join(tmpdir(), 'hpw-share-'))
 writeFileSync(join(shareDir, 'hpw-share.mjs'), shareSrc)
+globalThis.__obToasts = []
+globalThis.__obCopy = async () => true
 const share = await import(join(shareDir, 'hpw-share.mjs'))
+
+/* The /charts link button (2026-12-05): the share sheet on a touch screen,
+ * the clipboard elsewhere, and the link in the toast whichever way it lands. */
+{
+  const realNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const realMM = globalThis.matchMedia
+  const env = ({ touch, share: shareFn, copy = true }) => {
+    globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' && touch })
+    Object.defineProperty(globalThis, 'navigator', { value: shareFn ? { share: shareFn } : {}, configurable: true, writable: true })
+    globalThis.__obToasts = []
+    globalThis.__obCopied = []
+    globalThis.__obCopy = async (t) => { globalThis.__obCopied.push(t); return copy }
+  }
+  const link = { url: 'https://onlyboosts.social/charts#songs', title: 'OnlyBoosts Weekly Song Chart' }
+  let shared = []
+  const okShare = async (d) => { shared.push(d) }
+  env({ touch: false, share: okShare })
+  const desk = await share.shareChartLink(link)
+  await check('desktop: copies the link and says so, even with a share API present', () => {
+    assert.equal(desk, 'copied')
+    assert.deepEqual(globalThis.__obCopied, [link.url])
+    assert.deepEqual(globalThis.__obToasts, ['Link copied: onlyboosts.social/charts#songs'])
+    assert.equal(shared.length, 0)
+  })
+  shared = []
+  env({ touch: true, share: okShare })
+  const phone = await share.shareChartLink(link)
+  await check('a touch screen: the share sheet with the title and the link, no copy', () => {
+    assert.equal(phone, 'shared')
+    assert.deepEqual(shared, [{ title: link.title, url: link.url }])
+    assert.equal(globalThis.__obCopied.length, 0)
+  })
+  env({ touch: true, share: async () => { const e = new Error('x'); e.name = 'AbortError'; throw e } })
+  const dismissed = await share.shareChartLink(link)
+  await check('a dismissed share sheet is an answer: no copy, no toast', () => {
+    assert.equal(dismissed, 'dismissed')
+    assert.equal(globalThis.__obCopied.length + globalThis.__obToasts.length, 0)
+  })
+  env({ touch: true, share: async () => { throw new Error('NotAllowedError') } })
+  const fellBack = await share.shareChartLink(link)
+  await check('a share sheet that fails falls back to the clipboard', () => assert.equal(fellBack, 'copied'))
+  env({ touch: false, copy: false })
+  const shown = await share.shareChartLink(link)
+  await check('a failed copy still hands over the link, in the toast', () => {
+    assert.equal(shown, 'shown')
+    assert.deepEqual(globalThis.__obToasts, ['Copy this link: onlyboosts.social/charts#songs'])
+  })
+  if (realNav) Object.defineProperty(globalThis, 'navigator', realNav); else delete globalThis.navigator
+  globalThis.matchMedia = realMM
+  await check('the /charts boards pass their section as the link button\'s address; nothing else does', () => {
+    const block = readFileSync(join(ROOT, 'assets/js/charts-block.js'), 'utf8')
+    assert.match(block, /pageLink: \{ url: `\$\{SITE\}\$\{TAB_OF\[kind\]\}`/)
+    const members = readFileSync(join(ROOT, 'assets/js/members-board.js'), 'utf8')
+    assert.match(members, /const HPW_LINK = \{ url: 'https:\/\/onlyboosts\.social\/charts#hpw'/)
+    assert.equal((members.match(/pageLink: HPW_LINK/g) || []).length, 2, 'the weekly board, both mounts')
+    assert.ok(!readFileSync(join(ROOT, 'assets/js/hpw-page.js'), 'utf8').includes('pageLink'), '/hpw/<week> keeps one button')
+  })
+  await check('/charts runs the hash spy over its four sections, after the scroll-back', () => {
+    const feeds = readFileSync(join(ROOT, 'assets/js/feeds.js'), 'utf8')
+    const at = feeds.indexOf("initHashSpy('.charts-page > section[id]')")
+    assert.ok(at > 0 && at > feeds.indexOf('if (el && !moved) el.scrollIntoView()'))
+    const det = readFileSync(join(ROOT, 'assets/js/detail-page.js'), 'utf8')
+    assert.ok(det.includes('export { initHashSpy } from "./hash-spy.js?v='), 'the detail pages still import it from detail-page.js')
+  })
+}
 await check('the live week links /charts#hpw (2026-11-22; /charts/hpw from 2026-10-21, /#members before); a past week and High Scores link their own page', () => {
   assert.equal(share.shareLink('2026-08-24', true), 'https://onlyboosts.social/charts#hpw')
   assert.equal(share.shareLink('2026-08-17', false), 'https://onlyboosts.social/hpw/2026-08-17')
@@ -120,7 +187,7 @@ await check('a chart board overrides the tag and the alt; the defaults are still
   assert.deepEqual(tags[0], ['t', 'onlyboosts'])
   assert.deepEqual(tags[2], ['imeta', 'url U', 'm image/png', 'x ab', 'alt OnlyBoosts Charts: Shows, Week of Aug 24, 2026'])
   // mountShare's option surface, so a caller passing an image or a link does not fall back to the hpw proxy
-  assert.match(shareSrc, /export function mountShare\(boardEl, \{ key, title, isLive = false, image = null, link = null, alt = null, tag = '40hpw', filename = null, placeholder = null \}\)/)
+  assert.match(shareSrc, /export function mountShare\(boardEl, \{ key, title, isLive = false, image = null, link = null, alt = null, tag = '40hpw', filename = null, placeholder = null, pageLink = null \}\)/)
   assert.match(shareSrc, /fetch\(s\.image,/)
 })
 await check('⚠️ lb:session-change is listened for on window, where the widget dispatches it', () => {

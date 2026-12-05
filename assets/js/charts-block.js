@@ -17,12 +17,12 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v355'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v355'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v355'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v355'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v355'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v355'
+import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v356'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v356'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v356'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v356'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v356'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v356'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -91,11 +91,16 @@ export async function renderChartsBlock(root, kind) {
     const el = host.querySelector(`[data-cb-board="${kind}-week"]`)
     if (!el || !shown) return
     const isLive = !live || shown >= live
-    mountShare(el, shareOpts(kind, {
-      key: `${kind}-${weekDateString(shown)}`,
-      title: `Week of ${weekLabel(shown)}`,
-      isLive,
-    }))
+    mountShare(el, {
+      ...shareOpts(kind, {
+        key: `${kind}-${weekDateString(shown)}`,
+        title: `Week of ${weekLabel(shown)}`,
+        isLive,
+      }),
+      /* The link button beside the picture (Reed, 2026-12-05): the section's
+       * own address, whatever week is on screen, since a week has none. */
+      pageLink: { url: `${SITE}${TAB_OF[kind]}`, title: root.querySelector('h2')?.textContent?.trim() || 'OnlyBoosts Charts' },
+    })
   }
 
   /* ⚠️ THE TITLE IS REPAINTED BEFORE THE FETCH, NOT AFTER IT, and the

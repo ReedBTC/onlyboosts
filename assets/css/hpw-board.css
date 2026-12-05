@@ -258,6 +258,14 @@ a.hpw-name:hover { color: var(--accent-d); text-decoration: underline; }
 }
 .hpw-share-btn:hover { color: var(--accent-d); }
 .hpw-share-btn svg { display: block; }
+/* Two buttons on the /charts boards (2026-12-05): the link button to the
+   left of the picture button, which keeps its corner. Under 30rem a second
+   button beside the first would meet the centred picker, so there they
+   stack, the picture button still on top. */
+.hpw-share--two { display: flex; gap: 0.3rem; }
+@media (max-width: 30rem) {
+  .hpw-share--two { flex-direction: column-reverse; gap: 0.25rem; }
+}
 
 /* ── The share modal ──
    The Rules dialog's chrome (below) with a body of its own: the card's
