@@ -6,8 +6,9 @@ Two families of board, one contract:
   hpw     the Nostr Gang #40HPW boards — one per week, plus Proof of #40HPW
           (the all-time board; `high-scores` is its filename, not its name)
   charts  the OnlyBoosts Charts boards (since 2026-09-03) — the week's Shows,
-          Songs and Artists Top 10 on the chart rule, and the four Weeks at #1
-          boards (shows, songs, artists, members); Songs since 2026-11-21
+          Songs and Artists Top 10 on the chart rule, and the Members Weeks at
+          #1 board; Songs since 2026-11-21. Shows, Songs and Artists Weeks at #1
+          were retired on 2026-12-05 with the billboard columns
 
 A share card is a REAL SCREENSHOT of the site's own card page, taken with
 Playwright's Chromium here, not an image drawn from the data a second time.
@@ -29,9 +30,6 @@ run prunes what is not in the local tree, and these are in it.
   bots/global-boost-scan/data/shards/charts/shows-<YYYY-MM-DD>.png    the week's Shows Top 10
   bots/global-boost-scan/data/shards/charts/songs-<YYYY-MM-DD>.png    the week's Songs Top 10
   bots/global-boost-scan/data/shards/charts/artists-<YYYY-MM-DD>.png  the week's Artists Top 10
-  bots/global-boost-scan/data/shards/charts/shows-weeks-at-1.png      Shows: Weeks at #1
-  bots/global-boost-scan/data/shards/charts/songs-weeks-at-1.png      Songs: Weeks at #1
-  bots/global-boost-scan/data/shards/charts/artists-weeks-at-1.png    Artists: Weeks at #1
   bots/global-boost-scan/data/shards/charts/members-weeks-at-1.png    Members: Weeks at #1
   bots/global-boost-scan/data/shards/charts/index.json                the manifest
 
@@ -142,7 +140,9 @@ HIGH_SCORES = "high-scores"
 # bot screenshots the literal, so it does not move (the /hpw/high-scores rule).
 WEEKS_AT_1 = "weeks-at-1"
 CHART_WEEK_KINDS = ("shows", "songs", "artists")
-CHART_ONES_KINDS = ("shows", "songs", "artists", "members")
+# Shows, Songs and Artists Weeks at #1 were retired with the billboard columns
+# (2026-12-05): their endpoints, frames and PNGs 404 after that merge.
+CHART_ONES_KINDS = ("members",)
 # A kind the deployed site may not serve yet. Its 404 skips that kind's cards
 # only; a 404 on any other kind still skips the family, as before. Songs came
 # back on 2026-11-21, and this box can pull the bot before Pages has deployed
@@ -151,7 +151,7 @@ CHART_OPTIONAL_KINDS = frozenset({"songs"})
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CHART_WEEK_RE = re.compile(r"^(shows|songs|artists)-(\d{4}-\d{2}-\d{2})$")
-CHART_ONES_RE = re.compile(r"^(shows|songs|artists|members)-weeks-at-1$")
+CHART_ONES_RE = re.compile(r"^(members)-weeks-at-1$")
 
 # ── stand-in, until the card page is deployed ────────────────────────────────
 # `/hpw/<date>/card` and `/hpw/high-scores/card` 404'd before 2026-08-30. The
@@ -199,7 +199,10 @@ def hours(range_, week=None):
 
 
 def chart_week(kind, week=None):
-    return api(f"/api/v1/charts/{kind}", week=week)
+    # history=1 carries the columns the week card draws (last on chart, weeks on
+    # chart, the arrow), so rows_hash moves when they do. The pre-billboard API
+    # ignores it.
+    return api(f"/api/v1/charts/{kind}", week=week, history=1)
 
 
 def chart_ones(kind):
