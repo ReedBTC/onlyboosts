@@ -353,14 +353,21 @@ Top 10s on the chart rule, and the **Members 40 HPW board** — each beside a
 **Weeks at #1** companion, the leaderboard idiom one URL scheme over.
 
 - **⚠️ SINCE 2026-12-05 (branch `billboard-columns`) THE CONTENT BOARDS CARRY
-  BILLBOARD'S COLUMNS AND NO WEEKS AT #1.** Last week, peak and weeks on chart
-  per row (`chartRuns` + `chartHistory` in `week-charts.js`, behind
+  BILLBOARD'S COLUMNS AND NO WEEKS AT #1.** "Last on chart" (the rank and
+  when: "#8 last week", "#4 3 weeks ago", "New this week") and weeks on chart
+  per row, with the chart apps' ▲▼ under the position against last week, green
+  up and red down (`--ok`, `--danger`), at every width; peak was dropped
+  (Reed: little signal). The history is `chartRuns` + `chartHistory` in `week-charts.js`, behind
   `?history=1`; every completed week's Top 10 cached in KV per kind, keyed by
   the live week). The Shows, Artists and Songs Weeks at #1 boards, their
   `weeks-at-1` endpoint kinds, card frames and PNG names were retired (Reed:
   weeks on chart says more); only the members' Weeks at #1 remains. The week
   share card is the page's board, at an 18px base. Songs lead `/charts`.
-  Older paragraphs below describe what came before.
+  Each `/charts` board has a link button beside the picture button
+  (`pageLink` in `mountShare`, `shareChartLink` in `hpw-share.js`): the share
+  sheet on a touch screen, a copy and a toast on desktop, the section's own
+  address whatever week is shown. Older paragraphs below describe what came
+  before.
 
 - **⚠️ ONLY SHOWS, ARTISTS AND MEMBERS ARE ON THE PAGE.** *Reed's call,
   2026-08-31, the day it shipped with five*: the episode-level charts
