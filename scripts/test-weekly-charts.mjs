@@ -576,6 +576,19 @@ for (const kind of ['shows', 'artists', 'songs', 'albums']) {
     assert.deepEqual(flatRuns(seeded), runsBrute('shows'))
     assert.ok(flatRuns(JSON.parse(store.get(prevKey))).length < flatRuns(seeded).length, 'the week that completed was added')
   })
+  /* flatRuns sorts, so it cannot see the order INSIDE a guid's list, and
+   * chartHistory reads the last entry as "last on chart". Compared list by
+   * list against a fresh compute, on a guid charted both before and in the
+   * seeded week (the Coordinator's mutation, 2026-12-05: prepend instead of
+   * append passed 99/99). */
+  const freshRuns = await chartRuns(env, 'shows', W0, 10)
+  check('the seed keeps each guid\'s weeks in order, as a fresh compute does', () => {
+    const both = Object.entries(seeded.guids).filter(([, l]) => l.some(([w]) => w === bucketOf(W1)) && l.some(([w]) => w < bucketOf(W1)))
+    assert.ok(both.length > 0, 'the fixture has a guid on the chart before and in the seeded week')
+    assert.deepEqual(seeded.guids, freshRuns.guids)
+    const h = chartHistory(seeded, W0, [{ guid: both[0][0], rank: 1 }])
+    assert.equal(h.get(both[0][0]).last_ago, 1, 'its last week on the chart is the seeded week')
+  })
   check('the seed is stored under the new week with the OLD record\'s time, so the hourly full refresh still runs', () => {
     const rec = JSON.parse(store.get(key))
     assert.equal(rec.live, W0)
