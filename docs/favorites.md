@@ -89,10 +89,11 @@ three-element write and the rewrite.
 ## The Module
 
 `assets/js/favorites-merge.js` is the spec's `conformance/reference/favorites.mjs`
-at commit ca652a9 (first lifted at 0fc52c4, re-lifted 2026-10-03), with Chad's
+at commit c11c0a2 (first lifted at 0fc52c4, re-lifted 2026-10-03 at ca652a9
+and 2026-12-05 at c11c0a2), with Chad's
 OK (via Reed, 2026-09-07). The reference's own header says it has never served
 traffic; what makes it the right base is that every rule in it cites the spec
-section it implements and the spec's 31 vectors run against it unchanged. Two
+section it implements and the spec's 32 vectors run against it unchanged. Two
 adaptations, and nothing else differs:
 
 - **No stand-in codec.** The reference seals the private half with reversible

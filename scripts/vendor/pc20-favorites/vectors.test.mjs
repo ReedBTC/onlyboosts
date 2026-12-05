@@ -1,10 +1,10 @@
 /**
- * The 31 test vectors of ../pc20-favorites.md, executable.
+ * The 32 test vectors of ../pc20-favorites.md, executable.
  *
  * The spec states them as behaviors "so they can be written against any test
  * runner". This is that, for one runner, driven through the pure functions
  * described in ./adapter.d.ts. Point ADAPTER at your own implementation and
- * the same 31 run against it.
+ * the same 32 run against it.
  *
  * Two ways to point it. Edit the import below, or leave this file alone and
  * set `PC20_FAVORITES_ADAPTER` to the path of your shim — which is what lets
@@ -2157,4 +2157,44 @@ test('31. A carried claim retires with the entry it names', () => {
     guarded.baselineIfLanded.private.includes(FEED_A),
     'we dropped the claim that stops us re-adding what another app removed',
   );
+});
+
+test('32. Legacy is exactly two elements', () => {
+  // A two-element `podcast:item:guid:` tag is legacy: its feed is the entry
+  // above it. A LONGER one is not, and filing it under that entry rewrites
+  // somebody else's tag with the wrong feed. NIP-73 puts an optional URL hint
+  // at position 2, so the first tag below is a valid NIP-73 tag that names no
+  // feed; the second names its own feed at position 3, which is the layout
+  // the 2026-11-29 review proposes (its finding 2). This vector asks only
+  // that neither is mistaken for legacy: carried byte for byte, never filed
+  // under the album above it. How a writer reads the second one beyond that
+  // is not pinned here.
+  const HINT = ['i', ITEM_B1, 'https://example.com/episodes/b1'];
+  const FIRST = ['i', ITEM_A2, '', FEED_B];
+  const read = ev([
+    ALT,
+    ['medium', 'music'],
+    ['i', FEED_A],
+    HINT,
+    FIRST,
+    K_FEED,
+    K_ITEM,
+  ]);
+
+  const out = plan({
+    read,
+    local: [feed(FEED_C, 'music', [], true)],
+    baseline: base(),
+    mode: 'public',
+  });
+  assert.ok(out.publish, 'adding a local favorite must produce a publish');
+  const has = (tag) => out.publish.tags.some((t) => JSON.stringify(t) === JSON.stringify(tag));
+  assert.ok(has(HINT), 'an item with a URL hint was not carried byte for byte');
+  assert.ok(has(FIRST), 'an item naming its own feed at position 3 was not carried byte for byte');
+  assert.ok(!has(item(ITEM_B1, FEED_A)), 'an item with a URL hint was filed under the album above it');
+  assert.ok(!has(item(ITEM_A2, FEED_A)), 'an item naming FEED_B was filed under the album above it');
+  for (const place of ['public', 'private']) {
+    assert.ok(!out.baselineIfLanded[place].includes(claim(ITEM_B1, FEED_A)), place + ': claimed the hinted item for the album above');
+    assert.ok(!out.baselineIfLanded[place].includes(claim(ITEM_A2, FEED_A)), place + ': claimed the item for the album above');
+  }
 });
