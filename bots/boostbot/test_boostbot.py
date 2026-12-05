@@ -299,6 +299,24 @@ try:
     check(False, "a page cap that is reached raises")
 except coverage.CoverageUnavailable:
     check(True, "a page cap that is reached raises (unknown, never absence)")
+print("an @Name in the payment agrees with a nostr: mention in the note")
+NPROF = "nostr:npub1nmd7u4f5ewsjn6wp4zd9pc4jnadtmluanfhm2g0xryrdga7e7xxq0as4ck"
+check(coverage.message_agreement("Great episode @Business Cat, more please",
+                                 f"⚡ Boost ⚡\n\nGreat episode {NPROF}, more please") is True,
+      "@Name against the nostr: mention agrees")
+check(coverage.message_agreement("Great episode @Business Cat, more please",
+                                 "⚡ Boost ⚡\n\nGreat episode, more please") is False,
+      "…and not without a mention in the note")
+check(coverage.message_agreement("Great episode @Business Cat, more please",
+                                 f"Terrible episode {NPROF}, no more please") is False,
+      "different words around the mention still disagree")
+bmb = dict(info, message="Shout out to @Business Cat for this one", sender_npub=None, sender_pubkey_hex=None)
+bmb_note = {"id": "m1", "ts": SETTLED_TS + 20, "sats": 1000,
+            "msg": f"⚡ Boost ⚡\n\nShout out to {NPROF} for this one",
+            "booster": {"npub": "npub1someone", "pk": "cc" * 32}, "episode": {"guid": EP}}
+check(coverage.decide(bmb, [bmb_note], SETTLED_TS + 4000, scope)[0] == "skip",
+      "the donor's own note with the mention covers the boost: no second note")
+
 print("the box bot's note for one payment never covers another")
 short = dict(info, message="great show", sender_npub=None, sender_pubkey_hex=None)
 mine_a = {"id": "a" * 64, "ts": SETTLED_TS + 310, "sats": 1000, "msg": "love it",
