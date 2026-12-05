@@ -102,7 +102,7 @@ PI_BASE = "https://api.podcastindex.org/api/1.0"
 
 # The site's note (login-widget/src/lib/externalBoostagram.js,
 # buildExternalNoteTemplate): keep the two in step.
-BOOST_BANNER_URL = "https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png"
+BOOST_BANNER_URL = "https://onlyboosts.social/assets/note-banner-boost-2026-12.png"
 MAX_MESSAGE_BYTES = 300
 MAX_SENDER_NAME_CHARS = 40
 

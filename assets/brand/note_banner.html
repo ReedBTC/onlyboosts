@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- The banner a boost note opens with, 2100x420, and with ?donation the donation note's.
+     scripts/render-brand.sh renders both. The ground and the lettering are Reed's
+     ob_boost_banner_dark.svg; the old mark there is replaced by the D5 outline. The lettering
+     is the font URBAN SPRAY (BlackFridayFont), which is installed on the box, not in this repo:
+     its file says "All rights reserved", so it is not redistributed here. -->
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;width:2100px;height:420px;background:transparent;overflow:hidden}
+  svg{position:absolute;left:0;top:0;width:2100px;height:420px}
+  .mark{position:absolute;top:50px;left:311px;width:336px;height:320px}
+  body.donation .mark{left:130px}
+  .word{font-family:'URBAN SPRAY';font-size:74.2684px;word-spacing:-1.65991px;fill:#068ace;stroke:#068ace;stroke-width:0.557013;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:67.5;paint-order:markers fill stroke}
+  .donation-only{display:none}
+  body.donation .boost-only{display:none} body.donation .donation-only{display:inline}
+</style></head><body>
+<script>if (location.search === '?donation') document.body.className = 'donation'</script>
+<svg viewBox="0 0 555.62498 111.125" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs>
+  <linearGradient id="g"><stop offset="0" stop-color="#030302"/><stop offset="0.66336745" stop-color="#2f261d"/><stop offset="1" stop-color="#2e322a"/></linearGradient>
+  <radialGradient id="r" xlink:href="#g" cx="109.27812" cy="146.97389" fx="109.27812" fy="146.97389" r="277.94479" gradientTransform="matrix(2.0988,0.27988769,-0.06030387,0.45220203,-116.512,-22.527923)" gradientUnits="userSpaceOnUse"/>
+</defs><rect fill="url(#r)" width="555.625" height="111.125" x="0.1322915" y="0.1322915" rx="18.25625" ry="18.25625"/>
+<text class="word boost-only" x="213.98703" y="88.190475">BOOST!</text>
+<text class="word donation-only" x="154.98" y="90.57">DONATION!</text>
+</svg>
+<img class="mark" src="onlyboosts_mark_outline.svg" alt="">
+</body></html>
