@@ -3,10 +3,10 @@
 //   /charts/<YYYY-MM-DD>/card/shows      that week's Shows Top 10 (chart rule)
 //   /charts/<YYYY-MM-DD>/card/artists    that week's Artists Top 10
 //   /charts/<YYYY-MM-DD>/card/songs      that week's Songs Top 10 (2026-11-21)
-//   /charts/weeks-at-1/card/shows        Shows: Weeks at #1 (completed weeks)
-//   /charts/weeks-at-1/card/artists      Artists: Weeks at #1
-//   /charts/weeks-at-1/card/songs        Songs: Weeks at #1
 //   /charts/weeks-at-1/card/members      Members: Weeks at #1 on the 40 HPW board
+//
+// The Shows, Artists and Songs Weeks at #1 cards were retired on 2026-12-05
+// with their boards (Reed: weeks on chart says more); those URLs are 404s.
 //
 // A week card is the /charts page's board, columns and figure line included
 // (Reed, 2026-12-05: a share card should look like a screenshot). Each is the
@@ -27,9 +27,9 @@
 // assets/js/pacific-week.js. The ranking is sort=chart and nothing else.
 
 import { pacificWeekStart, weekStartFromDate, weekDateString } from "../../assets/js/pacific-week.js";
-import { memberOnesBoardHtml, boardHtml, weekRowHtml, onesRowHtml, weekLabel, weekSpan, COPY } from "../../assets/js/chart-board.js";
+import { memberOnesBoardHtml, boardHtml, weekRowHtml, weekLabel, weekSpan, COPY } from "../../assets/js/chart-board.js";
 import { weekBoard, onesBoard } from "../api/v1/charts/[[path]].js";
-import { competitionRanks } from "../../assets/js/rank.js";
+import { chartCacheOf } from "../_shared/feed-rank.js";
 import { cardHtml } from "../_shared/card-frame.js";
 import { renderShellPage, resolveRoute } from "../_shared/charts-page.js";
 import { renderYearPage, isChartYear } from "../_shared/year-page.js";
@@ -39,7 +39,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // The card frames' kinds. The members' WEEKLY card is /hpw/<date>/card; only
 // their Weeks at #1 board is a chart card.
 const WEEK_CARD_KINDS = new Set(["shows", "artists", "songs"]);
-const ONES_CARD_KINDS = new Set(["shows", "artists", "songs", "members"]);
+const ONES_CARD_KINDS = new Set(["members"]);
 // ⚠️ A PATH SEGMENT IN THE WILD: the collector's bot screenshots the literal,
 // on the /hpw/high-scores rule. It does not move.
 export const ONES_KEY = "weeks-at-1";
@@ -92,7 +92,7 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
   if (canon !== key) return redirect(request, `/charts/${canon}/card/${kind}`);
 
   let data;
-  try { data = await weekBoard(env, { kind, week: canon, limit: ROWS, history: true }); }
+  try { data = await weekBoard(env, { kind, week: canon, limit: ROWS, history: true, cache: chartCacheOf({ env, waitUntil }) }); }
   catch (err) { console.error("[charts] week card failed", err); return unavailable(); }
   const b = data.body;
   /* A card for a week before the index began is a URL with nothing behind it. */
@@ -160,9 +160,9 @@ function unavailable() {
    the stepper's .hpw-nav grammar, the members board is .hpw-* rows in a
    .cb-board shell. Written here so scripts/stamp-assets.js sees an href it
    can restamp. */
-const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v352" />
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v352" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v352" />`;
+const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v353" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v353" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v353" />`;
 
 /* The rows sized to the frame. ⚠️ MEASURED BY THE BOT, 2026-09-03: the weekly
    cards' list box is 296.9 → 829 (the column head costs 27.4px), ceiling
@@ -180,7 +180,7 @@ const CARD_CSS = `
     .card .cb-art { width: 40px; height: 40px; border-radius: 8px; }
     .card .cb-art--none { font-size: 1rem; }
     .card .cb-name { font-size: 0.95rem; }
-    .card .cb-sub, .card .cb-week-jump { font-size: 0.62rem; }
+    .card .cb-sub { font-size: 0.62rem; }
     .card .cb-ranks, .card .cb-fig { font-size: 1rem; }
     .card .hpw-row { padding: 0.22rem 0.5rem; gap: 0.55rem; }
     .card .hpw-face { width: 40px; height: 40px; }
@@ -239,20 +239,12 @@ export function renderWeekCard({ kind, ws, isCurrent, rows }) {
   });
 }
 
-/* No weekHref: with the page gone a row's "Last:" week has no URL to link, so
-   it renders as the tab's jump button, which the frame's css makes inert. */
-export function renderOnesCard({ kind, rows }) {
+/* The members' Weeks at #1, the one Weeks at #1 card left (2026-12-05). No
+   weekHref: a row's "Last:" week renders as the tab's jump button, which the
+   frame's css makes inert. */
+export function renderOnesCard({ kind = "members", rows }) {
   const heading = COPY.sections[kind].heading;
-  const board = kind === "members"
-    ? memberOnesBoardHtml(rows, { card: true })
-    : boardHtml({
-        board: `${kind}-ones`,
-        title: "Weeks at #1",
-        sub: COPY.sections[kind].onesSub,
-        rows: rows.map((r, i) => onesRowHtml(kind, r, competitionRanks(rows, (x) => Number(x.weeks))[i])),
-        empty: COPY.emptyOnes,
-        card: true,
-      });
+  const board = memberOnesBoardHtml(rows, { card: true });
   return cardHtml({
     title: `OnlyBoosts Charts: ${heading}, Weeks at #1`,
     kicker: COPY.eyebrow,

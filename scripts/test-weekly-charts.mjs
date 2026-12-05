@@ -24,11 +24,14 @@
  *   - the medium partition (an album never on the Shows chart, video on it);
  *   - the title rule (2026-09-11): a show the index cannot name is on no
  *     chart block however it scores, and a titled show inherits its #1 week;
- *   - Weeks at #1, content and members both: completed weeks only (the live
- *     week's boosts credit nobody), a tied #1 crediting every holder,
- *     ordering by weeks then recency, the last-week link addressing that
- *     week's page — and the members tally excluding publisher keys, whose
- *     hours would otherwise take a week from a real member;
+ *   - Billboard's columns (2026-12-05): the chart runs against every
+ *     completed week brute-forced, the week shown taken from the board's own
+ *     rows, the KV cache (cold, warm, stale, rollover, failing), and the
+ *     week cards' last week / peak / weeks cells against a brute force;
+ *   - the members' Weeks at #1 (the one left since the content boards'
+ *     were retired on 2026-12-05): completed weeks only, a tied #1 crediting
+ *     every holder, publisher keys excluded, whose hours would otherwise take
+ *     a week from a real member;
  *
  * Run: node scripts/test-weekly-charts.mjs
  */
@@ -40,7 +43,7 @@ import { dirname, join } from 'node:path'
 import { onRequestGet, onRequestHead, ONES_KEY } from '../functions/charts/[[path]].js'
 import { onRequestGet as apiGet } from '../functions/api/v1/charts/[[path]].js'
 import { onRequestGet as ogGet, onRequestHead as ogHead, UPSTREAM_BASE, NAME_RE } from '../functions/api/og/charts/[name].js'
-import { weeklyChart, weeksAtNumberOne } from '../functions/_shared/week-charts.js'
+import { weeklyChart, chartRuns, chartHistory, bucketOf } from '../functions/_shared/week-charts.js'
 import { pacificWeekStart, prevWeek, weekDateString } from '../assets/js/pacific-week.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -205,19 +208,21 @@ function corpus(kind, ws, we) {
 
 const COMPLETED = [[W4, W3], [W3, W2], [W2, W1], [W1, W0]]
 
-/* Brute-force a content Weeks at #1 tally: chart every completed week, tally
- * the rank-1 holders, order by weeks then recency then key. */
-function onesTally(kind) {
-  const tally = new Map()
+/* Brute-force the chart runs (Billboard's columns' source, 2026-12-05):
+ * chart every completed week from scratch and keep its Top 10, as
+ * [guid, week bucket, rank] in week, rank, guid order. */
+function runsBrute(kind, size = 10) {
+  const out = []
   for (const [a, b] of COMPLETED) {
-    for (const r of bruteChart(corpus(kind, a, b))) if (r.rank === 1) {
-      const t = tally.get(r.guid) || { weeks: 0, last: 0 }
-      t.weeks += 1; t.last = a
-      tally.set(r.guid, t)
-    }
+    const rows = bruteChart(corpus(kind, a, b)).filter((r) => r.rank <= size)
+    rows.sort((x, y) => x.rank - y.rank || (x.guid < y.guid ? -1 : 1))
+    for (const r of rows) out.push([r.guid, bucketOf(a), r.rank])
   }
-  return [...tally.entries()].sort((a, b) => b[1].weeks - a[1].weeks || b[1].last - a[1].last || (a[0] < b[0] ? -1 : 1))
+  return out
 }
+const flatRuns = (runs) => Object.entries(runs.guids)
+  .flatMap(([g, list]) => list.map(([w, rank]) => [g, w, rank]))
+  .sort((x, y) => x[1] - y[1] || x[2] - y[2] || (x[0] < y[0] ? -1 : 1))
 
 /* Brute-force one week's member hours: distinct (booster, episode) with a
  * usable duration, publishers out — the hours endpoint's corpus rules. */
@@ -438,49 +443,115 @@ check('the medium partition holds: no album on Shows, video counts as a show', (
 // would count as a pass.
 const titleW2 = await weeklyChart(env, 'shows', W2, W1)
 const titleW1 = await weeklyChart(env, 'shows', W1, W0)
-const titleOnes = await weeksAtNumberOne(env, 'shows', W0)
+const titleRuns = await chartRuns(env, 'shows', W0, 10)
 check('the title rule holds: an untitled show is on no chart block, however it scores', () => {
   assert.ok(!showsCard.includes('Untitled show'), 'no "Untitled show" row on the live shows card')
   // W2: U1 outscores P2 there (score 3 against 4) and must still be absent.
   assert.ok(!titleW2.some((r) => r.guid === 'U1'), 'U1 (podcasts row, null title) is off the W2 board')
   assert.equal(titleW2[0].guid, 'P2', 'P2 keeps the W2 week U1 would have taken')
   assert.ok(!titleW1.some((r) => r.guid === 'U2'), 'U2 (no podcasts row) is off the W1 board')
-  assert.ok(!titleOnes.some((r) => r.guid === 'U1' || r.guid === 'U2'), 'no untitled show on Weeks at #1')
-  // P1 takes W1 on the tiebreak (score 4 to P2's 5), so P2's one week IS W2:
-  // the week U1 would have held. Without the rule this row is absent.
-  assert.equal(titleOnes.find((r) => r.guid === 'P2')?.weeks, 1, 'P2 holds W2, inherited from U1')
+  assert.ok(!('U1' in titleRuns.guids) && !('U2' in titleRuns.guids), 'no untitled show in the chart runs')
+  // P1 takes W1 on the tiebreak (score 4 to P2's 5), so P2's #1 IS W2: the
+  // week U1 would have held. Without the rule P2 is #2 there.
+  assert.deepEqual(titleRuns.guids.P2.find(([w]) => w === bucketOf(W2)), [bucketOf(W2), 1], 'P2 holds W2, inherited from U1')
 })
 
-/* Weeks at #1, read off the JSON the boards are painted from. */
-console.log('\nWeeks at #1:')
+/* The chart runs behind Billboard's columns: every completed week's Top 10,
+ * brute-forced, and the KV cache in front of them (2026-12-05). */
+console.log('\nThe chart runs (Billboard\'s columns), and their KV cache:')
+for (const kind of ['shows', 'artists', 'songs', 'albums']) {
+  const runs = await chartRuns(env, kind, W0, 10)
+  check(`${kind}: the runs are every completed week's Top 10, brute-forced`, () => {
+    assert.deepEqual(flatRuns(runs), runsBrute(kind))
+    assert.equal(runs.live, W0)
+  })
+}
+{
+  const top2 = await chartRuns(env, 'shows', W0, 2)
+  check('the cut is the size asked for (the fixture\'s weeks are shorter than ten)', () => {
+    assert.deepEqual(flatRuns(top2), runsBrute('shows', 2))
+    assert.ok(runsBrute('shows', 2).length < runsBrute('shows').length, 'the cut bites')
+  })
+  const runs = await chartRuns(env, 'shows', W0, 10)
+  check('the live week is never in the runs (the board\'s own rows supply it)', () => {
+    assert.ok(!flatRuns(runs).some(([, w]) => w >= bucketOf(W0)))
+  })
+  const albums = await chartRuns(env, 'albums', W0, 10)
+  check('a tie at #1 (W1 albums) puts both holders at 1', () => {
+    assert.deepEqual(['A1', 'A2'].map((g) => albums.guids[g]?.find(([w]) => w === bucketOf(W1))?.[1]), [1, 1])
+  })
+  check('chartHistory: the week shown comes from the rows; a row off the chart in every week is absent', () => {
+    const h = chartHistory({ guids: { g: [[bucketOf(W2), 4]] } }, W1, [{ guid: 'g', rank: 2 }, { guid: 'x', rank: 11 }, { guid: 'y', rank: 3 }])
+    assert.deepEqual(h.get('g'), { lw: 4, peak: 2, wks: 2, debut: false })
+    assert.ok(!h.has('x'), 'rank 11 is off the chart, and it has no past')
+    assert.deepEqual(h.get('y'), { lw: null, peak: 3, wks: 1, debut: true })
+    const back = chartHistory({ guids: { g: [[bucketOf(W4), 1]] } }, W1, [{ guid: 'g', rank: 7 }])
+    assert.deepEqual(back.get('g'), { lw: null, peak: 1, wks: 2, debut: false }, 'charted before, off last week: Back')
+    const later = chartHistory({ guids: { g: [[bucketOf(W2), 5], [bucketOf(W1), 1]] } }, W2, [{ guid: 'g', rank: 5 }])
+    assert.deepEqual(later.get('g'), { lw: null, peak: 5, wks: 1, debut: true }, 'a past week reads as it stood then')
+    const proto = chartHistory({ guids: JSON.parse('{"__proto__": [[1, 1]]}') }, W1, [{ guid: 'constructor', rank: 3 }])
+    assert.deepEqual(proto.get('constructor'), { lw: null, peak: 3, wks: 1, debut: true }, 'an inherited name is not a guid')
+  })
+
+  /* The KV path, on a stub that models Workers KV's get/put (type json,
+   * expirationTtl) and a DB that counts the runs query. */
+  const store = new Map()
+  const puts = []
+  const kv = {
+    get: async (key, opts) => {
+      const v = store.has(key) ? store.get(key) : null
+      return v != null && (opts === 'json' || opts?.type === 'json') ? JSON.parse(v) : v
+    },
+    put: async (key, value, opts) => { puts.push([key, opts]); store.set(key, value) },
+  }
+  let runsQueries = 0
+  const countingEnv = { DB: { prepare: (sql) => { if (/PARTITION BY wk/.test(sql)) runsQueries++; return env.DB.prepare(sql) } } }
+  const pending = []
+  const cache = { kv, waitUntil: (p) => pending.push(p) }
+  const key = `chart-runs:v1:shows:10:${W0}`
+  const first = await chartRuns(countingEnv, 'shows', W0, 10, cache)
+  check('a cold cache computes once and stores the record under the live week, kept 8 days', () => {
+    assert.equal(runsQueries, 1)
+    assert.ok(store.has(key))
+    assert.deepEqual(puts.find(([k]) => k === key)[1], { expirationTtl: 8 * 86400 })
+    assert.deepEqual(flatRuns(first), runsBrute('shows'))
+  })
+  const second = await chartRuns(countingEnv, 'shows', W0, 10, cache)
+  check('a warm cache answers with no query', () => {
+    assert.equal(runsQueries, 1)
+    assert.deepEqual(flatRuns(second), flatRuns(first))
+  })
+  store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)), t: Math.floor(Date.now() / 1000) - 3601 }))
+  const stale = await chartRuns(countingEnv, 'shows', W0, 10, cache)
+  await Promise.all(pending)
+  check('a record over an hour old is served, then refreshed in the background under a lock', () => {
+    assert.deepEqual(flatRuns(stale), flatRuns(first))
+    assert.equal(runsQueries, 2)
+    assert.ok(store.has(`${key}:lock`))
+    assert.ok(Math.floor(Date.now() / 1000) - JSON.parse(store.get(key)).t < 60)
+  })
+  await chartRuns(countingEnv, 'shows', W1, 10, cache)
+  check('a new live week is a new record (the Monday rollover)', () => {
+    assert.equal(runsQueries, 3)
+    assert.ok(store.has(`chart-runs:v1:shows:10:${W1}`))
+  })
+  const broken = { kv: { get: async () => { throw new Error('kv down') }, put: async () => { throw new Error('kv down') } } }
+  const fallback = await chartRuns(countingEnv, 'shows', W0, 10, broken)
+  check('a failing KV costs the cache, never the columns', () => assert.deepEqual(flatRuns(fallback), runsBrute('shows')))
+  const { weekBoard } = await import('../functions/api/v1/charts/[[path]].js')
+  const plain = await weekBoard(env, { kind: 'shows', week: weekDateString(W1), history: true })
+  const cached = await weekBoard(countingEnv, { kind: 'shows', week: weekDateString(W1), history: true, cache })
+  check('a board read through the cache has the same columns as one computed fresh', () => {
+    const cols = (b) => b.body.rows.map((r) => [r.guid, r.lw, r.peak, r.wks, r.debut])
+    assert.deepEqual(cols(cached), cols(plain))
+    assert.ok(cols(plain).some(([, , , wks]) => wks > 0))
+  })
+}
+
+console.log('\nWeeks at #1 (the members\' board, the one left):')
 const onesOf = async (kind) => {
   const r = await apiGet({ request: new Request(`https://ob.invalid/api/v1/charts/${kind}/weeks-at-1`), env, params: { path: [kind, 'weeks-at-1'] } })
   return (await r.json()).rows
-}
-for (const kind of ['shows', 'artists']) {
-  const rows = await onesOf(kind)
-  check(`${kind} Weeks at #1 matches the brute-forced tally`, () => {
-    const expect = onesTally(kind)
-    assert.deepEqual(rows.map((r) => r.guid), expect.map(([g]) => g))
-    assert.deepEqual(rows.map((r) => Number(r.weeks)), expect.map(([, t]) => t.weeks))
-  })
-}
-check('the chain-decided W2 albums week credits Artist One', () => {
-  // The W2 race is score-tied and settled boosters-first.
-  assert.equal(onesTally('artists')[0][0], 'PUB1')
-})
-{
-  const shows = await onesOf('shows')
-  check('the live week credits nobody', () => {
-    const p2 = onesTally('shows').find(([g]) => g === 'P2')
-    assert.equal(p2[1].weeks, 1) // W2 only — the W0 mega boost buys nothing yet
-    assert.equal(shows.find((r) => r.guid === 'P2').weeks, 1)
-  })
-  check('the title-less publisher never appears', async () => {
-    const pubs = await onesOf('artists')
-    assert.ok(!pubs.some((r) => r.guid === 'PUBX'))
-    assert.ok(!artistsCard.includes('PUBX'))
-  })
 }
 {
   const mem = await onesOf('members')
@@ -507,19 +578,6 @@ console.log('\nModule level — the retired kinds still serve:')
       assert.deepEqual(rows.map((r) => lbl(r.rank, r.tied)), expect.map((r) => lbl(r.rank, r.tied)))
     })
   }
-  const songsOnes = await weeksAtNumberOne(env, 'songs', W0, 10)
-  check('songs weeksAtNumberOne matches the brute-forced tally', () => {
-    const expect = onesTally('songs')
-    assert.deepEqual(songsOnes.map((r) => r.guid), expect.map(([g]) => g))
-    assert.deepEqual(songsOnes.map((r) => r.weeks), expect.map(([, t]) => t.weeks))
-  })
-  const albumsOnes = await weeksAtNumberOne(env, 'albums', W0, 10)
-  check('the tied W1 albums week credits both holders', () => {
-    const a1 = albumsOnes.find((r) => r.guid === 'A1')
-    const a2 = albumsOnes.find((r) => r.guid === 'A2')
-    assert.ok(a1 && a2)
-    assert.deepEqual(onesTally('albums').map(([g]) => g).sort(), ['A1', 'A2'])
-  })
 }
 
 console.log('\nThe live and the empty week, on the cards:')
@@ -570,12 +628,11 @@ const api = async (path) => {
   })
   const fut = await api('/api/v1/charts/shows?week=2099-01-04')
   check('a future week is the live one, and says so', () => assert.equal(fut.body.week_start, W0))
-  const ones = await api('/api/v1/charts/shows/weeks-at-1')
-  check('Shows weeks-at-1: completed weeks only, before = the live Monday', () => {
-    assert.equal(ones.status, 200); assert.equal(ones.body.before, W0)
-    const P2 = ones.body.rows.find((r) => r.guid === 'P2')
-    assert.ok(P2 && Number(P2.weeks) >= 1)
-    assert.ok(ones.body.rows.every((r) => Number(r.last_week_start) < W0))
+  const hist = await api(`/api/v1/charts/shows?week=${weekDateString(W1)}&history=1`)
+  const bare = await api(`/api/v1/charts/shows?week=${weekDateString(W1)}`)
+  check('&history=1 adds lw / peak / wks / debut; without it the rows the bot hashes are untouched', () => {
+    assert.ok(hist.body.rows.every((r) => 'wks' in r && 'peak' in r && 'lw' in r && 'debut' in r))
+    assert.ok(bare.body.rows.every((r) => !('wks' in r) && !('lw' in r)))
   })
   const m = await api('/api/v1/charts/members/weeks-at-1')
   check('⚠️ members weeks-at-1 never credits a publisher key', () => {
@@ -584,7 +641,8 @@ const api = async (path) => {
     assert.ok(!m.body.rows.some((r) => r.pk === BOT))
     assert.ok(m.body.rows.every((r) => typeof r.weeks === 'number' && r.last_week_start < W0))
   })
-  for (const p of ['/api/v1/charts/members', '/api/v1/charts/episodes', '/api/v1/charts/shows/ones', '/api/v1/charts', '/api/v1/charts/shows/weeks-at-1/x']) {
+  for (const p of ['/api/v1/charts/members', '/api/v1/charts/episodes', '/api/v1/charts/shows/ones', '/api/v1/charts', '/api/v1/charts/shows/weeks-at-1/x',
+                   '/api/v1/charts/shows/weeks-at-1', '/api/v1/charts/artists/weeks-at-1', '/api/v1/charts/songs/weeks-at-1']) {
     const r = await api(p)
     check(`${p} is 404`, () => assert.equal(r.status, 404))
   }
@@ -624,13 +682,6 @@ console.log('\nThe card frames (/charts/<key>/card/<kind>):')
   })
   const fut = await get('/charts/2099-01-04/card/shows')
   check('a future week card 302s to the live one', () => assert.equal(loc(fut), `/charts/${weekDateString(W0)}/card/shows`))
-  const ones = await (await get(`/charts/${ONES_KEY}/card/shows`)).text()
-  check('the Shows weeks-at-1 card: the ones rows, the list marked, the tab in the footer', () => {
-    assert.match(ones, /<ol class="cb-list" data-card-list>/)
-    assert.ok(ones.includes('Podcasts: Weeks at #1'))
-    assert.ok(figs(ones).length > 0)
-    assert.match(ones, /onlyboosts\.social\/charts#podcasts/)
-  })
   const mr = await get(`/charts/${ONES_KEY}/card/members`)
   const mem = await mr.text()
   check('the members weeks-at-1 card: hpw rows in a cb shell, no publisher, the members tab', () => {
@@ -643,11 +694,12 @@ console.log('\nThe card frames (/charts/<key>/card/<kind>):')
   // (`/charts/${ONES_KEY}` and `/charts/${ONES_KEY}/card` are not card frames
   // and 302 to the Shows feed with the rest of the old page's URLs — above.)
   for (const p of [`/charts/${weekDateString(W1)}/card/members`, `/charts/${weekDateString(W1)}/card/episodes`,
-                   `/charts/${ONES_KEY}/card/episodes`, '/charts/1999-01-04/card/shows']) {
+                   `/charts/${ONES_KEY}/card/episodes`, '/charts/1999-01-04/card/shows',
+                   `/charts/${ONES_KEY}/card/shows`, `/charts/${ONES_KEY}/card/artists`, `/charts/${ONES_KEY}/card/songs`]) {
     const r = await get(p)
     check(`${p} is 404`, () => assert.equal(r.status, 404))
   }
-  const h = await head(`/charts/${ONES_KEY}/card/artists`)
+  const h = await head(`/charts/${ONES_KEY}/card/members`)
   check('HEAD on a card mirrors GET', async () => { assert.equal(h.status, 200); assert.equal(await h.text(), '') })
 }
 
@@ -662,9 +714,10 @@ console.log('\n/api/og/charts/<name>.png, fetch stubbed:')
   globalThis.caches = { default: { match: async () => null, put: async () => {} } }
   const assets = { fetch: async () => new Response(new Uint8Array([9, 9, 9]), { status: 200 }) }
   const og = (name) => ogGet({ request: new Request(`https://ob.invalid/api/og/charts/${name}`), env: { ASSETS: assets }, params: { name } })
-  const ok = ['shows-2025-08-18.png', 'artists-2025-08-18.png', 'shows-weeks-at-1.png', 'artists-weeks-at-1.png', 'members-weeks-at-1.png']
-  const bad = ['members-2025-08-18.png', 'episodes-2025-08-18.png', 'shows.png', '2025-08-18.png', 'shows-weeks-at-1', 'shows-2025-13-40.png', '../shows-weeks-at-1.png', 'shows-weeks-at-1.png.png']
-  check('the allowlist is the five shapes the collector writes', () => {
+  const ok = ['shows-2025-08-18.png', 'artists-2025-08-18.png', 'songs-2025-08-18.png', 'members-weeks-at-1.png']
+  const bad = ['members-2025-08-18.png', 'episodes-2025-08-18.png', 'shows.png', '2025-08-18.png', 'shows-weeks-at-1', 'shows-2025-13-40.png', '../shows-weeks-at-1.png', 'shows-weeks-at-1.png.png',
+               'shows-weeks-at-1.png', 'artists-weeks-at-1.png', 'songs-weeks-at-1.png']
+  check('the allowlist is the shapes the collector writes (the content Weeks at #1 retired 2026-12-05)', () => {
     for (const n of ok) assert.ok(NAME_RE.test(n), n)
     for (const n of bad) assert.ok(!NAME_RE.test(n) || n === 'shows-2025-13-40.png', n)
   })
@@ -686,10 +739,10 @@ console.log('\n/api/og/charts/<name>.png, fetch stubbed:')
     assert.equal(new Uint8Array(await good.arrayBuffer()).length, PNG.length)
   })
   upstream = () => new Response('Please use a Nostr client to connect.', { status: 200, headers: { 'content-type': 'text/plain' } })
-  const miss = await og('shows-weeks-at-1.png')
+  const miss = await og('shows-2025-08-18.png')
   check('⚠️ the upstream\'s 200 text/plain for a missing file is the banner', () => assert.equal(miss.headers.get('x-ob-image'), 'fallback'))
   upstream = () => new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } })
-  const h = await ogHead({ request: new Request('https://ob.invalid/api/og/charts/artists-weeks-at-1.png', { method: 'HEAD' }), env: { ASSETS: assets }, params: { name: 'artists-weeks-at-1.png' } })
+  const h = await ogHead({ request: new Request('https://ob.invalid/api/og/charts/members-weeks-at-1.png', { method: 'HEAD' }), env: { ASSETS: assets }, params: { name: 'members-weeks-at-1.png' } })
   check('HEAD is routed', () => { assert.equal(h.status, 200); assert.equal(h.body, null) })
   globalThis.fetch = realFetch
 }

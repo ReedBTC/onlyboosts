@@ -352,6 +352,16 @@ answered. One page carries three pairs — the **Shows** and **Artists** weekly
 Top 10s on the chart rule, and the **Members 40 HPW board** — each beside a
 **Weeks at #1** companion, the leaderboard idiom one URL scheme over.
 
+- **⚠️ SINCE 2026-12-05 (branch `billboard-columns`) THE CONTENT BOARDS CARRY
+  BILLBOARD'S COLUMNS AND NO WEEKS AT #1.** Last week, peak and weeks on chart
+  per row (`chartRuns` + `chartHistory` in `week-charts.js`, behind
+  `?history=1`; every completed week's Top 10 cached in KV per kind, keyed by
+  the live week). The Shows, Artists and Songs Weeks at #1 boards, their
+  `weeks-at-1` endpoint kinds, card frames and PNG names were retired (Reed:
+  weeks on chart says more); only the members' Weeks at #1 remains. The week
+  share card is the page's board, at an 18px base. Songs lead `/charts`.
+  Older paragraphs below describe what came before.
+
 - **⚠️ ONLY SHOWS, ARTISTS AND MEMBERS ARE ON THE PAGE.** *Reed's call,
   2026-08-31, the day it shipped with five*: the episode-level charts
   (Episodes, Albums, Songs) are too sparse to be interesting yet.

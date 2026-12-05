@@ -17,12 +17,12 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v352'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v352'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v352'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v352'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v352'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v352'
+import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v353'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v353'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v353'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v353'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v353'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v353'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -66,8 +66,8 @@ export async function renderChartsBlock(root, kind) {
   /* Billboard's columns need the board's whole width, so the week's Top 10
    * stands alone: its Weeks at #1 companion came off with the columns (Reed,
    * 2026-12-03: "with the billboard style charts ... we don't need the weeks
-   * at number one anymore"). /api/v1/charts/<kind>/weeks-at-1 and its card
-   * still serve; only this page stopped asking. */
+   * at number one anymore"), and the boards, their endpoint and their cards
+   * were retired on 2026-12-05 (Reed: weeks on chart says more). */
   host.classList.add('cb-boards--stacked')
   host.innerHTML = '<p class="cb-empty">Loading the charts…</p>'
 

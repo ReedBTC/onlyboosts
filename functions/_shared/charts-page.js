@@ -70,7 +70,7 @@ const META = {
   "music/songs": { title: "Music Charts: Songs", path: "/music/songs", card: "music-charts", desc: "Every song with a boost on Nostr, ranked by the OnlyBoosts Charts: all time or this week, month or year." },
   "boosts/members": { title: "Boosts", path: "/boosts", card: "boosts", desc: "Every Podcasting 2.0 boost published to Nostr, as it was sent, newest first: read the boostagrams globally or from who you follow, and boost back with Lightning." },
   "members/": { title: "Members", path: "/members", card: "top-members", desc: "The members of OnlyBoosts: everyone who has boosted a podcast or musician and shared the boost with their Nostr identity, ranked, and the bots that publish boosts for apps that do not." },
-  "charts/": { title: "Weekly Charts", path: "/charts", card: "weekly-charts", desc: "The OnlyBoosts weekly charts: the Top 10 podcasts, songs and artists by Nostr boosts and the #40HPW Challenge, this week and every past week, and who has held #1 the longest." },
+  "charts/": { title: "Weekly Charts", path: "/charts", card: "weekly-charts", desc: "The OnlyBoosts weekly charts: the Top 10 songs, podcasts and artists by Nostr boosts and the #40HPW Challenge, this week and every past week, with each one's peak and weeks on the chart." },
 };
 
 /* The opening feed each edge-rendered panel adopts, and it must match the

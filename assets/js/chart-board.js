@@ -37,14 +37,14 @@
 // rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
 // none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v352';
-import { httpsUrl } from './cover-art.js?v=ob-v352';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v352';
-import { boosterPageHref } from './booster-link.js?v=ob-v352';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v352';
-import { weekDateString } from './pacific-week.js?v=ob-v352';
-import { initials } from './hpw-board.js?v=ob-v352';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v352';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v353';
+import { httpsUrl } from './cover-art.js?v=ob-v353';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v353';
+import { boosterPageHref } from './booster-link.js?v=ob-v353';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v353';
+import { weekDateString } from './pacific-week.js?v=ob-v353';
+import { initials } from './hpw-board.js?v=ob-v353';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v353';
 
 const esc = htmlEscape;
 
@@ -262,19 +262,8 @@ function lastWeek(cls, r, weekHref) {
     : `<button type="button" class="${cls} hpw-week-jump" data-hpw-goweek="${esc(date)}" title="Show the whole board for this week">${label}</button>`;
 }
 
-/* One weeks-at-#1 row. The sub-line is the most recent #1 week (see lastWeek).
- * Ranks are competitionRanks over the weeks figure, computed by the caller so
- * a board is ranked once, not per row. */
-export function onesRowHtml(kind, r, rk, { weekHref = null } = {}) {
-  const sub = lastWeek("cb-sub", r, weekHref);
-  const w = who(kind, r, sub);
-  return `<li class="cb-row">` +
-    `<span class="cb-pos">${esc(rankLabel(rk.rank, rk.tied))}</span>` +
-    art(r, w.glyph) +
-    w.html +
-    `<span class="cb-fig">${esc(fmt(r.weeks))}<span class="cb-unit"> wk${Number(r.weeks) === 1 ? "" : "s"}</span></span>` +
-    `</li>`;
-}
+/* onesRowHtml, the content boards' Weeks at #1 row, was retired with those
+ * boards on 2026-12-05 (Reed: weeks on chart says more); git has it. */
 
 /* `title` is escaped text; `titleHtml` is markup and overrides it — only the
  * tab's weekly board passes the second, and only because its title IS the
@@ -395,9 +384,9 @@ export function memberFaceName(m) {
 export const COPY = {
   eyebrow: "OnlyBoosts Charts",
   sections: {
-    shows: { heading: "Podcasts", onesSub: "Most weeks finishing #1 on the weekly Podcasts chart. Completed weeks only." },
-    artists: { heading: "Artists", onesSub: "Most weeks finishing #1 on the weekly Artists chart. Completed weeks only." },
-    songs: { heading: "Songs", onesSub: "Most weeks finishing #1 on the weekly Songs chart. Completed weeks only." },
+    shows: { heading: "Podcasts" },
+    artists: { heading: "Artists" },
+    songs: { heading: "Songs" },
     members: { heading: "Members", onesSub: "Most weeks finishing #1 on the weekly 40 HPW board. Completed weeks only." },
   },
   emptyLive: "No Nostr boosts yet this week.",

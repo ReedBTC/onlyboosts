@@ -1,17 +1,18 @@
 // GET /api/v1/charts/<kind>?week=YYYY-MM-DD      one week's Top 10 on the chart rule
 //                       &history=1   plus lw / peak / wks / debut per row (Billboard columns)
-// GET /api/v1/charts/<kind>/weeks-at-1           the Weeks at #1 companion
+// GET /api/v1/charts/members/weeks-at-1          the members' Weeks at #1 (40 HPW)
 //
 // The JSON behind the chart boards on the Shows and Artists feeds
-// (assets/js/charts-block.js) and the Members tab's Weeks at #1 board
+// (assets/js/charts-block.js) and the #40HPW section's Weeks at #1 board
 // (members-board.js), and the change-detection source for the collector's
 // card bot (bots/hpw-cards/), which hashes `rows` and re-renders a card only
 // when they move. The queries are functions/_shared/week-charts.js's — the
 // /charts page's own — so a board on the tab, on the page and in a screenshot
 // is one computation.
 //
-//   kind   shows | artists | songs for the weekly board; shows | artists | songs |
-//          members for weeks-at-1. Songs joined on 2026-11-21 (Reed's call: the
+//   kind   shows | artists | songs for the weekly board; members alone for
+//          weeks-at-1 (the content kinds' Weeks at #1 was retired on 2026-12-05,
+//          Reed: weeks on chart says more; a retired kind is a 404). Songs joined on 2026-11-21 (Reed's call: the
 //          OnlyBoosts podcast counts down the week's Top 10 songs). The members' WEEKLY board is the 40 HPW board and lives
 //          at /api/v1/members/hours, which this deliberately does not restate.
 //   week   any date; resolved to the Pacific Monday of the week containing
@@ -27,17 +28,18 @@
 
 import { json, preflight, clampLimit } from "../_common.js";
 import { pacificWeekStart, nextWeek, weekStartFromDate } from "../../../../assets/js/pacific-week.js";
-import { weeklyChart, weeksAtNumberOne, hpwWeeksAtNumberOne, chartHistory } from "../../../_shared/week-charts.js";
+import { weeklyChart, hpwWeeksAtNumberOne, chartRuns, chartHistory } from "../../../_shared/week-charts.js";
+import { chartCacheOf } from "../../../_shared/feed-rank.js";
 
 import { headOf } from "../../../_shared/head.js";
 const WEEKLY_KINDS = new Set(["shows", "artists", "songs"]);
-const ONES_KINDS = new Set(["shows", "artists", "songs", "members"]);
+const ONES_KINDS = new Set(["members"]);
 /* A week's chart is its Top 10; "on the chart" in the history columns means that. */
 const CHART_SIZE = 10;
 
 export async function onRequestOptions({ request }) { return preflight(request); }
 
-export async function onRequestGet({ request, env, params }) {
+export async function onRequestGet({ request, env, params, waitUntil }) {
   let segs = params.path;
   if (segs == null) segs = [];
   if (!Array.isArray(segs)) segs = [segs];
@@ -57,7 +59,10 @@ export async function onRequestGet({ request, env, params }) {
   if (segs.length === 1 && WEEKLY_KINDS.has(segs[0])) {
     try {
       const history = u.searchParams.get("history") === "1";
-      const { body, cache } = await weekBoard(env, { kind: segs[0], week: u.searchParams.get("week"), limit, history });
+      const { body, cache } = await weekBoard(env, {
+        kind: segs[0], week: u.searchParams.get("week"), limit, history,
+        cache: history ? chartCacheOf({ env, waitUntil }) : null,
+      });
       return json(request, body, { cache });
     } catch (err) {
       console.error("[charts] week query failed", err);
@@ -79,7 +84,7 @@ function firstWeekOf(env) {
 /** One week's Top `limit` for `kind`, in the hours endpoint's envelope shape.
  *  Exported for the card frames in functions/charts/[[path]].js, which render
  *  the same envelope rather than fetching this over the network. */
-export async function weekBoard(env, { kind, week = null, limit = 10, history = false } = {}) {
+export async function weekBoard(env, { kind, week = null, limit = 10, history = false, cache = null } = {}) {
   const live = pacificWeekStart(Math.floor(Date.now() / 1000));
   const asked = weekStartFromDate(week);
   const ws = (asked === null || asked > live) ? live : asked;
@@ -93,7 +98,8 @@ export async function weekBoard(env, { kind, week = null, limit = 10, history = 
    * columns, never the board. */
   if (history && rows.length) {
     try {
-      const h = await chartHistory(env, kind, ws, we, rows.map((r) => r.guid), CHART_SIZE);
+      const runs = await chartRuns(env, kind, live, CHART_SIZE, cache || {});
+      const h = chartHistory(runs, ws, rows, CHART_SIZE);
       for (const r of rows) {
         const x = h.get(r.guid);
         if (x) Object.assign(r, { lw: x.lw, peak: x.peak, wks: x.wks, debut: x.debut });
@@ -117,14 +123,12 @@ export async function weekBoard(env, { kind, week = null, limit = 10, history = 
   };
 }
 
-/** The Weeks at #1 board for `kind`, counted over completed weeks before the
- *  live week's Monday. The members board is the hours leader's, the content
- *  boards the chart rule's — week-charts.js's own split. */
-export async function onesBoard(env, { kind, limit = 10 } = {}) {
+/** The members' Weeks at #1 board, counted over completed weeks before the
+ *  live week's Monday: the hours leader's, not the chart rule's. The content
+ *  kinds' boards were retired on 2026-12-05. */
+export async function onesBoard(env, { kind = "members", limit = 10 } = {}) {
   const live = pacificWeekStart(Math.floor(Date.now() / 1000));
-  const rows = kind === "members"
-    ? await hpwWeeksAtNumberOne(env, live, limit)
-    : await weeksAtNumberOne(env, kind, live, limit);
+  const rows = await hpwWeeksAtNumberOne(env, live, limit);
   return {
     cache: 300,
     body: { kind, before: live, current_week: live, count: rows.length, rows },

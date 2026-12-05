@@ -3,10 +3,13 @@
 //   weeklyChart(env, kind, ws, we)   the Top 10 for one Pacific calendar week —
 //                                    the chart ladder (sort=chart's exact rule)
 //                                    computed over the boosts in [ws, we).
-//   weeksAtNumberOne(env, kind, before)
-//                                    the companion board: which subjects have
-//                                    finished #1 on that weekly chart the most
-//                                    times, counted over COMPLETED weeks only.
+//   chartRuns + chartHistory         Billboard's columns for a week's rows:
+//                                    last week, peak, weeks on chart, from
+//                                    every COMPLETED week's Top 10 (KV-cached).
+//
+// The content boards' Weeks at #1 (weeksAtNumberOne) was retired on
+// 2026-12-05 (Reed: weeks on chart says more); git has it. The members'
+// Weeks at #1 on the 40 HPW board stays, hpwWeeksAtNumberOne below.
 //
 // ⚠️ THE RANKING IS sort=chart AND NOTHING ELSE: rank in sats + rank in boosts
 // + rank in boosters, lowest total first; ties break boosters → sats → boosts
@@ -20,11 +23,10 @@
 // assets/js/pacific-week.js (JS side) and pacificOffsetSql out of the hours
 // endpoint (SQL side). Nothing here restates the DST rule.
 //
-// ⚠️ WEEKS AT #1 COUNTS COMPLETED WEEKS ONLY (`b.created_at < before`, the live
+// ⚠️ THE MEMBERS' WEEKS AT #1 COUNTS COMPLETED WEEKS ONLY (`before`, the live
 // week's Monday). The live week's #1 can still change, so crediting it would
-// hand out a week that might be taken back by Sunday; the weekly board above it
-// is where the live race shows. A week whose #1 is a tie (rank 1, T#) credits
-// every holder with the week — the standing genuinely is shared.
+// hand out a week that might be taken back by Sunday. A week whose #1 is a
+// tie credits every holder with the week; the standing genuinely is shared.
 //
 // The medium partition matches the feeds exactly: `music` to Albums/Songs,
 // everything else (video and unidentified included) to Shows/Episodes, artists
@@ -264,39 +266,6 @@ export async function attachTopSongs(env, rows, ws, we) {
   }
 }
 
-/** Who has finished #1 the most weeks, over every completed week before
- *  `before` (the live week's Monday). One row per subject: `weeks`, and
- *  `last_week_start` — the real instant of the most recent #1 week's Monday,
- *  for the row's link to that week's page. */
-export async function weeksAtNumberOne(env, kind, before, limit = 10) {
-  const L = KIND_LEVEL[kind]();
-  const wk = `(b.created_at + ${pacificOffsetSql("b.created_at")} - ${MONDAY_EPOCH}) / ${WEEK}`;
-  const sql = `
-    WITH base AS (
-      SELECT ${L.key} AS guid,
-             ${wk} AS wk,
-             COUNT(DISTINCT b.event_id)       AS boost_count,
-             COALESCE(SUM(b.sats),0)          AS total_sats,
-             COUNT(DISTINCT b.booster_pubkey) AS booster_count
-      ${L.from}
-      WHERE ${L.where.join(" AND ")}
-        AND b.created_at < ?
-      GROUP BY wk, ${L.key}
-    ),${ladder("PARTITION BY wk ")},
-    counts AS (
-      SELECT guid, COUNT(*) AS weeks, MAX(wk) AS last_wk
-      FROM chart WHERE rank = 1
-      GROUP BY guid
-    )
-    SELECT c.guid, c.weeks, c.last_wk, ${L.meta.select}
-    FROM counts c
-    ${L.meta.join}
-    ORDER BY c.weeks DESC, c.last_wk DESC, c.guid
-    LIMIT ?`;
-  const { results } = await env.DB.prepare(sql).bind(before, limit).all();
-  return results.map((r) => ({ ...r, last_week_start: weekStartOfBucket(r.last_wk) }));
-}
-
 /** The week's bucket number, the SQL `wk` expression's own arithmetic on the
  *  JS side: the Pacific wall clock at `ws`, floored to its Monday. */
 export function bucketOf(ws) {
@@ -304,26 +273,36 @@ export function bucketOf(ws) {
   return Math.floor((local - MONDAY_EPOCH) / WEEK);
 }
 
-/** Billboard's three columns for the rows of one week's board (Reed's ask,
- *  2026-12-03, a mockup on branch billboard-columns): for each guid, its
- *  place on LAST week's chart, its PEAK place, and its WEEKS ON the chart, all
- *  counted through the week ending at `we` and no further, so a past week
- *  reads as it stood then.
+/* ══ BILLBOARD'S THREE COLUMNS ══ (Reed's ask, 2026-12-03): for each row of
+ * one week's board, its place on LAST week's chart, its PEAK place, and its
+ * WEEKS ON the chart, counted through the week shown and no further, so a
+ * past week reads as it stood then.
  *
- *  "On the chart" is the board's own Top `size` on the chart rule, every
- *  week ranked with the weekly board's exact ladder and corpus (the
- *  weeks-at-#1 query's partitioned form). A tie at the cut counts as charted,
- *  as RANK() places it. `wks` includes this week; `lw` is null when the
- *  subject was not on last week's chart, and `debut` marks its first week
- *  ever (Billboard's NEW), as opposed to a re-entry.
+ * "On the chart" is the board's own Top `size` on the chart rule, every week
+ * ranked with the weekly board's exact ladder and corpus. A tie at the cut
+ * counts as charted, as RANK() places it. `wks` includes the week shown; `lw`
+ * is null when the subject was not on last week's chart, and `debut` marks
+ * its first week ever (shown as New), as opposed to a return (shown as Back).
  *
- *  ⚠️ COST: the same full-corpus, per-week ranking weeksAtNumberOne runs, once
- *  per board view. Fine for a preview; before it ships to every /charts
- *  visitor it wants the KV cache (a completed week's history never changes). */
-export async function chartHistory(env, kind, ws, we, guids, size = 10) {
-  const out = new Map();
-  const list = [...new Set(guids.filter(Boolean))];
-  if (!list.length) return out;
+ * ⚠️ THE COMPLETED WEEKS ARE CACHED IN KV, THE WEEK SHOWN NEVER IS. Ranking
+ * every week since the index began is a full-corpus query (0.2 to 0.35s on
+ * D1 in December 2026), and a D1 read per page view has cost a month's
+ * budget in a day before (feed-rank.js's chartTable). So `chartRuns` keeps
+ * every COMPLETED week's Top `size` per kind in one KV record, keyed by the
+ * live week so the Monday rollover starts a new one, and refreshed in the
+ * background after RUNS_FRESH_SECS for boosts that land late. The week shown
+ * comes from the board's own rows, so a row's position and its peak can never
+ * disagree. Without a KV binding (tests, a bare preview) it computes per call.
+ * Verified against the per-view query it replaced (2026-12-05). */
+const RUNS_VERSION = 1;
+const RUNS_FRESH_SECS = 3600;
+const RUNS_KV_TTL_SECS = 8 * 86400;
+const RUNS_LOCK_SECS = 60;
+
+/** Every completed week's Top `size` for `kind`, before `live` (the live
+ *  week's Monday): `{ t, live, guids: { <guid>: [[wk, rank], ...] } }`, each
+ *  list in week order. */
+async function computeRuns(env, kind, live, size) {
   const L = KIND_LEVEL[kind]();
   const wk = `(b.created_at + ${pacificOffsetSql("b.created_at")} - ${MONDAY_EPOCH}) / ${WEEK}`;
   const sql = `
@@ -339,23 +318,77 @@ export async function chartHistory(env, kind, ws, we, guids, size = 10) {
       GROUP BY wk, ${L.key}
     ),${ladder("PARTITION BY wk ")}
     SELECT guid, wk, rank FROM chart
-    WHERE rank <= ? AND guid IN (${list.map(() => "?").join(",")})
-    ORDER BY guid, wk`;
-  const { results } = await env.DB.prepare(sql).bind(we, size, ...list).all();
-  const cur = bucketOf(ws);
-  for (const r of results) {
-    const w = Number(r.wk), rank = Number(r.rank);
-    if (w > cur) continue;
-    const h = out.get(r.guid) || { lw: null, peak: null, wks: 0, first: w };
-    h.wks += 1;
-    if (h.peak === null || rank < h.peak) h.peak = rank;
-    if (w < h.first) h.first = w;
-    if (w === cur - 1) h.lw = rank;
-    out.set(r.guid, h);
+    WHERE rank <= ?
+    ORDER BY wk, rank, guid`;
+  const { results } = await env.DB.prepare(sql).bind(live, size).all();
+  const by = new Map();
+  for (const r of results || []) {
+    if (r.guid == null) continue;
+    const g = String(r.guid);
+    if (!by.has(g)) by.set(g, []);
+    by.get(g).push([Number(r.wk), Number(r.rank)]);
   }
-  for (const h of out.values()) {
-    h.debut = h.first === cur;
-    delete h.first;
+  return { t: Math.floor(Date.now() / 1000), live, guids: Object.fromEntries(by) };
+}
+
+async function refreshRuns(env, kv, key, kind, live, size, background) {
+  if (background) {
+    const lock = `${key}:lock`;
+    if (await kv.get(lock).catch(() => null)) return null;
+    await kv.put(lock, "1", { expirationTtl: RUNS_LOCK_SECS }).catch(() => {});
+  }
+  const runs = await computeRuns(env, kind, live, size);
+  await kv.put(key, JSON.stringify(runs), { expirationTtl: RUNS_KV_TTL_SECS }).catch((err) => {
+    console.warn("[week-charts] runs cache put failed", err);
+  });
+  return runs;
+}
+
+/** The completed weeks' charts for `kind`, from KV when `cache.kv` is bound
+ *  (`chartCacheOf` in feed-rank.js makes `cache`). Throws only if the query
+ *  itself fails. */
+export async function chartRuns(env, kind, live, size = 10, cache = {}) {
+  const kv = cache && cache.kv;
+  if (!kv) return computeRuns(env, kind, live, size);
+  const key = `chart-runs:v${RUNS_VERSION}:${kind}:${size}:${live}`;
+  let hit = null;
+  try {
+    hit = await kv.get(key, { type: "json", cacheTtl: 60 });
+  } catch (err) {
+    console.warn("[week-charts] runs cache get failed", err);
+  }
+  if (hit && hit.guids && typeof hit.guids === "object" && Number.isFinite(hit.t)) {
+    if (Math.floor(Date.now() / 1000) - hit.t > RUNS_FRESH_SECS) {
+      const refresh = refreshRuns(env, kv, key, kind, live, size, true)
+        .catch((err) => console.warn("[week-charts] runs refresh failed", err));
+      if (cache.waitUntil) cache.waitUntil(refresh); else await refresh;
+    }
+    return hit;
+  }
+  return refreshRuns(env, kv, key, kind, live, size, false);
+}
+
+/** The three columns for `rows` (one week's board, the week starting `ws`),
+ *  from `runs` (chartRuns) for the weeks before it and from each row's own
+ *  rank for the week itself. A Map of guid → { lw, peak, wks, debut }; a row
+ *  never on the chart through this week is absent. */
+export function chartHistory(runs, ws, rows, size = 10) {
+  const cur = bucketOf(ws);
+  const guids = (runs && runs.guids) || {};
+  const out = new Map();
+  for (const r of rows) {
+    if (r.guid == null || out.has(r.guid)) continue;
+    const g = String(r.guid);
+    const past = Object.prototype.hasOwnProperty.call(guids, g) ? guids[g] : [];
+    const weeks = past.filter(([w]) => w < cur);
+    if (Number(r.rank) <= size) weeks.push([cur, Number(r.rank)]);
+    if (!weeks.length) continue;
+    const h = { lw: null, peak: null, wks: weeks.length, debut: weeks[0][0] === cur };
+    for (const [w, rank] of weeks) {
+      if (h.peak === null || rank < h.peak) h.peak = rank;
+      if (w === cur - 1) h.lw = rank;
+    }
+    out.set(r.guid, h);
   }
   return out;
 }
