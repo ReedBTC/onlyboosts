@@ -37,14 +37,14 @@
 // rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
 // none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v356';
-import { httpsUrl } from './cover-art.js?v=ob-v356';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v356';
-import { boosterPageHref } from './booster-link.js?v=ob-v356';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v356';
-import { weekDateString } from './pacific-week.js?v=ob-v356';
-import { initials } from './hpw-board.js?v=ob-v356';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v356';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v357';
+import { httpsUrl } from './cover-art.js?v=ob-v357';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v357';
+import { boosterPageHref } from './booster-link.js?v=ob-v357';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v357';
+import { weekDateString } from './pacific-week.js?v=ob-v357';
+import { initials } from './hpw-board.js?v=ob-v357';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v357';
 
 const esc = htmlEscape;
 
@@ -186,8 +186,8 @@ function figuresHtml(r) {
  * board (phones) chart-board.css puts the history under the credit ("#8
  * last week") and weeks on chart under the figures ("15 wks on chart",
  * `data-u` supplying the unit, Billboard's own abbreviation, short enough
- * for a 360px phone), and the position carries the chart apps' movement
- * arrow when the row was on last week's chart (moveHtml). A row the history did not reach prints dashes
+ * for a 360px phone). At every width the position carries the chart apps'
+ * movement arrow when the row was on last week's chart (moveHtml). A row the history did not reach prints dashes
  * rather than guessing. */
 function billboardHtml(r) {
   const wks = Number(r.wks);
@@ -213,10 +213,9 @@ function billboardHtml(r) {
   return `<span class="cb-bb">${last}${weeks}</span>`;
 }
 
-/* The movement arrow under the position on a narrow board, against last
- * week's place; only for a row that was on last week's chart (hidden on a
- * wide board, where the Last on Chart column says it). Up is the accent,
- * down and unchanged are muted. */
+/* The movement arrow under the position, against last week's place; only
+ * for a row that was on last week's chart. Every width since 2026-12-05
+ * (Reed); up is green, down red, unchanged muted (chart-board.css). */
 function moveHtml(r) {
   if (!(Number(r.wks) > 0) || r.debut || r.last_rank == null || Number(r.last_ago) !== 1) return "";
   const m = (cls, text, title) => `<span class="cb-move ${cls}" title="${esc(title)}">${esc(text)}</span>`;
