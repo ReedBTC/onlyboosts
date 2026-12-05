@@ -535,6 +535,7 @@ def main():
 
     published = load_json(PUBLISHED_FILE, {})
     groups = {v.get("group"): k for k, v in published.items() if v.get("group")}
+    own_ids = {v["event_id"] for v in published.values() if v.get("event_id")}
     pending = load_json(PENDING_FILE, {})
     DEFERRED.update(load_json(DEFERRED_FILE, {}))
     last_seen = args.since if (args.since and dry) else (
@@ -619,7 +620,8 @@ def main():
 
         split = info.get("played") or info["split"] or {}     # the song playing, even when unpaid
         scope = {"guids": [info["feed_guid"]] + ([split["feed_guid"]] if split.get("feed_guid") else []),
-                 "show_pubkey": None}           # our own key is evidence: see coverage.py
+                 "show_pubkey": None,           # our own key is evidence: see coverage.py
+                 "own_ids": own_ids}            # but not our notes for other payments
         decision, why = coverage.decide(info, indexed_for(scope["guids"]), now, scope, consumed)
         if decision in ("claim", "untagged") and ph not in pending:
             ok, vwhy = coverage.verify_before_claim(info, scope, NOSTR_RELAYS, query_relay)
@@ -662,6 +664,7 @@ def main():
                 continue
             pending.pop(ph, None)
             save_json(PENDING_FILE, pending)
+            own_ids.add(event_id)
             published[ph] = {"event_id": event_id, "settled_at": settled,
                              "group": info["group"], "decision": decision}
             save_json(PUBLISHED_FILE, published)            # per boost: the note is already out

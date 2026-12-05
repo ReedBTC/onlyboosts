@@ -299,6 +299,28 @@ try:
     check(False, "a page cap that is reached raises")
 except coverage.CoverageUnavailable:
     check(True, "a page cap that is reached raises (unknown, never absence)")
+print("the box bot's note for one payment never covers another")
+short = dict(info, message="great show", sender_npub=None, sender_pubkey_hex=None)
+mine_a = {"id": "a" * 64, "ts": SETTLED_TS + 310, "sats": 1000, "msg": "love it",
+          "booster": {"npub": "npub1bot", "pk": bot.BOT_PUBKEY}, "episode": {"guid": EP}}
+check(coverage.decide(short, [mine_a], SETTLED_TS + 400, scope)[0] == "skip",
+      "without own_ids, our claim for A reads as B's note (the hole, pinned)")
+own_scope = dict(scope, own_ids={"a" * 64})
+check(coverage.decide(short, [mine_a], SETTLED_TS + 400, own_scope)[0] == "claim",
+      "with A's id in own_ids, B is claimed")
+ev_a = {"id": "a" * 64, "pubkey": bot.BOT_PUBKEY, "created_at": SETTLED_TS + 310,
+        "content": "⚡ 1,000 sats", "tags": [["t", "boost"], ["i", f"podcast:guid:{SHOW}"],
+                                             ["i", f"podcast:item:guid:{EP}"], ["amount", "1000000"]]}
+ok, _ = coverage.verify_before_claim(short, own_scope, ["wss://r.test"], lambda r, f: [ev_a],
+                                     fetch=lambda since, guids: [])
+check(ok, "the last look on the relays passes over our own note for A too")
+ok, _ = coverage.verify_before_claim(short, scope, ["wss://r.test"], lambda r, f: [ev_a],
+                                     fetch=lambda since, guids: [])
+check(not ok, "without own_ids the relay look vetoes (the hole, pinned)")
+site_b = dict(site_bot, id="s" * 64)
+check(coverage.decide(info, [site_b], SETTLED_TS + 4000, own_scope)[0] == "skip",
+      "a site-signed note, never in own_ids, still covers its payment")
+
 full = [{"id": str(i), "pubkey": "bb" * 32, "tags": [], "content": ""} for i in range(coverage.RELAY_LIMIT)]
 ev, why = coverage.relay_note_for(info, SETTLED_TS, scope, ["wss://r.test"], lambda r, f: full)
 check(ev is not None and "limit" in why, "a relay answer at its limit vetoes")

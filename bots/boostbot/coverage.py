@@ -34,7 +34,15 @@ What differs from LB's copy, and why:
     edge (/api/sign-boost), and that note is the payment's note; LB excluded
     its own key, which here would publish a second note for every site boost
     that pays onlyboosts@getalby.com. The box bot's own notes are kept out of
-    the way by its payment-hash state, not by their author.
+    the way by its payment-hash state, not by their author: `scope["own_ids"]`
+    holds the event ids it published for OTHER payments (state_published.json
+    plus this run's), and neither the index nor the relays may offer one as
+    the note for a boost being decided. Without it, two listeners' same-size
+    boosts to one episode within the match window, either message blank or
+    under MIN_MESSAGE_MATCH_CHARS, read as one: the first one's claim matched
+    the second on the `sats` tier, in the index or at the last look, and the
+    second never got a note (LB-back's probe, 2026-12-05). A site-signed note
+    is never in that file, so it still counts.
 """
 import json
 import re
@@ -145,10 +153,11 @@ def find_match(records, info, settled, scope, consumed=None):
     total_sats = info.get("total_sats") if info.get("amount_verified") else None
     message = info.get("message")
     own = scope.get("show_pubkey")
+    own_ids = scope.get("own_ids") or ()
 
     def _candidates():
         for r in records:
-            if r.get("id") in consumed:
+            if r.get("id") in consumed or r.get("id") in own_ids:
                 continue
             booster = r.get("booster") or {}
             if own and booster.get("pk") == own:
@@ -220,6 +229,7 @@ def relay_note_for(info, settled, scope, relays, query_relay):
     message = info.get("message")
     mine = info.get("item_guids") or set()
     own = scope.get("show_pubkey")
+    own_ids = scope.get("own_ids") or ()
     for relay in relays:
         try:
             events = query_relay(relay, filt) or []
@@ -229,7 +239,7 @@ def relay_note_for(info, settled, scope, relays, query_relay):
             # The note we are looking for may be past the limit.
             return {"id": "truncated"}, f"{relay} returned its limit of {RELAY_LIMIT}; cannot rule a note out"
         for ev in events:
-            if own and ev.get("pubkey") == own:
+            if (own and ev.get("pubkey") == own) or ev.get("id") in own_ids:
                 continue
             items = _event_item_guids(ev)
             if items and mine and not (items & mine):
