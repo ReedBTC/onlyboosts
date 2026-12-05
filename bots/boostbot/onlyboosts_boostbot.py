@@ -593,6 +593,14 @@ def main():
             log(f"[{kind}] {(tx.get('paymentHash') or '')[:12]}... {info}")
         classified.append((tx, kind, info))
 
+    # Notes by a booster some payment of this run names are that booster's
+    # (coverage._reserved_for_another); held boosts are re-read every run.
+    reserved = [{"npub": info["sender_npub"], "pk": info["sender_pubkey_hex"],
+                 "settled": boostagram.settled_ts(info["settled_at"])}
+                for _, kind, info in classified
+                if kind == "boost" and (info["sender_npub"] or info["sender_pubkey_hex"])
+                and boostagram.settled_ts(info["settled_at"]) is not None]
+
     # One index query per guid per run. Each boost's scope is its show plus
     # the song playing at that boost, never a whole episode's songs.
     oldest = boostagram.settled_ts(cands[0].get("settledAt")) or now
@@ -638,7 +646,8 @@ def main():
         split = info.get("played") or info["split"] or {}     # the song playing, even when unpaid
         scope = {"guids": [info["feed_guid"]] + ([split["feed_guid"]] if split.get("feed_guid") else []),
                  "show_pubkey": None,           # our own key is evidence: see coverage.py
-                 "own_ids": own_ids}            # but not our notes for other payments
+                 "own_ids": own_ids,            # but not our notes for other payments
+                 "reserved": reserved}
         decision, why = coverage.decide(info, indexed_for(scope["guids"]), now, scope, consumed)
         if decision in ("claim", "untagged") and ph not in pending:
             ok, vwhy = coverage.verify_before_claim(info, scope, NOSTR_RELAYS, query_relay)

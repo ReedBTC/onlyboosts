@@ -336,6 +336,40 @@ check(bot.after_last_look("claim", "w", False, "a note", info, SETTLED_TS + 600)
 check(bot.after_last_look("claim", "w", True, "clear", info, SETTLED_TS + 600) == ("claim", "w"),
       "a clear look keeps the decision")
 
+print("one booster's two boosts, one note: the figure decides")
+D = "npub1samedonor"
+p500 = dict(info, total_sats=500, message="Ausome entropy to my bitcoin content. Thanks guys",
+            sender_npub=D, sender_pubkey_hex="dd" * 32)
+p2000 = dict(info, total_sats=2000, message="", sender_npub=D, sender_pubkey_hex="dd" * 32)
+note2000 = {"id": "n2000", "ts": SETTLED_TS + 125, "sats": 2000, "msg": "",
+            "booster": {"npub": D, "pk": "dd" * 32}, "episode": {"guid": EP}}
+check(coverage.find_match([note2000], p500, SETTLED_TS, scope)[0] is None,
+      "a 500-sat payment with a comment does not take the booster's 2,000-sat note with none")
+check(coverage.find_match([note2000], p2000, SETTLED_TS + 121, scope)[0] is not None,
+      "the 2,000-sat payment keeps its own note")
+check(coverage.find_match([dict(note2000, sats=1999)], p2000, SETTLED_TS + 121, scope)[0] is not None,
+      "a sat of rounding is not a different boost")
+
+print("a named booster's note is reserved for their own payments")
+NAMED = "npub1named"
+anon = dict(info, total_sats=420, amount_verified=False, message="#freesamourai and more words",
+            sender_npub=None, sender_pubkey_hex=None)
+named = dict(info, total_sats=2100, message="#freesamourai and more words",
+             sender_npub=NAMED, sender_pubkey_hex="ee" * 32)
+note_named = {"id": "nn", "ts": SETTLED_TS + 187, "sats": 2100, "msg": "#freesamourai and more words",
+              "booster": {"npub": NAMED, "pk": "ee" * 32}, "episode": {"guid": EP}}
+res = dict(scope, reserved=[{"npub": NAMED, "pk": "ee" * 32, "settled": SETTLED_TS + 210}])
+check(coverage.find_match([note_named], anon, SETTLED_TS, scope)[0] is not None,
+      "without the reservation the anonymous payment takes it on the message tier (the hole, pinned)")
+check(coverage.find_match([note_named], anon, SETTLED_TS, res)[0] is None,
+      "with it, the anonymous payment passes it over")
+check(coverage.find_match([note_named], named, SETTLED_TS + 210, res)[0] is not None,
+      "and the named booster's own payment still takes it")
+ev_named = {"id": "nn", "pubkey": "ee" * 32, "created_at": SETTLED_TS + 187,
+            "content": "#freesamourai and more words", "tags": [["t", "boost"], ["i", f"podcast:guid:{SHOW}"]]}
+ev, _ = coverage.relay_note_for(anon, SETTLED_TS, res, ["wss://r.test"], lambda r, f: [ev_named])
+check(ev is None, "the relay look honours the reservation too")
+
 print("the box bot's note for one payment never covers another")
 short = dict(info, message="great show", sender_npub=None, sender_pubkey_hex=None)
 mine_a = {"id": "a" * 64, "ts": SETTLED_TS + 310, "sats": 1000, "msg": "love it",

@@ -175,6 +175,37 @@ def _episode_conflict(record_item_guid, info):
     return bool(record_item_guid and mine and record_item_guid not in mine)
 
 
+def _sats_far(a, b):
+    """Two figures for one payment that cannot be the same boost: both known
+    and apart by more than a sat and 3% (the collector's dedupe tolerance)."""
+    if a is None or b is None:
+        return False
+    return abs(a - b) > max(1, 0.03 * max(a, b))
+
+
+def _reserved_for_another(scope, info, npub, pk, ts):
+    """A note signed by a booster whom another payment in this run names,
+    inside that payment's match window, belongs to that booster's payments
+    only. Without it an anonymous payment with the same message took a named
+    booster's note on the `message` tier, and the named one, finding nothing,
+    was claimed (LB-back's replay, Ep. 015, 2026-11-09: "#freesamourai").
+    `scope["reserved"]` is [{"npub", "pk", "settled"}] for every identified
+    boost the run read, held ones included, so it holds across the hold."""
+    mine_npub, mine_pk = info.get("sender_npub"), info.get("sender_pubkey_hex")
+    try:
+        ts = int(ts or 0)
+    except (TypeError, ValueError):
+        return False
+    for r in scope.get("reserved") or ():
+        if not ((npub and r.get("npub") == npub) or (pk and r.get("pk") == pk)):
+            continue
+        if (mine_npub and r.get("npub") == mine_npub) or (mine_pk and r.get("pk") == mine_pk):
+            continue                      # the booster's own payment: never barred
+        if abs(ts - r["settled"]) <= MATCH_WINDOW_SEC:
+            return True
+    return False
+
+
 def _record_item(r):
     return ((r.get("episode") or {}).get("guid")) or None
 
@@ -207,6 +238,8 @@ def find_match(records, info, settled, scope, consumed=None):
                 continue
             if _episode_conflict(_record_item(r), info):
                 continue
+            if _reserved_for_another(scope, info, booster.get("npub"), booster.get("pk"), r.get("ts")):
+                continue
             yield r, booster, message_agreement(message, r.get("msg"))
 
     if npub:
@@ -215,7 +248,13 @@ def find_match(records, info, settled, scope, consumed=None):
             if agree:
                 return r, "npub+message"
         for r, agree in mine:
-            if not (agree is False and r.get("sats") != total_sats):
+            # Without agreeing words the figure must not contradict: a
+            # booster's 500 with a comment took their own 2,000-sat note with
+            # none, and the 2,000 was claimed (LB-back's replay, Ep. 031).
+            if agree is False:
+                if r.get("sats") == total_sats:
+                    return r, "npub"
+            elif not _sats_far(r.get("sats"), total_sats):
                 return r, "npub"
     if total_sats:
         for r, _, agree in _candidates():
@@ -278,6 +317,8 @@ def relay_note_for(info, settled, scope, relays, query_relay):
             return {"id": "truncated"}, f"{relay} returned its limit of {RELAY_LIMIT}; cannot rule a note out"
         for ev in events:
             if (own and ev.get("pubkey") == own) or ev.get("id") in own_ids:
+                continue
+            if _reserved_for_another(scope, info, None, ev.get("pubkey"), ev.get("created_at")):
                 continue
             items = _event_item_guids(ev)
             if items and mine and not (items & mine):
