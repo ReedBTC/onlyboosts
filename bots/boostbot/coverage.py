@@ -66,6 +66,10 @@ _NO_MESSAGE = {"", "undefined"}
 HOLD_WINDOW_SEC = 300
 HOLD_WINDOW_IDENTIFIED_SEC = 300
 QUERY_PAD_SEC = 1800
+# How long a boost whose last look could not be made is asked again before it
+# is published untagged (for readers, never counted). A claim is worth an
+# outage's wait; a boost left unpublished forever is not.
+LAST_LOOK_RETRY_SEC = 3600
 RELAY_LIMIT = 500
 PAGE_LIMIT = 100
 MAX_PAGES = 5
@@ -303,19 +307,25 @@ def relay_note_for(info, settled, scope, relays, query_relay):
 
 
 def verify_before_claim(info, scope, relays=None, query_relay=None, fetch=fetch_indexed):
-    """The last look before an irreversible claim. (True, why) to claim."""
+    """The last look before an irreversible claim. (ok, why): True to claim,
+    False when a note covers the boost, None when the look could not be made
+    (the index unreachable, a relay at its limit). None is "could not tell",
+    never "somebody covered it": the caller asks again later rather than
+    filing the boost as covered (LB-back, 2026-12-05)."""
     settled = _ts(info.get("settled_at"))
     if settled is None:
         return False, "no parseable settledAt"
     try:
         fresh = fetch(settled - QUERY_PAD_SEC, scope["guids"])
     except CoverageUnavailable as e:
-        return False, f"OnlyBoosts unreachable on re-check ({e}) — not claiming"
+        return None, f"OnlyBoosts unreachable on re-check ({e})"
     match, how = find_match(fresh, info, settled, scope)
     if match:
         return False, f"indexed since the batch query (matched on {how}, {match['id'][:12]}...)"
     if relays and query_relay:
         ev, why = relay_note_for(info, settled, scope, relays, query_relay)
+        if ev and ev.get("id") == "truncated":
+            return None, why
         if ev:
             return False, f"a note for this boost is on Nostr but not indexed — {why}"
     return True, "no note for this boost on the index or the relays"

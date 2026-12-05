@@ -498,6 +498,23 @@ def note_tags(info, decision):
     return tags
 
 
+def after_last_look(decision, why, ok, vwhy, info, now):
+    """The decision once the last look has answered. A note found is a skip;
+    a look that could not be made (ok None) is never filed as covered: it is
+    asked again next run, and past LAST_LOOK_RETRY_SEC the boost goes out
+    untagged, readable and counted by nobody, as decide() does when the index
+    is down."""
+    if ok:
+        return decision, why
+    if ok is False:
+        return "skip", vwhy
+    age = now - (boostagram.settled_ts(info.get("settled_at")) or now)
+    if age < coverage.LAST_LOOK_RETRY_SEC:
+        return "hold", f"{vwhy} — asking again next run"
+    return "untagged", (f"{vwhy} — still unknown after {int(age // 60)} min: "
+                        "published for readers, never claimed")
+
+
 def write_preview(text, tags, suffix):
     DRY_RUN_DIR.mkdir(exist_ok=True)
     ev = {"kind": 1, "pubkey": BOT_PUBKEY, "created_at": int(time.time()), "tags": tags, "content": text}
@@ -625,8 +642,7 @@ def main():
         decision, why = coverage.decide(info, indexed_for(scope["guids"]), now, scope, consumed)
         if decision in ("claim", "untagged") and ph not in pending:
             ok, vwhy = coverage.verify_before_claim(info, scope, NOSTR_RELAYS, query_relay)
-            if not ok:
-                decision, why = "skip", vwhy
+            decision, why = after_last_look(decision, why, ok, vwhy, info, now)
         log(f"[{decision}] {ph[:12]}... {info['feed_title']!r} — {why} (amount: {info['amount_why']})")
         if decision == "hold":
             blocked = True

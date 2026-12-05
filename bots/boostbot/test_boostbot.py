@@ -317,6 +317,25 @@ bmb_note = {"id": "m1", "ts": SETTLED_TS + 20, "sats": 1000,
 check(coverage.decide(bmb, [bmb_note], SETTLED_TS + 4000, scope)[0] == "skip",
       "the donor's own note with the mention covers the boost: no second note")
 
+print("a last look that could not be made is never filed as covered")
+def down(since, guids):
+    raise coverage.CoverageUnavailable("HTTP 502")
+ok, vwhy = coverage.verify_before_claim(info, scope, fetch=down)
+check(ok is None, "index unreachable at the last look: None, not False")
+ok2, vwhy2 = coverage.verify_before_claim(info, scope, ["wss://r.test"],
+                                          lambda r, f: [{"id": str(i), "pubkey": "bb" * 32, "tags": [], "content": ""}
+                                                        for i in range(coverage.RELAY_LIMIT)],
+                                          fetch=lambda since, guids: [])
+check(ok2 is None, "a relay at its limit at the last look: None, not False")
+check(bot.after_last_look("claim", "w", None, vwhy, info, SETTLED_TS + 600)[0] == "hold",
+      "could not tell inside the retry window: hold, nothing recorded")
+check(bot.after_last_look("untagged", "w", None, vwhy, info, SETTLED_TS + coverage.LAST_LOOK_RETRY_SEC + 1)[0] == "untagged",
+      "could not tell past the retry window: untagged, never claimed and never lost")
+check(bot.after_last_look("claim", "w", False, "a note", info, SETTLED_TS + 600) == ("skip", "a note"),
+      "a note found is still a skip")
+check(bot.after_last_look("claim", "w", True, "clear", info, SETTLED_TS + 600) == ("claim", "w"),
+      "a clear look keeps the decision")
+
 print("the box bot's note for one payment never covers another")
 short = dict(info, message="great show", sender_npub=None, sender_pubkey_hex=None)
 mine_a = {"id": "a" * 64, "ts": SETTLED_TS + 310, "sats": 1000, "msg": "love it",
