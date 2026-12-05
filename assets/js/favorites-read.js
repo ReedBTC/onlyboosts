@@ -32,7 +32,7 @@
  * `connect` and `verify` are injectable so the test can script relays that
  * hang, refuse, forge and disagree; production takes the defaults.
  */
-import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v360'
+import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v361'
 
 /* Re-exported for the writer, which checks the browser's own copy of the
  * list with it (favorites-sync.js#loadCopy) and has no bundle import of its own. */
@@ -61,12 +61,16 @@ export const RELAY_LIST_KIND = 10002
  * have to click it twice", "20+ seconds"). Primal and nos.lol carry what BMB
  * reads there. It stays a PUBLISH target, where a hang costs nothing. Re-measure
  * before bringing it back.
+ *
+ * ⚠️ NOT `relay.mostr.pub` SINCE 2026-12-05. It answers every connection
+ * with a 301 to relay.ditto.pub (since at least 2026-11-22, OB-back's
+ * measurement; confirmed here the same day), so it never opens and holds
+ * nothing. Ditto, where it points, is already in the set.
  */
 export const READ_RELAYS = Object.freeze([
   'wss://nos.lol',
   'wss://relay.primal.net',
   'wss://relay.ditto.pub',
-  'wss://relay.mostr.pub',
 ])
 
 export const DEFAULT_TIMEOUT_MS = 6000

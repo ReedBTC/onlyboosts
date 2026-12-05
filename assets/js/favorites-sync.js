@@ -41,10 +41,10 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v360'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v361'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf,
-} from '/assets/js/favorites-merge.js?v=ob-v360'
+} from '/assets/js/favorites-merge.js?v=ob-v361'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -77,10 +77,11 @@ import {
  *      fifteen minutes ahead of this clock it refuses (`future-list`). */
 
 /**
- * Where a list is published. The read set less relay.mostr.pub, which held a
- * three-day-stale copy on 2026-09-06 and mirrors rather than serves; the
- * member's own NIP-65 write relays are unioned in. Not relay.fountain.fm,
- * which refuses the kind.
+ * Where a list is published: the read set plus damus and snort, with the
+ * member's own NIP-65 write relays unioned in. relay.mostr.pub was never a
+ * publish target (it held a three-day-stale copy on 2026-09-06 and mirrored
+ * rather than served) and left the read set on 2026-12-05, when it had been
+ * 301ing to ditto for two weeks. Not relay.fountain.fm, which refuses the kind.
  *
  * ⚠️ EVERY RELAY THE OTHER APPS READ AND THAT ACCEPTS THE KIND IS IN HERE.
  * BoostMeBitch reads damus, primal, nos.lol and fountain (and the member's

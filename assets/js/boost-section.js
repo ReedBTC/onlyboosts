@@ -36,10 +36,10 @@
 import {
   boostRows, rowsFromRecords, sortBoostRows,
   filterBoostRows, filterBoostShow, searchBoostRows,
-} from '/assets/js/boost-list.js?v=ob-v360'
-import { rangeControl, sortControl, rangeDays, rangeCutoff } from '/assets/js/feed-controls.js?v=ob-v360'
-import { wireBoostNotes } from '/assets/js/boost-note-actions.js?v=ob-v360'
-import { hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v360'
+} from '/assets/js/boost-list.js?v=ob-v361'
+import { rangeControl, sortControl, rangeDays, rangeCutoff } from '/assets/js/feed-controls.js?v=ob-v361'
+import { wireBoostNotes } from '/assets/js/boost-note-actions.js?v=ob-v361'
+import { hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v361'
 
 /* The sort menu, taken from boosts-feed.js#SORT_OPTIONS so the wording matches
  * the feed the reader was sent here from.

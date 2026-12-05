@@ -362,7 +362,8 @@ three weeks stale; `relay.primal.net`, `relay.snort.social` and
 `theforest.nostr1.com` nothing, though both apps publish to primal.
 
 **The reader (`favorites-read.js`, step two, 2026-09-08)** reads nos.lol,
-damus, ditto and mostr plus the member's NIP-65 write relays through
+damus, ditto and mostr (mostr left on 2026-12-05: it 301s every connection to
+ditto, since at least 2026-11-22) plus the member's NIP-65 write relays through
 `extraRelays`, one raw socket each, and counts for itself: a relay is
 *reached* when its socket opened and has *answered* when it sent EOSE inside
 the window (6s). Until 2026-10-30 the read was trusted only when **every reached relay answered
