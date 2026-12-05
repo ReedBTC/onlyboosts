@@ -417,8 +417,10 @@ is a publish target (theforest refuses the write and is deliberately out).**
   2026-09-08, Chad found a third case, and the module is lifted from the fix
   (PR #38). **Vendor from main, never a PR branch**: main moved three more
   times that day (#40, #47, #49) and the site shipped four red vectors for
-  three weeks; re-lifted at ca652a9 on 2026-10-03, 31 vectors. **An empty,
-  untagged list is public by rule** (#47) and never asks; the Public/Private
+  three weeks; re-lifted at ca652a9 on 2026-10-03, 31 vectors, and at c11c0a2
+  on 2026-12-05, 32 vectors (#56: legacy is exactly two elements; a longer
+  `podcast:item:guid:` tag is carried, never filed under the album above).
+  **An empty, untagged list is public by rule** (#47) and never asks; the Public/Private
   dialog is for a list that holds entries and cannot say which half.
 - **⚠️ ONLYBOOSTS ADOPTS THE LIST AND CLAIMS WHAT IT RENDERS**, both halves,
   with a hydrate pass at the top of every cycle; without it an unfavorite of

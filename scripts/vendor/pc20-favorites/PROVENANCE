@@ -1,6 +1,6 @@
 Vendored from https://github.com/ChadFarrow/PC20-Nostr
-commit ca652a9 ("A kind we rejected is a kind an implementer will find on their own (#50)", main, 2026-09-17), read 2026-10-03
-previously 0fc52c4 (PR #38 branch, read 2026-09-08); the three reference commits main took the same day (#40, #47, #49) are what this re-vendor picks up
+commit c11c0a2 ("Legacy is exactly two elements: a longer item tag is carried, not filed under the album above (#56)", main, 2026-12-05), read 2026-12-05
+previously ca652a9 (main, read 2026-10-03), and before that 0fc52c4 (PR #38 branch, read 2026-09-08); #56 is the only change to the reference and the vectors since ca652a9: vector 32
 files: conformance/vectors.test.mjs, conformance/adapter.d.ts, unmodified
 run by: scripts/test-favorites-merge.mjs (sets PC20_FAVORITES_ADAPTER to scripts/favorites-conformance-adapter.mjs)
 update: re-copy both files, bump this SHA, re-run the test; a new vector that fails is the spec moving under us

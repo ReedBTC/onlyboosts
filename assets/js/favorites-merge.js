@@ -3,12 +3,14 @@
  * own reference implementation, adapted for this site.
  *
  * SOURCE: https://github.com/ChadFarrow/PC20-Nostr conformance/reference/favorites.mjs
- * at commit ca652a9 (main, 2026-09-17; first lifted at 0fc52c4, PR #38, the
- * fix for issue #37 this site reported, and re-lifted 2026-10-03 to pick up
- * #40, #47 and #49: the claim-back path, the public default on an empty
- * list, and the empty-run prune), with Chad's OK (via Reed, 2026-09-07).
+ * at commit c11c0a2 (main, 2026-12-05; first lifted at 0fc52c4, PR #38, the
+ * fix for issue #37 this site reported, re-lifted 2026-10-03 at ca652a9 to
+ * pick up #40, #47 and #49: the claim-back path, the public default on an
+ * empty list, and the empty-run prune, and on 2026-12-05 to pick up #56:
+ * legacy is exactly two elements, vector 32), with Chad's OK (via Reed,
+ * 2026-09-07).
  * Every rule below cites the section of pc20-favorites.md it comes from,
- * and the spec's 31 vectors run against THIS file: `node scripts/test-favorites-merge.mjs`
+ * and the spec's 32 vectors run against THIS file: `node scripts/test-favorites-merge.mjs`
  * (scripts/vendor/pc20-favorites/ holds the vectors and the SHA they came from).
  * A change here that the vectors do not cover is a change to the spec; raise it
  * upstream as an issue or PR before shipping it, that is the deal — issue #37
@@ -198,7 +200,8 @@ const isStandaloneKind = (k) => k === 'podcast:publisher:guid';
  *     kind. Both `k` layouts therefore parse identically (vector 7).
  *   - An unparseable `i` is carried whole (rule 4).
  *
- * LEGACY: a two-element `podcast:item:guid:` tag predates all of this, and
+ * LEGACY: a two-element `podcast:item:guid:` tag — EXACTLY two, a longer one
+ * is carried (vector 32) — predates all of this, and
  * every list published before this revision is full of them. Its feed comes
  * from the most recent feed entry above it, which is where the old format kept
  * it. Dropping that path does not merely lose a label — an item guid alone is
@@ -272,6 +275,16 @@ export function parseTags(tags) {
       // An artist. Always a favorite: nothing else puts one on the list, and
       // it belongs to no feed.
       entries.push({ id: value, kind, medium, index, feed: null, favorited: true });
+    } else if (tag.length !== 2) {
+      // An item identifier at position 1 with ANYTHING after it is not
+      // legacy. NIP-73 puts an optional URL hint at position 2, so
+      // `['i', 'podcast:item:guid:X', 'https://…']` is a valid tag that names
+      // no feed, and a longer one may name its own feed further on. Filing
+      // either under the feed entry above rewrites another writer's tag with
+      // the wrong feed (the 2026-11-29 review, finding 3). Carry it whole
+      // (rule 4), and leave the legacy run open, as for any tag we cannot read.
+      foreign.push({ index, tag });
+      return;
     } else {
       // A two-element `podcast:item:guid:` tag — legacy only. Its feed is
       // whichever feed entry was last opened above it.
