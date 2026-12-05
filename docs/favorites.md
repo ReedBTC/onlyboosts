@@ -146,6 +146,18 @@ scripted relays, a stand-in codec and a real key:
    per relay. One `OK true` is landing; the baseline is
    recorded then and only then.
 
+**The write is dated after the list it read** (`nextCreatedAt`, 2026-12-05):
+`created_at` is `max(now, read.created_at + 1)`. NIP-01 keeps the newest
+replaceable event, so a device whose clock runs behind the one that wrote the
+list signed an event older than the list it had just read. strfry refuses that
+write (`OK false "replaced: have newer event"`), but a relay holding an older
+copy answers `OK true`, one `OK true` is landing, and the baseline was recorded
+for a list no relay kept: the next read took the newer list back and the new
+favorite was gone with no error. The spec review of 2026-11-29 (PC20-Nostr
+`notes/pc20-favorites-review-2026-11-29.md`, finding 1) proposes this rule for
+every writer; BMB ships it since its #818. It changes no tag and no order.
+`test-favorites-sync.mjs` pins it against a list from a clock 60 s ahead.
+
 **Issue #37, found by the writer's test and fixed upstream the same day.**
 In the two whole-list-move branches of `plan` (going private, and a licensed
 private → public move) the reference merged the active half with `adoptAll`,

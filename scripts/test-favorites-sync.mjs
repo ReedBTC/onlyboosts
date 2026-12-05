@@ -306,6 +306,31 @@ await check('an opaque private half is carried byte for byte by a signer that ca
 })
 
 // ---- landing
+await check('a list written by a device whose clock runs ahead: the write is dated one second after it, so the relay keeps it (review finding 1)', async () => {
+  // The scripted relay answers OK true to an older event and keeps the newer
+  // one it holds, the lenient case: signing at "now" landed, recorded a
+  // baseline, and the next read took the old list back without the new feed.
+  const w = twoRelays()
+  const ahead = clock + 60
+  const held = list([['alt', 'PC 2.0 Favorites'], ['i', FEED2], ['k', 'podcast:guid']], '', ahead)
+  w.relays['wss://a'].hold(held); w.relays['wss://b'].hold(held)
+  const store = makeStore()
+  const out = await S.syncFavorites(addFeed(), deps(w, store))
+  assert.equal(out.status, 'published')
+  assert.equal(out.event.created_at, ahead + 1)
+  for (const url of ['wss://a', 'wss://b']) {
+    const now = w.relays[url].held.get(10333)
+    assert.equal(now.id, out.event.id, url + ' holds the new list')
+    assert.deepEqual(iTags(now).map((t) => t[1]).sort(), [FEED, FEED2].sort())
+  }
+})
+await check('nextCreatedAt: now when the list read is older, read + 1 otherwise, now when nothing was read', () => {
+  assert.equal(S.nextCreatedAt(1000, { created_at: 900 }), 1000)
+  assert.equal(S.nextCreatedAt(1000, { created_at: 1000 }), 1001)
+  assert.equal(S.nextCreatedAt(1000, { created_at: 1060 }), 1061)
+  assert.equal(S.nextCreatedAt(1000, null), 1000)
+  assert.equal(S.nextCreatedAt(1000, {}), 1000)
+})
 await check('no relay accepts: not-landed, and the baseline is NOT recorded', async () => {
   const w = world({ 'wss://a': new FakeRelay({ reject: 'blocked: no' }), 'wss://b': new FakeRelay({ mode: 'hang-publish' }) })
   const store = makeStore()

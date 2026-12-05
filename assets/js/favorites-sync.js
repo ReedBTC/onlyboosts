@@ -41,10 +41,10 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent } from '/assets/js/favorites-read.js?v=ob-v359'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent } from '/assets/js/favorites-read.js?v=ob-v360'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf,
-} from '/assets/js/favorites-merge.js?v=ob-v359'
+} from '/assets/js/favorites-merge.js?v=ob-v360'
 
 /**
  * Where a list is published. The read set less relay.mostr.pub, which held a
@@ -429,7 +429,7 @@ export async function syncFavorites(change, deps) {
     kind: KIND,
     tags: result.publish.tags,
     content,
-    created_at: Math.floor((deps.now?.() ?? Date.now()) / 1000),
+    created_at: nextCreatedAt(Math.floor((deps.now?.() ?? Date.now()) / 1000), r.event),
   }
   let signed
   try { signed = await deps.sign(template) } catch (e) { return { status: 'sign-failed', reason: String(e?.message ?? e) } }
@@ -444,6 +444,26 @@ export async function syncFavorites(change, deps) {
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * The `created_at` this cycle signs: `max(now, read.created_at + 1)`.
+ *
+ * NIP-01 keeps the NEWEST replaceable event. A device whose clock runs behind
+ * the one that wrote the list it just read signs an event OLDER than that list,
+ * and a relay keeps the old one: strfry answers `OK false "replaced: have newer
+ * event"` (measured 2026-12-05). But a relay holding an older copy, or one that
+ * does not compare, answers `OK true` to the same write, one `OK true` is
+ * landing (step 6), and the baseline is recorded for a list that never took
+ * effect. The next read takes the newer list back, the baseline names the new
+ * entry, and the merge reads that as another app removing it: the favorite is
+ * gone with no error. Signing after the list that was read removes the case on
+ * every relay. The 2026-11-29 review of the spec, finding 1; BMB does the same
+ * (`nextCreatedAt` in lib/nostr/favorites-list.ts, BMB #818).
+ */
+export function nextCreatedAt(nowSec, readEvent) {
+  const read = Number.isFinite(readEvent?.created_at) ? Math.floor(readEvent.created_at) : -Infinity
+  return Math.max(nowSec, read + 1)
+}
 
 const defaultVerify = (ev) => !!ev && typeof ev.sig === 'string' && typeof ev.id === 'string'
 
