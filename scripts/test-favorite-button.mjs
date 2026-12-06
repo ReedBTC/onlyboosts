@@ -193,7 +193,7 @@ check('the controller is loaded on every page by nav.js, lazily, and nowhere els
   }
   assert.match(uiSrc, /if \(buttons\(\)\.length\) reload\(\)/, 'a page with no hearts reads nothing')
   assert.match(uiSrc, /window\.OBFavorites = \{\s*getMode, setMode, reload/, 'the menu\'s API is exposed')
-  assert.match(uiSrc, /syncFavorites\(null, \{ \.\.\.baseDeps\(deps\), mode, userChose: true \}\)/, 'a mode change is a userChose cycle')
+  assert.match(uiSrc, /syncFavorites\(null, \{ \.\.\.baseDeps\(deps\), mode, userChose: true, isLive: \(\) => t\.live \}\)/, 'a mode change is a userChose cycle')
 })
 
 check('the account menu: the pill links to the member\'s page, the rows press the nav toggle and the site controller', () => {
