@@ -18,7 +18,7 @@ echo "=== $(date -u +%FT%TZ) OnlyBoosts incremental cycle ==="
 # BEFORE anything is exported or pushed. Every db.connect() re-applies the list
 # anyway, so this step exists to fail legibly here rather than as a traceback
 # somewhere in the middle of a scan.
-"$PY" "$BOT" excludes             # validate the exclusion list + report what it hides
+"$PY" "$BOT" excludes             # validate the exclusion list; one line, the full report only when it changed
 "$PY" "$BOT" incremental          # new boosts since last run → SQLite
 "$PY" "$BOT" resolve-guids        # canonicalize phantom guids (feed ids / item guids / slugs)
 "$PY" "$BOT" dedupe               # mark relay-bot notes duplicating another app's note (7d window)

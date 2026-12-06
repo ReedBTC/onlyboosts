@@ -40,6 +40,19 @@ from nostr_utils import NOSTR_RELAYS, get_outbox_relays  # noqa: E402
 DEFAULT_RELAY_TIMEOUT = 15
 AUTHOR_BATCH_SIZE = 50   # conservative per-filter author count (relay caps vary)
 
+# A relay that refuses a connection refuses every REQ of the run, and the
+# incremental scan sends it eight: the same line eight times a tick, every two
+# minutes (nostr21.com's 503, 2026-12-05). One process prints each distinct
+# relay failure once; the scan's per-relay summary line still reports the run.
+_WARNED = set()
+
+
+def _warn_once(relay, e):
+    key = (relay, str(e))
+    if key not in _WARNED:
+        _WARNED.add(key)
+        print(f"    [warn] {relay}: {e}")
+
 
 # ── relay I/O ────────────────────────────────────────────────────────────────
 class RelayTimeout(Exception):
@@ -89,7 +102,7 @@ def query_relay(relay, filt, timeout=DEFAULT_RELAY_TIMEOUT,
             # websocket-client re-raises unwrapped. Both ran out the full
             # `timeout`; a refusal (429, ECONNREFUSED) is neither and is
             # still an empty page.
-            print(f"    [warn] {relay}: {e}")
+            _warn_once(relay, e)
             if raise_on_timeout:
                 raise RelayTimeout(f"{relay}: {e}") from e
             return got
@@ -122,7 +135,7 @@ def query_relay(relay, filt, timeout=DEFAULT_RELAY_TIMEOUT,
     except RelayTimeout:
         raise            # the handshake branch above already printed the warning
     except Exception as e:
-        print(f"    [warn] {relay}: {e}")
+        _warn_once(relay, e)
     return got
 
 

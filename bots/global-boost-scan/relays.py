@@ -12,12 +12,14 @@ fewer new relays.
 from nostr_utils import get_outbox_relays
 
 # Boost-dense relays. relay.fountain.fm is mandatory: ~90% of Fountain boosts
-# live only there. mostr.pub is an ActivityPub bridge with very wide coverage.
+# live only there. relay.mostr.pub was here as an ActivityPub bridge with wide
+# coverage; it now answers 301 to relay.ditto.pub (in the log since at least
+# 2026-11-22), so every REQ came back empty. Ditto, already listed, is where it
+# went. Dropped from all three sets 2026-12-05.
 CORE_RELAYS = [
     "wss://relay.fountain.fm",
     "wss://nos.lol",
     "wss://relay.ditto.pub",
-    "wss://relay.mostr.pub",
     "wss://chadf.nostr1.com",
     "wss://nostr.mom",
     "wss://relay.lexingtonbitcoin.org",
@@ -65,7 +67,6 @@ CORE_RELAYS = [
 PROFILE_RELAYS = [
     "wss://nos.lol",
     "wss://relay.ditto.pub",
-    "wss://relay.mostr.pub",
     "wss://relay.wavlake.com",
 ]
 
