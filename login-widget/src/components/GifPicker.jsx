@@ -36,14 +36,17 @@ import { pickedGif } from '../lib/gif.js'
  * grid cannot disagree: `want` is what was asked for, `onShow` what the grid
  * is showing.
  */
-// Local Bitcoiners' five, in Reed's order (LB 2026-12-06, from that ledger's
-// boost and zap messages), and one from what boosters here send: of 104
+// Reed's six (2026-12-06), four of them Local Bitcoiners' (gang gang, boost,
+// bullish, lfg). LB's first, "great show", went: none of its results said
+// great show (crazy, great job, a shit show, a sarcastic "well, that's just
+// great"), so "slow clap" took its place. "rock on" is for a song: of 104
 // distinct GIFs people sent with a boost (2026-08-28 to 2026-12-06, bots
 // repeating a GIF left out) about 25 are dancing, drumming, guitar, banjo or
-// headbanging, the largest kind by far; most went to music shows. "dance"
-// searches cleanly ("rock on" brings The Rock, "banger" comes back crude).
-// The chips' tighter padding and gap are LB's. The first runs on opening.
-export const GIF_STARTERS = ['great show', 'gang gang', 'boost', 'bullish', 'lfg', 'dance']
+// headbanging, the largest kind by far, most of them to music shows. Reed
+// picked it over "dance" after looking at both. Six chips are wider than a
+// phone, so the row scrolls, as the eight before them did. The chips' tighter
+// padding and gap are LB's. The first runs on opening.
+export const GIF_STARTERS = ['slow clap', 'gang gang', 'boost', 'bullish', 'lfg', 'rock on']
 const SKELETON_RATIOS = [1.3, 1, 1.78, 0.8, 1.5, 1, 1.2, 1.6]
 const TYPING_PAUSE_MS = 300
 
