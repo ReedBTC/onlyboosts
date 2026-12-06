@@ -228,6 +228,12 @@
 }
 .search-page h1 q { quotes: "\201C" "\201D"; }
 .search-lead { margin: 0 0 0.5rem; color: var(--muted); }
+/* The results page's sort: the charts page's menu (feed-controls.js#
+   sortControl), mounted here by search-page.js (Reed's ask, 2026-12-06).
+   Right-aligned because the menu opens from its right edge, which keeps it on
+   screen on a phone. Empty without JavaScript, and then it takes no room. */
+.search-sort { display: flex; justify-content: flex-end; margin: 0 0 0.75rem; }
+.search-sort:empty { display: none; }
 .rail-head h2 small { font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-left: 0.4rem; }
 .rt-title {
   font-family: var(--font-sans);
