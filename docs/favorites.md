@@ -569,8 +569,11 @@ per list, which was about one week of Reed's edits when measured on
 2026-12-05, so the November list was already gone from it. Five guards
 followed, modelled on Amethyst's `BackupConflictGuard`, Nostur's
 `FollowingGuardian`, Wisp's empty-list guard (its #309) and applesauce's
-timestamp rule, and were revised the same day after the Coordinator's review
-found the first restore path failing against a real browser's baseline. The
+timestamp rule, and were revised twice the same day after the Coordinator's
+review: round 1 found the restore path failing against a real browser's
+baseline, round 2 found every guard failing open wherever a private half could
+not be opened. **The rule since round 2: where something cannot be counted or
+opened, nothing is published.** The
 header of `favorites-sync.js` is the specification; `test-favorites-sync.mjs`
 and `test-favorites-read.mjs` prove each guard by failing when it is removed,
 and the cases marked `[review]` reproduce what the review found.
@@ -602,8 +605,12 @@ and the cases marked `[review]` reproduce what the review found.
    the drop, and an entry removed on another device in between stays removed.
    Nothing older than the copy counts, so after "Keep" the fuller versions
    ditto still stores do not raise the card again. Both halves are compared
-   when both can be counted, the public halves otherwise, so an opaque
-   private half cannot switch the check off. The threshold is BoostMeBitch's
+   when both can be counted; two versions whose private halves are the same
+   bytes compare by their public halves; two whose private halves differ and
+   cannot both be opened compare to nothing, and the read is `uncheckable`:
+   nothing is published on top of it and the copy stays where it was. A newer
+   version that is itself a drop from the copy (a stale relay's 10 between
+   the copy's 81 and the wipe's 2) is not the version before; the copy is. The threshold is BoostMeBitch's
    (#601): at least three gone and more than half. Nothing is published on
    top of a shrunk list. The member sees a card, **Missing Follows and
    Favorites**, on the first read that finds it and again on any press:
@@ -614,7 +621,11 @@ and the cases marked `[review]` reproduce what the review found.
    the older version that the list no longer holds, keeps anything added
    since, and applies the waiting presses, in one publish. A restore that
    brings back private entries keeps the whole list private, so a restore can
-   never disclose an entry. A legacy item with no feed above it cannot be
+   never disclose an entry. When the private half cannot be written (this
+   signer cannot open the current one, or cannot encrypt), or the older
+   version's cannot be opened, the public half is restored and the toast says
+   what was not. A press carried with the restore wins over it: an entry being
+   removed is not added back. A legacy item with no feed above it cannot be
    placed; the toast says how many. "Keep" names the kept list by its event
    id (`deps.keep`), saved as the copy and remembered for the page, so a
    browser that blocks storage does not ask on every press.
@@ -623,8 +634,20 @@ and the cases marked `[review]` reproduce what the review found.
    and every change must have happened (`not-applied`), compared in both
    halves by the merge's own entry keys, so a NIP-73 hint after an identifier
    or a legacy item rewritten into the three-element form is the same entry;
-   an opaque private half must be carried byte for byte. Either failure signs
-   nothing, leaves the copy where it was, and offers Report this.
+   an opaque private half must be carried byte for byte. No entry from a
+   private half (the read's, or on a restore the older version's) reaches the
+   public tags except by the member's own Public choice in the account menu
+   (`would-disclose`). A change plan() declines without publishing is never
+   reported as already done (`not-applied`, or `too-large` for a private half
+   at the size a signer can seal). Any failure signs nothing, leaves the copy
+   where it was, and says so.
+6. **The copy's count and direction.** A publish that carried a private half
+   nobody here opened saves the copy uncounted, and the copy never moves to a
+   list much shorter than a counted copy.
+7. **The signer is bounded.** Every sign, encrypt and decrypt has 60 seconds
+   (`SIGNER_TIMEOUT_MS`), the page's publish queue moves on after 150, and an
+   opened private half is remembered per member and ciphertext (one signer
+   call per version, never one account's entries shown to another).
 
 **The baseline the change builds on.** The cycle's change pass takes the
 hydrate pass's baseline even when the list wants a rewrite (another app's tag

@@ -41,15 +41,15 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy } from '/assets/js/favorites-sync.js?v=ob-v362'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v362'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v362'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v362'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v362'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v362'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v362'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy } from '/assets/js/favorites-sync.js?v=ob-v363'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v363'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v363'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v363'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v363'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v363'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v363'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v362'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v363'
 
 const state = {
   pubkey: null,
@@ -219,7 +219,7 @@ async function load({ withWidget = false } = {}) {
     const r = await fetchFavorites(pubkey, { ...deps, pubkey, store: window.localStorage, keep: kept.get(pubkey) })
     if (state.pubkey !== pubkey) return
     state.trusted = r.trusted
-    if (r.trusted && r.shrunk && kept.get(pubkey) !== r.shrunk.current?.id) offerRestore(pubkey, r.shrunk)
+    if (r.trusted && r.shrunk) offerRestore(pubkey, r.shrunk)
     if (r.trusted) {
       state.keys = keysOf(r.entries)
       state.feeds = feedGuidsOf(r.entries)
@@ -382,6 +382,9 @@ const MESSAGES = {
   'would-drop': 'Something went wrong preparing this change, so nothing was saved and your list is as it was.',
   'future-list': 'Your list was last saved with a date in the future, by an app or device whose clock is ahead, so it can’t be updated safely yet.',
   'not-applied': 'Something went wrong preparing this change, so nothing was saved and your list is as it was.',
+  uncheckable: 'Your list changed in another app, and its private part can’t be opened with this signer to check it, so nothing was changed. A signer that can open private lists can make changes here.',
+  'would-disclose': 'Something went wrong preparing this change, so nothing was saved and your private favorites stay private.',
+  'too-large': 'Your private list has reached the most a private list can hold, so this one wasn’t saved.',
   shrunk: 'Nothing was changed. Your list looks much shorter than it was; choose whether to restore it first.',
 }
 
@@ -420,9 +423,13 @@ function setBusy(btn, on) {
  * Restore, an import, the Public/Private switch. Two cycles reading the same
  * list and publishing over each other is how one of them is lost. */
 let queue = Promise.resolve()
+/* A cycle that never settles must not hold every later press: the signer's
+ * own calls are bounded in favorites-sync.js, and the queue moves on after
+ * this long regardless (the Coordinator's review, round 2). */
+const QUEUE_CEILING_MS = 150_000
 function serial(fn) {
   const run = queue.then(fn, fn)
-  queue = run.catch(() => {})
+  queue = Promise.race([run, new Promise((r) => setTimeout(r, QUEUE_CEILING_MS))]).catch(() => {})
   return run
 }
 
@@ -615,7 +622,7 @@ async function exportOpml() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v362')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v363')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -704,7 +711,7 @@ function offerLocalMerge(pubkey) {
  * `after` collects the presses made while a restore is publishing, which go
  * through once it has landed (the Coordinator's review, 2026-12-05: a press
  * whose own read found the card already up was dropped without a word). */
-const restoreUI = { card: null, mark: null, pending: [], running: false, after: [] }
+const restoreUI = { card: null, mark: null, pubkey: null, pending: [], then: [], running: false, after: [], afterThen: [] }
 /* "Keep N", remembered for the page by the kept list's event id, so a
  * browser whose storage is blocked does not ask again on every press. */
 const kept = new Map()
@@ -720,15 +727,21 @@ function fmtWhen(sec) {
  * (a heart, an import, the Public/Private switch): that always gets an
  * answer, even after "Not now". A page-load read shows it once per page.
  */
-function offerRestore(pubkey, shrunk, { pending = null, force = false } = {}) {
+function offerRestore(pubkey, shrunk, { pending = null, force = false, then = null } = {}) {
   if (!shrunk?.reference || !shrunk?.current) return
   const more = Array.isArray(pending) ? pending : []
-  if (restoreUI.running) { restoreUI.after.push(...more); return }
-  if (restoreUI.card) { restoreUI.pending.push(...more); return }
+  const thens = then ? [then] : []
+  // A card for another account is closed first: its presses are not this
+  // member's to carry (the review, round 2).
+  if (restoreUI.card && restoreUI.pubkey !== pubkey) closeCard(true)
+  if (restoreUI.running) { restoreUI.after.push(...more); restoreUI.afterThen.push(...thens); return }
+  if (restoreUI.card) { restoreUI.pending.push(...more); restoreUI.then.push(...thens); return }
   const mark = pubkey + ':' + shrunk.current.id
   if (!force && restoreUI.mark === mark) return
   restoreUI.mark = mark
+  restoreUI.pubkey = pubkey
   restoreUI.pending = [...more]
+  restoreUI.then = [...thens]
   const { from, to } = shrunk
   const wrap = document.createElement('div')
   wrap.className = 'ob-fav-ask ob-fav-restore'
@@ -746,28 +759,36 @@ function offerRestore(pubkey, shrunk, { pending = null, force = false } = {}) {
       `<button type="button" class="ob-fav-ask-cancel" data-cancel>Not now</button>` +
     `</div>`
   restoreUI.card = wrap
-  const close = () => {
-    wrap.remove()
-    document.removeEventListener('keydown', onKey)
-    restoreUI.card = null
-    const carried = restoreUI.pending
-    restoreUI.pending = []
-    return carried
-  }
-  const onKey = (e) => { if (e.key === 'Escape') { if (close().length) showToast('Nothing was changed.') } }
+  const onKey = (e) => { if (e.key === 'Escape') closeCard(true) }
+  restoreUI.onKey = onKey
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-do]')
     if (b) {
-      const carried = close()
-      if (b.dataset.do === 'keep') runKeep(pubkey, shrunk, carried)
-      else runRestore(pubkey, shrunk, carried)
+      const { pending: carried, then: thens } = closeCard(false)
+      if (b.dataset.do === 'keep') runKeep(pubkey, shrunk, carried, thens)
+      else runRestore(pubkey, shrunk, carried, thens)
       return
     }
-    if (e.target.closest?.('[data-cancel]') || e.target === wrap) { if (close().length) showToast('Nothing was changed.') }
+    if (e.target.closest?.('[data-cancel]') || e.target === wrap) closeCard(true)
   })
   document.addEventListener('keydown', onKey)
   document.body.appendChild(wrap)
   wrap.querySelector('[data-do="restore"]')?.focus()
+}
+
+/* Close the card. `dismissed`: nothing it carried happens, and a member who
+ * had pressed something is told so. Resolves to what it carried. */
+function closeCard(dismissed) {
+  const wrap = restoreUI.card
+  if (!wrap) return { pending: [], then: [] }
+  wrap.remove()
+  if (restoreUI.onKey) document.removeEventListener('keydown', restoreUI.onKey)
+  restoreUI.card = null
+  const carried = { pending: restoreUI.pending, then: restoreUI.then }
+  restoreUI.pending = []
+  restoreUI.then = []
+  if (dismissed && (carried.pending.length || carried.then.length)) showToast('Nothing was changed.')
+  return carried
 }
 
 /* The signer is needed for both answers that publish; the same wait the
@@ -779,16 +800,22 @@ async function signerDeps() {
   return baseDeps(await widgetDeps(window.LBLogin))
 }
 
-async function runRestore(pubkey, shrunk, pending) {
+async function runRestore(pubkey, shrunk, pending, thens = []) {
   restoreUI.running = true
+  let done = false
   try {
     const base = await signerDeps()
-    if (!base || base.pubkey !== pubkey) return
+    if (!base) return
+    if (base.pubkey !== pubkey) { showToast('You switched accounts, so nothing was restored.', true); return }
     const r = await syncWithMode(pending.length ? pending : null, { ...base, restoreFrom: shrunk.reference })
     if (!r) return
     if (r.status === 'published' || r.status === 'unchanged') {
-      const placed = r.restored ? `Restored ${r.restored} to your follows and favorites` : 'Your list already had them all'
-      showToast(r.unplaced ? `${placed}. ${r.unplaced} in an old format could not be placed.` : placed)
+      done = true
+      const notes = [r.restored ? `Restored ${r.restored} to your follows and favorites` : 'Your list already had them all']
+      if (r.unplaced) notes.push(`${r.unplaced} in an old format could not be placed`)
+      if (r.privateSkipped > 0) notes.push(`${r.privateSkipped} private ones can’t be restored with this signer`)
+      if (r.privateSkipped < 0) notes.push('your private ones couldn’t be checked with this signer')
+      showToast(notes.join('. ') + '.')
     } else {
       showToast(MESSAGES[r.status] || 'Couldn’t restore your list. Nothing was changed.', true)
       console.warn('[favorites] restore', r)
@@ -799,19 +826,25 @@ async function runRestore(pubkey, shrunk, pending) {
   } finally {
     restoreUI.running = false
     const after = restoreUI.after
+    const afterThen = restoreUI.afterThen
     restoreUI.after = []
+    restoreUI.afterThen = []
     if (after.length) await runPending(after)
     else await reload({ withWidget: true })
+    // What was waiting on the answer (the Public/Private switch) runs once
+    // the list is put right, never over a failed restore.
+    if (done) for (const fn of [...thens, ...afterThen]) { try { await fn() } catch (err) { console.warn('[favorites] after restore', err) } }
   }
 }
 
 /* "Keep N": the shorter list becomes this browser's copy and is remembered
  * for the page; the presses it was carrying go through on it. */
-async function runKeep(pubkey, shrunk, pending) {
+async function runKeep(pubkey, shrunk, pending, thens = []) {
   kept.set(pubkey, shrunk.current.id)
   saveCopy(window.localStorage, pubkey, shrunk.current, shrunk.whole ? shrunk.to : null)
   if (pending.length) await runPending(pending)
-  else showToast(`Kept the list of ${shrunk.to}`)
+  else if (!thens.length) showToast(`Kept the list of ${shrunk.to}`)
+  for (const fn of thens) { try { await fn() } catch (err) { console.warn('[favorites] after keep', err) } }
 }
 
 /* Presses that waited on the card or on a restore. */
@@ -882,7 +915,7 @@ async function setMode(mode) {
       return r
     }
     saveMode(window.localStorage, deps.pubkey, previous)
-    if (r.status === 'shrunk') { offerRestore(deps.pubkey, r.shrunk, { force: true }); return r }
+    if (r.status === 'shrunk') { offerRestore(deps.pubkey, r.shrunk, { force: true, then: () => setMode(mode) }); return r }
     showToast(MESSAGES[r.status] || 'Couldn’t change that.', true)
     console.warn('[favorites] setMode', r)
     return r
@@ -939,7 +972,7 @@ function boot() {
   })
   mo.observe(document.body, { childList: true, subtree: true })
 
-  window.addEventListener('lb:session-change', () => reload({ withWidget: true }))
+  window.addEventListener('lb:session-change', () => { closeCard(true); reload({ withWidget: true }) })
   window.addEventListener('storage', (e) => { if (e.key === 'lb_nostr_session') reload() })
   // A degraded read retries itself, and the page coming back is the moment
   // to ask again (see the ladder above).
