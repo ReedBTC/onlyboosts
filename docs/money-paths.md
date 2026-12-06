@@ -556,19 +556,38 @@ typed whichever wallet pays it. It pays nothing itself. It refuses a recipient
 that is not a Lightning address, an amount of zero, and an invoice whose
 amount is not the one asked for.
 
-**Credit depends on the recipient's provider.** The modal cannot see into a
-wallet it is not connected to, so the only evidence of payment is the LUD-21
-verify URL the provider returned with the invoice. With one, the panel polls
-it for ten minutes (`QR_WATCH_MS`, every five seconds), then offers "Check for
-payment"; when it answers settled the split becomes Paid and the totals, the
-floor and the note all move with it. A payment that completes the boost before
-the note is posted publishes the note as a clean boost would. Without one
-(Primal returns none) the panel says so plainly: the sats reach the recipient
-and the note cannot count them. **There is deliberately no "I paid it"
-button**: a self-attested split is a figure the donor typed, which is the
-thing the note's number must never be. The wallet lookup is passed as `null`
-for the same reason it would be meaningless; the connected wallet did not make
-this payment.
+**Credit depends on the recipient's provider, and then on the booster's
+word.** The modal cannot see into a wallet it is not connected to, so the only
+evidence of payment it can gather is the LUD-21 verify URL the provider
+returned with the invoice. With one, the panel polls it for ten minutes
+(`QR_WATCH_MS`, every five seconds), then offers "Check for payment"; when it
+answers settled the split becomes Paid and the totals, the floor and the note
+all move with it. A payment that completes the boost before the note is
+posted publishes the note as a clean boost would. The wallet lookup is passed
+as `null`; the connected wallet did not make this payment.
+
+**⚠️ WHERE THE PAYMENT CANNOT BE SEEN, THE BOOSTER MAY SAY THEY PAID IT
+(Reed's call, 2026-12-06).** Until then there was deliberately no "I paid it"
+button, on the reasoning that a self-attested split is a figure the donor
+typed. Reed paid a Primal split by QR, got no tick, and found the experience
+bad enough to reverse it: "an honor system here for self-reporting once
+you've paid it is probably fine", since other apps report every split paid
+whether or not it was. So the panel offers **"I paid this invoice"**: beside
+the invoice where the provider returns no verify URL (Primal returns none,
+measured 2026-12-06 on `greyturkey26@primal.net`), and where it returns one
+only after the watch has ended without seeing the payment, never while the
+watch could still turn the row green on its own. The press (`handleSelfReport`)
+pays nothing. It moves what a settled verify URL moves, the split to Paid with
+`viaQr`, plus `selfReported`; so the row ticks with "You marked this paid from
+another wallet" under it, the split counts in the note's figure, and a boost
+it completes posts its note through the ordinary auto-publish (the label says
+"I paid this invoice, post my boost" when it will). It holds the panel's own
+limits: a `FAILED` split with an invoice on screen, and never once the note is
+signing or posted. Two things it does not change: the split stays `viaQr`, so
+it is still not evidence that the connected wallet was alive for splits it
+never answered for (`walletPaidSats`); and a boost that holds one is "Boost
+sent!", never "Boost delivered!", the word for a boost every split of which was
+seen to land.
 
 **What it cannot reach:**
 

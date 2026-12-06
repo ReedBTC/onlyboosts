@@ -14,7 +14,8 @@ filter shapes — `#k`, `#i` per known show, `authors` per known booster — sin
 StableKraft and Wavlake-app boost. Catching up a window the old single-shape
 scan already walked is `backfill --force --floor <ts>`.
   enrich       fill Podcast Index show/episode metadata + kind-0 profiles.
-  excludes     validate excludes.json and report what each entry hides.
+  excludes     validate excludes.json; one summary line, the per-entry report
+               when the file changed since the last run or with --full.
   stats        print DB counts.
 
 READ-ONLY: this collector only reads Nostr + Podcast Index and writes the local
@@ -29,6 +30,7 @@ classifying.
 
 import argparse
 import fcntl
+import hashlib
 import json
 import re
 import requests
@@ -66,6 +68,7 @@ from nostr_utils import load_config, hex_to_npub, npub_to_hex   # noqa: E402
 
 DB_PATH = str(HERE / "data" / "onlyboosts.db")
 SHARDS_DIR = HERE / "data" / "shards"   # the tree `push` ships; the publish gate stamps only this one
+EXCLUDES_STAMP = HERE / "data" / "excludes.last"   # hash of excludes.json at the last full report
 CREDENTIALS = "/home/reed/.config/nostr-bots/credentials.env"
 # Same restricted-rrsync key + VPS LB uses; shards land UNDER an onlyboosts/
 # subdir of the rrsync-locked deploy root so they can never collide with LB's
@@ -1652,18 +1655,47 @@ def cmd_excludes(args):
     The list is public and hand-edited, so it needs a way to be checked that
     doesn't involve waiting for a timer and reading a feed. Read-only apart from
     the projection every connect does anyway.
+
+    The full per-entry report prints only with --full or when the file changed
+    since the last run (EXCLUDES_STAMP holds its hash); otherwise one line. Run
+    on every 2-minute tick, the full report was ~265 lines a cycle, about 9,800
+    an hour into the journal and syslog, and helped fill ai71's disk on
+    2026-12-05. Validation is the same on every run: a malformed file still
+    fails the cycle.
     """
     try:
         ex = excludes.load()
     except excludes.ExcludeError as e:
         print(f"[error] {e}")
         sys.exit(1)
-    print(f"{ex.path}: {ex.summary()}")
     conn = db.connect(DB_PATH, check_same_thread=False)
+    total = conn.execute("SELECT COUNT(*) FROM boosts WHERE excluded=1").fetchone()[0]
+    try:
+        digest = hashlib.sha256(Path(ex.path).read_bytes()).hexdigest()
+    except OSError:
+        digest = "missing"
+    try:
+        changed = EXCLUDES_STAMP.read_text().strip() != digest
+    except OSError:
+        changed = True
+    if not (args.full or changed):
+        print(f"{ex.path}: {ex.summary()}; {total} boost(s) withheld (unchanged; --full for the report)")
+        return
+    print(f"{ex.path}: {ex.summary()}" + ("" if args.full else "  (changed since the last run)"))
+    _report_excludes(conn, ex, total)
+    # Recorded only once the report printed whole, so a run that died midway
+    # prints it again next tick.
+    try:
+        EXCLUDES_STAMP.write_text(digest + "\n")
+    except OSError as e:
+        print(f"  [warn] could not record {EXCLUDES_STAMP.name}: {e}")
+
+
+def _report_excludes(conn, ex, total):
+    """The full per-entry report behind `excludes --full`."""
     if not ex.entries:
         print("nothing excluded — every indexed boost is published")
         return
-    total = conn.execute("SELECT COUNT(*) FROM boosts WHERE excluded=1").fetchone()[0]
     # Per entry, not per row: two entries can hide the same boost (a show and one
     # of its episodes), so these will not sum to the total, and shouldn't.
     eg = db.effective_guid("b")
@@ -1980,6 +2012,8 @@ def main():
 
     xc = sub.add_parser("excludes",
                         help="validate excludes.json and report what each entry hides")
+    xc.add_argument("--full", action="store_true",
+                    help="print every entry even if the file is unchanged since the last run")
     xc.set_defaults(func=cmd_excludes)
 
     sc = sub.add_parser("screened",

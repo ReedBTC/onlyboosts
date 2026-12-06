@@ -532,8 +532,28 @@ console.log('\nThe themed classes emit real CSS:')
   const panel = body('QrPanel')
   assert.match(panel, /lookup: null,/, 'the connected wallet did not pay this invoice and must not be asked about it')
   assert.match(panel, /const watchable = !!qr\.paymentHash && \/\^https:\\\/\\\/\/i\.test\(qr\.verifyUrl \|\| ''\)/)
-  assert.equal(/I paid|I.ve paid|Mark as paid/i.test(panel), false, 'the note\'s figure is evidence, not testimony')
-  ok('the payment is seen through the recipient\'s verify URL alone, and never taken on the donor\'s word')
+  ok('the payment is seen through the recipient\'s verify URL, and the connected wallet is never asked')
+
+  // ⚠️ Reed's call, 2026-12-06: where the page cannot see the payment, the
+  // booster's word counts ("an honor system here for self-reporting once
+  // you've paid it is probably fine"). It reverses the 2026-11-11 rule.
+  assert.match(panel, /\{!!onSelfReport && \(!watchable \|\| !watching\) && \(/,
+    'offered where the provider gives no verify URL, and otherwise only once the watch has ended')
+  assert.ok(panel.indexOf('if (locked) {') !== -1 && panel.indexOf('if (locked) {') < panel.indexOf('onClick={onSelfReport}'),
+    'never once the note is going out: the panel has withdrawn the invoice by then')
+  const self = body('handleSelfReport')
+  assert.match(self, /const leg = legsRef\.current\[index\]/)
+  assert.match(self, /if \(!leg \|\| leg\.status !== STATUS\.FAILED \|\| !leg\.qr\) return/,
+    'only a FAILED split with an invoice in another wallet can be marked paid')
+  assert.match(self, /if \(shareState === 'shared' \|\| shareState === 'signing'\) return/,
+    'and not once the note\'s figure is fixed')
+  assert.match(self, /updateLeg\(index, \{ status: STATUS\.PAID, viaQr: true, selfReported: true,/,
+    'it moves what a settled verify URL moves, and stays viaQr: never evidence the connected wallet was alive')
+  assert.equal(/requestLegInvoice|payLeg|sendPayment|handleRepay/.test(self), false, 'the press pays nothing')
+  assert.match(src, /const allPaid = phase === 'done' && activeCount > 0 && paidCount === activeCount\n\s*&& !legs\.some\(\(l\) => l\?\.status === STATUS\.PAID && l\.selfReported\)/,
+    'a boost holding a split the booster marked paid is "sent", never "delivered"')
+  assert.match(src, /onSelfReport=\{phase === 'done' \? \(\) => handleSelfReport\(realIndex\) : null\}/)
+  ok('"I paid this invoice" marks a QR split paid on the booster\'s word, FAILED-only, before the note, paying nothing')
 
   assert.match(body('LegRow'), /const stuck = status === STATUS\.FAILED && !leg\?\.qr && !!retried && !locked && !checking/)
   assert.match(body('LegRow'), /const invoiceable = recipient\?\.type === 'lnaddress'\n/)

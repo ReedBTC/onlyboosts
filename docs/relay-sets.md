@@ -40,6 +40,8 @@ target.** One list doing both jobs is the smell that produced the split.
 | `relay.primal.net` | 6% | 4% | 18% | 29% |
 | `relay.nostr.band` | 0% | 0% | 0% | 0% |
 
+`relay.mostr.pub` now answers 301 to `relay.ditto.pub` (in the collector's log since at least 2026-11-22), so its row above is history; the bots dropped it from `CORE_RELAYS`, `PROFILE_RELAYS` and `BOOTSTRAP_RELAYS` on 2026-12-05. The site's sets are a separate decision.
+
 | Set | File | Kinds |
 |---|---|---|
 | `STATIC_RELAYS` | `assets/js/boosts-thread.js` | read 1 threads + 3 follows |

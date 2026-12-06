@@ -35,10 +35,11 @@ from pynostr.key import PrivateKey
 # wavlake earns its slot on this audience specifically — our boosters are
 # podcast and music listeners, so the relay their boosts live on also carries
 # their profiles. It beat purplepag.es on kind 0 and matched it on kind 10002.
+# relay.mostr.pub was third here; it now 301s to relay.ditto.pub, so it was
+# dropped 2026-12-05 (see CORE_RELAYS in global-boost-scan/relays.py).
 BOOTSTRAP_RELAYS = [
     "wss://relay.ditto.pub",
     "wss://nos.lol",
-    "wss://relay.mostr.pub",
     "wss://relay.wavlake.com",
 ]
 
