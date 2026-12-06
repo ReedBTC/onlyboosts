@@ -618,9 +618,10 @@ counted or opened, nothing is published.**
    file it can offer (item 4), **Keep N** (or **Keep this version**), and Not
    now. Presses made while the card is up wait and go through after Keep. A
    Keep says what it answered (`{ kind: 'shrunk', id, from }` or `{ kind: 'uncheckable', id }`,
-   the newest four per member in `ob-fav-keeps:<pubkey>`, read fresh so
-   another tab's Keep counts, joined with this page's own so storage that
-   refuses a write does not lose one). A shrink Keep clears a drop on that list no
+   up to six per member in `ob-fav-keeps:<pubkey>`, read fresh and joined
+   with this page's own, so another tab's Keep counts and storage that
+   refuses a write does not lose one; two keeps of one list both stand, and
+   the larger drop answered is what is written back). A shrink Keep clears a drop on that list no
    worse than the one the member saw: a larger drop found later on the same
    list (the page-load card counted 40 public, a working signer finds 230)
    is asked about again. It makes that list the copy, unless a newer copy
@@ -635,16 +636,19 @@ counted or opened, nothing is published.**
    reopened a hole round 5 had closed, and all three were reverted in
    round 7.)
 4. **The download.** BoostMeBitch's restore replaces the list with the file,
-   so a file is offered only when it **provably holds more than the list does
-   now** (`fuller`: by whole counts when both are known, by public counts when
-   the private halves are the same bytes, and when only the file has a private
-   half, by a public count no smaller plus that half). This browser's copy
-   comes first when it qualifies; beside it, the fullest other qualifying
-   version, unless the copy provably holds more. With none, there is no
-   download and the card says so. Each button names its own file's date and
-   count ("with a private part this page can't count" when it cannot be
-   counted). A version with an unopened private half has an unknown size,
-   never its public count. `backupFile`
+   so a file is offered only when it **provably holds more favorites than the
+   list does now** (`fuller`: by whole counts when both are known, by public
+   counts when the private halves are the same bytes, and when only the file
+   has a private half, by a strictly larger public count, since that half
+   may be empty). More is a count, not the same entries: a file can lack
+   favorites added since it was saved, and the card says restoring replaces
+   the list. `fuller` is a partial order, so the card offers every
+   qualifying version that no other qualifying version provably exceeds (up
+   to three), the fullest-looking first and this browser's copy first among
+   equals. With none, there is no download and the card says so. Each button
+   names its own file's date and count ("5, plus a private part this page
+   can't count" when the whole cannot be counted). A version with an
+   unopened private half has an unknown size, never its public count. `backupFile`
    writes it as the bare signed event in NIP-01 field order, named `onlyboosts-favorites-<date>-<id8>.json`
    after the list's own date: the format BoostMeBitch's `parseFavoritesBackup`
    accepts (kind 10333, the signed-in key, a verifying signature). It

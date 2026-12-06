@@ -41,11 +41,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v368'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v369'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v368'
+} from '/assets/js/favorites-merge.js?v=ob-v369'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -628,7 +628,10 @@ async function readList(pubkey, deps) {
     // its public half compares without opening anything (round 7's p6).
     for (const ev of older.slice(1)) {
       if (!ev.content) cands.push({ ev, cnt: countOf(ev, []) })
-      else if (event.content && ev.content === event.content) cands.push({ ev, cnt: countOf(ev, null) })
+      // The same half as the newest list's: counted with it when it was
+      // opened, so the two compare whole (round 8's p8a: counting it as
+      // unknown raised "down from 10, now 4" over a list of 104).
+      else if (event.content && ev.content === event.content) cands.push({ ev, cnt: countOf(ev, readPrivate) })
     }
     let copyCand = null
     if (copy && copy.event.id !== event.id) {
@@ -648,23 +651,23 @@ async function readList(pubkey, deps) {
     }
     // WHAT THE CARD OFFERS TO DOWNLOAD. BoostMeBitch's restore REPLACES the
     // list with the file, so a file is offered only when it provably holds
-    // more than the list does now (`fuller`): never a version that would
-    // cost entries the list still has (the review, round 7: a public-only 2
-    // offered over 2 public and a sealed half). This browser's copy first
-    // when it qualifies; beside it, the fullest other qualifying version,
-    // unless the copy provably holds more than it does. Each button names
-    // its own file's date and count. When nothing qualifies there is no
-    // download, and the card says so.
-    const offer = (c, mine) => ({ event: c.ev, count: c.cnt.total, mine })
+    // MORE favorites than the list does now (`fuller`; the review, round 7:
+    // a public-only 2 was offered over 2 public and a sealed half). More is a
+    // count, not the same entries: a file can lack favorites added since it
+    // was saved, and the card says restoring replaces the list.
+    //
+    // `fuller` is a partial order, so the card offers every qualifying
+    // version that no other qualifying version provably exceeds (round 8:
+    // picking one "fullest" hid the 81 the card named behind a near-wipe),
+    // the fullest-looking first, this browser's copy first among equals.
+    // Each button names its own file's date and count. When nothing
+    // qualifies there is no download, and the card says so.
+    const offer = (c) => ({ event: c.ev, count: c.cnt.total, pub: c.cnt.pub, mine: c === copyCand })
     const eligible = cands.filter((c) => fuller(c, now))
-    if (copyCand && eligible.includes(copyCand)) downloads.push(offer(copyCand, true))
-    let best = null
-    for (const c of eligible) {
-      if (c === copyCand) continue
-      if (copyCand && eligible.includes(copyCand) && fuller(copyCand, c)) continue
-      if (!best || fuller(c, best)) best = c
-    }
-    if (best) downloads.push(offer(best, false))
+    const maximal = eligible.filter((c) => !eligible.some((o) => o !== c && fuller(o, c)))
+    const size = (c) => c.cnt.total ?? c.cnt.pub
+    maximal.sort((a, b) => size(b) - size(a) || (b === copyCand) - (a === copyCand) || b.ev.created_at - a.ev.created_at)
+    downloads = maximal.slice(0, 3).map(offer)
   }
   // The member answered the card: Keep (`deps.keep`: one keep or a list of
   // them). A keep says what it answered, and clears only that:
@@ -695,15 +698,17 @@ async function readList(pubkey, deps) {
  * Whether version `a` provably holds more favorites than version `b` (each
  * `{ ev, cnt }`): by their whole counts when both are known; by their public
  * counts when their private halves are the same bytes; and when only `a` has
- * a private half, by a public count no smaller plus that half. Anything else
- * cannot be shown, and is not.
+ * a private half, by a strictly larger public count (the half may be empty).
+ * Anything else cannot be shown, and is not. A partial order: two versions
+ * can each fail to exceed the other.
  */
 function fuller(a, b) {
   if (a.cnt.total != null && b.cnt.total != null) return a.cnt.total > b.cnt.total
   const ac = a.ev.content || ''
   const bc = b.ev.content || ''
   if (ac === bc) return a.cnt.pub > b.cnt.pub
-  if (ac && !bc) return a.cnt.pub >= b.cnt.pub
+  // Strictly more public entries: an extra private half may be empty (round 8).
+  if (ac && !bc) return a.cnt.pub > b.cnt.pub
   return false
 }
 
@@ -738,11 +743,13 @@ function relate(from, to) {
  *   no-nip44       the publish needs the private half and this signer cannot
  *                  encrypt it
  *   shrunk         the list lost most of itself since the version before it
- *                  (`shrunk`: from, to, whole, fromAt, at, reference, current);
+ *                  (`shrunk`: from, to, whole, fromAt, at, reference, current,
+ *                  downloads, and alsoUncheckable when the read is both);
  *                  nothing published. Answered by a keep:
  *                  `{ kind: 'shrunk', id: current.id, from }`
  *   uncheckable    the list changed in a way this signer cannot check
- *                  (`uncheckable`: reference, current, downloads); answered by
+ *                  (`uncheckable`: reference, current, fromAt, at, downloads);
+ *                  answered by
  *                  `{ kind: 'uncheckable', id: current.id }`
  *   list-changed   the list is not the one a question was asked about
  *                  (`expectEvent`); nothing published
@@ -758,13 +765,15 @@ function relate(from, to) {
  *                  member's Public choice
  *   future-list    the newest list is dated past FUTURE_SLACK_S ahead
  *   unchanged      the bytes already say this; baseline recorded
+ *   sign-failed    the signer refused, or returned an event under another key
  *   not-landed     signed, sent, no relay accepted it; baseline NOT recorded
  *   published      landed; baseline recorded
  *
  * `deps`: { pubkey, sign, canDecrypt, decrypt, encrypt } from `widgetDeps`,
  * plus `store` (localStorage), and optionally `connect`, `verify`, `now`,
- * `readRelays`, `publishRelays`, `mode`, `userChose`, `keep`, `expectEvent`,
- * `isLive`, `onCommit`, `signerTimeoutMs`.
+ * `readRelays`, `publishRelays`, `writeRelays`, `readTimeoutMs`,
+ * `publishTimeoutMs`, `mode`, `userChose`, `keep`, `expectEvent`, `isLive`,
+ * `onCommit`, `signerTimeoutMs`. `downloads` are `{ event, count, pub, mine }`.
  */
 export async function syncFavorites(change, deps) {
   const { pubkey, store } = deps ?? {}

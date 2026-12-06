@@ -761,8 +761,11 @@ await check('[review 5] the download is this browser\'s copy over a relay versio
   // The page-load read: no signer, so nothing private can be opened.
   const f = await S.fetchFavorites(pk, { ...deps(w, store, rel), decrypt: null, canDecrypt: false })
   assert.ok(f.shrunk, 'the drop is found')
-  const offered = f.shrunk.downloads.map((d) => [d.event.id === mine.id ? 'copy' : iTags(d.event).length, d.count, d.mine])
-  assert.deepEqual(offered, [['copy', null, true], [41, 41, false]], 'c_fullest_unknown_private: the copy first, uncounted; the 41 beside it, counted; each file its own count (round 6)')
+  const offered = f.shrunk.downloads.map((d) => [d.event.id === mine.id ? 'copy' : iTags(d.event).length, d.count, d.pub, d.mine])
+  // Neither provably holds more than the other (a partial order), so both
+  // are offered, the fuller-looking first; the copy's label says 5 plus a
+  // private part (round 8).
+  assert.deepEqual(offered, [[41, 41, 41, false], ['copy', null, 5, true]], 'c_fullest_unknown_private: each file its own count')
 })
 
 await check('[review 5] a list both shrunk and uncheckable says both: Keep on the shrink card does not save the unchecked half', async () => {
@@ -908,7 +911,7 @@ await check('[review 7] p2: an uncounted copy and a provably fuller version with
   const r = await S.syncFavorites(removeFeed(fid(1)), deps(w, store, { ...blind, ...rel }))
   assert.equal(r.status, 'shrunk')
   assert.equal(r.shrunk.from, 40)
-  assert.deepEqual(r.shrunk.downloads.map((d) => [d.event.id, d.mine]), [[C.id, true], [P.id, false]], 'the 40 the card names is offered')
+  assert.deepEqual(r.shrunk.downloads.map((d) => [d.event.id, d.mine]), [[P.id, false]], 'the 40 the card names is offered; the copy, provably smaller, is not (round 8)')
 })
 
 await check('[review 7] p4: a Keep survives storage that reads but refuses writes (the shipped keepsFor and addKeep)', () => {
@@ -918,7 +921,62 @@ await check('[review 7] p4: a Keep survives storage that reads but refuses write
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: () => { throw new Error('QuotaExceededError') } }
   const api = new Function('localStorage', ui.slice(a, b) + '; return { keepsFor, addKeep }')(localStorage)
   api.addKeep(pk, { kind: 'shrunk', id: 'new', from: 81 })
-  assert.deepEqual(api.keepsFor(pk).map((k) => k.id).sort(), ['new', 'old'], 'the page\'s Keep and the stored one together')
+  assert.deepEqual([...new Set(api.keepsFor(pk).map((k) => k.id))].sort(), ['new', 'old'], 'the page\'s Keep and the stored one together')
+})
+
+await check('[review 8] every unbeaten version is offered: a near-wipe never hides the 81 the card names', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const rel = { readRelays: ['wss://a', 'wss://b', 'wss://c'], publishRelays: ['wss://a', 'wss://b', 'wss://c'] }
+  const blind = { decrypt: null, canDecrypt: false, encrypt: null }
+  const store = makeStore()
+  const C = feedsList(range(1, 81), 1000)
+  hold(w, C)
+  await visit(w, store, rel)
+  // A near-wipe that kept a sealed half, then the wipe: the 3+half cannot be
+  // compared with the 81, so both stand.
+  w.relays['wss://a'].hold(list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ...range(1, 3).map((n) => ['i', fid(n)])], 'SEALED', 1500))
+  const N = feedsList([1, 2], 2000)
+  w.relays['wss://b'].hold(N); w.relays['wss://c'].hold(N)
+  const r = await S.syncFavorites(removeFeed(fid(1)), deps(w, store, { ...blind, ...rel }))
+  assert.equal(r.status, 'shrunk')
+  const ids = r.shrunk.downloads.map((d) => d.event.id)
+  assert.ok(ids.includes(C.id), 'p8e: the 81 can be downloaded')
+  assert.equal(ids[0], C.id, 'and comes first')
+})
+
+await check('[review 8] a file only as full as the list, plus a private half that may be empty, is not offered', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const rel = { readRelays: ['wss://a', 'wss://b', 'wss://c'], publishRelays: ['wss://a', 'wss://b', 'wss://c'] }
+  w.relays['wss://a'].hold(feedsList(range(1, 20), 500))
+  w.relays['wss://b'].hold(list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['i', fid(1)], ['i', fid(2)]], 'EMPTY-SEALED', 900))
+  w.relays['wss://c'].hold(feedsList([1, 2], 1000))
+  const r = await S.syncFavorites(removeFeed(fid(1)), deps(w, makeStore(), { decrypt: null, canDecrypt: false, encrypt: null, ...rel }))
+  const offered = (r.shrunk ?? r.uncheckable)?.downloads ?? []
+  assert.ok(offered.length, 'the 20 is offered')
+  assert.ok(!offered.some((d) => d.event.content === 'EMPTY-SEALED'), 'p8d b: 2 plus a half over 2 is not provably more')
+})
+
+await check('[review 8] a version with the same opened private half counts whole: no false card over a list of 104', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const rel = { readRelays: ['wss://a', 'wss://b', 'wss://c'], publishRelays: ['wss://a', 'wss://b', 'wss://c'] }
+  const secret = await encrypt(M.encodePlaintext(range(1, 100).map((n) => ['i', fid(n)])))
+  w.relays['wss://a'].hold(list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private'], ...range(101, 110).map((n) => ['i', fid(n)])], secret, 800))
+  w.relays['wss://b'].hold(list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private'], ...range(101, 108).map((n) => ['i', fid(n)])], secret, 900))
+  w.relays['wss://c'].hold(list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private'], ...range(101, 104).map((n) => ['i', fid(n)])], secret, 1000))
+  const f = await S.fetchFavorites(pk, deps(w, makeStore(), rel))
+  assert.equal(f.shrunk, null, 'p8a: 110 to 104 is not a shrink')
+})
+
+await check('[review 8] two keeps of one list: the larger drop answered stands, whichever tab wrote it', () => {
+  const ui = readFileSync(path.join(root, 'assets/js/favorites-ui.js'), 'utf8')
+  const a = ui.indexOf("const KEEP_PREFIX = 'ob-fav-keeps:'"); const b = ui.indexOf('function fmtWhen(')
+  const store = new Map([['ob-fav-keeps:' + pk, JSON.stringify([{ kind: 'shrunk', id: 'L', from: 230 }])]])
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  const api = new Function('localStorage', ui.slice(a, b) + '; return { keepsFor, addKeep }')(localStorage)
+  api.addKeep(pk, { kind: 'shrunk', id: 'L', from: 40 }) // this tab's stale card
+  const froms = api.keepsFor(pk).filter((k) => k.id === 'L').map((k) => k.from)
+  assert.ok(froms.includes(230), 'p8c: the other tab\'s 230 survives')
+  assert.deepEqual(JSON.parse(store.get('ob-fav-keeps:' + pk)).filter((k) => k.id === 'L').map((k) => k.from), [230], 'and is what is written back')
 })
 
 await check('[review 2/3] a signer that never answers times out instead of holding the page, and is said as that', async () => {

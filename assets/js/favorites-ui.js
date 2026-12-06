@@ -41,15 +41,15 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v368'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v368'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v368'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v368'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v368'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v368'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v368'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v369'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v369'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v369'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v369'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v369'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v369'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v369'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v368'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v369'
 
 const state = {
   pubkey: null,
@@ -693,7 +693,7 @@ async function exportOpml() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v368')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v369')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -765,9 +765,9 @@ function offerLocalMerge(pubkey) {
  * Nostur's FollowingGuardian. Nothing is saved over the list until they
  * answer.
  *
- *   Download  an earlier version (this browser's copy, and a counted relay
- *             version beside it when that holds more), each button with its
- *             own date and count, as the signed file BoostMeBitch's Restore
+ *   Download  each earlier version that provably holds more than the list
+ *             does now and that no other such version exceeds, each button
+ *             with its own date and count, as the signed file BoostMeBitch's Restore
  *             From Backup reads (favorites-sync.js#backupFile). Publishes
  *             nothing. The one-press restore is on its own branch
  *             (favorites-restore; Reed's call, 2026-12-05). The card stays up.
@@ -786,22 +786,31 @@ const card = { el: null, mark: null, pubkey: null, pending: [], then: [], onKey:
  * localStorage so it holds across pages, and in memory where storage is
  * blocked. The newest four. */
 const KEEP_PREFIX = 'ob-fav-keeps:'
-const kept = new Map() // only where storage is blocked
+const kept = new Map() // this page's own keeps, beside what storage holds
 function keepsFor(pubkey) {
   if (!pubkey) return []
   // Read fresh every time, so another tab's Keep is seen (the review, round
   // 6), together with this page's own: storage that reads but refuses writes
-  // (a full quota) must not lose a Keep and loop the card (round 7).
+  // (a full quota) must not lose a Keep and loop the card (round 7). Not
+  // deduplicated: two keeps of one list with different drops both stand,
+  // and the larger answers more (round 8: a stale smaller one hid a newer).
   let stored = []
   try {
     const v = JSON.parse(localStorage.getItem(KEEP_PREFIX + pubkey) || '[]')
     if (Array.isArray(v)) stored = v.filter((k) => k && typeof k === 'object' && typeof k.kind === 'string')
   } catch {}
-  const mine = kept.get(pubkey) ?? []
-  return [...mine, ...stored.filter((k) => !mine.some((m) => m.kind === k.kind && m.id === k.id))]
+  return [...stored, ...(kept.get(pubkey) ?? [])]
 }
+/* Merge a keep in: one entry per (kind, id), the larger `from` winning, the
+ * newest six. */
 function addKeep(pubkey, keep) {
-  const list = [keep, ...keepsFor(pubkey).filter((k) => !(k.kind === keep.kind && k.id === keep.id))].slice(0, 4)
+  const merged = []
+  for (const k of [keep, ...keepsFor(pubkey)]) {
+    const same = merged.find((m) => m.kind === k.kind && m.id === k.id)
+    if (!same) merged.push({ ...k })
+    else if (Number.isFinite(k.from) && !(same.from >= k.from)) same.from = k.from
+  }
+  const list = merged.slice(0, 6)
   kept.set(pubkey, list)
   try { localStorage.setItem(KEEP_PREFIX + pubkey, JSON.stringify(list)) } catch {}
 }
@@ -838,17 +847,16 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
   // A file is offered only when it provably holds more than the list does
   // now (favorites-sync.js#fuller); with none, the card says so.
   const restoreHow = offers.length
-    ? 'To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page.'
+    ? 'To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page. Restoring replaces your list with the file, so anything favorited since that version was saved is not in it.'
     : 'No earlier version this page can see is known to hold more than the list does now, so there is nothing to download here.'
   const body = shrunk
     ? `The list on your relays now holds ${info.to}, down from ${info.from}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose. ${restoreHow}`
     : `Your list was changed on ${fmtWhen(info.at)}, possibly by another app, and its private part can’t be opened here to check what changed. Nothing is saved over it until you choose. ${restoreHow}`
   // Each file is described by its own date and count, never by another
   // version's (the review, round 6).
-  const downloads = offers
-  const download = downloads.map((d, i) =>
+  const download = offers.map((d, i) =>
     `<button type="button" class="ob-fav-ask-btn" data-do="download" data-i="${i}"><strong>Download your list from ${fmtWhen(d.event.created_at)}</strong>` +
-    `<span>${d.count != null ? `${d.count} follows and favorites` : 'With a private part this page can’t count'}${d.mine ? ', as this browser last saw it' : ''}; signed by you</span></button>`).join('')
+    `<span>${d.count != null ? `${d.count} follows and favorites` : `${d.pub}, plus a private part this page can’t count`}${d.mine ? ', as this browser last saw it' : ''}; signed by you</span></button>`).join('')
   const keepWord = shrunk ? `Keep ${info.to}` : 'Keep this version'
   const keepWhy = shrunk ? 'I removed them on purpose' : 'I made this change'
   const wrap = document.createElement('div')
@@ -870,7 +878,7 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
   card.onKey = (e) => { if (e.key === 'Escape') closeCard(true) }
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-do]')
-    if (b?.dataset.do === 'download') { const d = downloads[Number(b.dataset.i)]; if (d) downloadList(d.event); return }
+    if (b?.dataset.do === 'download') { const d = offers[Number(b.dataset.i)]; if (d) downloadList(d.event); return }
     if (b?.dataset.do === 'keep') {
       const { pending: carried, then: thens } = closeCard(false)
       runKeep(pubkey, kind, info, carried, thens)
