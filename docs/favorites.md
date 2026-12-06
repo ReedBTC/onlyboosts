@@ -617,22 +617,28 @@ counted or opened, nothing is published.**
    this version**), and Not now. Keep names the list by its event id
    (`deps.keep`), saves it as the copy and is remembered for the page, so a
    browser that blocks storage does not ask on every press; presses made
-   while the card is up wait and go through after Keep. A Keep names the
-   finding it answered as well as the list (`{ kind, id, content? }`, the
-   newest four per member in `ob-fav-keeps:<pubkey>`). A shrink Keep makes
-   that list the copy, unless a newer copy has arrived since the card went
-   up or the list's private half also changed unchecked; an uncheckable Keep
-   is held by the private half's bytes, so a publish carrying the same half
-   does not ask again, and **never moves the copy**, so a signer that can
-   open the half later still finds a shrink. A list both shrunk and
-   uncheckable says both, one card after the other. Only the newest older
-   version and the copy can make a read uncheckable; the extra public-only
-   versions are free signals for a shrink and nothing else.
+   while the card is up wait and go through after Keep. A Keep says what it
+   answered (`{ kind: 'shrunk', id, from }` or `{ kind: 'uncheckable', id }`,
+   the newest four per member in `ob-fav-keeps:<pubkey>`, read fresh so
+   another tab's Keep counts). A shrink Keep clears a drop on that list no
+   worse than the one the member saw: a larger drop found later on the same
+   list (the page-load card counted 40 public, a working signer finds 230)
+   is asked about again. It makes that list the copy, unless a newer copy
+   has arrived since the card went up or the list's private half also
+   changed unchecked. A list both shrunk and uncheckable says both, one card
+   after the other. Every earlier version compared can make a read
+   uncheckable, the old public-only ones included: a public list sealed away
+   into a private half looks exactly like that. (Round 6 tried holding the
+   copy on an uncheckable Keep, matching keeps by the private half's bytes,
+   and exempting old public-only versions; each reopened a hole round 5 had
+   closed, and all three were reverted.)
 4. **The download.** BoostMeBitch's restore replaces the list with the file,
-   so the card offers the fullest earlier version that can be SHOWN to be
-   fullest: this browser's copy, unless a relay's version has a known whole
-   size larger than the copy's. A version with an unopened private half has
-   an unknown size, never its public count. `backupFile`
+   so the card offers this browser's copy first and, beside it, a relay's
+   version whose whole size is known and larger than the copy can be shown
+   to hold. Each button names its own file's date and count ("with a private
+   part this page can't count" when it cannot be counted), so the card never
+   describes one version and hands over another. A version with an unopened
+   private half has an unknown size, never its public count. `backupFile`
    writes it as the bare signed event in NIP-01 field order, named `onlyboosts-favorites-<date>-<id8>.json`
    after the list's own date: the format BoostMeBitch's `parseFavoritesBackup`
    accepts (kind 10333, the signed-in key, a verifying signature). It
@@ -653,7 +659,9 @@ counted or opened, nothing is published.**
    (`would-disclose`) is a defect. The answer names the list it was asked
    about (`expectEvent`); if the list changed meanwhile nothing is saved
    (`list-changed`), and the choice is stored and synced only once its
-   publish has landed. An add beside a private half this signer
+   publish has landed. The older Public/Private question (`needs-mode`) now
+   follows the same rule; on main it saved the answer first and could
+   publish a list another device had made private meanwhile. An add beside a private half this signer
    did not open is refused (`private-unread`), because it could be an entry
    that half already holds. A change or a mode switch plan() declines is
    never reported as done (`not-applied`, or `too-large` at the size a
@@ -682,26 +690,39 @@ hold. Past fifteen minutes ahead of the device's clock the publish is refused
 
 ### Known Gaps
 
-Listed at the Coordinator's proposal after five review rounds (2026-12-05),
-for Reed to ship with or not. None of them publishes a shorter list on its
-own; each is a case the guards do not see, or a refusal with no way out.
+Listed at the Coordinator's proposal after six review rounds (2026-12-05),
+for Reed to ship with or not. Production has none of this protection. Two of
+these can let a shorter list be published over a longer one; the rest are
+refusals with no way out, or cosmetic.
 
+**Can publish over a shorter list:**
 - **A slow ratchet.** A list cut by less than half at a time, with a page
   load between each cut (81, 42, 22, 12, 7, 4, 2), moves the copy down each
   time and raises no card. A high-water mark would close it.
+- **An uncheckable Keep moves the copy.** When the member keeps a version
+  whose private half this signer could not open, that version becomes the
+  copy. If it was a wipe, a signer that can open the half later finds
+  nothing to compare it with.
+
+**Not seen, or refused with no way out:**
 - **A two-step drop on a private list, on a fresh browser.** Only the newest
   older version is opened; an older private version is not counted.
+- **An old public-only version against a sealed half is uncheckable** even
+  when nothing was lost (a private half added later looks like a public
+  list sealed away). Keep this version is its way out.
 - **A signer that never answers a decrypt** gives `signer-timeout` on every
   press, with no card and no download.
 - **A private half no signer can open** (another app's NIP-04, a foreign
   half) refuses every add (`private-unread`); removals still work.
+
+**Cosmetic:**
 - **The Public/Private answer and the shrink card are asked separately**
   when one press meets both.
-- **The publish-time "never down" check** is a backstop that the read's own
-  rules leave nearly unreachable.
-- **The four dialogs repeat their scaffolding**, and the two questions are not
-  closed by an account switch; an answer given after one is signed under the
-  new key and refused (`sign-failed`), so nothing goes out.
+- **The publish-time "never down" check** is a backstop the read's own rules
+  leave nearly unreachable.
+- **The four dialogs repeat their scaffolding**, and the two questions are
+  not closed by an account switch; an answer given after one is signed under
+  the new key and refused (`sign-failed`), so nothing goes out.
 
 **Considered and declined** (Reed, 2026-12-05): a version-history screen on
 `/booster` ("overkill... for something that hopefully never happens"), and an

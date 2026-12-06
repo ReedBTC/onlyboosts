@@ -41,15 +41,15 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v366'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v366'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v366'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v366'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v366'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v366'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v366'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v367'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v367'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v367'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v367'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v367'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v367'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v367'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v366'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v367'
 
 const state = {
   pubkey: null,
@@ -478,11 +478,18 @@ async function syncWithMode(change, base) {
     return done
   }
   if (r.status !== 'needs-mode') return r
+  // The same rule as the mixed question, and for the same reason: the
+  // answer is for THAT list, and is stored only once it has landed (the
+  // review, round 6, found main answering Public over a list another device
+  // had made private meanwhile).
   const mode = await askMode()
   if (!mode) return null
-  saveMode(window.localStorage, base.pubkey, mode)
-  noteSettingsChange()
-  return cycle({ mode, userChose: true })
+  const done = await cycle({ mode, userChose: true, expectEvent: r.eventId })
+  if (done.status === 'published' || done.status === 'unchanged') {
+    saveMode(window.localStorage, base.pubkey, mode)
+    noteSettingsChange()
+  }
+  return done
 }
 
 /**
@@ -686,7 +693,7 @@ async function exportOpml() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v366')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v367')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -758,33 +765,36 @@ function offerLocalMerge(pubkey) {
  * Nostur's FollowingGuardian. Nothing is saved over the list until they
  * answer.
  *
- *   Download  the version before, as the signed file BoostMeBitch's Restore
+ *   Download  an earlier version (this browser's copy, and a counted relay
+ *             version beside it when that holds more), each button with its
+ *             own date and count, as the signed file BoostMeBitch's Restore
  *             From Backup reads (favorites-sync.js#backupFile). Publishes
  *             nothing. The one-press restore is on its own branch
  *             (favorites-restore; Reed's call, 2026-12-05). The card stays up.
- *   Keep      the member made the change: the list becomes this browser's
- *             copy (and is remembered for the page by its event id), and the
- *             presses that waited go through on it
+ *   Keep      the member made the change: remembered as what it answered,
+ *             the presses that waited go through on the list, and a shrink
+ *             Keep makes it this browser's copy
  *   Not now   nothing; the card comes back on the next page or press
  *
  * Shown once per page for a given list from a page-load read; a press always
  * shows it, even after "Not now".
  */
 const card = { el: null, mark: null, pubkey: null, pending: [], then: [], onKey: null }
-/* "Keep", remembered per member: a list of `{ kind, id, content? }` (one
- * per finding answered, so a list both shrunk and uncheckable does not
+/* "Keep", remembered per member: a list of `{ kind, id, from? }` (one per
+ * finding answered, so a list both shrunk and uncheckable does not
  * alternate between the two cards; the review, round 5), kept in
- * localStorage so an uncheckable Keep holds across pages, and in memory
- * where storage is blocked. The newest four. */
+ * localStorage so it holds across pages, and in memory where storage is
+ * blocked. The newest four. */
 const KEEP_PREFIX = 'ob-fav-keeps:'
-const kept = new Map()
+const kept = new Map() // only where storage is blocked
 function keepsFor(pubkey) {
   if (!pubkey) return []
-  if (kept.has(pubkey)) return kept.get(pubkey)
-  let list = []
-  try { const v = JSON.parse(localStorage.getItem(KEEP_PREFIX + pubkey) || '[]'); if (Array.isArray(v)) list = v.filter((k) => k && typeof k === 'object' && typeof k.kind === 'string') } catch {}
-  kept.set(pubkey, list)
-  return list
+  // Read fresh every time, so another tab's Keep is seen (the review, round 6).
+  try {
+    const v = JSON.parse(localStorage.getItem(KEEP_PREFIX + pubkey) || '[]')
+    if (Array.isArray(v)) return v.filter((k) => k && typeof k === 'object' && typeof k.kind === 'string')
+  } catch {}
+  return kept.get(pubkey) ?? []
 }
 function addKeep(pubkey, keep) {
   const list = [keep, ...keepsFor(pubkey).filter((k) => !(k.kind === keep.kind && k.id === keep.id))].slice(0, 4)
@@ -820,12 +830,16 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
 
   const shrunk = kind === 'shrunk'
   const title = shrunk ? 'Missing Follows and Favorites' : 'Follows and Favorites Changed Elsewhere'
+  const restoreHow = 'To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page.'
   const body = shrunk
-    ? `Your list held ${info.from} on ${fmtWhen(info.fromAt)}. The copy on your relays now holds ${info.to}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose. To put the missing ones back, download the earlier list and open it with Restore From Backup on BoostMeBitch’s favorites page.`
-    : `Your list was changed on ${fmtWhen(info.at)}, possibly by another app, and its private part can’t be opened with this signer to check what changed. Nothing is saved over it until you choose.`
-  const download = info.reference
-    ? `<button type="button" class="ob-fav-ask-btn" data-do="download"><strong>Download the earlier list</strong><span>A file of your list as it was on ${fmtWhen(info.fromAt)}, signed by you</span></button>`
-    : ''
+    ? `The list on your relays now holds ${info.to}, down from ${info.from}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose. ${restoreHow}`
+    : `Your list was changed on ${fmtWhen(info.at)}, possibly by another app, and its private part can’t be opened here to check what changed. Nothing is saved over it until you choose. ${restoreHow}`
+  // Each file is described by its own date and count, never by another
+  // version's (the review, round 6).
+  const downloads = Array.isArray(info.downloads) ? info.downloads : []
+  const download = downloads.map((d, i) =>
+    `<button type="button" class="ob-fav-ask-btn" data-do="download" data-i="${i}"><strong>Download your list from ${fmtWhen(d.event.created_at)}</strong>` +
+    `<span>${d.count != null ? `${d.count} follows and favorites` : 'With a private part this page can’t count'}${d.mine ? ', as this browser last saw it' : ''}; signed by you</span></button>`).join('')
   const keepWord = shrunk ? `Keep ${info.to}` : 'Keep this version'
   const keepWhy = shrunk ? 'I removed them on purpose' : 'I made this change'
   const wrap = document.createElement('div')
@@ -847,7 +861,7 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
   card.onKey = (e) => { if (e.key === 'Escape') closeCard(true) }
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-do]')
-    if (b?.dataset.do === 'download') { downloadList(info.reference); return }
+    if (b?.dataset.do === 'download') { const d = downloads[Number(b.dataset.i)]; if (d) downloadList(d.event); return }
     if (b?.dataset.do === 'keep') {
       const { pending: carried, then: thens } = closeCard(false)
       runKeep(pubkey, kind, info, carried, thens)
@@ -908,11 +922,9 @@ async function signerDeps() {
 /* "Keep": the list becomes this browser's copy, remembered for the page, and
  * what waited goes through on it. */
 async function runKeep(pubkey, kind, info, pending, thens = []) {
-  // An uncheckable Keep is remembered by the private half's bytes too, so a
-  // publish that carries the same half does not ask again; it never moves
-  // the copy (favorites-sync.js#readList), so a signer that can open the
-  // half later still finds a shrink.
-  addKeep(pubkey, kind === 'uncheckable' ? { kind, id: info.current.id, content: info.current.content || null } : { kind, id: info.current.id })
+  // A shrink Keep carries the drop the member saw (`from`), so a larger drop
+  // found on the same list later is asked about again (the review, round 6).
+  addKeep(pubkey, kind === 'shrunk' ? { kind, id: info.current.id, from: info.from } : { kind, id: info.current.id })
   // A Keep answered on an out-of-date card never moves the copy back: if a
   // newer list has become the copy since the card went up (a restore landed
   // through BoostMeBitch), it stays (the review, round 4). A shrink Keep on a
