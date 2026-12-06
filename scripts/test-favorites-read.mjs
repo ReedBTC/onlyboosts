@@ -226,6 +226,19 @@ await check('a list arriving after the grace ran out gives the others one more g
   assert.equal(status(r)['wss://d'], 'hung')
 })
 
+await check('the empty-read wait is the favorites list\'s alone: other kinds end at the grace (the review, 2026-12-05)', async () => {
+  const scripts = {
+    'wss://a': { steps: [['eose']] },
+    'wss://b': { steps: [['eose']] },
+    'wss://c': { steps: [['hang']] },
+  }
+  const t0 = Date.now()
+  const r = await R.readNewestEvent(pk, 10002, { relays: Object.keys(scripts), timeoutMs: 5000, graceMs: 20, connect: connectWith(scripts), verify: verifyEvent })
+  const took = Date.now() - t0
+  assert.ok(took < 1000, `a relay-list read ended in ${took}ms, not at the 5s timeout`)
+  assert.equal(r.trusted, true)
+})
+
 await check('seen: every distinct verified version, newest first', async () => {
   const r = await read({
     'wss://a': { steps: [['event', OLD], ['eose']] },

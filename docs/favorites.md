@@ -569,47 +569,70 @@ per list, which was about one week of Reed's edits when measured on
 2026-12-05, so the November list was already gone from it. Five guards
 followed, modelled on Amethyst's `BackupConflictGuard`, Nostur's
 `FollowingGuardian`, Wisp's empty-list guard (its #309) and applesauce's
-timestamp rule. The header of `favorites-sync.js` is the specification;
-`test-favorites-sync.mjs` and `test-favorites-read.mjs` prove each guard by
-failing when it is removed.
+timestamp rule, and were revised the same day after the Coordinator's review
+found the first restore path failing against a real browser's baseline. The
+header of `favorites-sync.js` is the specification; `test-favorites-sync.mjs`
+and `test-favorites-read.mjs` prove each guard by failing when it is removed,
+and the cases marked `[review]` reproduce what the review found.
 
 1. **The browser's copy.** The newest signed list this browser has read or
-   published is kept whole in `localStorage` (`ob-fav-copy:<pubkey>`, checked
-   again on the way out) and read beside the relays, newest first, as NIP-01
-   orders a replaceable event. A relay holding an older list cannot take this
-   browser backwards, and "nobody holds a list" is not believed while the copy
-   holds one: the next heart publishes the copy with the heart added. The
-   copy moves to a newer list only when that list is not a shrink and both
-   counts could be made (a private half this read could not open leaves it
-   where it was).
-2. **An empty read waits for every relay** (`favorites-read.js`). The quorum
-   of 2026-10-30 still ends a read 1.5 seconds after two relays answer, but
-   only when one of them sent a list. When the grace runs out with no list in
-   hand, the read keeps waiting until the timeout, so two fast relays that
-   hold nothing cannot outrun a slow one that holds the list. A relay that
-   hangs costs a member with no list the six-second wait, then counts as hung
-   as before.
+   published is kept whole in `localStorage` (`ob-fav-copy:<pubkey>`, with
+   its count across both halves, checked again on the way out) and read
+   beside the relays, newest first, as NIP-01 orders a replaceable event. A
+   relay holding an older list cannot take this browser backwards, and
+   "nobody holds a list" is not believed while the copy holds one: the next
+   heart publishes the copy with the heart added. The copy moves to a newer
+   list only when that list is not a shrink and was counted whole (a private
+   half this signer could not open leaves it where it was, even after a
+   publish), and never to a list dated more than fifteen minutes ahead, which
+   would otherwise lock every later publish out once the relays moved on.
+2. **An empty read waits for every relay** (`favorites-read.js`,
+   `waitWhenEmpty`, which only `readFavorites` sets). The quorum of 2026-10-30
+   still ends a read 1.5 seconds after two relays answer, but only when one
+   of them sent a list. When the grace runs out with no list in hand, the read
+   keeps waiting until the timeout, so two fast relays that hold nothing
+   cannot outrun a slow one that holds the list. The relay list (10002) and
+   settings (30078) reads keep the plain quorum, since an early empty answer
+   costs them nothing.
 3. **The shrink check.** A newest list much shorter than the version before it
-   is `shrunk`. The version before it is the copy, or, on a browser with no
-   copy, the fullest older version a stale relay still returned in the same
-   read. The threshold is BoostMeBitch's (#601): at least three gone and more
-   than half. Nothing is published on top of a shrunk list. The member sees a
-   card ("Your follows and favorites went from 81 to 2") on the first read
-   that finds it, and again on any press: **Restore them**, **Keep 2**, or
-   Not now. A heart pressed while the list is shrunk rides along with either
-   answer.
+   is `shrunk`. The version before it is the newest older version this read
+   saw that is not older than the copy, then the copy itself; two candidates
+   and no more, because each private one costs a signer round trip. The
+   newest comes first so a restore puts back the list as it stood just before
+   the drop, and an entry removed on another device in between stays removed.
+   Nothing older than the copy counts, so after "Keep" the fuller versions
+   ditto still stores do not raise the card again. Both halves are compared
+   when both can be counted, the public halves otherwise, so an opaque
+   private half cannot switch the check off. The threshold is BoostMeBitch's
+   (#601): at least three gone and more than half. Nothing is published on
+   top of a shrunk list. The member sees a card, **Missing Follows and
+   Favorites**, on the first read that finds it and again on any press:
+   **Restore them**, **Keep 2**, or Not now. Every press made while the card
+   is up, or while a restore is publishing, waits and goes through with the
+   answer; every publish on the page runs one at a time.
 4. **Restore adds and never removes.** `restoreFrom` puts back every entry of
    the older version that the list no longer holds, keeps anything added
-   since, and applies the pending heart, in one publish. A restore that brings
-   back private entries keeps the whole list private, so a restore can never
-   disclose an entry. "Keep" makes the shorter list the copy, so the card does
-   not return.
+   since, and applies the waiting presses, in one publish. A restore that
+   brings back private entries keeps the whole list private, so a restore can
+   never disclose an entry. A legacy item with no feed above it cannot be
+   placed; the toast says how many. "Keep" names the kept list by its event
+   id (`deps.keep`), saved as the copy and remembered for the page, so a
+   browser that blocks storage does not ask on every press.
 5. **The pre-sign check.** Before signing, every entry the read held must still
-   be on the list, in either half and in either item form, unless the member
-   removed it in this change; an opaque private half must be carried byte for
-   byte. Anything else is `would-drop`, nothing reaches the signer, and the
-   toast offers Report this. The merge never drops an entry on purpose; this
-   exists for the day it does by mistake.
+   be on the list unless the member removed it in this change (`would-drop`),
+   and every change must have happened (`not-applied`), compared in both
+   halves by the merge's own entry keys, so a NIP-73 hint after an identifier
+   or a legacy item rewritten into the three-element form is the same entry;
+   an opaque private half must be carried byte for byte. Either failure signs
+   nothing, leaves the copy where it was, and offers Report this.
+
+**The baseline the change builds on.** The cycle's change pass takes the
+hydrate pass's baseline even when the list wants a rewrite (another app's tag
+order, a legacy tag), recording it only when the publish lands. Handing it the
+stored baseline instead left it claiming entries the read no longer held, and
+the merge read an add of one of them as a removal made elsewhere and dropped
+it: the review's restore reported 80 entries restored over a list of 2, and
+an ordinary heart re-adding an entry another app had removed did nothing.
 
 **The timestamp** is `max(now, newest read + 1)`, so a device whose clock runs
 slow cannot sign a list the relays would treat as older than the one they

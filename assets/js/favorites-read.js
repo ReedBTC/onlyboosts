@@ -32,7 +32,7 @@
  * `connect` and `verify` are injectable so the test can script relays that
  * hang, refuse, forge and disagree; production takes the defaults.
  */
-import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v361'
+import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v362'
 
 /* Re-exported for the writer, which checks the browser's own copy of the
  * list with it (favorites-sync.js#loadCopy) and has no bundle import of its own. */
@@ -220,7 +220,7 @@ function readOne(url, pubkey, kind, { connect, verify, timeoutMs, now, dTag = nu
  *   seen      every distinct verified version read, newest first
  */
 export async function readFavorites(pubkey, options = {}) {
-  return readNewestEvent(pubkey, FAVORITES_KIND, options)
+  return readNewestEvent(pubkey, FAVORITES_KIND, { waitWhenEmpty: true, ...options })
 }
 
 /**
@@ -251,6 +251,7 @@ export async function readNewestEvent(pubkey, kind, {
   verify = verifyEvent,
   now = () => Date.now(),
   dTag = null,
+  waitWhenEmpty = false,
 } = {}) {
   const urls = relaySet(relays, extraRelays)
   /* The quorum: once enough relays have answered, the rest get `graceMs`
@@ -264,7 +265,13 @@ export async function readNewestEvent(pubkey, kind, {
      and a holder that is merely slow still counts. A relay that hangs costs
      that wait and then counts as hung, as before; the quorum rule itself is
      unchanged. An event arriving after the grace has run out gives the rest
-     one more grace, so a newer copy elsewhere still wins. */
+     one more grace, so a newer copy elsewhere still wins.
+
+     Opt-in (`waitWhenEmpty`), and only `readFavorites` opts in: the relay
+     list (10002) read before every favorites cycle and the settings event
+     (30078) lose nothing to an early empty answer, and a member with no
+     relay list would otherwise wait the whole timeout on a hung relay twice
+     per click (the Coordinator's review, 2026-12-05). */
   const need = Math.max(1, Math.min(minAnswers, urls.length))
   const stops = []
   const stopAll = () => { for (const stop of stops) stop() }
@@ -274,7 +281,7 @@ export async function readNewestEvent(pubkey, kind, {
   let graceOver = false
   let anyEvent = false
   const onAnswer = () => {
-    if (++answers === need && !grace) grace = setTimeout(() => { graceOver = true; if (anyEvent) stopAll() }, graceMs)
+    if (++answers === need && !grace) grace = setTimeout(() => { graceOver = true; if (anyEvent || !waitWhenEmpty) stopAll() }, graceMs)
   }
   const onEvent = () => {
     if (anyEvent) return
