@@ -267,12 +267,12 @@ await check('link: outlines come back and never the body; a page is 422, a faili
 
 await check('the writer publishes a batch once; the controller keeps a local list, offers it on login, and opens the panel from three doors', async () => {
   const sync = read('assets/js/favorites-sync.js')
-  assert.ok(sync.includes('const changes = Array.isArray(change) ? change : change ? [change] : []') && sync.includes('changes.reduce((acc, c) => applyChange(acc, c), adopted)'))
+  assert.ok(sync.includes('const changes = Array.isArray(change) ? [...change] : change ? [change] : []') && sync.includes('changes.reduce((acc, c) => applyChange(acc, c), adopted)'))
   const ui = read('assets/js/favorites-ui.js')
   assert.ok(ui.includes("const LOCAL_KEY = 'ob_local_follows'") && ui.includes('function offerLocalMerge(') && ui.includes('importOpml: () => openOpml(\'import\')') && ui.includes('exportOpml,') && ui.includes('localFollows: () => loadLocal()'))
   assert.ok(ui.includes('local: state.local, feeds: state.trusted || state.local ? state.feeds.slice() : []'), 'the event says when the feeds are the local list')
   assert.ok(ui.includes("import('/assets/js/opml-import.js?v="), 'the panel loads on first use')
-  assert.ok(ui.includes("a.href = 'data:text/x-opml;charset=utf-8,'"), 'the export is a data: URL, never a blob: one (the CSP)')
+  assert.ok(ui.includes("a.href = `data:${mime};charset=utf-8,`") && ui.includes("saveFile(opmlFilename(created), 'text/x-opml', xml)") && !/blob:|createObjectURL/.test(ui.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), 'the export is a data: URL, never a blob: one (the CSP); one helper since 2026-12-05')
   assert.ok(ui.includes('if (state.trusted && state.pubkey === pubkey && loadLocal().length) offerLocalMerge(pubkey)'))
   const panel = read('assets/js/opml-import.js')
   assert.ok(panel.indexOf('opmlLinkVerdict(raw)') < panel.indexOf("fetch(LINK_URL"), 'a pasted link is judged before it is sent')

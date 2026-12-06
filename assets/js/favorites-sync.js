@@ -41,16 +41,59 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent } from '/assets/js/favorites-read.js?v=ob-v359'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v369'
 import {
-  KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf,
-} from '/assets/js/favorites-merge.js?v=ob-v359'
+  KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
+  encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
+} from '/assets/js/favorites-merge.js?v=ob-v369'
+
+/* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
+ * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
+ * library... worse than losing your follower list"). On 2026-11-18 another
+ * app published a 2-entry list over his 81 after a read that timed out, and
+ * relays keep only the newest version (relay.ditto.pub keeps 20, about a
+ * week of his edits). Five guards here, after Amethyst's BackupConflictGuard,
+ * Nostur's FollowingGuardian and applesauce's timestamp rule, revised after
+ * the Coordinator's review the same day:
+ *
+ *   1. THE BROWSER'S COPY. The newest signed list this browser has read or
+ *      published is kept (`ob-fav-copy:<pubkey>`, with its count) and read
+ *      beside the relays, newest wins (NIP-01), so a stale or empty relay
+ *      answer can never take this browser backwards, and "no list" is not
+ *      believed while the copy holds one. It moves only to a list that is not
+ *      shrunk or uncheckable, never to one dated past FUTURE_SLACK_S, and
+ *      never down except by the member's own removals.
+ *   2. THE SHRINK AND UNCHECKABLE CHECKS. The newest list is compared with the
+ *      earlier versions this read can see (the newest older one, every older
+ *      public one, and the copy; nothing older than the copy). Much shorter
+ *      than any of them is `shrunk`; a private half that differs and cannot
+ *      be opened is `uncheckable`. Nothing is published on top of either
+ *      until the member keeps it (`deps.keep`: what the Keep answered, and
+ *      for a shrink the drop it saw). BoostMeBitch's threshold (its #601): at
+ *      least 3 gone and more than half. The card offers this browser's copy
+ *      to download, and a counted relay version beside it when that holds
+ *      more, each with its own date and count.
+ *   3. THE PRE-SIGN CHECK. Before signing, every entry the read held must still
+ *      be on the list unless the member removed it in this change, in either
+ *      half (`would-drop`), and every change must have happened
+ *      (`not-applied`); entries are compared by the merge's own keys. Either
+ *      failure signs nothing and leaves the copy where it was.
+ *   4. THE DOWNLOAD, NOT A RESTORE. The card offers the version before as a
+ *      file (`backupFile`): the bare signed event, the format BoostMeBitch's
+ *      Restore From Backup reads. Nothing here publishes an older list; the
+ *      one-press restore waits on its own branch (`favorites-restore`, Reed's
+ *      call on 2026-12-05 after three review rounds found its private-half
+ *      handling opening new holes each time).
+ *   5. THE TIMESTAMP. A new list is signed at max(now, newest read + 1), so a
+ *      slow clock cannot sign a list the relays would treat as older; past
+ *      fifteen minutes ahead of this clock it refuses (`future-list`). */
 
 /**
- * Where a list is published. The read set less relay.mostr.pub, which held a
- * three-day-stale copy on 2026-09-06 and mirrors rather than serves; the
- * member's own NIP-65 write relays are unioned in. Not relay.fountain.fm,
- * which refuses the kind.
+ * Where a list is published: the read set plus damus and snort, with the
+ * member's own NIP-65 write relays unioned in. relay.mostr.pub was never a
+ * publish target (it held a three-day-stale copy on 2026-09-06 and mirrored
+ * rather than served) and left the read set on 2026-12-05, when it had been
+ * 301ing to ditto for two weeks. Not relay.fountain.fm, which refuses the kind.
  *
  * ⚠️ EVERY RELAY THE OTHER APPS READ AND THAT ACCEPTS THE KIND IS IN HERE.
  * BoostMeBitch reads damus, primal, nos.lol and fountain (and the member's
@@ -86,6 +129,26 @@ export const PUBLISH_TIMEOUT_MS = 8000
 export const PUBLISH_GRACE_MS = 1500
 const BASELINE_PREFIX = 'ob-fav-baseline:'
 const MODE_PREFIX = 'ob-fav-mode:'
+const COPY_PREFIX = 'ob-fav-copy:'
+/* The shrink rule, BoostMeBitch's (its #601): at least this many gone, and
+ * more than half of the list. One rule across the apps a member uses. */
+export const SHRINK_MIN = 3
+/* How far ahead of this clock a new list may be signed (Amethyst's limit). */
+export const FUTURE_SLACK_S = 900
+/* How long a signer may take over one sign, encrypt or decrypt. A bunker or
+ * an Amber prompt nobody answers must not hold the page's publish queue for
+ * ever (the Coordinator's review, round 2). Long enough to switch apps and
+ * approve. */
+export const SIGNER_TIMEOUT_MS = 60_000
+
+/** A signer call, bounded: rejects after `ms`. */
+function timed(promise, ms) {
+  let t
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(t)),
+    new Promise((_, reject) => { t = setTimeout(() => reject(Object.assign(new Error('signer timed out'), { timeout: true })), ms) }),
+  ])
+}
 const EMPTY_BASELINE = Object.freeze({ public: [], private: [] })
 
 // ---------------------------------------------------------------------------
@@ -132,6 +195,137 @@ export function saveMode(store, pubkey, mode) {
     if (mode === 'public' || mode === 'private') store?.setItem?.(MODE_PREFIX + pubkey, mode)
     else store?.removeItem?.(MODE_PREFIX + pubkey)
   } catch {}
+}
+
+/**
+ * This browser's copy of the member's list: the whole signed event, checked
+ * again on the way out of storage, so an edited or foreign copy is no copy,
+ * with its entry count across both halves when that was known at saving
+ * (so a private list's copy is counted without asking the signer again).
+ * Resolves to `{ event, total }` or null. A copy written before the count
+ * was kept (a bare event) loads with `total: null`.
+ */
+export function loadCopy(store, pubkey, verify = verifyEvent) {
+  try {
+    const raw = store?.getItem?.(COPY_PREFIX + pubkey)
+    if (!raw) return null
+    const v = JSON.parse(raw)
+    const event = v && typeof v === 'object' && v.event ? v.event : v
+    if (!acceptsEvent(pubkey, event, verify)) return null
+    return { event, total: Number.isInteger(v?.total) ? v.total : null }
+  } catch {
+    return null
+  }
+}
+
+export function saveCopy(store, pubkey, ev, total = null) {
+  try {
+    if (!ev || ev.pubkey !== pubkey || ev.kind !== KIND) return false
+    store?.setItem?.(COPY_PREFIX + pubkey, JSON.stringify({ event: ev, total: Number.isInteger(total) ? total : null }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A signed list as a file, for the card's download: the bare event in
+ * NIP-01 field order, the format BoostMeBitch's Restore From Backup accepts
+ * (its `parseFavoritesBackup`: a kind-10333 event under the signed-in key
+ * whose signature verifies), named for the list's own date and the first
+ * eight of its id the way BoostMeBitch names its own backups.
+ */
+export function backupFile(ev) {
+  const d = new Date(ev.created_at * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const stamp = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+  const text = `${JSON.stringify({
+    id: ev.id, pubkey: ev.pubkey, created_at: ev.created_at, kind: ev.kind,
+    tags: ev.tags, content: ev.content, sig: ev.sig,
+  }, null, 2)}\n`
+  return { name: `onlyboosts-favorites-${stamp}-${ev.id.slice(0, 8)}.json`, text }
+}
+
+/**
+ * How many favorites an event holds: `pub`, its public `i` tags, and
+ * `total`, both halves, NULL when it has a private half that was not opened.
+ */
+export function countOf(ev, privateTags) {
+  if (!ev) return { pub: 0, total: 0 }
+  const pub = ev.tags.filter((t) => t[0] === 'i').length
+  if (!ev.content) return { pub, total: pub }
+  if (!Array.isArray(privateTags)) return { pub, total: null }
+  return { pub, total: pub + privateTags.filter((t) => t[0] === 'i').length }
+}
+
+/** At least SHRINK_MIN gone, and more than half of what there was. */
+export function isShrink(from, to) {
+  if (from == null || to == null) return false
+  const lost = from - to
+  return lost >= SHRINK_MIN && lost * 2 > from
+}
+
+/* An entry's identity is the merge's own entry key (`parseTags`): a feed or
+ * an artist is its identifier, an item is the pair, the same in its legacy
+ * and its three-element form. A tag the merge cannot read is carried whole,
+ * so it is compared whole. Not the tag's last element: a NIP-73 hint after
+ * the identifier (`['i', id, 'https://…']`) would make every entry look lost
+ * (the Coordinator's review, 2026-12-05). */
+function keysOf(tags) {
+  const p = parseTags(tags ?? [])
+  return [
+    ...p.entries.map((e) => e.key),
+    ...p.foreign.filter((f) => f.tag?.[0] === 'i').map((f) => 'tag:' + JSON.stringify(f.tag)),
+  ]
+}
+
+/** A change's entry key, in the form `keysOf` gives. */
+export function keyOfChange(c) {
+  return c.kind === 'item' ? itemClaim(c.itemId, feedGuidOf(c.feedId)) : c.id
+}
+
+/** The private half plan() would publish, as tags: the new plaintext, the
+ *  read's half carried as it was, or nothing. */
+function publishPrivateTags(publish, readContent, readPrivate) {
+  if (typeof publish.privatePlaintext === 'string') return decodePlaintext(publish.privatePlaintext) ?? []
+  if (publish.content && publish.content === readContent) return readPrivate ?? []
+  return []
+}
+
+/** Both halves of what plan() would publish, as entry keys. */
+function publishKeys(publish, readContent, readPrivate) {
+  return new Set([...keysOf(publish.tags), ...keysOf(publishPrivateTags(publish, readContent, readPrivate))])
+}
+
+/**
+ * Guard 3: the entries the read held that the publish would not, less the
+ * ones the member removed in this change. Empty means the publish is safe.
+ *
+ *   readTags / readPrivate   the list as read (readPrivate NULL when opaque)
+ *   readContent              the read's `content`
+ *   publish                  plan's publish: { tags, content, privatePlaintext }
+ *   removed                  entry keys this change removes (`keyOfChange`)
+ */
+export function droppedEntries({ readTags, readPrivate, readContent, publish, removed = [], after = null }) {
+  // An opaque half is carried byte for byte (rule 4); anything else lost it.
+  if (readPrivate === null && readContent) {
+    if (publish.content !== readContent) return ['<the private half>']
+  }
+  const before = new Set([...keysOf(readTags), ...keysOf(readPrivate ?? [])])
+  after ??= publishKeys(publish, readContent, readPrivate)
+  const allowed = new Set(removed)
+  return [...before].filter((k) => !after.has(k) && !allowed.has(k))
+}
+
+/**
+ * The other half of guard 3: every change must have happened. An add the
+ * merge dropped (it read a stale claim as a removal made elsewhere: the
+ * Coordinator's first review, 2026-12-05) or a remove it kept would
+ * otherwise report success over a list that does not say so.
+ */
+export function missedChanges({ changes, publish, readContent, readPrivate, after = null }) {
+  after ??= publishKeys(publish, readContent, readPrivate)
+  return changes.filter((c) => (c.op === 'add') !== after.has(keyOfChange(c))).length
 }
 
 // ---------------------------------------------------------------------------
@@ -329,17 +523,209 @@ export async function widgetDeps(LBLogin) {
  * read, `parsedPrivate` null when the half could not be opened.
  */
 export async function fetchFavorites(pubkey, deps = {}) {
-  const extra = await safeWriteRelays(pubkey, deps)
-  const r = await readFavorites(pubkey, readOptions(deps, extra))
-  if (!r.trusted) return { trusted: false, event: r.event, entries: [], parsed: null, parsedPrivate: null, readPrivate: null, relays: r.relays }
-  const readPrivate = await openPrivateHalf(r.read.content, deps)
-  const parsed = parse(r.read, readPrivate)
-  const parsedPrivate = readPrivate ? parseTags(readPrivate) : null
+  const L = await readList(pubkey, deps)
+  if (!L.trusted) return { trusted: false, event: L.relayEvent, entries: [], parsed: null, parsedPrivate: null, readPrivate: null, relays: L.relays, shrunk: null }
+  const parsed = parse(L.read, L.readPrivate)
+  const parsedPrivate = L.readPrivate ? parseTags(L.readPrivate) : null
   const entries = [
     ...parsed.entries.map((e) => ({ ...e, half: 'public' })),
     ...(parsedPrivate?.entries ?? []).map((e) => ({ ...e, half: 'private' })),
   ]
-  return { trusted: true, event: r.event, entries, parsed, parsedPrivate, readPrivate, relays: r.relays, read: r.read }
+  return {
+    trusted: true, event: L.event, entries, parsed, parsedPrivate, readPrivate: L.readPrivate,
+    relays: L.relays, read: L.read, fromCopy: L.fromCopy, shrunk: L.shrunk,
+  }
+}
+
+/**
+ * The read every cycle starts from: the relays, with this browser's copy
+ * folded in (guard 1) and the shrink check run (guard 2). Resolves to
+ *
+ *   trusted     as the reader says; the copy never makes a bad read good
+ *   event       the newest of the relays' event and the copy
+ *   read        `{tags, content}` of that event, or the empty list
+ *   readPrivate its private half, opened when `deps.decrypt` can
+ *   fromCopy    the copy was newer than anything a relay held
+ *   shrunk      null, or { from, to, whole, fromAt, at, reference, current }
+ *               when the newest list is much shorter than the version before
+ *               it (`whole`: both halves were counted, else the public ones)
+ *   uncheckable null, or { reference, current, fromAt, at } when the list
+ *               changed in a way that could not be counted (a private half
+ *               that differs and cannot be opened); nothing is published on
+ *               top of it until the member keeps it
+ *   signerTimedOut  a decrypt this read asked for was not answered in time
+ *   copy        this browser's copy as loaded, `{ event, total }` or null
+ *   relayEvent  what the relays alone answered, for the UI
+ *
+ * The copy moves to the newest list only when that list is neither shrunk
+ * nor uncheckable and is not dated past the slack; either finding leaves it
+ * where it was, as the earlier list the card can offer.
+ */
+async function readList(pubkey, deps) {
+  // A signer that did not answer in time is told apart from one that cannot
+  // open a half: the first is "try again", the second is a change elsewhere
+  // (the review, round 3).
+  let signerTimedOut = false
+  if (typeof deps.decrypt === 'function') {
+    const decrypt = deps.decrypt
+    const ms = deps.signerTimeoutMs ?? SIGNER_TIMEOUT_MS
+    deps = { ...deps, decrypt: (c) => timed(decrypt(c), ms).catch((e) => { if (e?.timeout) signerTimedOut = true; throw e }) }
+  }
+  const extra = await safeWriteRelays(pubkey, deps)
+  const r = await readFavorites(pubkey, readOptions(deps, extra))
+  const store = deps.store ?? null
+  const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
+  const notFuture = (ev) => ev.created_at <= nowS + FUTURE_SLACK_S
+  // A copy dated past the slack is no copy: a list another app signed with a
+  // fast clock must not become this browser's floor and lock every later
+  // publish out once the relays have moved on (the Coordinator's review).
+  const stored = store ? loadCopy(store, pubkey, deps.verify ?? verifyEvent) : null
+  const copy = stored && notFuture(stored.event) ? stored : null
+  const base = { extra, relays: r.relays, relayEvent: r.event, copy }
+  if (!r.trusted) return { ...base, trusted: false }
+
+  let event = r.event
+  let fromCopy = false
+  if (copy && copy.event.id !== event?.id && (!event || newest([event, copy.event]) === copy.event)) {
+    event = copy.event
+    fromCopy = true
+  }
+  const read = event ? { tags: event.tags, content: event.content } : { tags: [], content: '' }
+  const readPrivate = await openPrivateHalf(read.content, deps)
+  const now = { ev: event, cnt: countOf(event, readPrivate) }
+
+  // THE EARLIER VERSIONS: the newest older version this read saw (opened if
+  // it has a private half: one signer round trip at most), every other older
+  // version with no private half (free to count), and the copy itself.
+  // Nothing older than the copy counts: once this browser has seen a list, a
+  // version before it is history the member already moved past, and after
+  // "Keep" the old fuller versions ditto still stores must not raise the
+  // card again.
+  //
+  // ⚠️ WHERE SOMETHING CANNOT BE COUNTED, NOTHING IS PUBLISHED (the
+  // Coordinator's review, round 2). Two versions whose private halves are the
+  // same bytes compare by their public halves; two whose private halves
+  // differ and cannot both be opened compare to nothing, and the read is
+  // `uncheckable`: no publish on top of it, and the copy stays where it was.
+  let shrunk = null
+  let uncheckable = null
+  let downloads = []
+  if (event && !fromCopy) {
+    const floorT = copy ? copy.event.created_at : -Infinity
+    const older = (r.seen ?? []).filter((ev) =>
+      ev.id !== event.id && ev.id !== copy?.event.id && ev.created_at <= event.created_at && ev.created_at >= floorT)
+    const cands = []
+    // The newest older version, opened if it must be (one signer call at most).
+    const prior = older[0] ?? null
+    if (prior) cands.push({ ev: prior, cnt: countOf(prior, await openPrivateHalf(prior.content, deps)) })
+    // Every other older version with no private half costs nothing to count,
+    // so a fresh browser sees a drop two versions back too (81, then the
+    // wipe's 2, then 3: the review's h_fresh_two_step, round 4). Any of them
+    // that cannot be compared makes the read uncheckable, as the prior does:
+    // a public list sealed into a private half is exactly that (the
+    // Coordinator's round 6 gave them an exemption; round 7 reverted it).
+    // So is one whose private half is the same bytes as the newest list's:
+    // its public half compares without opening anything (round 7's p6).
+    for (const ev of older.slice(1)) {
+      if (!ev.content) cands.push({ ev, cnt: countOf(ev, []) })
+      // The same half as the newest list's: counted with it when it was
+      // opened, so the two compare whole (round 8's p8a: counting it as
+      // unknown raised "down from 10, now 4" over a list of 104).
+      else if (event.content && ev.content === event.content) cands.push({ ev, cnt: countOf(ev, readPrivate) })
+    }
+    let copyCand = null
+    if (copy && copy.event.id !== event.id) {
+      const cnt = copy.total != null
+        ? { pub: countOf(copy.event, []).pub, total: copy.total }
+        : countOf(copy.event, await openPrivateHalf(copy.event.content, deps))
+      copyCand = { ev: copy.event, cnt }
+      cands.push(copyCand)
+    }
+    for (const c of cands) {
+      const rel = relate(c, now)
+      if (rel.unknown) { uncheckable = uncheckable || { reference: c.ev, current: event, fromAt: c.ev.created_at, at: event.created_at }; continue }
+      // The worst drop found, so a Keep is measured against all of it.
+      if (rel.shrink && (!shrunk || rel.from > shrunk.from)) {
+        shrunk = { from: rel.from, to: rel.to, whole: rel.whole, fromAt: c.ev.created_at, at: event.created_at, reference: c.ev, current: event }
+      }
+    }
+    // WHAT THE CARD OFFERS TO DOWNLOAD. BoostMeBitch's restore REPLACES the
+    // list with the file, so a file is offered only when it provably holds
+    // MORE favorites than the list does now (`fuller`; the review, round 7:
+    // a public-only 2 was offered over 2 public and a sealed half). More is a
+    // count, not the same entries: a file can lack favorites added since it
+    // was saved, and the card says restoring replaces the list.
+    //
+    // `fuller` is a partial order, so the card offers every qualifying
+    // version that no other qualifying version provably exceeds (round 8:
+    // picking one "fullest" hid the 81 the card named behind a near-wipe),
+    // the fullest-looking first, this browser's copy first among equals.
+    // Each button names its own file's date and count. When nothing
+    // qualifies there is no download, and the card says so.
+    const offer = (c) => ({ event: c.ev, count: c.cnt.total, pub: c.cnt.pub, mine: c === copyCand })
+    const eligible = cands.filter((c) => fuller(c, now))
+    const maximal = eligible.filter((c) => !eligible.some((o) => o !== c && fuller(o, c)))
+    const size = (c) => c.cnt.total ?? c.cnt.pub
+    maximal.sort((a, b) => size(b) - size(a) || (b === copyCand) - (a === copyCand) || b.ev.created_at - a.ev.created_at)
+    downloads = maximal.slice(0, 3).map(offer)
+  }
+  // The member answered the card: Keep (`deps.keep`: one keep or a list of
+  // them). A keep says what it answered, and clears only that:
+  //   { kind: 'shrunk', id, from }   that list, for a drop no worse than
+  //                                  `from`: a larger drop on the same list
+  //                                  (the page-load card counted 40 public, a
+  //                                  working signer finds 230) is a new
+  //                                  finding (the review, round 6)
+  //   { kind: 'uncheckable', id }    that list, as it stood
+  // A list both shrunk and uncheckable says both. (The Coordinator's round 6
+  // also tried holding the copy on an uncheckable Keep and matching keeps by
+  // the private bytes; both opened worse holes than they closed and were
+  // reverted in round 7. The cost is a known gap in docs/favorites.md.)
+  const keeps = [].concat(deps.keep ?? []).filter((k) => k && typeof k === 'object')
+  if (event && shrunk && keeps.some((k) => k.kind === 'shrunk' && k.id === event.id && Number.isFinite(k.from) && shrunk.from <= k.from)) shrunk = null
+  if (event && uncheckable && keeps.some((k) => k.kind === 'uncheckable' && k.id === event.id)) uncheckable = null
+  if (shrunk) shrunk = { ...shrunk, downloads, ...(uncheckable ? { alsoUncheckable: true } : {}) }
+  if (uncheckable) uncheckable = { ...uncheckable, downloads }
+  const live = !deps.isLive || deps.isLive()
+  if (live && store && event && !fromCopy && event.id !== copy?.event.id && !shrunk && !uncheckable && notFuture(event)) {
+    saveCopy(store, pubkey, event, now.cnt.total)
+  }
+
+  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, signerTimedOut, total: now.cnt.total }
+}
+
+/**
+ * Whether version `a` provably holds more favorites than version `b` (each
+ * `{ ev, cnt }`): by their whole counts when both are known; by their public
+ * counts when their private halves are the same bytes; and when only `a` has
+ * a private half, by a strictly larger public count (the half may be empty).
+ * Anything else cannot be shown, and is not. A partial order: two versions
+ * can each fail to exceed the other.
+ */
+function fuller(a, b) {
+  if (a.cnt.total != null && b.cnt.total != null) return a.cnt.total > b.cnt.total
+  const ac = a.ev.content || ''
+  const bc = b.ev.content || ''
+  if (ac === bc) return a.cnt.pub > b.cnt.pub
+  // Strictly more public entries: an extra private half may be empty (round 8).
+  if (ac && !bc) return a.cnt.pub > b.cnt.pub
+  return false
+}
+
+/**
+ * Guard 2 between two versions, `from` older than `to`, each `{ ev, cnt }`.
+ * Both halves when both totals are known; the public halves when the
+ * private halves are the same bytes (whatever they hold, they hold the same);
+ * otherwise `unknown`.
+ */
+function relate(from, to) {
+  if (from.cnt.total != null && to.cnt.total != null) {
+    return { shrink: isShrink(from.cnt.total, to.cnt.total), whole: true, from: from.cnt.total, to: to.cnt.total }
+  }
+  if ((from.ev.content || '') === (to.ev.content || '')) {
+    return { shrink: isShrink(from.cnt.pub, to.cnt.pub), whole: false, from: from.cnt.pub, to: to.cnt.pub }
+  }
+  return { unknown: true }
 }
 
 /**
@@ -356,96 +742,258 @@ export async function fetchFavorites(pubkey, deps = {}) {
  *                  is public by the spec's rule, with no tag written
  *   no-nip44       the publish needs the private half and this signer cannot
  *                  encrypt it
+ *   shrunk         the list lost most of itself since the version before it
+ *                  (`shrunk`: from, to, whole, fromAt, at, reference, current,
+ *                  downloads, and alsoUncheckable when the read is both);
+ *                  nothing published. Answered by a keep:
+ *                  `{ kind: 'shrunk', id: current.id, from }`
+ *   uncheckable    the list changed in a way this signer cannot check
+ *                  (`uncheckable`: reference, current, fromAt, at, downloads);
+ *                  answered by
+ *                  `{ kind: 'uncheckable', id: current.id }`
+ *   list-changed   the list is not the one a question was asked about
+ *                  (`expectEvent`); nothing published
+ *   mixed-list     stated public, holds private entries: the member's
+ *                  question (`privateCount`, `eventId`)
+ *   private-unread an add beside a private half this signer did not open
+ *   signer-timeout the signer did not answer in time; try again
+ *   superseded     the page stopped waiting on this cycle; nothing published
+ *   would-drop     the merge would lose an entry the member did not remove
+ *   not-applied    the merge would not make the change asked for
+ *   too-large      the private half is at the size a signer can seal
+ *   would-disclose a private entry would reach the public tags without the
+ *                  member's Public choice
+ *   future-list    the newest list is dated past FUTURE_SLACK_S ahead
  *   unchanged      the bytes already say this; baseline recorded
+ *   sign-failed    the signer refused, or returned an event under another key
  *   not-landed     signed, sent, no relay accepted it; baseline NOT recorded
  *   published      landed; baseline recorded
  *
  * `deps`: { pubkey, sign, canDecrypt, decrypt, encrypt } from `widgetDeps`,
  * plus `store` (localStorage), and optionally `connect`, `verify`, `now`,
- * `readRelays`, `publishRelays`, `mode`, `userChose`.
+ * `readRelays`, `publishRelays`, `writeRelays`, `readTimeoutMs`,
+ * `publishTimeoutMs`, `mode`, `userChose`, `keep`, `expectEvent`, `isLive`,
+ * `onCommit`, `signerTimeoutMs`. `downloads` are `{ event, count, pub, mine }`.
  */
 export async function syncFavorites(change, deps) {
   const { pubkey, store } = deps ?? {}
   if (!pubkey) return { status: 'signed-out' }
   // One change, or an array of them applied in order and published ONCE (the
   // OPML import, 2026-11-07: a 54-show file is one event, not 54).
-  const changes = Array.isArray(change) ? change : change ? [change] : []
+  const changes = Array.isArray(change) ? [...change] : change ? [change] : []
   for (const c of changes) {
     const why = validateChange(c)
     if (why) return { status: 'bad-change', reason: why }
   }
 
-  const extra = await safeWriteRelays(pubkey, deps)
-  const r = await readFavorites(pubkey, readOptions(deps, extra))
-  if (!r.trusted) return { status: 'degraded', relays: r.relays }
+  const L = await readList(pubkey, deps)
+  if (!L.trusted) return { status: 'degraded', relays: L.relays }
+  const verify = deps.verify ?? verifyEvent
+  // Whether the page still wants this cycle (its queue's ceiling). Checked
+  // before the signer is asked for anything and before every store write, so
+  // a cycle the page gave up on never writes over a newer one's state.
+  const live = () => !deps.isLive || deps.isLive()
+  // An answer given about one list is not applied to another: the
+  // Public/Private question names the list it asked about (the review,
+  // round 5: a list another device made private with 50 entries while the
+  // question was up would otherwise have gone public whole).
+  if (deps.expectEvent && L.event?.id !== deps.expectEvent) return { status: 'list-changed' }
+
+  // Guard 2: nothing is published on top of a list that just lost most of
+  // itself until the member has kept it (`deps.keep`, the kept list's event
+  // id, settled in readList). Putting it back is done from the card's
+  // download, through BoostMeBitch's Restore From Backup; the one-press
+  // restore is on its own branch (favorites-restore, Reed's call 2026-12-05
+  // after three review rounds).
+  if (L.shrunk) return { status: 'shrunk', shrunk: L.shrunk, relays: L.relays }
+  // And nothing on top of a list that changed in a way this signer cannot
+  // check (a private half that differs from the version before and cannot be
+  // opened). Keep is its way out here too. A signer that did not answer in
+  // time is said as that, not as a change made elsewhere.
+  if (L.uncheckable) {
+    return L.signerTimedOut
+      ? { status: 'signer-timeout', relays: L.relays }
+      : { status: 'uncheckable', uncheckable: L.uncheckable, relays: L.relays }
+  }
 
   const canReadPrivate = !!deps.canDecrypt
-  const readPrivate = await openPrivateHalf(r.read.content, deps)
-  const parsed = parse(r.read, readPrivate)
+  const read = L.read
+  const readPrivate = L.readPrivate
+  const parsed = parse(read, readPrivate)
   const parsedPrivate = readPrivate ? parseTags(readPrivate) : null
   const adopted = adoptLocal(parsed, parsedPrivate)
 
+  // An add beside a private half this cycle could not open could be an entry
+  // that half already holds, and plan() would then write it into the public
+  // tags: a disclosure nobody could check for (the review, round 3: an OPML
+  // import did exactly that). The hearts already refuse here
+  // (favorites-ui.js#knownState); the writer refuses too. A removal cannot
+  // disclose anything and goes through.
+  if (readPrivate === null && read.content && changes.some((c) => c.op === 'add')) {
+    return L.signerTimedOut ? { status: 'signer-timeout' } : { status: 'private-unread' }
+  }
+
   const mode = deps.mode !== undefined ? deps.mode : loadMode(store, pubkey)
   const userChose = !!deps.userChose
-  const stated = statedVisibility(r.read.tags)
-  const hasPublic = r.read.tags.some((t) => t[0] === 'i')
+
+  const stated = statedVisibility(read.tags)
+  const hasPublic = read.tags.some((t) => t[0] === 'i')
   const hasPrivate = (readPrivate ?? []).some((t) => t[0] === 'i')
   const listMode = stated ?? (hasPublic && !hasPrivate ? 'public' : hasPrivate && !hasPublic ? 'private' : null)
   // An empty, untagged list is public by rule (the spec's vector 16), and
   // `plan` defaults it so; only a list that HOLDS something and cannot say
   // where is a question for the member.
-  const listEmpty = !hasPublic && r.read.content === ''
-  if (mode === null && listMode === null && !listEmpty) return { status: 'needs-mode' }
+  const listEmpty = !hasPublic && read.content === ''
+  if (mode === null && listMode === null && !listEmpty) return { status: 'needs-mode', eventId: L.event?.id ?? null }
 
-  const common = { read: r.read, mode, canReadPrivate, userChose, readPrivate }
+  const common = { read, mode, canReadPrivate, userChose, readPrivate }
 
   // HYDRATE: adopt what is there and record the claims when the bytes agree.
+  //
+  // ⚠️ THE CHANGE PASS BUILDS ON THE HYDRATE'S BASELINE EVEN WHEN THE BYTES
+  // DISAGREE (the Coordinator's review, 2026-12-05). When the list wants a
+  // rewrite (another app's tag order, a legacy tag), the hydrate's baseline
+  // is not RECORDED, since nothing has landed, but it is still what the
+  // adopted list claims. Handing the change pass the stored baseline instead
+  // left it claiming entries the read no longer holds, and plan() read an
+  // add of one of those as "claimed, missing, so removed elsewhere" and
+  // dropped it: a heart re-adding something another app had removed did
+  // nothing. The change pass publishes everything the hydrate would have, so
+  // its own baseline is recorded when, and only when, that publish lands.
   let baseline = loadBaseline(store, pubkey)
   const hydrate = plan({ ...common, local: adopted, baseline })
-  if (hydrate.publish === null) {
-    baseline = hydrate.baselineIfLanded
-    saveBaseline(store, pubkey, baseline)
-  }
-  if (!changes.length) {
-    if (hydrate.publish === null) return { status: 'unchanged', event: r.event }
+  baseline = hydrate.baselineIfLanded
+  if (hydrate.publish === null && live()) saveBaseline(store, pubkey, baseline)
+  if (!changes.length && !userChose) {
+    if (hydrate.publish === null) return { status: 'unchanged', event: L.event }
     // The list itself wants a rewrite (a legacy tag, a migration). Publish it.
   }
 
   const local = changes.reduce((acc, c) => applyChange(acc, c), adopted)
   const result = plan({ ...common, local, baseline })
   if (result.publish === null) {
-    saveBaseline(store, pubkey, result.baselineIfLanded)
-    return { status: 'unchanged', event: r.event }
+    // "Publish nothing" is not always "already so": plan() also refuses a
+    // private half past the size a signer can seal, and declines a mode
+    // switch it cannot make. A change or a switch the list does not reflect
+    // is said, never reported as done (the review, rounds 2 and 3: the
+    // account menu said "private now" over a list still public).
+    const now = new Set([...keysOf(read.tags), ...keysOf(readPrivate ?? [])])
+    const missed = changes.filter((c) => (c.op === 'add') !== now.has(keyOfChange(c))).length
+    const switchMissed = userChose && (mode === 'public' || mode === 'private') && !listEmpty && (stated ?? listMode) !== mode
+    if (missed || switchMissed) {
+      // Too large: the private half as it stands, or, for a switch to
+      // private, the whole list that would have to move into it.
+      const added = changes.filter((c) => c.op === 'add').map((c) => (c.kind === 'item' ? ['i', c.feedId, c.itemId] : ['i', c.id]))
+      // Too large, counting what this press adds (a batch from an import
+      // can push a half under the line past it: the review, round 5), on a
+      // list whose entries go to the private half, empty or not (round 6).
+      const toPrivate = switchMissed ? mode === 'private' : (listMode ?? mode) === 'private'
+      const moving = switchMissed && mode === 'private' && Array.isArray(readPrivate)
+        ? [...read.tags.filter((t) => t[0] === 'i'), ...readPrivate] : (readPrivate ?? [])
+      const full = toPrivate && (moving.length || added.length) &&
+        plaintextBytes(encodePlaintext([...moving, ...added])) > PRIVATE_PLAINTEXT_MAX - 500
+      if (full) return { status: 'too-large', missed }
+      return readPrivate === null && read.content
+        ? (L.signerTimedOut ? { status: 'signer-timeout' } : { status: 'private-unread' })
+        : { status: 'not-applied', missed }
+    }
+    if (live()) saveBaseline(store, pubkey, result.baselineIfLanded)
+    return { status: 'unchanged', event: L.event }
   }
 
+  // Guard 3: nothing the read held leaves the list unless this change
+  // removed it, and every change happened. The merge never breaks either on
+  // purpose; if it ever does, the member keeps their list, the copy stays
+  // where it was, and the site says something went wrong.
+  const after = publishKeys(result.publish, read.content, readPrivate)
+  const dropped = droppedEntries({
+    readTags: read.tags, readPrivate, readContent: read.content,
+    publish: result.publish, removed: changes.filter((c) => c.op === 'remove').map(keyOfChange), after,
+  })
+  if (dropped.length) return { status: 'would-drop', dropped: dropped.length }
+  const missed = missedChanges({ changes, publish: result.publish, readContent: read.content, readPrivate, after })
+  if (missed) return { status: 'not-applied', missed }
+  // Nothing private goes public except by the member's own Public choice,
+  // made in this cycle (`userChose`). A stored setting never licenses it:
+  // account-settings.js syncs that setting from any device and "never flips
+  // a list by itself" (the review, round 4, which found round 3's widening
+  // publishing private entries on an ordinary unfavorite). A list stated
+  // public that holds private entries is the member's question, not an
+  // error (`mixed-list`): make the whole list private, or make those public,
+  // and either answer is a userChose cycle.
+  const keepPrivate = new Set(keysOf(readPrivate ?? []))
+  const publicNow = new Set(keysOf(read.tags))
+  const publicAfter = new Set(keysOf(result.publish.tags))
+  const disclosed = [...keepPrivate].filter((k) => publicAfter.has(k) && !publicNow.has(k))
+  if (disclosed.length && !(userChose && mode === 'public')) {
+    return stated === 'public' && hasPrivate
+      ? { status: 'mixed-list', privateCount: keysOf(readPrivate ?? []).length, eventId: L.event?.id ?? null }
+      : { status: 'would-disclose', disclosed: disclosed.length }
+  }
+
+  // Guard 5: newer than anything read, so no relay keeps the old one instead.
+  const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
+  const createdAt = Math.max(nowS, (L.event?.created_at ?? 0) + 1)
+  if (createdAt - nowS > FUTURE_SLACK_S) return { status: 'future-list', at: L.event.created_at }
+
+  const signerMs = deps.signerTimeoutMs ?? SIGNER_TIMEOUT_MS
   let content = result.publish.content
   if (content === null) {
+    // A cycle the page stopped waiting on asks the signer for nothing.
+    if (!live()) return { status: 'superseded' }
     if (typeof deps.encrypt !== 'function') return { status: 'no-nip44' }
-    try { content = await deps.encrypt(result.publish.privatePlaintext) } catch (e) { return { status: 'no-nip44', reason: String(e?.message ?? e) } }
+    try { content = await timed(deps.encrypt(result.publish.privatePlaintext), signerMs) } catch (e) {
+      return e?.timeout ? { status: 'signer-timeout' } : { status: 'no-nip44', reason: String(e?.message ?? e) }
+    }
     if (typeof content !== 'string' || !content) return { status: 'no-nip44' }
   }
 
+  // The page gave up waiting on this cycle (its queue's ceiling) and may have
+  // started another: this one publishes nothing rather than race it.
+  if (!live()) return { status: 'superseded' }
   const template = {
     kind: KIND,
     tags: result.publish.tags,
     content,
-    created_at: Math.floor((deps.now?.() ?? Date.now()) / 1000),
+    created_at: createdAt,
   }
   let signed
-  try { signed = await deps.sign(template) } catch (e) { return { status: 'sign-failed', reason: String(e?.message ?? e) } }
-  if (!acceptsEvent(pubkey, signed, deps.verify ?? defaultVerify)) return { status: 'sign-failed', reason: 'signer returned an event this member did not sign' }
+  try { signed = await timed(deps.sign(template), signerMs) } catch (e) {
+    return e?.timeout ? { status: 'signer-timeout' } : { status: 'sign-failed', reason: String(e?.message ?? e) }
+  }
+  if (!acceptsEvent(pubkey, signed, verify)) return { status: 'sign-failed', reason: 'signer returned an event this member did not sign' }
+  if (!live()) return { status: 'superseded' }
+  // Signed and still wanted: from here the cycle finishes on publishEvent's
+  // own bound, and the page's queue must not give up on it mid-publish and
+  // start the next cycle over it (the review, round 4).
+  deps.onCommit?.()
 
-  const relays = relaySet(deps.publishRelays ?? PUBLISH_RELAYS, extra)
+  const relays = relaySet(deps.publishRelays ?? PUBLISH_RELAYS, L.extra)
   const sent = await publishEvent(signed, relays, { connect: deps.connect, now: deps.now, timeoutMs: deps.publishTimeoutMs })
   if (!sent.landed) return { status: 'not-landed', event: signed, relays: sent.relays }
 
   saveBaseline(store, pubkey, result.baselineIfLanded)
+  // The copy follows a landed publish: this cycle passed the shrink and
+  // uncheckable checks against the copy, and the publish holds everything
+  // the read held less what the member removed. Its count is NULL when the
+  // publish carried a half nobody here opened (the review, round 2: counting
+  // the carried half as empty saved 4 for a list of 84, and a later wipe to 2
+  // compared as no shrink).
+  //
+  // ⚠️ AND IT NEVER MOVES DOWN, except by the member's own hand: a publish
+  // much shorter than a counted copy leaves the copy where it was, unless
+  // the drop is the removals the member made in this cycle (a batch of
+  // presses that waited on the card; the review, round 3, found the plain
+  // rule raising a false card on exactly that).
+  const carriedOpaque = readPrivate === null && !!read.content && result.publish.content === read.content
+  const total = carriedOpaque ? null : countOf(signed, publishPrivateTags(result.publish, read.content, readPrivate)).total
+  const removedHere = changes.filter((c) => c.op === 'remove').length
+  const down = L.copy?.total != null && total != null && isShrink(L.copy.total, total + removedHere)
+  if (!down) saveCopy(store, pubkey, signed, total)
   return { status: 'published', event: signed, relays: sent.relays, mode: mode ?? listMode }
 }
 
 // ---------------------------------------------------------------------------
-
-const defaultVerify = (ev) => !!ev && typeof ev.sig === 'string' && typeof ev.id === 'string'
 
 function readOptions(deps, extra) {
   const o = { extraRelays: extra }
@@ -470,13 +1018,29 @@ async function safeWriteRelays(pubkey, deps) {
 async function openPrivateHalf(content, deps) {
   if (!content) return []
   if (typeof deps.decrypt !== 'function') return null
+  // One signer round trip per ciphertext per page: a click re-reads the list
+  // the page-load read already opened, and on Amber each one is a prompt
+  // (the Coordinator's review). Only a success is kept; a NIP-44
+  // ciphertext is to self, so only this member's signer ever opened it.
+  // Keyed by the member AND the ciphertext: a shared tab must never hand one
+  // account another's private entries (the review, round 2).
+  const memo = (deps.pubkey ?? '') + '\n' + content
+  if (opened.has(memo)) return opened.get(memo)
   try {
-    const text = await deps.decrypt(content)
+    const text = await timed(deps.decrypt(content), deps.signerTimeoutMs ?? SIGNER_TIMEOUT_MS)
     if (typeof text !== 'string') return null
-    return decodePlaintext(text)
+    const tags = decodePlaintext(text)
+    if (Array.isArray(tags)) {
+      opened.set(memo, tags)
+      if (opened.size > 16) opened.delete(opened.keys().next().value)
+    }
+    return tags
   } catch {
     return null
   }
 }
+const opened = new Map()
+/** For the tests: forget every opened half. */
+export function clearOpenedHalves() { opened.clear() }
 
 export { feedGuidOf }

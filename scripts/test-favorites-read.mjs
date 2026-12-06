@@ -169,16 +169,83 @@ await check('a newer copy on a slower relay still wins inside the grace', async 
   assert.equal(r.event.id, NEW.id, 'the grace is what lets the late newer copy count')
 })
 
-await check('the quorum does not wait out the timeout for a hung relay, only the grace', async () => {
+await check('with a list in hand the quorum does not wait out the timeout for a hung relay, only the grace', async () => {
   const t0 = Date.now()
   const r = await read({
-    'wss://a': { steps: [['eose']] },
+    'wss://a': { steps: [['event', NEW], ['eose']] },
     'wss://b': { steps: [['eose']] },
     'wss://c': { steps: [['hang']] },
   }, { timeoutMs: 5000, graceMs: 30 })
   const took = Date.now() - t0
   assert.ok(took < 1000, `resolved in ${took}ms, not the 5s timeout`)
   assert.equal(r.trusted, true)
+  assert.equal(r.event.id, NEW.id)
+})
+
+// ---- "nobody holds a list" is the dangerous answer (2026-12-05)
+await check('two fast "no list" answers do not cut off a slow relay that holds the list', async () => {
+  // The 2026-11-18 wipe in one picture: the relays that answer first hold
+  // nothing, the one holding the list is slow. With the quorum's grace alone
+  // the read came back trusted and EMPTY, and the next heart would publish a
+  // one-entry list over the real one.
+  const r = await read({
+    'wss://a': { steps: [['eose']] },
+    'wss://b': { steps: [['eose']] },
+    'wss://c': { delayMs: 120, steps: [['event', NEW], ['eose']] },
+  }, { timeoutMs: 2000, graceMs: 20 })
+  assert.equal(r.trusted, true)
+  assert.equal(r.event?.id, NEW.id, 'the slow holder is waited for')
+  assert.equal(status(r)['wss://c'], 'answered')
+})
+
+await check('an empty read waits out a hung relay, then stays trusted (the quorum rule is unchanged)', async () => {
+  const t0 = Date.now()
+  const r = await read({
+    'wss://a': { steps: [['eose']] },
+    'wss://b': { steps: [['eose']] },
+    'wss://c': { steps: [['hang']] },
+  }, { timeoutMs: 150, graceMs: 20 })
+  const took = Date.now() - t0
+  assert.ok(took >= 140, `waited the timeout (${took}ms), not just the grace`)
+  assert.equal(r.trusted, true)
+  assert.equal(r.event, null)
+  assert.equal(status(r)['wss://c'], 'hung')
+})
+
+await check('a list arriving after the grace ran out gives the others one more grace, then stops', async () => {
+  const t0 = Date.now()
+  const r = await read({
+    'wss://a': { steps: [['eose']] },
+    'wss://b': { steps: [['eose']] },
+    'wss://c': { delayMs: 60, steps: [['event', OLD], ['eose']] },
+    'wss://d': { steps: [['hang']] },
+  }, { timeoutMs: 5000, graceMs: 20 })
+  const took = Date.now() - t0
+  assert.ok(took < 1000, `stopped ${took}ms in, not at the 5s timeout`)
+  assert.equal(r.event?.id, OLD.id)
+  assert.equal(status(r)['wss://d'], 'hung')
+})
+
+await check('the empty-read wait is the favorites list\'s alone: other kinds end at the grace (the review, 2026-12-05)', async () => {
+  const scripts = {
+    'wss://a': { steps: [['eose']] },
+    'wss://b': { steps: [['eose']] },
+    'wss://c': { steps: [['hang']] },
+  }
+  const t0 = Date.now()
+  const r = await R.readNewestEvent(pk, 10002, { relays: Object.keys(scripts), timeoutMs: 5000, graceMs: 20, connect: connectWith(scripts), verify: verifyEvent })
+  const took = Date.now() - t0
+  assert.ok(took < 1000, `a relay-list read ended in ${took}ms, not at the 5s timeout`)
+  assert.equal(r.trusted, true)
+})
+
+await check('seen: every distinct verified version, newest first', async () => {
+  const r = await read({
+    'wss://a': { steps: [['event', OLD], ['eose']] },
+    'wss://b': { steps: [['event', NEW], ['eose']] },
+    'wss://c': { steps: [['event', NEW], ['eose']] },
+  })
+  assert.deepEqual(r.seen.map((e) => e.id), [NEW.id, OLD.id])
 })
 
 await check('nothing reachable is not an empty library', async () => {
@@ -285,7 +352,8 @@ await check('the timeout bounds a hung relay', async () => {
 })
 
 await check('the default set is the measured relays, BMB\'s readable ones included, and none that refuse', () => {
-  assert.deepEqual([...R.READ_RELAYS], ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.mostr.pub'])
+  assert.deepEqual([...R.READ_RELAYS], ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.ditto.pub'])
+  assert.ok(!R.READ_RELAYS.includes('wss://relay.mostr.pub'), 'mostr 301s to ditto since 2026-11-22 and holds nothing')
   for (const url of ['wss://relay.primal.net', 'wss://nos.lol']) assert.ok(R.READ_RELAYS.includes(url), `${url}: a relay BMB reads`)
   // damus opened and answered nothing on 2026-10-30, which degrades every read
   // (a hung relay is reached, not answered); it is a publish target only.

@@ -30,11 +30,11 @@
  * Nothing on the list is dropped for being unresolvable: an entry nobody can
  * name renders its guid, since it is still somebody's favorite.
  */
-import { fetchFavorites, widgetDeps } from '/assets/js/favorites-sync.js?v=ob-v359'
-import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v359'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v359'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v359'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v359'
+import { fetchFavorites, widgetDeps } from '/assets/js/favorites-sync.js?v=ob-v369'
+import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v369'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v369'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v369'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v369'
 
 const RESOLVE_URL = '/api/v1/favorites/resolve'
 
@@ -303,7 +303,9 @@ export function initFavoritesSection({ pubkey, root, onEntries = null, onStart =
     try { onStart?.({ owner }) } catch (err) { console.warn('[favorites] onStart', err) }
     const deps = owner && window.LBLogin ? await widgetDeps(window.LBLogin) : {}
     let r
-    try { r = await fetchFavorites(pubkey, { ...deps, pubkey }) } catch (err) {
+    // The owner's own browser copy counts as one more relay (favorites-sync.js,
+    // guard 1), so this section shows what the hearts will build on.
+    try { r = await fetchFavorites(pubkey, { ...deps, pubkey, ...(owner ? { store: window.localStorage } : {}) }) } catch (err) {
       console.warn('[favorites] read failed', err)
       foot('Couldn’t read follows and favorites right now.')
       try { onFail?.({ owner }) } catch (e2) { console.warn('[favorites] onFail', e2) }

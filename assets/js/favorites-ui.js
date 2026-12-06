@@ -41,15 +41,15 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode } from '/assets/js/favorites-sync.js?v=ob-v359'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v359'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v359'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v359'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v359'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v359'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v359'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v369'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v369'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v369'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v369'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v369'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v369'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v369'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v359'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v369'
 
 const state = {
   pubkey: null,
@@ -216,9 +216,10 @@ async function load({ withWidget = false } = {}) {
   const deps = withWidget && window.LBLogin ? await widgetDeps(window.LBLogin) : { pubkey }
   if (deps.pubkey && deps.pubkey !== pubkey) return // the widget knows a different account; the session change will re-run
   try {
-    const r = await fetchFavorites(pubkey, { ...deps, pubkey })
+    const r = await fetchFavorites(pubkey, { ...deps, pubkey, store: window.localStorage, keep: keepsFor(pubkey) })
     if (state.pubkey !== pubkey) return
     state.trusted = r.trusted
+    if (r.trusted && r.shrunk) offerCard(pubkey, 'shrunk', r.shrunk)
     if (r.trusted) {
       state.keys = keysOf(r.entries)
       state.feeds = feedGuidsOf(r.entries)
@@ -376,6 +377,19 @@ const MESSAGES = {
   'no-nip44': 'Your signer can’t encrypt a private list, so this favorite wasn’t saved.',
   'sign-failed': 'Your signer didn’t sign the update, so nothing was changed.',
   'bad-change': 'This one can’t be favorited.',
+  // Guard 3 in favorites-sync.js: the merge would have lost an entry the
+  // member did not remove. Unexpected by definition, so it offers Report this.
+  'would-drop': 'Something went wrong preparing this change, so nothing was saved and your list is as it was.',
+  'future-list': 'Your list was last saved with a date in the future, by an app or device whose clock is ahead, so it can’t be updated safely yet.',
+  'not-applied': 'Something went wrong preparing this change, so nothing was saved and your list is as it was.',
+  uncheckable: 'Your list changed in another app, and its private part can’t be opened here to check it, so nothing was changed.',
+  'would-disclose': 'Something went wrong preparing this change, so nothing was saved and your private favorites stay private.',
+  'too-large': 'Your private list has reached the most a private list can hold, so this one wasn’t saved.',
+  shrunk: 'Nothing was saved. Your list is much shorter than it was; choose what to do with it first.',
+  'private-unread': 'Your private favorites can’t be opened here, so nothing was added. Removing one still works.',
+  'signer-timeout': 'Your signer didn’t answer in time, so nothing was changed. Try again.',
+  superseded: 'That took too long, so nothing was saved. Try again.',
+  'list-changed': 'Your list changed while you were choosing, so nothing was saved. Try again.',
 }
 
 /* ⚠️ A CLICK CAN LAND BEFORE THE SIGNER IS BACK. The widget boots on a STUB
@@ -407,6 +421,112 @@ function setBusy(btn, on) {
   const word = btn.querySelector('.ob-fav-word')
   if (on && word) word.textContent = on === 'wait' ? WORD_WAIT : WORD_BUSY
   if (!on) paint(btn)
+}
+
+/* Every publish on this page runs one at a time: a heart, a press that
+ * waited on the card, an import, the Public/Private switch. Two cycles reading the same
+ * list and publishing over each other is how one of them is lost. */
+let queue = Promise.resolve()
+/* A cycle that never settles must not hold every later press: the signer's
+ * own calls are bounded in favorites-sync.js, and the queue moves on after
+ * this long regardless (the Coordinator's review, round 2). */
+const QUEUE_CEILING_MS = 150_000
+/* The ceiling runs from when a cycle STARTS, not from when it was queued,
+ * and a cycle the queue stopped waiting on is told so: it checks `live`
+ * just before signing and publishes nothing (`superseded`), so the next
+ * cycle never races it (the review, round 3). */
+function serial(fn) {
+  let release
+  const slot = new Promise((r) => { release = r })
+  const start = queue
+  queue = queue.then(() => slot)
+  return start.then(async () => {
+    // `committed`: the cycle has signed and is publishing; its own 8-second
+    // publish bound finishes it, and the queue waits for that rather than
+    // start the next cycle over a list still landing (the review, round 4).
+    const token = { live: true, committed: false }
+    const ceiling = setTimeout(() => { if (token.committed) return; token.live = false; release() }, QUEUE_CEILING_MS)
+    try { return await fn(token) } finally { clearTimeout(ceiling); token.live = false; release() }
+  })
+}
+
+/* The sync's deps as every caller here builds them: the signer's, the
+ * browser's storage, and a "Keep" made on this page. */
+function baseDeps(deps) {
+  return { ...deps, store: window.localStorage, keep: keepsFor(deps.pubkey) }
+}
+
+/* One cycle, with the Public/Private question when the list cannot answer
+ * it. Resolves to the sync's result, or null when the member closed the
+ * question. */
+async function syncWithMode(change, base) {
+  const cycle = (extra = {}) => serial((t) => syncFavorites(change, { ...base, ...extra, isLive: () => t.live, onCommit: () => { t.committed = true } }))
+  const r = await cycle()
+  if (r.status === 'mixed-list') {
+    // The list says public and holds private entries; the press is the
+    // member's to settle, and the answer is their choice for the whole list,
+    // for THAT list (`expectEvent`), stored and synced only once it has
+    // landed (the review, round 5: stored first, a failed cycle left every
+    // device set to private over a list still public).
+    const mode = await askMixed(r.privateCount)
+    if (!mode) return null
+    const done = await cycle({ mode, userChose: true, expectEvent: r.eventId })
+    if (done.status === 'published' || done.status === 'unchanged') {
+      saveMode(window.localStorage, base.pubkey, mode)
+      noteSettingsChange()
+    }
+    return done
+  }
+  if (r.status !== 'needs-mode') return r
+  // The same rule as the mixed question, and for the same reason: the
+  // answer is for THAT list, and is stored only once it has landed (the
+  // review, round 6, found main answering Public over a list another device
+  // had made private meanwhile).
+  const mode = await askMode()
+  if (!mode) return null
+  const done = await cycle({ mode, userChose: true, expectEvent: r.eventId })
+  if (done.status === 'published' || done.status === 'unchanged') {
+    saveMode(window.localStorage, base.pubkey, mode)
+    noteSettingsChange()
+  }
+  return done
+}
+
+/**
+ * A list stated public that holds private entries (`mixed-list`): the site
+ * itself leaves one behind when the list was made public from a signer that
+ * could not open its private half. Nothing private is made public without
+ * the member saying so here. Resolves to 'private' | 'public' | null.
+ */
+function askMixed(n) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div')
+    wrap.className = 'ob-fav-ask'
+    wrap.setAttribute('role', 'dialog')
+    wrap.setAttribute('aria-modal', 'true')
+    wrap.setAttribute('aria-labelledby', 'ob-fav-mixed-title')
+    const them = n === 1 ? 'it' : 'them'
+    wrap.innerHTML =
+      `<div class="ob-fav-ask-card">` +
+        `<h2 id="ob-fav-mixed-title">Private Favorites on a Public List</h2>` +
+        `<p>Your follows and favorites are set to public, but ${n} of them ${n === 1 ? 'is' : 'are'} kept private. Saving this change means choosing for the whole list.</p>` +
+        `<div class="ob-fav-ask-row">` +
+          `<button type="button" class="ob-fav-ask-btn" data-mode="private"><strong>Make the whole list private</strong><span>Encrypted so only you can read it</span></button>` +
+          `<button type="button" class="ob-fav-ask-btn" data-mode="public"><strong>Make ${them} public too</strong><span>Anyone can see every follow and favorite</span></button>` +
+        `</div>` +
+        `<button type="button" class="ob-fav-ask-cancel" data-cancel>Not now</button>` +
+      `</div>`
+    const done = (v) => { wrap.remove(); document.removeEventListener('keydown', onKey); resolve(v) }
+    const onKey = (e) => { if (e.key === 'Escape') done(null) }
+    wrap.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-mode]')
+      if (b) { done(b.dataset.mode); return }
+      if (e.target.closest?.('[data-cancel]') || e.target === wrap) done(null)
+    })
+    document.addEventListener('keydown', onKey)
+    document.body.appendChild(wrap)
+    wrap.querySelector('[data-mode="private"]')?.focus()
+  })
 }
 
 async function onClick(btn) {
@@ -444,17 +564,14 @@ async function onClick(btn) {
     const wasOn = known
 
     const deps = await widgetDeps(window.LBLogin)
-    const base = { ...deps, store: window.localStorage }
+    const base = baseDeps(deps)
     const change = changeFor(btn, wasOn)
-    let r = await syncFavorites(change, base)
+    const r = await syncWithMode(change, base)
+    if (!r) return
 
-    if (r.status === 'needs-mode') {
-      const mode = await askMode()
-      if (!mode) return
-      saveMode(window.localStorage, deps.pubkey, mode)
-      noteSettingsChange()
-      r = await syncFavorites(change, { ...base, mode, userChose: true })
-    }
+    // The list lost most of itself since this browser last saw it: the heart
+    // waits on the member's answer, and rides along with it.
+    if (offerFor(deps.pubkey, r, { pending: [change], force: true })) return
 
     if (r.status === 'published' || r.status === 'unchanged') {
       if (wasOn) state.keys.delete(key); else state.keys.add(key)
@@ -517,22 +634,16 @@ async function importFeeds(rows) {
   }
   if (!changes.length) return { status: 'unchanged', added: 0 }
   const deps = await widgetDeps(window.LBLogin)
-  const base = { ...deps, store: window.localStorage }
-  let r = await syncFavorites(changes, base)
-  if (r.status === 'needs-mode') {
-    const mode = await askMode()
-    if (!mode) return { status: 'cancelled', added: 0 }
-    saveMode(window.localStorage, deps.pubkey, mode)
-    noteSettingsChange()
-    r = await syncFavorites(changes, { ...base, mode, userChose: true })
-  }
+  const r = await syncWithMode(changes, baseDeps(deps))
+  if (!r) return { status: 'cancelled', added: 0 }
+  if (offerFor(deps.pubkey, r, { pending: changes, force: true })) return { status: r.status, added: 0, message: MESSAGES[r.status] }
   if (r.status === 'published' || r.status === 'unchanged') {
     for (const c of changes) state.keys.add(c.id)
     await reload({ withWidget: true })
     return { status: r.status, added: changes.length }
   }
   console.warn('[favorites] import', r)
-  return { status: r.status, added: 0 }
+  return { status: r.status, added: 0, message: MESSAGES[r.status] }
 }
 
 /**
@@ -548,7 +659,7 @@ async function exportOpml() {
     const pubkey = getSessionPubkey()
     if (pubkey) {
       const deps = window.LBLogin ? await widgetDeps(window.LBLogin) : {}
-      const r = await fetchFavorites(pubkey, { ...deps, pubkey })
+      const r = await fetchFavorites(pubkey, { ...deps, pubkey, store: window.localStorage })
       if (!r.trusted) { showToast(MESSAGES.degraded, true); return { status: 'degraded' } }
       const guids = [...new Set(r.entries.filter((e) => e.kind === 'podcast:guid').map((e) => feedGuidOf(e.id)).filter(Boolean))]
       if (!guids.length) { showToast('Nothing to export yet: follow a podcast first.', true); return { status: 'empty' } }
@@ -569,10 +680,7 @@ async function exportOpml() {
     const created = new Date()
     const { xml, written } = buildOpml(shows, { title: 'OnlyBoosts podcasts', created })
     if (!written) { showToast('None of these feeds has an address the index knows yet, so there is nothing to write.', true); return { status: 'empty' } }
-    const a = document.createElement('a')
-    a.href = 'data:text/x-opml;charset=utf-8,' + encodeURIComponent(xml)
-    a.download = opmlFilename(created)
-    document.body.appendChild(a); a.click(); a.remove()
+    saveFile(opmlFilename(created), 'text/x-opml', xml)
     showToast(missing ? `Exported ${written} podcasts; ${missing} had no feed address yet and were left out.` : `Exported ${written} podcasts.`)
     return { status: 'ok', written, missing }
   } catch (err) {
@@ -585,7 +693,7 @@ async function exportOpml() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v359')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v369')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -648,6 +756,234 @@ function offerLocalMerge(pubkey) {
 }
 
 /* ------------------------------------------------------------------------ */
+/* A list that lost most of itself, or changed beyond checking               */
+
+/**
+ * The card for favorites-sync.js's `shrunk` and `uncheckable`. On 2026-11-18
+ * another app published 2 entries over Reed's 81; this is where a member
+ * finds out, after Amethyst's "you changed your list in another app" and
+ * Nostur's FollowingGuardian. Nothing is saved over the list until they
+ * answer.
+ *
+ *   Download  each earlier version that provably holds more than the list
+ *             does now and that no other such version exceeds, each button
+ *             with its own date and count, as the signed file BoostMeBitch's Restore
+ *             From Backup reads (favorites-sync.js#backupFile). Publishes
+ *             nothing. The one-press restore is on its own branch
+ *             (favorites-restore; Reed's call, 2026-12-05). The card stays up.
+ *   Keep      the member made the change: remembered as what it answered,
+ *             the presses that waited go through on the list, and a shrink
+ *             Keep makes it this browser's copy
+ *   Not now   nothing; the card comes back on the next page or press
+ *
+ * Shown once per page for a given list from a page-load read; a press always
+ * shows it, even after "Not now".
+ */
+const card = { el: null, mark: null, pubkey: null, pending: [], then: [], onKey: null }
+/* "Keep", remembered per member: a list of `{ kind, id, from? }` (one per
+ * finding answered, so a list both shrunk and uncheckable does not
+ * alternate between the two cards; the review, round 5), kept in
+ * localStorage so it holds across pages, and in memory where storage is
+ * blocked. The newest four. */
+const KEEP_PREFIX = 'ob-fav-keeps:'
+const kept = new Map() // this page's own keeps, beside what storage holds
+function keepsFor(pubkey) {
+  if (!pubkey) return []
+  // Read fresh every time, so another tab's Keep is seen (the review, round
+  // 6), together with this page's own: storage that reads but refuses writes
+  // (a full quota) must not lose a Keep and loop the card (round 7). Not
+  // deduplicated: two keeps of one list with different drops both stand,
+  // and the larger answers more (round 8: a stale smaller one hid a newer).
+  let stored = []
+  try {
+    const v = JSON.parse(localStorage.getItem(KEEP_PREFIX + pubkey) || '[]')
+    if (Array.isArray(v)) stored = v.filter((k) => k && typeof k === 'object' && typeof k.kind === 'string')
+  } catch {}
+  return [...stored, ...(kept.get(pubkey) ?? [])]
+}
+/* Merge a keep in: one entry per (kind, id), the larger `from` winning, the
+ * newest six. */
+function addKeep(pubkey, keep) {
+  const merged = []
+  for (const k of [keep, ...keepsFor(pubkey)]) {
+    const same = merged.find((m) => m.kind === k.kind && m.id === k.id)
+    if (!same) merged.push({ ...k })
+    else if (Number.isFinite(k.from) && !(same.from >= k.from)) same.from = k.from
+  }
+  const list = merged.slice(0, 6)
+  kept.set(pubkey, list)
+  try { localStorage.setItem(KEEP_PREFIX + pubkey, JSON.stringify(list)) } catch {}
+}
+
+function fmtWhen(sec) {
+  try {
+    return new Date(sec * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  } catch { return 'earlier' }
+}
+
+/**
+ * Show the card. `kind` is 'shrunk' or 'uncheckable'; `info` is the sync's
+ * report of it ({ reference, current, from, to, fromAt, at }). `pending`
+ * holds presses that wait on the answer; `then` runs after Keep (the
+ * Public/Private switch).
+ */
+function offerCard(pubkey, kind, info, { pending = null, force = false, then = null } = {}) {
+  if (!info?.current) return
+  const more = Array.isArray(pending) ? pending : []
+  // A card for another account is closed first: its presses are not this
+  // member's to carry (the review, round 2).
+  if (card.el && card.pubkey !== pubkey) closeCard(true)
+  if (card.el) { card.pending.push(...more); if (then) card.then.push(then); return }
+  const mark = pubkey + ':' + info.current.id
+  if (!force && card.mark === mark) return
+  card.mark = mark
+  card.pubkey = pubkey
+  card.pending = [...more]
+  card.then = then ? [then] : []
+
+  const shrunk = kind === 'shrunk'
+  const title = shrunk ? 'Missing Follows and Favorites' : 'Follows and Favorites Changed Elsewhere'
+  const offers = Array.isArray(info.downloads) ? info.downloads : []
+  // A file is offered only when it provably holds more than the list does
+  // now (favorites-sync.js#fuller); with none, the card says so.
+  const restoreHow = offers.length
+    ? 'To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page. Restoring replaces your list with the file, so anything favorited since that version was saved is not in it.'
+    : 'No earlier version this page can see is known to hold more than the list does now, so there is nothing to download here.'
+  const body = shrunk
+    ? `The list on your relays now holds ${info.to}, down from ${info.from}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose. ${restoreHow}`
+    : `Your list was changed on ${fmtWhen(info.at)}, possibly by another app, and its private part can’t be opened here to check what changed. Nothing is saved over it until you choose. ${restoreHow}`
+  // Each file is described by its own date and count, never by another
+  // version's (the review, round 6).
+  const download = offers.map((d, i) =>
+    `<button type="button" class="ob-fav-ask-btn" data-do="download" data-i="${i}"><strong>Download your list from ${fmtWhen(d.event.created_at)}</strong>` +
+    `<span>${d.count != null ? `${d.count} follows and favorites` : `${d.pub}, plus a private part this page can’t count`}${d.mine ? ', as this browser last saw it' : ''}; signed by you</span></button>`).join('')
+  const keepWord = shrunk ? `Keep ${info.to}` : 'Keep this version'
+  const keepWhy = shrunk ? 'I removed them on purpose' : 'I made this change'
+  const wrap = document.createElement('div')
+  wrap.className = 'ob-fav-ask ob-fav-guard' // the hook class; the look is .ob-fav-ask's
+  wrap.setAttribute('role', 'dialog')
+  wrap.setAttribute('aria-modal', 'true')
+  wrap.setAttribute('aria-labelledby', 'ob-fav-card-title')
+  wrap.innerHTML =
+    `<div class="ob-fav-ask-card">` +
+      `<h2 id="ob-fav-card-title">${title}</h2>` +
+      `<p>${body}</p>` +
+      `<div class="ob-fav-ask-row">` +
+        download +
+        `<button type="button" class="ob-fav-ask-btn" data-do="keep"><strong>${keepWord}</strong><span>${keepWhy}</span></button>` +
+      `</div>` +
+      `<button type="button" class="ob-fav-ask-cancel" data-cancel>Not now</button>` +
+    `</div>`
+  card.el = wrap
+  card.onKey = (e) => { if (e.key === 'Escape') closeCard(true) }
+  wrap.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-do]')
+    if (b?.dataset.do === 'download') { const d = offers[Number(b.dataset.i)]; if (d) downloadList(d.event); return }
+    if (b?.dataset.do === 'keep') {
+      const { pending: carried, then: thens } = closeCard(false)
+      runKeep(pubkey, kind, info, carried, thens)
+      return
+    }
+    if (e.target.closest?.('[data-cancel]') || e.target === wrap) closeCard(true)
+  })
+  document.addEventListener('keydown', card.onKey)
+  document.body.appendChild(wrap)
+  wrap.querySelector('[data-do]')?.focus()
+}
+
+/* A file the member downloads: a `data:` URL, because the CSP admits no
+ * `blob:`. The OPML export and the card's earlier list both use it. */
+function saveFile(name, mime, text) {
+  const a = document.createElement('a')
+  a.href = `data:${mime};charset=utf-8,` + encodeURIComponent(text)
+  a.download = name
+  document.body.appendChild(a); a.click(); a.remove()
+}
+
+/* The earlier list as a file. */
+function downloadList(ev) {
+  try {
+    const { name, text } = backupFile(ev)
+    saveFile(name, 'application/json', text)
+    showToast('Saved the earlier list. Open it with Restore From Backup on BoostMeBitch’s favorites page.')
+  } catch (err) {
+    console.warn('[favorites] download', err)
+    showToast('Couldn’t build the file.', true)
+  }
+}
+
+/* Close the card. `dismissed`: nothing it carried happens, and a member who
+ * had pressed something is told so. Resolves to what it carried. */
+function closeCard(dismissed) {
+  const wrap = card.el
+  if (!wrap) return { pending: [], then: [] }
+  wrap.remove()
+  if (card.onKey) document.removeEventListener('keydown', card.onKey)
+  card.el = null
+  const carried = { pending: card.pending, then: card.then }
+  card.pending = []
+  card.then = []
+  if (dismissed && (carried.pending.length || carried.then.length)) showToast('Nothing was changed.')
+  return carried
+}
+
+/* The signer is needed for a press that waited; the same wait the heart's
+ * click uses. Resolves to the sync's deps, or null with a toast. */
+async function signerDeps() {
+  await ensureWidget()
+  if (!window.LBLogin?.getUser?.()?.pubkey) { window.LBLogin?.requestLogin?.(); return null }
+  if (!await waitForSession()) { showToast('Your signer is still connecting. Try again in a moment.', true); return null }
+  return baseDeps(await widgetDeps(window.LBLogin))
+}
+
+/* "Keep": the list becomes this browser's copy, remembered for the page, and
+ * what waited goes through on it. */
+async function runKeep(pubkey, kind, info, pending, thens = []) {
+  // A shrink Keep carries the drop the member saw (`from`), so a larger drop
+  // found on the same list later is asked about again (the review, round 6).
+  addKeep(pubkey, kind === 'shrunk' ? { kind, id: info.current.id, from: info.from } : { kind, id: info.current.id })
+  // A Keep answered on an out-of-date card never moves the copy back: if a
+  // newer list has become the copy since the card went up (a restore landed
+  // through BoostMeBitch), it stays (the review, round 4). A shrink Keep on a
+  // list whose private half also changed unchecked saves nothing either
+  // (round 5); the uncheckable card comes next.
+  if (kind === 'shrunk' && !info.alsoUncheckable) {
+    const have = loadCopy(window.localStorage, pubkey)
+    if (!have || have.event.created_at <= info.current.created_at) {
+      saveCopy(window.localStorage, pubkey, info.current, info.whole ? info.to : null)
+    }
+  }
+  if (pending.length) await runPending(pubkey, pending)
+  else if (!thens.length) showToast(kind === 'shrunk' ? `Kept the list of ${info.to}` : 'Kept this version of your list')
+  for (const fn of thens) { try { await fn() } catch (err) { console.warn('[favorites] after keep', err) } }
+}
+
+/* Presses that waited on the card, for the account they were made under. */
+async function runPending(pubkey, pending) {
+  try {
+    const base = await signerDeps()
+    if (!base) return
+    if (base.pubkey !== pubkey) { showToast('You switched accounts, so nothing was changed.', true); return }
+    const r = await syncWithMode(pending, base)
+    await reload({ withWidget: true })
+    if (!r) return
+    if (r.status === 'published' || r.status === 'unchanged') { showToast('Saved to your follows and favorites'); return }
+    if (offerFor(base.pubkey, r, { pending, force: true })) return
+    showToast(MESSAGES[r.status] || 'Couldn’t update your favorites.', true)
+  } catch (err) {
+    console.warn('[favorites] pending change failed', err)
+    showToast('Couldn’t update your favorites.', true)
+  }
+}
+
+/* The card for a sync result that needs one; true when it was shown. */
+function offerFor(pubkey, r, opts) {
+  if (r?.status === 'shrunk') { offerCard(pubkey, 'shrunk', r.shrunk, opts); return true }
+  if (r?.status === 'uncheckable') { offerCard(pubkey, 'uncheckable', r.uncheckable, opts); return true }
+  return false
+}
+
+/* ------------------------------------------------------------------------ */
 /* The account menu's API                                                    */
 
 /**
@@ -661,7 +997,7 @@ async function getMode() {
   const stored = loadMode(window.localStorage, pubkey)
   if (stored) return { mode: stored, source: 'setting' }
   try {
-    const r = await fetchFavorites(pubkey, { pubkey })
+    const r = await fetchFavorites(pubkey, { pubkey, store: window.localStorage })
     if (!r.trusted) return { mode: null, source: 'unknown' }
     const stated = statedVisibility(r.read.tags)
     if (stated) return { mode: stated, source: 'list' }
@@ -690,7 +1026,7 @@ async function setMode(mode) {
     const deps = await widgetDeps(window.LBLogin)
     const previous = loadMode(window.localStorage, deps.pubkey)
     saveMode(window.localStorage, deps.pubkey, mode)
-    const r = await syncFavorites(null, { ...deps, store: window.localStorage, mode, userChose: true })
+    const r = await serial((t) => syncFavorites(null, { ...baseDeps(deps), mode, userChose: true, isLive: () => t.live, onCommit: () => { t.committed = true } }))
     if (r.status === 'published' || r.status === 'unchanged') {
       noteSettingsChange()
       await reload({ withWidget: true })
@@ -698,6 +1034,11 @@ async function setMode(mode) {
       return r
     }
     saveMode(window.localStorage, deps.pubkey, previous)
+    // The switch waits on the card, for this account and no other (the
+    // review, round 4: a switch of account in between must not make
+    // someone else's list public).
+    const who = deps.pubkey
+    if (offerFor(who, r, { force: true, then: () => (getSessionPubkey() === who ? setMode(mode) : showToast('You switched accounts, so the setting was not changed.', true)) })) return r
     showToast(MESSAGES[r.status] || 'Couldn’t change that.', true)
     console.warn('[favorites] setMode', r)
     return r
@@ -754,7 +1095,7 @@ function boot() {
   })
   mo.observe(document.body, { childList: true, subtree: true })
 
-  window.addEventListener('lb:session-change', () => reload({ withWidget: true }))
+  window.addEventListener('lb:session-change', () => { closeCard(true); reload({ withWidget: true }) })
   window.addEventListener('storage', (e) => { if (e.key === 'lb_nostr_session') reload() })
   // A degraded read retries itself, and the page coming back is the moment
   // to ask again (see the ladder above).

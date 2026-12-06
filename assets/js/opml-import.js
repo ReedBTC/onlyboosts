@@ -15,7 +15,7 @@
 import {
   OPML_MAX_BYTES, OPML_LOOKUP_PER_RUN, OPML_FILE_ACCEPT,
   parseOpml, planOpmlImport, opmlLinkVerdict, opmlLinkName, sortOpmlAnswers,
-} from '/assets/js/opml.js?v=ob-v359'
+} from '/assets/js/opml.js?v=ob-v369'
 
 const RESOLVE_URL = '/api/v1/feeds/resolve'
 const LINK_URL = '/api/v1/opml/link'
@@ -212,7 +212,7 @@ export function openOpmlPanel(ctx) {
     else if (r.status === 'signer-wait') text = 'Your signer is still connecting. Try again in a moment; nothing was saved.'
     else if (r.status === 'degraded') text = 'Couldn’t reach enough relays to read your list safely, so nothing was saved. Try again in a moment.'
     else if (r.status === 'signed-out') text = 'Log in first, then import again.'
-    else text = `Couldn’t save the list (${r.status}). Nothing was changed.`
+    else text = r.message || `Couldn’t save the list (${r.status}). Nothing was changed.`
     frame(ok ? 'Imported' : 'Not saved', `
       <p>${esc(text)}</p>
       <div class="ob-opml-actions">
