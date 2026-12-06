@@ -29,9 +29,14 @@
  *     allowed; if it fails anyway the file opens in a new tab.
  *   - A clip that will not load (Primal dropped it, a dead host) turns back
  *     into the plain link the note carried, like a dead image does.
+ *   - A plain `http://` link is asked for over https. The page's CSP admits
+ *     `https:` media only, and browsers upgrade mixed audio anyway; a host
+ *     with no https fails the load and the box becomes the original link.
+ *     Found on the first preview: a pasted jingle at http://media.phoneboy.com,
+ *     which answers on https.
  */
-import { VOICE_ICON_PATHS, WAVE_FLOOR, isAudioUrl } from './voice-clip.js?v=ob-v378'
-import { linkLabel } from './nostr-text.js?v=ob-v378'
+import { VOICE_ICON_PATHS, WAVE_FLOOR, isAudioUrl } from './voice-clip.js?v=ob-v379'
+import { linkLabel } from './nostr-text.js?v=ob-v379'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -218,10 +223,12 @@ async function saveClip(url, btn) {
 export function buildVoicePlayer(url) {
   const box = document.createElement('span')
   box.className = 'voice-clip'
+  // What is played, measured and saved; the fallback link keeps `url`.
+  const src = String(url).replace(/^http:\/\//i, 'https://')
 
   const audio = document.createElement('audio')
   audio.preload = 'none'
-  audio.src = url
+  audio.src = src
 
   const play = document.createElement('button')
   play.type = 'button'
@@ -356,14 +363,14 @@ export function buildVoicePlayer(url) {
     paint()
   })
 
-  save.addEventListener('click', (e) => { e.stopPropagation(); saveClip(url, save) })
+  save.addEventListener('click', (e) => { e.stopPropagation(); saveClip(src, save) })
 
   whenNear(box, () => {
     if (audio.readyState === 0) {
       audio.preload = 'metadata'
       audio.load()
     }
-    loadWave(url).then((wave) => {
+    loadWave(src).then((wave) => {
       if (!wave) return
       fine = wave.peaks
       draw(true)
