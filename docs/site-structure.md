@@ -382,7 +382,14 @@ was picked from is in the session memory; direction A won, with the sans.
   endpoints' own `q=` paths in process, so **a hit wears the chart rank it
   holds on the unfiltered all-time chart**, and `search-page.js` attaches
   the same verbs the feeds attach. Groups: shows, albums, episodes, songs,
-  artists, members, each linking its chart. `noindex`. Enter in the nav
+  artists, members, each linking its chart. **It sorts (`?sort=`, Reed's ask
+  2026-12-06)**: one menu for the page (the charts page's `sortControl`,
+  options in the two-sided `assets/js/search-sort.js`): Chart rank, Most sats,
+  Most boosts, Most boosters, Recently boosted. Each group is ASKED under the
+  sort through its endpoint's own key (`count`/`recent` on the episode side),
+  so the hits can change, not only their order; a card's rank is its place by
+  that figure in the whole index, none under Recently boosted; each group's
+  chart link opens on the same sort; Members stay by sats. `noindex`. Enter in the nav
   field goes there (Reed's call: a typed query deserves every hit, not the
   first); an arrow-key pick still goes to its row. `_shared/search-all.js`
   is the typeahead's alone now.

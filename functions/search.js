@@ -27,6 +27,12 @@
 // assets/js/search-page.js attaches the cards' verbs (drawers, boost pills,
 // the wall's show-more), the same modules the charts page uses.
 //
+// ⚠️ THE SORT IS THE URL'S (`?sort=`, Reed's ask 2026-12-06; the default,
+// chart rank, is elided). One control for the page, from assets/js/search-sort.js:
+// every group is asked for the same ordering under its endpoint's own name for
+// it, and a card's rank is its place by that figure in the whole index, as on
+// the charts page. "Recently boosted" wears no rank. Members keep their order.
+//
 // What it costs: five ranked queries (each the endpoint's own q= path, each
 // capped at EACH rows) and one member search, cached 60s. No query runs
 // nothing.
@@ -43,6 +49,7 @@ import { renderSupporters } from "../assets/js/supporter-wall.js";
 import { episodeApiToBoosts } from "../assets/js/ob-data.js";
 import { rankLabel } from "../assets/js/rank.js";
 import { headOf, assetGet } from "./_shared/head.js";
+import { searchSortOf, endpointSort, RANKED_SEARCH_SORTS, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
 
 export const EACH = 50;
 const MAX_Q = 120;
@@ -73,7 +80,7 @@ function group(id, label, href, count, body) {
    chain the old homepage ran: the endpoint's grouped shape back to flat boost
    records, then the same build the browser does, then the endpoint's order
    restored (buildEpisodes sorts by recency on its way through). */
-function episodeItems(records) {
+function episodeItems(records, label = labelOf) {
   const { boosts, totals } = episodeApiToBoosts(records);
   const built = itemsFromBoosts(boosts, { sort: "chart" });
   const byGuid = new Map(built.items.map((it) => [it.guid, it]));
@@ -83,20 +90,20 @@ function episodeItems(records) {
     const it = byGuid.get(r.guid);
     if (!it) continue;
     it.totals = totals.get(r.guid) || null;
-    ranks.set(r.guid, labelOf(r));
+    ranks.set(r.guid, label(r));
     items.push(it);
   }
   return { items, profiles: built.profiles, rankOf: (it) => ranks.get(it.guid) ?? null };
 }
 
-function episodeGroup(id, label, href, records, copy) {
-  const { items, profiles, rankOf } = episodeItems(records);
+function episodeGroup(id, label, href, records, copy, rankLabelOf = labelOf) {
+  const { items, profiles, rankOf } = episodeItems(records, rankLabelOf);
   return group(id, label, href, items.length, renderEpisodeCards(items, { copy, profiles, parts: HOME_CARD_PARTS, rankOf }));
 }
 
-function showGroup(id, label, href, records, copy) {
+function showGroup(id, label, href, records, copy, rankLabelOf = labelOf) {
   const cards = cardsFromPodcasts(records);
-  return group(id, label, href, cards.length, renderShowCards(cards, { copy, rankOf: (s) => labelOf(s) }));
+  return group(id, label, href, cards.length, renderShowCards(cards, { copy, rankOf: (s) => rankLabelOf(s) }));
 }
 
 /* The Members tab's wall, in the shape renderSupporters reads (D1 column
@@ -125,7 +132,27 @@ export function pubkeyQuery(q) {
   return NPUB.test(s) || HEX64.test(s) ? s : null;
 }
 
-export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs = [], artists = [], members = [] }) {
+/* A group's chart, opened on the page's sort (the chart's own key for it,
+   the default elided as the charts page's URLs elide it). */
+export function chartHref(path, groupKey, sort) {
+  const k = endpointSort(groupKey, sort);
+  return k === DEFAULT_SEARCH_SORT ? path : `${path}?sort=${k}`;
+}
+
+/* The lead under the heading: what the order is and what the number on each
+   card means under it. */
+const FIGURE = { sats: "sats", boosts: "boosts", boosters: "boosters" };
+function leadHtml(total, sort) {
+  if (!total) return "Nothing matched. Try fewer or different words; the search matches titles, artist names and member names.";
+  const hits = `${total} hit${total === 1 ? "" : "s"}`;
+  if (sort === "latest") return `${hits}, most recently boosted first.`;
+  if (FIGURE[sort]) return `${hits}, most ${FIGURE[sort]} first. Each card carries the rank it holds by ${FIGURE[sort]} among every show, album, episode, song or artist in the index, all time, so a hit here reads exactly as it does on the charts page sorted the same way.`;
+  return `${hits}. Each card carries the <a href="/about#charts">OnlyBoosts Charts</a> rank it holds among every show, album, episode, song or artist in the index, all time, so a hit here reads exactly as it does on the charts page.`;
+}
+
+export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs = [], artists = [], members = [] }, { sort: askedSort } = {}) {
+  const sort = searchSortOf(askedSort);
+  const rankLabelOf = RANKED_SEARCH_SORTS.has(sort) ? labelOf : () => null;
   const key = pubkeyQuery(q);
   if (key) {
     const short = key.length > 20 ? key.slice(0, 12) + "…" + key.slice(-6) : key;
@@ -139,12 +166,12 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
       }) : "");
   }
   const groups = [
-    showGroup("shows", "Shows", "/podcasts/shows", shows, SHOW_COPY.other),
-    showGroup("albums", "Albums", "/music/albums", albums, SHOW_COPY.music),
-    episodeGroup("episodes", "Episodes", "/podcasts/episodes", episodes, EPISODE_COPY.other),
-    episodeGroup("songs", "Songs", "/music/songs", songs, EPISODE_COPY.music),
-    group("artists", "Artists", "/music/artists", artists.length,
-      artists.map(toPublisherCard).map((p) => publisherCardHtml(p, { rank: labelOf(p), copy: PUBLISHER_COPY })).join("")),
+    showGroup("shows", "Shows", chartHref("/podcasts/shows", "shows", sort), shows, SHOW_COPY.other, rankLabelOf),
+    showGroup("albums", "Albums", chartHref("/music/albums", "albums", sort), albums, SHOW_COPY.music, rankLabelOf),
+    episodeGroup("episodes", "Episodes", chartHref("/podcasts/episodes", "episodes", sort), episodes, EPISODE_COPY.other, rankLabelOf),
+    episodeGroup("songs", "Songs", chartHref("/music/songs", "songs", sort), songs, EPISODE_COPY.music, rankLabelOf),
+    group("artists", "Artists", chartHref("/music/artists", "artists", sort), artists.length,
+      artists.map(toPublisherCard).map((p) => publisherCardHtml(p, { rank: rankLabelOf(p), copy: PUBLISHER_COPY })).join("")),
     members.length
       ? renderSupporters(wallRows(members), {
           heading: "Members", id: "members", sectionClass: "rail search-group search-wall", metric: "sats",
@@ -153,10 +180,11 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
       : "",
   ];
   const total = shows.length + albums.length + episodes.length + songs.length + artists.length + members.length;
+  // The menu itself is a verb, mounted here by search-page.js; the order it
+  // names is already the page's.
   const head = `<h1>Results for <q>${esc(q)}</q></h1>
-    <p class="search-lead">${total
-      ? `${total} hit${total === 1 ? "" : "s"}. Each card carries the <a href="/about#charts">OnlyBoosts Charts</a> rank it holds among every show, album, episode, song or artist in the index, all time, so a hit here reads exactly as it does on the charts page.`
-      : "Nothing matched. Try fewer or different words; the search matches titles, artist names and member names."}</p>`;
+    <p class="search-lead">${leadHtml(total, sort)}</p>` +
+    (total ? `<div class="search-sort" data-search-sort="${esc(sort)}"></div>` : "");
   return head + groups.join("");
 }
 
@@ -180,37 +208,37 @@ async function findMembers(env, request, q) {
    standing are the feed's. Each group fails alone to an empty list. */
 const quiet = (what, p) => p.catch((e) => { console.warn(`[search] ${what}`, e?.message); return []; });
 
-function podcastsQ(env, q, side) {
-  const u = new URL(`https://ob.invalid/api/v1/podcasts?${side}&sort=chart&range=all&limit=${EACH}`);
+function podcastsQ(env, q, side, sort) {
+  const u = new URL(`https://ob.invalid/api/v1/podcasts?${side}&sort=${endpointSort("shows", sort)}&range=all&limit=${EACH}`);
   u.searchParams.set("q", q);
   const p = podcastParams(u);
   if (p.error) return Promise.resolve([]);
   return globalPodcasts(env, p).then((r) => r.podcasts || []);
 }
-function episodesQ(env, q, side) {
-  const u = new URL(`https://ob.invalid/api/v1/episodes?${side}&sort=chart&range=all&include=boosts&limit=${EACH}`);
+function episodesQ(env, q, side, sort) {
+  const u = new URL(`https://ob.invalid/api/v1/episodes?${side}&sort=${endpointSort("episodes", sort)}&range=all&include=boosts&limit=${EACH}`);
   u.searchParams.set("q", q);
   const p = episodeParams(u);
   if (p.error) return Promise.resolve([]);
   return globalEpisodes(env, p).then((r) => r.episodes || []);
 }
-function publishersQ(env, q) {
-  const u = new URL(`https://ob.invalid/api/v1/publishers?sort=chart&range=all&limit=${EACH}`);
+function publishersQ(env, q, sort) {
+  const u = new URL(`https://ob.invalid/api/v1/publishers?sort=${endpointSort("artists", sort)}&range=all&limit=${EACH}`);
   u.searchParams.set("q", q);
   const p = publisherParams(u);
   if (p.error) return Promise.resolve([]);
   return globalPublishers(env, p).then((r) => r.publishers || []);
 }
 
-export async function searchEverything(env, request, q) {
+export async function searchEverything(env, request, q, sort = DEFAULT_SEARCH_SORT) {
   const key = pubkeyQuery(q);
   if (key) return { shows: [], albums: [], episodes: [], songs: [], artists: [], members: await findMembers(env, request, key) };
   const [shows, albums, episodes, songs, artists, members] = await Promise.all([
-    quiet("shows", podcastsQ(env, q, "not_medium=music")),
-    quiet("albums", podcastsQ(env, q, "medium=music")),
-    quiet("episodes", episodesQ(env, q, "not_medium=music")),
-    quiet("songs", episodesQ(env, q, "medium=music")),
-    quiet("artists", publishersQ(env, q)),
+    quiet("shows", podcastsQ(env, q, "not_medium=music", sort)),
+    quiet("albums", podcastsQ(env, q, "medium=music", sort)),
+    quiet("episodes", episodesQ(env, q, "not_medium=music", sort)),
+    quiet("songs", episodesQ(env, q, "medium=music", sort)),
+    quiet("artists", publishersQ(env, q, sort)),
     findMembers(env, request, q),
   ]);
   return { shows, albums, episodes, songs, artists, members };
@@ -220,6 +248,7 @@ export async function onRequestGet(context) {
   const { request, env } = context;
   const url = new URL(request.url);
   const q = (url.searchParams.get("q") || "").trim().slice(0, MAX_Q);
+  const sort = searchSortOf(url.searchParams.get("sort"));
 
   const shell = await env.ASSETS.fetch(assetGet(request, "/search"));
   if (shell.status >= 300 && shell.status < 400) {
@@ -231,7 +260,7 @@ export async function onRequestGet(context) {
 
   if (q.length >= 2) {
     try {
-      const block = resultsHtml(q, await searchEverything(env, request, q));
+      const block = resultsHtml(q, await searchEverything(env, request, q, sort), { sort });
       const start = html.indexOf(OPEN);
       const end = html.indexOf(CLOSE);
       if (start !== -1 && end > start) html = html.slice(0, start) + block + html.slice(end + CLOSE.length);

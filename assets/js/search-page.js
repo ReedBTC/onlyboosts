@@ -15,10 +15,12 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v376'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting } from '/assets/js/episode-card-actions.js?v=ob-v376'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v376'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v376'
+import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v377'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting } from '/assets/js/episode-card-actions.js?v=ob-v377'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v377'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v377'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v377'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v377'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document
@@ -28,3 +30,16 @@ hydrateCardProfiles(main)
 wirePublisherCards(main)
 initShowMore()
 if (main.querySelector?.('[data-episode-card], [data-show-card]')) prewarmBoosting()
+
+/* The results page's sort (Reed's ask, 2026-12-06): the charts page's own
+ * menu in the slot the Function leaves under the lead. A pick is a new page
+ * load at the new address, because the order is the server's: each group is
+ * re-asked under the new sort, so the hits can change, not only their order. */
+const slot = main.querySelector?.('[data-search-sort]')
+if (slot) {
+  const q = new URL(location.href).searchParams.get('q') || ''
+  const current = searchSortOf(slot.getAttribute('data-search-sort'))
+  slot.append(sortControl(SEARCH_SORTS, current, (key) => {
+    if (key !== current) location.assign(searchHref(q, key))
+  }, { title: 'Sort the results' }))
+}

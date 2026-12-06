@@ -246,6 +246,97 @@ console.log('\nThe search page:')
   })
   check('an empty answer says so', () => {
     assert.match(resultsHtml('zzz', {}), /Nothing matched/)
+    assert.ok(!resultsHtml('zzz', {}).includes('data-search-sort'), 'no sort over nothing')
+  })
+
+  // The sort (Reed's ask, 2026-12-06): one control for the page, every group
+  // asked for the same ordering under its endpoint's own key.
+  const SS = await import('../assets/js/search-sort.js')
+  check('the sort keys: chart is the default and elided; the episode groups spell boosters `count` and latest `recent`', () => {
+    assert.deepEqual(SS.SEARCH_SORTS.map(([k]) => k), ['chart', 'sats', 'boosts', 'boosters', 'latest'])
+    assert.equal(SS.searchSortOf('nonsense'), 'chart')
+    assert.equal(SS.searchSortOf('episode'), 'chart', 'Latest episode is the episode chart\'s alone')
+    assert.equal(SS.endpointSort('episodes', 'boosters'), 'count')
+    assert.equal(SS.endpointSort('songs', 'latest'), 'recent')
+    assert.equal(SS.endpointSort('shows', 'boosters'), 'boosters')
+    assert.equal(SS.endpointSort('artists', 'latest'), 'latest')
+    assert.equal(SS.searchHref('a b', 'chart'), '/search?q=a%20b')
+    assert.equal(SS.searchHref('a b', 'sats'), '/search?q=a%20b&sort=sats')
+    assert.ok(!SS.RANKED_SEARCH_SORTS.has('latest'), 'chronology wears no rank')
+  })
+  check('resultsHtml under a sort: the lead names it, the chart links open on it, Recently boosted wears no rank', () => {
+    const data = {
+      shows: [{ guid: 'g1', title: 'A Pod', img: '', boosts: 4, sats: 900, boosters: 2, rank: 7, tied: false }],
+      episodes: [{ guid: 'e1', title: 'Ep One', boosts: 1, sats: 21, boosters: 1, latest: 1700000000, rank: 12, show: { guid: 'g1', title: 'A Pod' },
+        boosts_inline: [{ id: 'ev1', ts: 1700000000, sats: 21, msg: 'hi', booster: { pk: 'ab', npub: 'npub1' + 'q'.repeat(58), name: 'Reed', pic: null } }] }],
+      artists: [{ guid: 'p1', title: 'Artist', boosts: 2, sats: 100, boosters: 2, albums: 1, rank: 4 }],
+    }
+    const chart = resultsHtml('bit', data)
+    assert.ok(chart.includes('data-search-sort="chart"') && chart.includes('OnlyBoosts Charts</a> rank'))
+    assert.ok(chart.includes('href="/podcasts/shows"') && chart.includes('href="/podcasts/episodes"'), 'the default is elided')
+    const sats = resultsHtml('bit', data, { sort: 'sats' })
+    assert.ok(sats.includes('data-search-sort="sats"') && /most sats first/.test(sats))
+    assert.ok(sats.includes('href="/podcasts/shows?sort=sats"') && sats.includes('href="/podcasts/episodes?sort=sats"') && sats.includes('href="/music/artists?sort=sats"'))
+    assert.ok(/#7\b|>7</.test(sats), 'a ranked sort keeps the server\'s rank')
+    const by = resultsHtml('bit', data, { sort: 'boosters' })
+    assert.ok(by.includes('href="/podcasts/episodes?sort=count"') && by.includes('href="/podcasts/shows?sort=boosters"'), 'each chart\'s own key')
+    const latest = resultsHtml('bit', data, { sort: 'latest' })
+    assert.ok(/most recently boosted first/.test(latest) && latest.includes('href="/podcasts/episodes?sort=recent"'))
+    assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(latest.replace(/<p class="search-lead">[\s\S]*?<\/p>/, '')), 'no rank on any card under Recently boosted')
+    assert.equal(resultsHtml('bit', data, { sort: 'junk' }), chart, 'a junk sort is the default')
+  })
+  // A DB that answers nothing and keeps every statement it was handed.
+  const capture = () => {
+    const seen = []
+    const stmt = (sql) => { const o = { bind: () => o, all: async () => ({ results: [] }), first: async () => null, raw: async () => [], run: async () => ({}) }; seen.push(sql); return o }
+    return { seen, DB: { prepare: stmt, batch: async (xs) => xs.map(() => ({ results: [] })) } }
+  }
+  const SUM = '(r_sats + r_boosts + r_boosters)'
+  await checkAsync('every group is ASKED under the page\'s sort (the hits change, not only their order)', async () => {
+    const { searchEverything } = await import('../functions/search.js')
+    const warn = console.warn; console.warn = () => {}
+    try {
+      for (const [sort, col] of [['chart', null], ['sats', 'total_sats'], ['boosts', 'boost_count'], ['boosters', 'booster_count'], ['latest', 'latest_ts']]) {
+        const c = capture()
+        await searchEverything({ DB: c.DB }, new Request('https://ob.invalid/search?q=bit'), 'bit', sort)
+        const ranked = c.seen.filter((s) => /_fts MATCH|publishers/.test(s) && /AS rank/.test(s))
+        assert.equal(ranked.length, 5, `${sort}: shows, albums, episodes, songs and artists each ask`)
+        if (!col) { assert.equal(c.seen.filter((s) => s.includes(SUM)).length, 5, 'chart: the rank sum, five times'); continue }
+        assert.equal(c.seen.filter((s) => s.includes(SUM)).length, 0, `${sort}: no chart rank sum`)
+        for (const s of ranked) assert.match(s, new RegExp(`RANK\\(\\) OVER \\(ORDER BY (e\\.)?${col} DESC\\) AS rank`), `${sort} ranks by ${col}`)
+      }
+    } finally { console.warn = warn }
+  })
+  await checkAsync('?sort= reaches the page, and a junk value is chart rank', async () => {
+    const warn = console.warn; console.warn = () => {}
+    try {
+      for (const [qs, want, sums] of [['&sort=latest', 'latest', 0], ['&sort=DROP', 'chart', 5]]) {
+        const c = capture()
+        const r = await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin' + qs), env: { ASSETS, DB: c.DB } })
+        assert.equal(r.status, 200)
+        await r.text()
+        assert.equal(c.seen.filter((s) => s.includes(SUM)).length, sums, qs)
+      }
+    } finally { console.warn = warn }
+  })
+  check('search-page.js mounts the charts page\'s own sort menu, from the shared list', () => {
+    const src = read('assets/js/search-page.js')
+    assert.match(src, /import \{ sortControl \} from '\/assets\/js\/feed-controls\.js\?v=/)
+    assert.match(src, /from '\/assets\/js\/search-sort\.js\?v=/)
+    assert.match(src, /slot\.append\(sortControl\(SEARCH_SORTS, current,/, 'mounted in the Function\'s slot')
+    assert.match(src, /querySelector\?\.\('\[data-search-sort\]'\)/)
+    assert.match(src, /location\.assign\(searchHref\(q, key\)\)/)
+    assert.ok(read('assets/css/discover.css').includes('.search-sort {'))
+  })
+  check('a show or artist card\'s drawer rows are styled in feed-cards.css, which every page painting those cards loads', () => {
+    // Reed's screenshot, 2026-12-06: on /search the rows were a bulleted,
+    // underlined list, because these rules lived in charts.html's <style>.
+    const fc = read('assets/css/feed-cards.css')
+    for (const sel of ['.ob-ep-list {', '.ob-ep {', '.ob-ep-main {', '.ob-ep-title {', '.ob-ep-meta {', '.ob-ep-sats {', 'a.ob-show-link {', '.ob-show-latest {', '.ob-show-note {', '.ob-show-stats {']) {
+      assert.ok(fc.includes(sel), sel)
+    }
+    for (const page of ['search.html', 'discover.html', 'charts.html']) assert.ok(read(page).includes('/assets/css/feed-cards.css'), page)
+    for (const page of ['search.html', 'discover.html', 'charts.html', 'index.html']) assert.ok(!/\.ob-ep-list\s*\{|\.ob-ep-title\s*\{/.test(read(page)), `${page}: no page-local copy`)
   })
   await checkAsync('no query serves the shell untouched; a query with a dead DB still answers 200', async () => {
     const warn = console.warn; console.warn = () => {}
