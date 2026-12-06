@@ -553,6 +553,13 @@ console.log('\nThe themed classes emit real CSS:')
   assert.match(src, /const allPaid = phase === 'done' && activeCount > 0 && paidCount === activeCount\n\s*&& !legs\.some\(\(l\) => l\?\.status === STATUS\.PAID && l\.selfReported\)/,
     'a boost holding a split the booster marked paid is "sent", never "delivered"')
   assert.match(src, /onSelfReport=\{phase === 'done' \? \(\) => handleSelfReport\(realIndex\) : null\}/)
+  // The Coordinator's review: started false, a watchable panel painted the
+  // button for a frame before its watch began.
+  assert.match(panel, /const \[watching, setWatching\] = useState\(watchable && !locked\)/,
+    'a watchable panel is watching from its first paint, so the button never flashes')
+  assert.ok(panel.indexOf('const watchable =') < panel.indexOf('useState(watchable'), 'watchable is known before the state reads it')
+  assert.match(src, /onQrSettled=\{\(\) => updateLeg\(realIndex, \{ status: STATUS\.PAID, viaQr: true, selfReported: false,/,
+    'a split the verify URL saw is never left marked as the booster\'s word')
   ok('"I paid this invoice" marks a QR split paid on the booster\'s word, FAILED-only, before the note, paying nothing')
 
   assert.match(body('LegRow'), /const stuck = status === STATUS\.FAILED && !leg\?\.qr && !!retried && !locked && !checking/)
