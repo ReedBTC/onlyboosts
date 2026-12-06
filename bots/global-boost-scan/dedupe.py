@@ -96,8 +96,9 @@ have never seen simply produces no evidence, and a pair with no evidence is
 LET THROUGH (Reed's call, 2026-08-24: a duplicate slipping through is far
 better than a real boost filtered out).
 
-  0. named sender     The relay note NAMES the donor in a `["sender", npub]`
-                      tag (Boostr_Bot does; chadf-boostbot never has) and a
+  0. named sender     The relay note NAMES the donor in a `["sender", key]`
+                      tag, an npub or a hex key (Boostr_Bot does; chadf-boostbot
+                      since 2026-11-09) and a
                       non-relay note SIGNED BY THAT KEY sits on the same
                       episode and show within ±APP_WINDOW. The amount is not
                       consulted: this is the one tier that waives the hard
@@ -433,21 +434,36 @@ def note_app(row):
     return None
 
 
+_HEX_KEY = re.compile(r"[0-9a-f]{64}")
+
+
 def _sender_pubkey(row):
-    """The donor a relay note names in its `["sender", npub]` tag, as hex —
+    """The donor a relay note names in its `["sender", …]` tag, as hex —
     or None when there is no such tag, it does not decode, or it names the
-    signer itself (a note that says "I sent this" carries no second party)."""
+    signer itself (a note that says "I sent this" carries no second party).
+
+    The value is an npub or a bare 64-hex key. chadf-boostbot wrote npubs from
+    2026-11-09 and hex keys from 2026-11-30 14:03Z; reading only npubs let 18
+    of its hex-tagged notes stand beside the donor's own note (Reed found one
+    on 2026-12-06: a 3,333-sat OnlyBoosts boost and its BoostBot restatement)."""
     try:
         tags = json.loads(row["raw_json"] or "{}").get("tags") or []
     except Exception:
         return None
     for t in tags:
-        if len(t) >= 2 and t[0] == "sender" and str(t[1]).startswith("npub1"):
+        if len(t) < 2 or t[0] != "sender":
+            continue
+        v = str(t[1]).strip()
+        if v.startswith("npub1"):
             try:
-                pk = npub_to_hex(t[1])
+                pk = npub_to_hex(v)
             except Exception:
                 return None
-            return pk if pk != row["booster_pubkey"] else None
+        elif _HEX_KEY.fullmatch(v.lower()):
+            pk = v.lower()
+        else:
+            return None
+        return pk if pk != row["booster_pubkey"] else None
     return None
 
 

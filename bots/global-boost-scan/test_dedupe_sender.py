@@ -159,6 +159,26 @@ row = {"raw_json": None, "booster_pubkey": BOT}
 check(dedupe._sender_pubkey(row) is None, "no raw event is None")
 row = {"raw_json": json.dumps({"tags": [["sender", hex_to_npub(DONOR)]]}), "booster_pubkey": BOT}
 check(dedupe._sender_pubkey(row) == DONOR, "a good npub decodes to the donor's hex")
+row = {"raw_json": json.dumps({"tags": [["sender", DONOR]]}), "booster_pubkey": BOT}
+check(dedupe._sender_pubkey(row) == DONOR, "a bare hex key is read as the donor (chadf-boostbot since 2026-11-30)")
+row = {"raw_json": json.dumps({"tags": [["sender", DONOR.upper()]]}), "booster_pubkey": BOT}
+check(dedupe._sender_pubkey(row) == DONOR, "an upper-case hex key is the same donor")
+row = {"raw_json": json.dumps({"tags": [["sender", BOT]]}), "booster_pubkey": BOT}
+check(dedupe._sender_pubkey(row) is None, "a hex key naming the signer itself is None")
+row = {"raw_json": json.dumps({"tags": [["sender", "50" * 31]]}), "booster_pubkey": BOT}
+check(dedupe._sender_pubkey(row) is None, "a short hex string is None")
+
+print("sender tier: a hex-tagged chadf-boostbot note pairs with the donor's own note")
+conn = fresh([
+    note("app9", DONOR, T0, 3333, "https://podtards.com/8d8a", "onlyboosts"),
+    dict(note("bot9", BOT, T0 + 43, 3333, "Boost ChadF and 33 others boosted 3333 sats via OnlyBoosts",
+              "chadf-boostbot"),
+         raw={"id": "bot9", "pubkey": BOT, "created_at": T0 + 43, "kind": 1, "content": "x",
+              "tags": [["i", f"podcast:guid:{SHOW}"], ["i", f"podcast:item:guid:{ITEM}"],
+                       ["sender", DONOR]]}),
+])
+p = pairs_of(conn)
+check(p.get("bot9", (None, None)) [:2] == ("app9", "sender"), "marked dup of the donor's note on the sender tier")
 
 print()
 if failures:
