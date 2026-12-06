@@ -274,7 +274,9 @@ The rules a change elsewhere would break:
   (`attested`, set by that press alone). The note waits on `watchSettled`, not `stillChecking`, and
   nothing moves a split while the note is being signed.
 - **A failed Lightning-address split may be paid from another wallet by QR**;
-  asking for it ends Retry for that split (`canRepayLeg` reads `leg.qr`). No offer
+  asking for it ends Retry for that split (`canRepayLeg` reads `leg.qr`). It
+  counts when the recipient's verify URL sees it, or on the booster's "I paid
+  this invoice" where it cannot (`selfReported`, Reed 2026-12-06). No offer
   on a split that never got an invoice (`noInvoice`); no Retry either on one the
   recipient's limits rule out (`unpayable`).
 - **⚠️ ANONYMOUS AND PRIVATE ARE DIFFERENT ANSWERS.** Anon is still published,
