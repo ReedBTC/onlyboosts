@@ -604,8 +604,9 @@ counted or opened, nothing is published.**
 3. **The shrink and uncheckable checks.** The newest list is compared with the
    earlier versions this read can see, none older than the copy: the newest
    older version (opened if it has a private half, one signer call at most),
-   every other older version with no private half (free to count, so a fresh
-   browser sees a drop two versions back), and the copy. Both halves are
+   every other older version with no private half or with the same private
+   bytes as the newest (free to count, so a fresh browser sees a drop two
+   versions back), and the copy. Both halves are
    compared when both can be counted; two
    versions whose private halves are the same bytes compare by their public
    halves; otherwise the read is `uncheckable`. A shrink is BoostMeBitch's
@@ -613,14 +614,13 @@ counted or opened, nothing is published.**
    published on top of a shrunk or uncheckable list. The member sees a card
    on the first read that finds a shrink and on any press:
    **Missing Follows and Favorites** (or **Follows and Favorites Changed
-   Elsewhere**), with **Download the earlier list**, **Keep N** (or **Keep
-   this version**), and Not now. Keep names the list by its event id
-   (`deps.keep`), saves it as the copy and is remembered for the page, so a
-   browser that blocks storage does not ask on every press; presses made
-   while the card is up wait and go through after Keep. A Keep says what it
-   answered (`{ kind: 'shrunk', id, from }` or `{ kind: 'uncheckable', id }`,
+   Elsewhere**), with a **Download your list from <date>** button for each
+   file it can offer (item 4), **Keep N** (or **Keep this version**), and Not
+   now. Presses made while the card is up wait and go through after Keep. A
+   Keep says what it answered (`{ kind: 'shrunk', id, from }` or `{ kind: 'uncheckable', id }`,
    the newest four per member in `ob-fav-keeps:<pubkey>`, read fresh so
-   another tab's Keep counts). A shrink Keep clears a drop on that list no
+   another tab's Keep counts, joined with this page's own so storage that
+   refuses a write does not lose one). A shrink Keep clears a drop on that list no
    worse than the one the member saw: a larger drop found later on the same
    list (the page-load card counted 40 public, a working signer finds 230)
    is asked about again. It makes that list the copy, unless a newer copy
@@ -628,17 +628,23 @@ counted or opened, nothing is published.**
    changed unchecked. A list both shrunk and uncheckable says both, one card
    after the other. Every earlier version compared can make a read
    uncheckable, the old public-only ones included: a public list sealed away
-   into a private half looks exactly like that. (Round 6 tried holding the
-   copy on an uncheckable Keep, matching keeps by the private half's bytes,
-   and exempting old public-only versions; each reopened a hole round 5 had
-   closed, and all three were reverted.)
+   into a private half looks exactly like that. An uncheckable Keep moves the
+   copy to the kept list (a known gap, below). (The Coordinator's round 6
+   tried holding the copy on an uncheckable Keep, matching keeps by the
+   private half's bytes, and exempting old public-only versions; each
+   reopened a hole round 5 had closed, and all three were reverted in
+   round 7.)
 4. **The download.** BoostMeBitch's restore replaces the list with the file,
-   so the card offers this browser's copy first and, beside it, a relay's
-   version whose whole size is known and larger than the copy can be shown
-   to hold. Each button names its own file's date and count ("with a private
-   part this page can't count" when it cannot be counted), so the card never
-   describes one version and hands over another. A version with an unopened
-   private half has an unknown size, never its public count. `backupFile`
+   so a file is offered only when it **provably holds more than the list does
+   now** (`fuller`: by whole counts when both are known, by public counts when
+   the private halves are the same bytes, and when only the file has a private
+   half, by a public count no smaller plus that half). This browser's copy
+   comes first when it qualifies; beside it, the fullest other qualifying
+   version, unless the copy provably holds more. With none, there is no
+   download and the card says so. Each button names its own file's date and
+   count ("with a private part this page can't count" when it cannot be
+   counted). A version with an unopened private half has an unknown size,
+   never its public count. `backupFile`
    writes it as the bare signed event in NIP-01 field order, named `onlyboosts-favorites-<date>-<id8>.json`
    after the list's own date: the format BoostMeBitch's `parseFavoritesBackup`
    accepts (kind 10333, the signed-in key, a verifying signature). It
@@ -690,9 +696,9 @@ hold. Past fifteen minutes ahead of the device's clock the publish is refused
 
 ### Known Gaps
 
-Listed at the Coordinator's proposal after six review rounds (2026-12-05),
-for Reed to ship with or not. Production has none of this protection. Two of
-these can let a shorter list be published over a longer one; the rest are
+Listed at the Coordinator's proposal after its review rounds (2026-12-05),
+for Reed to ship with or not. Production has none of this protection. Three
+of these can let a shorter list be published over a longer one; the rest are
 refusals with no way out, or cosmetic.
 
 **Can publish over a shorter list:**
@@ -703,10 +709,15 @@ refusals with no way out, or cosmetic.
   whose private half this signer could not open, that version becomes the
   copy. If it was a wipe, a signer that can open the half later finds
   nothing to compare it with.
+- **A two-step drop on a private list, on a fresh browser.** Only the newest
+  older version is opened; an older private version with different bytes is
+  not counted, so 81 (private), a wipe, then a small edit publishes over the
+  wipe (the review's p5: relay a went from 81 to 4).
 
 **Not seen, or refused with no way out:**
-- **A two-step drop on a private list, on a fresh browser.** Only the newest
-  older version is opened; an older private version is not counted.
+- **No download when nothing provably holds more.** A list whose earlier
+  versions cannot be shown to hold more than it does gets the card with Keep
+  and Not now only.
 - **An old public-only version against a sealed half is uncheckable** even
   when nothing was lost (a private half added later looks like a public
   list sealed away). Keep this version is its way out.

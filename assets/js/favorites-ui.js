@@ -41,15 +41,15 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v367'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v367'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v367'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v367'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v367'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v367'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v367'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v368'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v368'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v368'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v368'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v368'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v368'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v368'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v367'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v368'
 
 const state = {
   pubkey: null,
@@ -693,7 +693,7 @@ async function exportOpml() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v367')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v368')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -789,12 +789,16 @@ const KEEP_PREFIX = 'ob-fav-keeps:'
 const kept = new Map() // only where storage is blocked
 function keepsFor(pubkey) {
   if (!pubkey) return []
-  // Read fresh every time, so another tab's Keep is seen (the review, round 6).
+  // Read fresh every time, so another tab's Keep is seen (the review, round
+  // 6), together with this page's own: storage that reads but refuses writes
+  // (a full quota) must not lose a Keep and loop the card (round 7).
+  let stored = []
   try {
     const v = JSON.parse(localStorage.getItem(KEEP_PREFIX + pubkey) || '[]')
-    if (Array.isArray(v)) return v.filter((k) => k && typeof k === 'object' && typeof k.kind === 'string')
+    if (Array.isArray(v)) stored = v.filter((k) => k && typeof k === 'object' && typeof k.kind === 'string')
   } catch {}
-  return kept.get(pubkey) ?? []
+  const mine = kept.get(pubkey) ?? []
+  return [...mine, ...stored.filter((k) => !mine.some((m) => m.kind === k.kind && m.id === k.id))]
 }
 function addKeep(pubkey, keep) {
   const list = [keep, ...keepsFor(pubkey).filter((k) => !(k.kind === keep.kind && k.id === keep.id))].slice(0, 4)
@@ -830,13 +834,18 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
 
   const shrunk = kind === 'shrunk'
   const title = shrunk ? 'Missing Follows and Favorites' : 'Follows and Favorites Changed Elsewhere'
-  const restoreHow = 'To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page.'
+  const offers = Array.isArray(info.downloads) ? info.downloads : []
+  // A file is offered only when it provably holds more than the list does
+  // now (favorites-sync.js#fuller); with none, the card says so.
+  const restoreHow = offers.length
+    ? 'To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page.'
+    : 'No earlier version this page can see is known to hold more than the list does now, so there is nothing to download here.'
   const body = shrunk
     ? `The list on your relays now holds ${info.to}, down from ${info.from}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose. ${restoreHow}`
     : `Your list was changed on ${fmtWhen(info.at)}, possibly by another app, and its private part can’t be opened here to check what changed. Nothing is saved over it until you choose. ${restoreHow}`
   // Each file is described by its own date and count, never by another
   // version's (the review, round 6).
-  const downloads = Array.isArray(info.downloads) ? info.downloads : []
+  const downloads = offers
   const download = downloads.map((d, i) =>
     `<button type="button" class="ob-fav-ask-btn" data-do="download" data-i="${i}"><strong>Download your list from ${fmtWhen(d.event.created_at)}</strong>` +
     `<span>${d.count != null ? `${d.count} follows and favorites` : 'With a private part this page can’t count'}${d.mine ? ', as this browser last saw it' : ''}; signed by you</span></button>`).join('')

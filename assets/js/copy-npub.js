@@ -33,7 +33,7 @@ export async function copyText(text) {
   } catch { return false }
 }
 
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v367'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v368'
 
 let toastTimer = null
 
