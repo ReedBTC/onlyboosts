@@ -589,9 +589,11 @@ counted or opened, nothing is published.**
    relay holding an older list cannot take this browser backwards, and
    "nobody holds a list" is not believed while the copy holds one: the next
    heart publishes the copy with the heart added. The copy moves to a newer
-   list only when that list is not a shrink and could be checked, and never
-   to a list dated more than fifteen minutes ahead. A publish that carried a
-   private half nobody here opened saves the copy uncounted.
+   list only when that list is not a shrink and could be checked, never to a
+   list dated more than fifteen minutes ahead, and never down: a publish much
+   shorter than a counted copy leaves it, unless the drop is the member's own
+   removals in that cycle. A publish that carried a private half nobody here
+   opened saves the copy uncounted.
 2. **An empty read waits for every relay** (`favorites-read.js`,
    `waitWhenEmpty`, which only `readFavorites` sets). The quorum of 2026-10-30
    still ends a read 1.5 seconds after two relays answer, but only when one
@@ -599,11 +601,12 @@ counted or opened, nothing is published.**
    keeps waiting until the timeout, so two fast relays that hold nothing
    cannot outrun a slow one that holds the list. The relay list (10002) and
    settings (30078) reads keep the plain quorum.
-3. **The shrink and uncheckable checks.** The version before the newest one is
-   the newest older version this read saw that is not older than the copy,
-   then the copy itself; a newer version that is itself a drop from the copy
-   (a stale relay's 10 between the copy's 81 and the wipe's 2) is skipped in
-   favour of the copy. Both halves are compared when both can be counted; two
+3. **The shrink and uncheckable checks.** The newest list is compared with the
+   earlier versions this read can see, none older than the copy: the newest
+   older version (opened if it has a private half, one signer call at most),
+   every other older version with no private half (free to count, so a fresh
+   browser sees a drop two versions back), and the copy. Both halves are
+   compared when both can be counted; two
    versions whose private halves are the same bytes compare by their public
    halves; otherwise the read is `uncheckable`. A shrink is BoostMeBitch's
    threshold (#601): at least three gone and more than half. Nothing is
@@ -614,9 +617,15 @@ counted or opened, nothing is published.**
    this version**), and Not now. Keep names the list by its event id
    (`deps.keep`), saves it as the copy and is remembered for the page, so a
    browser that blocks storage does not ask on every press; presses made
-   while the card is up wait and go through after Keep.
-4. **The download.** `backupFile` writes the version before as the bare signed
-   event in NIP-01 field order, named `onlyboosts-favorites-<date>-<id8>.json`
+   while the card is up wait and go through after Keep. A Keep names the
+   finding it answered as well as the list, so a Keep given on the
+   uncheckable card never waves through a shrink found once the signer can
+   open the half, and a Keep from an out-of-date card never moves the copy
+   back past a newer one.
+4. **The download.** The card offers the FULLEST earlier version it compared
+   with, not the one that tripped the check (BoostMeBitch's restore replaces
+   the list with the file, so the file should hold the most). `backupFile`
+   writes it as the bare signed event in NIP-01 field order, named `onlyboosts-favorites-<date>-<id8>.json`
    after the list's own date: the format BoostMeBitch's `parseFavoritesBackup`
    accepts (kind 10333, the signed-in key, a verifying signature). It
    publishes nothing. Restoring there replaces the list with the file's.
@@ -627,8 +636,13 @@ counted or opened, nothing is published.**
    or a legacy item rewritten into the three-element form is the same entry;
    an opaque private half must be carried byte for byte. No entry of the
    read's private half reaches the public tags except by the member's own
-   Public choice, made now in the account menu or stored on a list already
-   stated public (`would-disclose`). An add beside a private half this signer
+   Public choice made in that cycle; a stored setting never licenses it,
+   because account-settings.js syncs it from any device. A list stated
+   public that holds private entries (the site leaves one behind when a list
+   is made public from a signer that cannot open its private half) is the
+   member's question, **Private Favorites on a Public List**: make the whole
+   list private, or make them public too (`mixed-list`); anything else
+   (`would-disclose`) is a defect. An add beside a private half this signer
    did not open is refused (`private-unread`), because it could be an entry
    that half already holds. A change or a mode switch plan() declines is
    never reported as done (`not-applied`, or `too-large` at the size a
@@ -638,8 +652,10 @@ counted or opened, nothing is published.**
    as a missing capability or a change elsewhere. The page runs one publish
    at a time, and its queue stops waiting on a cycle 150 seconds after that
    cycle STARTS; the cycle then publishes nothing (`superseded`), checked
-   just before and just after signing. An opened private half is remembered
-   per member and ciphertext.
+   before encrypting, just before and just after signing, and before every
+   store write. Once a cycle has signed it tells the queue (`onCommit`), and
+   the queue waits for its publish to finish on publishEvent's own bound. An
+   opened private half is remembered per member and ciphertext.
 
 **The baseline the change builds on.** The cycle's change pass takes the
 hydrate pass's baseline even when the list wants a rewrite (another app's tag

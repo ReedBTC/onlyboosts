@@ -370,8 +370,6 @@ const visit = async (w, store, extra = {}) => {
   assert.ok(['unchanged', 'published'].includes(r.status), JSON.stringify(r).slice(0, 200))
   return r
 }
-// A counting codec: how many times the signer was asked to open something.
-const countingDecrypt = () => { const f = async (ct) => { f.calls.push(ct); return decrypt(ct) }; f.calls = []; return f }
 
 // A merge module that breaks in a chosen way, under the SHIPPED writer: the
 // defects the pre-sign checks exist for.
@@ -477,9 +475,9 @@ await check('keep: the member keeps that shorter list (by its id), the heart goe
   await visit(w, store)
   const wiped = feedsList([1, 2], 2000)
   hold(w, wiped)
-  const kept = await S.syncFavorites(addFeed(fid(90)), deps(w, store, { keep: 'some-other-id' }))
+  const kept = await S.syncFavorites(addFeed(fid(90)), deps(w, store, { keep: { id: 'some-other-id', kind: 'shrunk' } }))
   assert.equal(kept.status, 'shrunk', 'keep names one list and no other')
-  const r = await S.syncFavorites(addFeed(fid(90)), deps(w, store, { keep: wiped.id }))
+  const r = await S.syncFavorites(addFeed(fid(90)), deps(w, store, { keep: { id: wiped.id, kind: 'shrunk' } }))
   assert.equal(r.status, 'published')
   assert.deepEqual(idsOf(r.event).sort(), [1, 2, 90].map(fid).sort())
   clock += 10
@@ -494,7 +492,7 @@ await check('[review] keep works with storage blocked: the id travels in deps, n
   const wiped = feedsList([1], 2000)
   w.relays['wss://b'].hold(wiped)
   assert.equal((await S.syncFavorites(addFeed(fid(30)), deps(w, blocked))).status, 'shrunk')
-  assert.equal((await S.syncFavorites(addFeed(fid(30)), deps(w, blocked, { keep: wiped.id }))).status, 'published')
+  assert.equal((await S.syncFavorites(addFeed(fid(30)), deps(w, blocked, { keep: { id: wiped.id, kind: 'shrunk' } }))).status, 'published')
 })
 
 await check('[review 2] a private half that changed and cannot be opened is uncheckable: nothing published, the copy stays', async () => {
@@ -589,7 +587,7 @@ await check('[review 3] uncheckable has a way out: Keep that version, and the ne
   const r = await S.syncFavorites(removeFeed(fid(4)), deps(w, store, blind))
   assert.equal(r.status, 'uncheckable')
   assert.equal(r.uncheckable.current.id, resealed.id)
-  const kept = await S.syncFavorites(removeFeed(fid(4)), deps(w, store, { ...blind, keep: resealed.id }))
+  const kept = await S.syncFavorites(removeFeed(fid(4)), deps(w, store, { ...blind, keep: { id: resealed.id, kind: 'uncheckable' } }))
   assert.equal(kept.status, 'published')
   clock += 10
   const next = await S.syncFavorites(removeFeed(fid(3)), deps(w, store, blind))
@@ -617,23 +615,77 @@ await check('[review 3] a mode switch plan() cannot make is never reported as do
   for (let n = 1; M.plaintextBytes(M.encodePlaintext(big.map((x) => ['i', x]))) <= M.PRIVATE_PLAINTEXT_MAX + 500; n++) big.push(fid(n))
   hold(w2, list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ...big.map((x) => ['i', x])], '', 1000))
   const c2 = await S.syncFavorites(null, deps(w2, makeStore(), { mode: 'private', userChose: true }))
-  assert.ok(['too-large', 'not-applied'].includes(c2.status), c2.status)
+  assert.equal(c2.status, 'too-large', 'the whole list would have to fit in the private half')
   assert.equal(w2.relays['wss://a'].published.length, 0)
 })
 
-await check('[review 3] a list stated public with a readable private half: the member\'s stored Public choice may finish the move; nothing else may', async () => {
+await check('[review 4] a list stated public that holds private entries is the member\'s question, and a stored setting never answers it', async () => {
   const mk = async () => {
     const w = twoRelays()
     const secret = await encrypt(M.encodePlaintext([['medium', 'podcast'], ['i', fid(10)], ['i', fid(11)]]))
-    hold(w, list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['medium', 'podcast'], ['i', fid(1)]], secret, 1000))
+    hold(w, list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['medium', 'podcast'], ['i', fid(1)], ['i', fid(2)]], secret, 1000))
     return w
   }
-  const chose = makeStore(); S.saveMode(chose, pk, 'public')
-  const ok = await S.syncFavorites(addFeed(fid(2)), deps(await mk(), chose))
-  assert.equal(ok.status, 'published', JSON.stringify(ok).slice(0, 160))
-  const other = makeStore(); S.saveMode(other, pk, 'private')
-  const no = await S.syncFavorites(addFeed(fid(2)), deps(await mk(), other, { mode: 'public' }))
-  assert.equal(no.status, 'would-disclose')
+  const synced = makeStore(); S.saveMode(synced, pk, 'public') // what account-settings writes from any device
+  const w = await mk()
+  const r = await S.syncFavorites(removeFeed(fid(2)), deps(w, synced))
+  assert.equal(r.status, 'mixed-list', JSON.stringify(r).slice(0, 160))
+  assert.equal(r.privateCount, 2)
+  assert.equal(w.relays['wss://a'].published.length, 0, 'f_stored_public_discloses: nothing went out')
+  const pub = await S.syncFavorites(removeFeed(fid(2)), deps(await mk(), synced, { mode: 'public', userChose: true }))
+  assert.equal(pub.status, 'published', 'the member\'s answer: make them public')
+  assert.deepEqual(idsOf(pub.event).sort(), [1, 10, 11].map(fid).sort())
+  const priv = await S.syncFavorites(removeFeed(fid(2)), deps(await mk(), synced, { mode: 'private', userChose: true }))
+  assert.equal(priv.status, 'published', 'or make the whole list private')
+  assert.deepEqual(iTags(priv.event), [])
+})
+
+await check('[review 4] the card offers the FULLEST earlier version, not the one that tripped the check', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const rel = { readRelays: ['wss://a', 'wss://b', 'wss://c'], publishRelays: ['wss://a', 'wss://b', 'wss://c'] }
+  const store = makeStore()
+  hold(w, feedsList(range(1, 81), 1000))
+  await visit(w, store, rel)
+  w.relays['wss://a'].hold(feedsList(range(1, 41), 1500)) // not a shrink of 81
+  w.relays['wss://b'].hold(feedsList([1, 2], 2000)); w.relays['wss://c'].hold(feedsList([1, 2], 2000))
+  const r = await S.syncFavorites(null, deps(w, store, rel))
+  assert.equal(r.status, 'shrunk')
+  assert.deepEqual([r.shrunk.from, r.shrunk.fromAt, iTags(r.shrunk.reference).length], [81, 1000, 81])
+})
+
+await check('[review 4] a Keep answers the finding it was given for: an uncheckable Keep never waves a shrink through', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  hold(w, feedsList(range(1, 81), 1000))
+  await visit(w, store)
+  const wiped = feedsList([1, 2], 2000)
+  hold(w, wiped)
+  const r = await S.syncFavorites(addFeed(fid(90)), deps(w, store, { keep: { id: wiped.id, kind: 'uncheckable' } }))
+  assert.equal(r.status, 'shrunk')
+})
+
+await check('[review 4] a fresh browser sees a drop two versions back among the public versions', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const rel = { readRelays: ['wss://a', 'wss://b', 'wss://c'], publishRelays: ['wss://a', 'wss://b', 'wss://c'] }
+  w.relays['wss://a'].hold(feedsList(range(1, 81), 1000))
+  w.relays['wss://b'].hold(feedsList([1, 2], 2000))
+  w.relays['wss://c'].hold(feedsList([1, 2, 3], 2100))
+  const store = makeStore()
+  const r = await S.syncFavorites(addFeed(fid(4)), deps(w, store, rel))
+  assert.equal(r.status, 'shrunk')
+  assert.equal(r.shrunk.from, 81)
+  assert.equal(copyOf(store), null)
+})
+
+await check('[review 4] the copy never moves down except by the member\'s own removals', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const ev = feedsList(range(1, 4), 1000)
+  hold(w, ev)
+  S.saveCopy(store, pk, ev, 100) // a count set high by hand: the publish is a drop from it
+  const r = await S.syncFavorites(addFeed(fid(5)), deps(w, store))
+  assert.equal(r.status, 'published')
+  assert.equal(copyOf(store).event.id, ev.id, 'not moved down to 5')
 })
 
 await check('[review 3] a cycle the page stopped waiting on publishes nothing', async () => {
@@ -646,6 +698,14 @@ await check('[review 3] a cycle the page stopped waiting on publishes nothing', 
   const r2 = await S.syncFavorites(addFeed(), deps(twoRelays(), makeStore(), { isLive: () => false, sign: async (t) => { signs++; return sign(t) } }))
   assert.equal(r2.status, 'superseded')
   assert.equal(signs, 0, 'checked before the signer is asked')
+  let encrypts = 0
+  const r3 = await S.syncFavorites(addFeed(), deps(twoRelays(), makeStore(), { mode: 'private', userChose: true, isLive: () => false, encrypt: async (t) => { encrypts++; return encrypt(t) } }))
+  assert.equal(r3.status, 'superseded')
+  assert.equal(encrypts, 0, 'nor asked to encrypt (review, round 4)')
+  let committed = 0
+  const r4 = await S.syncFavorites(addFeed(), deps(twoRelays(), makeStore(), { onCommit: () => { committed++ } }))
+  assert.equal(r4.status, 'published')
+  assert.equal(committed, 1, 'the page is told once the cycle has signed and is publishing')
 })
 
 await check('[review 3] the member\'s own batch of removals moves the copy, and the next heart is not a false card', async () => {
@@ -722,7 +782,7 @@ await check('[review] after Keep, the older fuller versions a relay still stores
   w.relays['wss://b'].hold(pruned)
   const shr = await S.syncFavorites(null, deps(w, store))
   assert.equal(shr.status, 'shrunk', 'asked once, on a browser that never saw the list')
-  const kept = await S.syncFavorites(null, deps(w, store, { keep: pruned.id }))
+  const kept = await S.syncFavorites(null, deps(w, store, { keep: { id: pruned.id, kind: 'shrunk' } }))
   assert.equal(kept.status, 'unchanged')
   assert.equal(copyOf(store).event.id, pruned.id)
   const again = await S.syncFavorites(addFeed(fid(99)), deps(w, store))

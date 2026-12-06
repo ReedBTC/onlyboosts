@@ -164,7 +164,7 @@ await check('round trip: what one device pushes, another device pulls and applie
 await check('the controller wires it: restore on login, push on the theme toggle and on a mode choice', () => {
   const ui = readFileSync(path.join(root, 'assets/js/favorites-ui.js'), 'utf8')
   assert.match(ui, /initAccountSettings\(\)/)
-  assert.equal((ui.match(/noteSettingsChange\(\)/g) || []).length, 2, 'the first-favorite choice (one helper since 2026-12-05, syncWithMode, behind the heart, the OPML import, a restore and a waiting press) and setMode both note a change')
+  assert.equal((ui.match(/noteSettingsChange\(\)/g) || []).length, 3, 'the first-favorite choice and the public-list-with-private-favorites choice (both in syncWithMode, behind the heart, the OPML import and a waiting press) and setMode each note a change')
   assert.match(ui, /async function syncWithMode\(change, base\) \{[\s\S]*?saveMode\(window\.localStorage, base\.pubkey, mode\)\s*noteSettingsChange\(\)/, 'the question is asked in one place')
   for (const caller of ['const r = await syncWithMode(change, base)', 'const r = await syncWithMode(changes, baseDeps(deps))']) assert.ok(ui.includes(caller), caller)
   assert.match(src, /window\.addEventListener\('lb:session-change', \(\) => \{ restoreSettings\(\) \}\)/)
