@@ -270,10 +270,14 @@ function applyCheck(updateLeg, i, res) {
 function QrPanel({ qr, sats, locked, onSettled, onSelfReport, reportLabel }) {
   const [copied, setCopied] = useState(false)
   const [round, setRound] = useState(0)
-  const [watching, setWatching] = useState(false)
+  const watchable = !!qr.paymentHash && /^https:\/\//i.test(qr.verifyUrl || '')
+  // ⚠️ WATCHING FROM THE FIRST PAINT (the Coordinator's review, 2026-12-06).
+  // Started false and set by the effect, a watchable panel painted "No
+  // payment seen yet" and "I paid this invoice" for a frame before its watch
+  // began, and the panel mounts after an async fetch, so that frame shows.
+  const [watching, setWatching] = useState(watchable && !locked)
   const settledRef = useRef(onSettled)
   settledRef.current = onSettled
-  const watchable = !!qr.paymentHash && /^https:\/\//i.test(qr.verifyUrl || '')
   useEffect(() => {
     // ⚠️ NOT ONCE THE NOTE IS GOING OUT. Its figure is fixed from that
     // moment, so a split settling afterwards would flip the row and the
@@ -1337,9 +1341,11 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     try {
       // The receipt for the typed amount, signed now (a second prompt, before
       // the note's) and held unpublished until the pre-signed note is about to
-      // go out — which is only when every leg paid exactly this figure, so the
-      // receipt is never on the relays for sats that did not settle. Declined
-      // or failed, the note is still signed, quoting nothing.
+      // go out — which is only when every leg paid exactly this figure, or
+      // the booster said they paid one by QR ("I paid this invoice", Reed's
+      // call 2026-12-06: those sats are on the receipt by their word, not by
+      // a settlement this page saw). Declined or failed, the note is still
+      // signed, quoting nothing.
       const minted = donation ? null : await mintSummaryReceipt({
         paidSats: sats, refs: receiptRefs(), as: 'self', publish: false,
       })
@@ -1680,7 +1686,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   // The QR panel's "I paid this invoice" says so too when it is the press
   // that completes the boost: the one split not yet counted, so the
   // auto-publish follows it (see handleSelfReport).
-  const selfReportPosts = phase === 'done' && noteRoute !== 'none' && shareState === 'idle'
+  const selfReportPosts = phase === 'done' && noteRoute !== 'none' && shareState === 'idle' && !autoSharedRef.current
     && watchSettled && !stillChecking && landedCount + 1 === activeCount
   const selfReportLabel = selfReportPosts ? `I paid this invoice, post my ${donation ? 'donation' : 'boost'}` : 'I paid this invoice'
 
@@ -1715,7 +1721,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   // ones that failed.
   let summaryLine
   if (landedCount === 0) summaryLine = onlyUnpayable ? `Nothing was sent. ${tail}` : `Nothing confirmed yet. ${tail}`
-  else if (stillChecking) summaryLine = `${paidCount} of ${activeCount} splits confirmed. ${tail}`
+  else if (stillChecking) summaryLine = `${paidCount - legs.filter((l) => l?.status === STATUS.PAID && l.selfReported).length} of ${activeCount} splits confirmed. ${tail}`
   else summaryLine = `${landedCount} of ${activeCount} splits sent. ${tail}`
 
   return (
@@ -2036,7 +2042,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       qrBusy={!!qrBusy[realIndex]}
                       retried={!!retried[realIndex]}
                       counted={unconfirmedCounted}
-                      onQrSettled={() => updateLeg(realIndex, { status: STATUS.PAID, viaQr: true, error: null, paymentHash: leg?.qr?.paymentHash || null, verifyUrl: leg?.qr?.verifyUrl || null })}
+                      onQrSettled={() => updateLeg(realIndex, { status: STATUS.PAID, viaQr: true, selfReported: false, error: null, paymentHash: leg?.qr?.paymentHash || null, verifyUrl: leg?.qr?.verifyUrl || null })}
                       onSelfReport={phase === 'done' ? () => handleSelfReport(realIndex) : null}
                       reportLabel={selfReportLabel} />
                   })}

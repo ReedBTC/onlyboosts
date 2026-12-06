@@ -589,6 +589,16 @@ never answered for (`walletPaidSats`); and a boost that holds one is "Boost
 sent!", never "Boost delivered!", the word for a boost every split of which was
 seen to land.
 
+What the press puts on the record, stated plainly (the Coordinator's review,
+2026-12-06): a self-reported split is in the note's figure, the `amount` tag
+the collector indexes, and the summary receipt, which on the bot route the
+site signs; so the charts count those sats on the booster's word. It also
+counts toward the 90% full-credit line: 80% confirmed, 10% self-reported and
+10% failed is a note for the full amount with no splits line. Both follow from
+Reed's call and are the intended cost of it. The watch starts from the panel's
+first paint, so the button never flashes on a watchable split, and a split
+the verify URL then sees clears `selfReported`.
+
 **What it cannot reach:**
 
 - **A split that pays a node directly.** A keysend has no invoice, so there is
