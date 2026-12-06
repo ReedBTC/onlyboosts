@@ -36,7 +36,17 @@ import { pickedGif } from '../lib/gif.js'
  * grid cannot disagree: `want` is what was asked for, `onShow` what the grid
  * is showing.
  */
-export const GIF_STARTERS = ['thank you', 'applause', 'fire', 'lol', 'mind blown', 'love', 'yes', 'gm']
+// Reed's six (2026-12-06), four of them Local Bitcoiners' (gang gang, boost,
+// bullish, lfg). LB's first, "great show", went: none of its results said
+// great show (crazy, great job, a shit show, a sarcastic "well, that's just
+// great"), so "slow clap" took its place. "rock on" is for a song: of 104
+// distinct GIFs people sent with a boost (2026-08-28 to 2026-12-06, bots
+// repeating a GIF left out) about 25 are dancing, drumming, guitar, banjo or
+// headbanging, the largest kind by far, most of them to music shows. Reed
+// picked it over "dance" after looking at both. Six chips are wider than a
+// phone, so the row scrolls, as the eight before them did. The chips' tighter
+// padding and gap are LB's. The first runs on opening.
+export const GIF_STARTERS = ['slow clap', 'gang gang', 'boost', 'bullish', 'lfg', 'rock on']
 const SKELETON_RATIOS = [1.3, 1, 1.78, 0.8, 1.5, 1, 1.2, 1.6]
 const TYPING_PAUSE_MS = 300
 
@@ -241,10 +251,10 @@ export default function GifPicker({ onPick, onClose }) {
           <button type="button" onClick={() => onClose?.()}
             className="shrink-0 px-2 py-2 text-sm text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)] transition-colors">Cancel</button>
         </div>
-        <div className="flex gap-1.5 overflow-x-auto py-0.5" role="group" aria-label="Try">
+        <div className="flex gap-1 overflow-x-auto py-0.5" role="group" aria-label="Try">
           {GIF_STARTERS.map((word) => (
             <button key={word} type="button" onClick={() => onChip(word)} aria-pressed={word === pressed}
-              className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border text-xs transition-colors ${word === pressed
+              className={`shrink-0 whitespace-nowrap px-2 py-1 rounded-full border text-xs transition-colors ${word === pressed
                 ? 'border-[var(--brand,#00aff0)] bg-[var(--modal-inset,#e6f1f9)] text-[var(--ink,#0f2733)]'
                 : 'border-[var(--modal-line,#b9d4e6)] text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)]'}`}>{word}</button>
           ))}

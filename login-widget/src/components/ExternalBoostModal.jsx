@@ -249,21 +249,35 @@ function applyCheck(updateLeg, i, res) {
  * second invoice for it is the double payment of 2026-08-19 with a QR code
  * on it.
  *
- * ⚠️ THE PAYMENT IS SEEN THROUGH THE RECIPIENT'S VERIFY URL AND NOTHING ELSE.
+ * The payment is SEEN through the recipient's verify URL and nothing else.
  * The connected wallet did not pay this invoice, so asking it (`lookup: null`
- * below) could only ever answer "not found". A provider that publishes no
- * verify URL (Primal) gives this page no way to see the sats arrive; the
- * donor is told so before they pay, and the split stays unpaid in the note.
- * There is deliberately no "I paid it" button: the note's figure is evidence,
- * not testimony.
+ * below) could only ever answer "not found".
+ *
+ * ⚠️ WHERE IT CANNOT BE SEEN, THE BOOSTER'S WORD COUNTS (Reed's call,
+ * 2026-12-06, after paying a Primal split by QR and getting no tick: "an
+ * honor system here for self-reporting once you've paid it is probably
+ * fine"). This reverses the 2026-11-11 rule that there was no "I paid it"
+ * button. A provider that publishes no verify URL (Primal) offers the button
+ * beside the invoice; one that does offers it once its watch has ended
+ * without seeing the payment, never while the watch can still turn the row
+ * green on its own. The press (`onSelfReport`) makes the split PAID with
+ * `viaQr` and `selfReported`: it counts in the note's figure like a split
+ * the verify URL saw, it is still not evidence that the connected wallet was
+ * alive for the splits it never answered for (`walletPaidSats`), and a boost
+ * that holds one is "sent", never "delivered", the word for a boost every
+ * split of which was seen to land.
  */
-function QrPanel({ qr, sats, locked, onSettled }) {
+function QrPanel({ qr, sats, locked, onSettled, onSelfReport, reportLabel }) {
   const [copied, setCopied] = useState(false)
   const [round, setRound] = useState(0)
-  const [watching, setWatching] = useState(false)
+  const watchable = !!qr.paymentHash && /^https:\/\//i.test(qr.verifyUrl || '')
+  // ⚠️ WATCHING FROM THE FIRST PAINT (the Coordinator's review, 2026-12-06).
+  // Started false and set by the effect, a watchable panel painted "No
+  // payment seen yet" and "I paid this invoice" for a frame before its watch
+  // began, and the panel mounts after an async fetch, so that frame shows.
+  const [watching, setWatching] = useState(watchable && !locked)
   const settledRef = useRef(onSettled)
   settledRef.current = onSettled
-  const watchable = !!qr.paymentHash && /^https:\/\//i.test(qr.verifyUrl || '')
   useEffect(() => {
     // ⚠️ NOT ONCE THE NOTE IS GOING OUT. Its figure is fixed from that
     // moment, so a split settling afterwards would flip the row and the
@@ -316,9 +330,9 @@ function QrPanel({ qr, sats, locked, onSettled }) {
         <a href={`lightning:${qr.invoice}`} className={btn}>Open in a wallet</a>
       </div>
       {!watchable ? (
-        <p className="text-[10px] text-[var(--warn,#b45309)] leading-snug">
-          This recipient’s provider doesn’t let us see the payment arrive, so the split will
-          still count as unpaid here even after you pay it.
+        <p className="text-[10px] text-[var(--muted,#5a7488)] leading-snug">
+          This recipient’s provider doesn’t tell us when it’s paid. Once your other wallet
+          shows it paid, press I paid this invoice.
         </p>
       ) : watching ? (
         <p className="text-[10px] text-[var(--muted,#5a7488)] leading-snug">
@@ -326,19 +340,27 @@ function QrPanel({ qr, sats, locked, onSettled }) {
         </p>
       ) : (
         <div className="flex items-center gap-2">
-          <p className="flex-1 text-[10px] text-[var(--muted,#5a7488)] leading-snug">No payment seen yet.</p>
+          <p className="flex-1 text-[10px] text-[var(--muted,#5a7488)] leading-snug">
+            No payment seen yet. If your other wallet shows it paid, press I paid this invoice.
+          </p>
           <button type="button" onClick={() => setRound((n) => n + 1)}
             className="shrink-0 text-[11px] px-2 py-0.5 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-field,#ffffff)] text-[var(--ink,#0f2733)] hover:border-[var(--brand,#00aff0)] transition-colors">
             Check for payment
           </button>
         </div>
       )}
+      {/* Never while the watch runs: it turns the row green by itself. */}
+      {!!onSelfReport && (!watchable || !watching) && (
+        <button type="button" onClick={onSelfReport} className={`${btn} w-full font-medium`}>
+          {reportLabel || 'I paid this invoice'}
+        </button>
+      )}
     </div>
   )
 }
 
 // One per-recipient row in the progress list.
-function LegRow({ recipient, leg, onRepay, onCheck, checking, locked, onQr, qrBusy, retried, onQrSettled, counted }) {
+function LegRow({ recipient, leg, onRepay, onCheck, checking, locked, onQr, qrBusy, retried, onQrSettled, onSelfReport, reportLabel, counted }) {
   const status = leg?.status || STATUS.PENDING
   const sats = leg?.sats
   const repayable = !!onRepay && canRepayLeg(recipient, leg)
@@ -445,6 +467,11 @@ function LegRow({ recipient, leg, onRepay, onCheck, checking, locked, onQr, qrBu
           Sent. Your wallet has not confirmed this one yet; it still counts toward your boost.
         </p>
       )}
+      {status === STATUS.PAID && !!leg?.selfReported && (
+        <p className="mt-1 ml-6 text-[11px] leading-snug text-[var(--muted,#5a7488)]">
+          You marked this paid from another wallet.
+        </p>
+      )}
       {canQr && (
         <button type="button" onClick={qrBusy ? undefined : onQr} disabled={!!qrBusy}
           className="mt-1.5 ml-6 text-[11px] px-2 py-0.5 rounded-lg border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] hover:border-[var(--brand,#00aff0)] hover:text-[var(--brand-dd,#0a6fa8)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
@@ -471,7 +498,7 @@ function LegRow({ recipient, leg, onRepay, onCheck, checking, locked, onQr, qrBu
         </p>
       )}
       {leg?.qr && status === STATUS.FAILED && (
-        <QrPanel qr={leg.qr} sats={sats} locked={locked} onSettled={onQrSettled} />
+        <QrPanel qr={leg.qr} sats={sats} locked={locked} onSettled={onQrSettled} onSelfReport={onSelfReport} reportLabel={reportLabel} />
       )}
     </li>
   )
@@ -1314,9 +1341,11 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     try {
       // The receipt for the typed amount, signed now (a second prompt, before
       // the note's) and held unpublished until the pre-signed note is about to
-      // go out — which is only when every leg paid exactly this figure, so the
-      // receipt is never on the relays for sats that did not settle. Declined
-      // or failed, the note is still signed, quoting nothing.
+      // go out — which is only when every leg paid exactly this figure, or
+      // the booster said they paid one by QR ("I paid this invoice", Reed's
+      // call 2026-12-06: those sats are on the receipt by their word, not by
+      // a settlement this page saw). Declined or failed, the note is still
+      // signed, quoting nothing.
       const minted = donation ? null : await mintSummaryReceipt({
         paidSats: sats, refs: receiptRefs(), as: 'self', publish: false,
       })
@@ -1570,6 +1599,26 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     }
   }
 
+  /**
+   * "I paid this invoice": the booster's word for a split paid by QR that the
+   * page could not see (QrPanel). Pays nothing. It moves exactly what a
+   * settled verify URL would (`onQrSettled`), plus `selfReported`, so the
+   * row, the totals and the note all follow, and a boost it completes posts
+   * its note through the ordinary auto-publish.
+   *
+   * ⚠️ READ OFF `legsRef` AND HELD TO THE PANEL'S OWN CONDITIONS: a FAILED
+   * leg with an invoice on screen, and a note not yet going out. Once the
+   * note is signing its figure is fixed, and the panel has withdrawn the
+   * invoice; a press then would change a row beside a note that says
+   * otherwise.
+   */
+  function handleSelfReport(index) {
+    const leg = legsRef.current[index]
+    if (!leg || leg.status !== STATUS.FAILED || !leg.qr) return
+    if (shareState === 'shared' || shareState === 'signing') return
+    updateLeg(index, { status: STATUS.PAID, viaQr: true, selfReported: true, error: null, paymentHash: leg.qr.paymentHash || null, verifyUrl: leg.qr.verifyUrl || null })
+  }
+
   /** Look at an unconfirmed leg again. Pays nothing and can never pay anything;
    *  it asks the wallet about the ORIGINAL payment hash and re-polls the
    *  invoice's verify URL, so the worst outcome is learning nothing new. */
@@ -1611,7 +1660,10 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   // The picker belongs to the form and to nothing after it: once a payment
   // starts the message is spent, and the card must never sit inert under it.
   const pickingGif = gifOpen && hasValue && phase === 'form'
+  // "Delivered" is said only where every split was seen to land; a split the
+  // booster marked paid (`selfReported`) makes the boost "sent".
   const allPaid = phase === 'done' && activeCount > 0 && paidCount === activeCount
+    && !legs.some((l) => l?.status === STATUS.PAID && l.selfReported)
   // Nothing failed, and what is not confirmed counts: a success, said as one
   // (see the calm row in LegRow). "Sent" rather than "delivered", because
   // delivered is the word for a boost every split of which was seen to land.
@@ -1631,6 +1683,12 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   const attestPosts = paidCount + unconfirmedCount === activeCount
   const attestClaim = unconfirmedCount === 1 ? 'It went through in my wallet' : `All ${unconfirmedCount} went through in my wallet`
   const attestLabel = attestPosts ? `${attestClaim}, post my ${donation ? 'donation' : 'boost'}` : attestClaim
+  // The QR panel's "I paid this invoice" says so too when it is the press
+  // that completes the boost: the one split not yet counted, so the
+  // auto-publish follows it (see handleSelfReport).
+  const selfReportPosts = phase === 'done' && noteRoute !== 'none' && shareState === 'idle' && !autoSharedRef.current
+    && watchSettled && !stillChecking && landedCount + 1 === activeCount
+  const selfReportLabel = selfReportPosts ? `I paid this invoice, post my ${donation ? 'donation' : 'boost'}` : 'I paid this invoice'
 
   // ⚠️ THE SUMMARY MUST NOT TELL THE DONOR TO RE-SEND A LEG WE CANNOT PROVE
   // UNPAID. It used to say "Retry any that didn't", which on an unconfirmed
@@ -1663,7 +1721,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   // ones that failed.
   let summaryLine
   if (landedCount === 0) summaryLine = onlyUnpayable ? `Nothing was sent. ${tail}` : `Nothing confirmed yet. ${tail}`
-  else if (stillChecking) summaryLine = `${paidCount} of ${activeCount} splits confirmed. ${tail}`
+  else if (stillChecking) summaryLine = `${paidCount - legs.filter((l) => l?.status === STATUS.PAID && l.selfReported).length} of ${activeCount} splits confirmed. ${tail}`
   else summaryLine = `${landedCount} of ${activeCount} splits sent. ${tail}`
 
   return (
@@ -1984,7 +2042,9 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       qrBusy={!!qrBusy[realIndex]}
                       retried={!!retried[realIndex]}
                       counted={unconfirmedCounted}
-                      onQrSettled={() => updateLeg(realIndex, { status: STATUS.PAID, viaQr: true, error: null, paymentHash: leg?.qr?.paymentHash || null, verifyUrl: leg?.qr?.verifyUrl || null })} />
+                      onQrSettled={() => updateLeg(realIndex, { status: STATUS.PAID, viaQr: true, selfReported: false, error: null, paymentHash: leg?.qr?.paymentHash || null, verifyUrl: leg?.qr?.verifyUrl || null })}
+                      onSelfReport={phase === 'done' ? () => handleSelfReport(realIndex) : null}
+                      reportLabel={selfReportLabel} />
                   })}
                 </ul>
                 {/* The share control. Withheld until something actually paid,
