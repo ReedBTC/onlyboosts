@@ -1838,6 +1838,95 @@ notes from one publisher key with the same words and the same GIF inside
 `TWIN_WINDOW` are twins, as two with the same words always were; a GIF with
 no words now counts as a comment where the bare template did not.
 
+### A Voice Message In The Boost
+
+**Local Bitcoiners shipped voice boosts on 2026-12-06 (their voice-boosts
+merge, lb-v120), and this is their feature ported at Reed's ask the same
+day.** The booster records up to three minutes, or attaches an audio file;
+the clip is encoded in the browser to a 64 kbps mono MP3, uploaded to
+blossom.primal.net when Boost is pressed, and its link rides as the last line
+of the boost message. Their `CLAUDE.md` ("Voice boosts") is the original
+design record; what follows is what differs here and what must not be lost.
+
+**⚠️ Only a show whose podcaster asked for it.** Reed's rule, 2026-12-06: not
+every podcaster will want voice messages arriving in their boosts, so the
+recorder appears only on a show listed in `VOICE_SHOWS`
+(`login-widget/src/lib/voiceMessage.js`), and a show is added there only at
+its podcaster's request. The first and so far only entry is The OnlyBoosts
+Social Hour, Reed's own show, as an unannounced test of whether anyone notices
+or uses it. `voiceAllowed` also refuses a song boost, whose splits pay an
+artist who was not asked, and a donation.
+
+**Every boost card plays an audio link, whoever sent it.** That half is not
+gated: a voice boost sent from Local Bitcoiners, or any `.mp3`, `.m4a`, `.ogg`
+and similar link in a message, renders as a player on every surface.
+`assets/js/voice-clip.js` (two-sided) renders the box at the edge and in the
+feeds through `nostr-text.js#renderMessage`, and `boosts-thread.js` renders
+the same box on the Boosts page. `assets/js/voice-player.js` (LB's player:
+play, a waveform that is the seek bar, the time, Save) is loaded on every page
+by `nav.js` and swaps each `[data-voice-src]` box for the working player,
+including boxes that arrive later, through a MutationObserver; no renderer
+calls it. Without JavaScript the box's play and save buttons are links to the
+file.
+
+**⚠️ The clip's line counts toward the 300 bytes, and nothing is cut to make
+room.** This is the one real difference from Local Bitcoiners, whose show
+note takes 1,500 characters and cuts the words. The link is 95 bytes, 96 with
+the line break, and it is reserved from the moment a clip is attached:
+`VOICE_PLACEHOLDER` stands in for it at its exact length, so the counter, the
+field's own limit and a GIF or mention pick all measure the message that will
+be sent. A clip attached to words already near the limit turns the counter
+red with a line saying by how much; the Boost press refuses the message until
+it is shortened. The words, the GIF and the clip leave in that order.
+
+**⚠️ The upload happens in `startPay`, before the pre-signed note and before
+any payment.** A failed upload stops the press with nothing paid and the form
+as it was. A clip from a boost that is never sent never leaves the browser,
+which matters because nothing on Primal's server can be deleted. Boosting as
+yourself signs the upload (kind 24242) with your key; Anon and signed-out
+boosts sign it with a throwaway key, never the site's. The answered link must
+be `https://blossom.primal.net/<sha256 of the bytes sent>.mp3`
+(`voiceClipHash`) or it never reaches a payment. The form is `inert` while
+the upload runs, so the message cannot change between the press and the
+payment. `startPay` hands the composed message to the pre-signed note and to
+the payment explicitly, because its render's `expandedMessage` does not hold
+the link yet; once `voiceSent` is set, `expandedMessage` carries it, so the
+note, a Retry and a QR invoice send the same text the first pass did.
+
+**In the note the link is its own line, after the GIF's, outside the
+quotation marks.** `buildExternalNoteTemplate` takes the clip off with
+`splitVoice` before it takes the GIF off with `splitGif`. No `imeta` is
+written for the clip: an `.mp3` link is enough for every client that plays
+one (Primal, Amethyst and Wisp, on Reed's test of the LB version), and the
+oracle admits `imeta` for a GIF alone, so the oracle did not change.
+`stripOwnTemplate` skips every trailing link line when it looks for the
+closing quotation mark, so the site reads its own note back to the words, the
+GIF and the clip.
+
+**The LNURL comment keeps the clip whole.** `sliceKeepingVoice` cuts the words
+rather than the clip's link when a recipient's `commentAllowed` is short, and
+falls back to `sliceWholeUrls` only when the clip itself cannot fit. The
+Social Hour's value block is one Lightning address split, so this is the path
+its boosts take; the BoostBox record behind the descriptor carries the whole
+message regardless.
+
+**Three static files under `/assets/widgets/`, outside the bundle**, copied
+from Local Bitcoiners unchanged: `voice-capture-worklet.js` (the audio
+thread), `voice-encoder-worker.js` (encodes while the person talks) and
+`lamejs.js` (vendored @breezystack/lamejs 1.2.7, LGPL). The service worker
+serves them stale-while-revalidate, so `voiceRecorder.js` loads them with
+`?v=1`; bump it whenever their messages change. iOS starts audio only inside
+the tap, so `startVoiceRecording` must stay the first call in the click
+handler.
+
+**Every page's CSP has `blob:` in `media-src`**, the eight HTML shells and the
+five edge-rendered pages' own heads, because the recorder's review player
+plays an object URL. `scripts/test-voice-message.mjs` scans all thirteen.
+
+**What is not built.** A self-hosted Blossom server (LB tabled it for this
+port; Primal's is used, as there). A podcaster-facing way to ask for the
+feature; a show is added to `VOICE_SHOWS` by hand. A transcript of the clip.
+
 ### The Feed URL Resolves Before The Guid
 
 *2026-09-06, found on Stacker News Live.* Podcast Index keeps one feed per

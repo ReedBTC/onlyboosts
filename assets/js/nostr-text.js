@@ -15,7 +15,8 @@
  *      form; esbuild strips the query and reads the file. An ABSOLUTE
  *      `/assets/js/…` import would resolve in the browser and fail to bundle, so
  *      it is the one form a two-sided module may not use. scripts/stamp-assets.js
- *      knows about both shapes. (This file happens to need no imports at all.)
+ *      knows about both shapes. Its one import is voice-clip.js, the voice
+ *      message's box, which is two-sided on the same terms.
  *
  * WHERE IT CAME FROM. Every function below was `functions/_shared/detail-page.js`'s
  * and moved here unchanged when the episode card became one definition — the card
@@ -52,6 +53,9 @@
  * THE PICTURE: see `stripBoilerplate` and `isImageUrl` below. Every renderer
  * calls `tidyBoostMessage`, which is both strips in order.
  */
+
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v378";
+export { isAudioUrl };
 
 export function htmlEscape(s) {
   return String(s == null ? "" : s)
@@ -238,6 +242,9 @@ function linkOut(url, media = false) {
     return `<a class="msg-media" href="${htmlEscape(raw)}" target="_blank" rel="noopener noreferrer">` +
       `<img src="${htmlEscape(raw)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></a>` + htmlEscape(tail);
   }
+  // A voice message (or any audio link): the player's box, which
+  // voice-player.js makes playable in the browser. See voice-clip.js.
+  if (media && isAudioUrl(raw)) return voiceClipHtml(raw) + htmlEscape(tail);
   return `<a href="${htmlEscape(raw)}" title="${htmlEscape(raw)}" target="_blank" rel="noopener noreferrer">${htmlEscape(linkLabel(raw))}</a>` + htmlEscape(tail);
 }
 
@@ -364,6 +371,12 @@ export function isImageUrl(url) {
   try { return IMAGE_PATH_RE.test(new URL(url).pathname); } catch { return false; }
 }
 
+/* A URL that renders as a block of its own rather than a link: a picture, or
+ * an audio file as the voice message's player (voice-clip.js, 2026-12-06). */
+export function isMediaUrl(url) {
+  return isImageUrl(url) || (isSafeUrl(url) && isAudioUrl(url));
+}
+
 /* ⚠️ APP BOILERPLATE IS STRIPPED FROM A MESSAGE BEFORE IT IS RENDERED, SINCE
  * 2026-11-07 (Reed's ask: "all that block of blue text"). Measured on the
  * 2,000 newest boosts: 668 messages carry a URL, and nearly every one is
@@ -458,13 +471,15 @@ export function tidyBoostMessage(text) {
  *   👤 From <name>                  (only on the bot route)
  *   💬 "<message>"                  (only with a message; may run several lines)
  *   <gif url>                       (only with a GIF)
+ *   <voice clip url>                (only with a voice message, 2026-12-06)
  *
  *   🎙️ <show> • <episode>
  *   🎵 <song> - <artist>            (only when a song split landed)
  *   <receipt reference>
  *
  * The figure, the app, the show, the episode and the song are on the card
- * already. What stays is the message, the GIF and the From line, which names
+ * already. What stays is the message, the GIF, the voice message and the
+ * From line, which names
  * the person a bot-signed boost came from and is shown nowhere else. The
  * banner and the receipt reference are left for the two strips after this
  * one. A text that is not this template, to the line, comes back as it was:
@@ -488,9 +503,10 @@ export function stripOwnTemplate(text) {
   if (m >= 0) {
     body[m] = body[m].slice('💬 "'.length);
     // The closing mark is on the message's last line, which is the body's last
-    // unless a GIF URL follows it on a line of its own.
+    // unless a GIF URL, a voice clip's URL or both follow it, each on a line
+    // of its own.
     let q = body.length - 1;
-    if (q > m && /^https?:\/\/\S+$/.test(body[q].trim())) q--;
+    while (q > m && /^https?:\/\/\S+$/.test(body[q].trim())) q--;
     if (body[q].endsWith('"')) body[q] = body[q].slice(0, -1);
   }
   const after = lines.slice(e + 1).filter((l) => !l.startsWith("🎵 "));
@@ -522,9 +538,10 @@ export function renderMessage(text, names) {
   let out = "", cursor = 0;
   for (const s of spans) {
     if (s.start < cursor) continue;
-    if (s.kind === "url" && isImageUrl(s.id.replace(/[.,;:!?)\]]+$/, ""))) {
-      // The picture is a block, so the line breaks around its URL would
-      // each add an empty line: one on either side is swallowed.
+    if (s.kind === "url" && isMediaUrl(s.id.replace(/[.,;:!?)\]]+$/, ""))) {
+      // The picture (or the voice message's player) is a block, so the line
+      // breaks around its URL would each add an empty line: one on either
+      // side is swallowed.
       const before = src.slice(cursor, s.start).replace(/\n$/, "");
       out += htmlEscape(before);
       out += linkOut(s.id, true);

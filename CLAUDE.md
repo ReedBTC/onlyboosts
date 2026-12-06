@@ -114,9 +114,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-two test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-three test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-two before a merge.
+all forty-three before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -288,6 +288,13 @@ The rules a change elsewhere would break:
 - **The boostagram message cap is 300 bytes of UTF-8 on the expanded message.**
   The note carries `nostr:npub1…` mentions, never the label; the bot route
   carries no `p` tag and the oracle refuses one (`docs/mentions.md`).
+- **⚠️ A VOICE MESSAGE IS OFFERED ONLY ON A SHOW IN `VOICE_SHOWS`** (its
+  podcaster asked; the Social Hour alone since 2026-12-06, Reed's rule), never
+  on a song boost or a donation. The clip's link is the message's last line,
+  counted in the 300 bytes from the moment it is attached, uploaded in
+  `startPay` before any payment; every audio link on every card plays
+  (`voice-player.js`). Every page's CSP keeps `blob:` in `media-src`
+  (`docs/money-paths.md`, A Voice Message In The Boost).
 - **A GIF is the last line of that one message**, from gifs.nostr.build by
   registered origin (a new hostname is refused until added there); the oracle
   validates its `imeta`, and `gifGrid.js` is vendored, never edited.
