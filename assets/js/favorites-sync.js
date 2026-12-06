@@ -41,11 +41,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v365'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v366'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v365'
+} from '/assets/js/favorites-merge.js?v=ob-v366'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -608,58 +608,89 @@ async function readList(pubkey, deps) {
   // `uncheckable`: no publish on top of it, and the copy stays where it was.
   let shrunk = null
   let uncheckable = null
-  let fullest = null
+  let download = null
   if (event && !fromCopy) {
     const floorT = copy ? copy.event.created_at : -Infinity
     const older = (r.seen ?? []).filter((ev) =>
       ev.id !== event.id && ev.id !== copy?.event.id && ev.created_at <= event.created_at && ev.created_at >= floorT)
+    // `firm` candidates may raise uncheckable; the extra public-only ones are
+    // free signals for a shrink and nothing else, so an old version from
+    // before the list had a private half is never "uncheckable" against one
+    // that has it (the review, round 5).
     const cands = []
-    // The newest older version, opened if it must be (one signer call at most).
     const prior = older[0] ?? null
-    if (prior) cands.push({ ev: prior, cnt: countOf(prior, await openPrivateHalf(prior.content, deps)) })
+    if (prior) cands.push({ ev: prior, firm: true, cnt: countOf(prior, await openPrivateHalf(prior.content, deps)) })
     // Every other older version with no private half costs nothing to count,
     // so a fresh browser sees a drop two versions back too (81, then the
     // wipe's 2, then 3: the review's h_fresh_two_step, round 4).
-    for (const ev of older.slice(1)) if (!ev.content) cands.push({ ev, cnt: countOf(ev, []) })
+    for (const ev of older.slice(1)) if (!ev.content) cands.push({ ev, firm: false, cnt: countOf(ev, []) })
+    let copyCand = null
     if (copy && copy.event.id !== event.id) {
       const cnt = copy.total != null
         ? { pub: countOf(copy.event, []).pub, total: copy.total }
         : countOf(copy.event, await openPrivateHalf(copy.event.content, deps))
-      cands.push({ ev: copy.event, cnt })
+      copyCand = { ev: copy.event, firm: true, cnt, copy: true }
+      cands.push(copyCand)
     }
     for (const c of cands) {
       const rel = relate(c, now)
-      if (rel.unknown) { uncheckable = uncheckable || { reference: c.ev, current: event, fromAt: c.ev.created_at, at: event.created_at }; continue }
+      if (rel.unknown) {
+        if (c.firm) uncheckable = uncheckable || { reference: c.ev, current: event, fromAt: c.ev.created_at, at: event.created_at }
+        continue
+      }
       if (rel.shrink && !shrunk) shrunk = { from: rel.from, to: rel.to, whole: rel.whole, fromAt: c.ev.created_at, at: event.created_at, reference: c.ev, current: event }
     }
-    // What the card offers to download is the FULLEST earlier version, not
-    // the one that tripped the check: a restore through BoostMeBitch
-    // replaces the list with the file, so the file should hold the most
-    // (the review, round 4: a stale relay's 41 between the copy's 81 and the
-    // wipe's 2 would otherwise have been the download).
-    const size = (c) => c.cnt.total ?? c.cnt.pub
-    for (const c of cands) if (!fullest || size(c) > size(fullest)) fullest = c
-    if (shrunk && fullest && size(fullest) > shrunk.from) {
-      shrunk = { ...shrunk, from: size(fullest), whole: fullest.cnt.total != null && now.cnt.total != null, fromAt: fullest.ev.created_at, reference: fullest.ev }
+    // WHAT THE CARD OFFERS TO DOWNLOAD. A restore through BoostMeBitch
+    // replaces the list with the file, so the file should be the fullest
+    // earlier version that can be SHOWN to be fullest: this browser's own
+    // copy when there is one, and a relay's version only when its whole size
+    // is known and beats the copy's. A version with an unopened private half
+    // has an unknown size, never its public count (the review, round 5: a
+    // stale 41-entry public version beat a copy of 5 public and 70 private
+    // on every page-load read). Rounds 4's case still holds: the copy's 81
+    // beats a stale 41.
+    download = copyCand
+    for (const c of cands) {
+      if (c === copyCand || c.cnt.total == null) continue
+      if (!download || (download.cnt.total != null && c.cnt.total > download.cnt.total)) download = c
     }
-    if (uncheckable && fullest) uncheckable = { ...uncheckable, reference: fullest.ev, fromAt: fullest.ev.created_at }
+    if (!download) download = cands.find((c) => c.cnt.total != null) ?? null
+    const known = (c) => (c?.cnt.total != null ? c.cnt.total : null)
+    if (shrunk && download) {
+      const n = known(download)
+      shrunk = { ...shrunk, reference: download.ev, fromAt: download.ev.created_at, ...(n != null && n > shrunk.from ? { from: n, whole: now.cnt.total != null } : {}) }
+    }
+    if (uncheckable && download) uncheckable = { ...uncheckable, reference: download.ev, fromAt: download.ev.created_at }
   }
-  // The member answered the card for THIS list: Keep. A keep names the event
-  // and the finding it answered (`deps.keep = { id, kind }`), so a Keep given
-  // on the uncheckable card never also waves through a shrink found once the
-  // signer can open the half (the review, round 4).
-  const keep = deps.keep && typeof deps.keep === 'object' ? deps.keep : null
-  if (keep && event && keep.id === event.id) {
-    if (keep.kind === 'shrunk') shrunk = null
-    if (keep.kind === 'uncheckable') uncheckable = null
+  // The member answered the card: Keep. A keep names the finding it answered
+  // (`deps.keep`: one keep or a list of them, `{ kind, id, content? }`).
+  //   shrunk       that list, by event id: the shorter list is accepted and
+  //                becomes the copy
+  //   uncheckable  the private half the member could not check, by its bytes
+  //                (`content`) or the event id: presses go through on it, but
+  //                the COPY STAYS WHERE IT WAS, so a signer that can open the
+  //                half later still finds a shrink (the review, round 5: the
+  //                copy used to move to the kept wipe, and a later press with
+  //                a working signer published over it with no card). Kept by
+  //                its bytes, a publish that carries the same half is the
+  //                same answer and does not ask again.
+  // A list that is both shrunk and uncheckable reports both; Keep on the
+  // shrink card answers only the shrink (round 5: the uncheckable change was
+  // hidden behind it and Keep N saved it).
+  const keeps = [].concat(deps.keep ?? []).filter((k) => k && typeof k === 'object')
+  let holdCopy = false
+  if (event && keeps.some((k) => k.kind === 'shrunk' && k.id === event.id)) shrunk = null
+  if (event && uncheckable && keeps.some((k) => k.kind === 'uncheckable' && (k.id === event.id || (k.content && k.content === event.content)))) {
+    uncheckable = null
+    holdCopy = true
   }
-  if (shrunk) uncheckable = null
+  if (shrunk && uncheckable) shrunk = { ...shrunk, alsoUncheckable: true }
   const live = !deps.isLive || deps.isLive()
-  if (live && store && event && !fromCopy && event.id !== copy?.event.id && !shrunk && !uncheckable && notFuture(event)) {
+  if (live && store && event && !fromCopy && event.id !== copy?.event.id && !shrunk && !uncheckable && !holdCopy && notFuture(event)) {
     saveCopy(store, pubkey, event, now.cnt.total)
   }
 
-  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, signerTimedOut, total: now.cnt.total }
+  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, holdCopy, signerTimedOut, total: now.cnt.total }
 }
 
 /**
@@ -733,6 +764,11 @@ export async function syncFavorites(change, deps) {
   // before the signer is asked for anything and before every store write, so
   // a cycle the page gave up on never writes over a newer one's state.
   const live = () => !deps.isLive || deps.isLive()
+  // An answer given about one list is not applied to another: the
+  // Public/Private question names the list it asked about (the review,
+  // round 5: a list another device made private with 50 entries while the
+  // question was up would otherwise have gone public whole).
+  if (deps.expectEvent && L.event?.id !== deps.expectEvent) return { status: 'list-changed' }
 
   // Guard 2: nothing is published on top of a list that just lost most of
   // itself until the member has kept it (`deps.keep`, the kept list's event
@@ -818,10 +854,13 @@ export async function syncFavorites(change, deps) {
     if (missed || switchMissed) {
       // Too large: the private half as it stands, or, for a switch to
       // private, the whole list that would have to move into it.
+      const added = changes.filter((c) => c.op === 'add').map((c) => (c.kind === 'item' ? ['i', c.feedId, c.itemId] : ['i', c.id]))
       const moving = switchMissed && mode === 'private' && Array.isArray(readPrivate)
         ? [...read.tags.filter((t) => t[0] === 'i'), ...readPrivate] : readPrivate
+      // Too large, counting what this press adds (a batch from an import
+      // can push a half under the line past it: the review, round 5).
       const full = Array.isArray(moving) && moving.length &&
-        plaintextBytes(encodePlaintext(moving)) > PRIVATE_PLAINTEXT_MAX - 2_000
+        plaintextBytes(encodePlaintext([...moving, ...added])) > PRIVATE_PLAINTEXT_MAX - 500
       if (full) return { status: 'too-large', missed }
       return readPrivate === null && read.content
         ? (L.signerTimedOut ? { status: 'signer-timeout' } : { status: 'private-unread' })
@@ -857,7 +896,7 @@ export async function syncFavorites(change, deps) {
   const disclosed = [...keepPrivate].filter((k) => publicAfter.has(k) && !publicNow.has(k))
   if (disclosed.length && !(userChose && mode === 'public')) {
     return stated === 'public' && hasPrivate
-      ? { status: 'mixed-list', privateCount: keysOf(readPrivate ?? []).length }
+      ? { status: 'mixed-list', privateCount: keysOf(readPrivate ?? []).length, eventId: L.event?.id ?? null }
       : { status: 'would-disclose', disclosed: disclosed.length }
   }
 
@@ -919,7 +958,7 @@ export async function syncFavorites(change, deps) {
   const total = carriedOpaque ? null : countOf(signed, publishPrivateTags(result.publish, read.content, readPrivate)).total
   const removedHere = changes.filter((c) => c.op === 'remove').length
   const down = L.copy?.total != null && total != null && isShrink(L.copy.total, total + removedHere)
-  if (!down) saveCopy(store, pubkey, signed, total)
+  if (!down && !L.holdCopy) saveCopy(store, pubkey, signed, total)
   return { status: 'published', event: signed, relays: sent.relays, mode: mode ?? listMode }
 }
 

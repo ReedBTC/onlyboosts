@@ -41,15 +41,15 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v365'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v365'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v365'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v365'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v365'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v365'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v365'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v366'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v366'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v366'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v366'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v366'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v366'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v366'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v365'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v366'
 
 const state = {
   pubkey: null,
@@ -216,7 +216,7 @@ async function load({ withWidget = false } = {}) {
   const deps = withWidget && window.LBLogin ? await widgetDeps(window.LBLogin) : { pubkey }
   if (deps.pubkey && deps.pubkey !== pubkey) return // the widget knows a different account; the session change will re-run
   try {
-    const r = await fetchFavorites(pubkey, { ...deps, pubkey, store: window.localStorage, keep: kept.get(pubkey) })
+    const r = await fetchFavorites(pubkey, { ...deps, pubkey, store: window.localStorage, keep: keepsFor(pubkey) })
     if (state.pubkey !== pubkey) return
     state.trusted = r.trusted
     if (r.trusted && r.shrunk) offerCard(pubkey, 'shrunk', r.shrunk)
@@ -389,6 +389,7 @@ const MESSAGES = {
   'private-unread': 'Your private favorites can’t be opened here, so nothing was added. Removing one still works.',
   'signer-timeout': 'Your signer didn’t answer in time, so nothing was changed. Try again.',
   superseded: 'That took too long, so nothing was saved. Try again.',
+  'list-changed': 'Your list changed while you were choosing, so nothing was saved. Try again.',
 }
 
 /* ⚠️ A CLICK CAN LAND BEFORE THE SIGNER IS BACK. The widget boots on a STUB
@@ -452,7 +453,7 @@ function serial(fn) {
 /* The sync's deps as every caller here builds them: the signer's, the
  * browser's storage, and a "Keep" made on this page. */
 function baseDeps(deps) {
-  return { ...deps, store: window.localStorage, keep: kept.get(deps.pubkey) }
+  return { ...deps, store: window.localStorage, keep: keepsFor(deps.pubkey) }
 }
 
 /* One cycle, with the Public/Private question when the list cannot answer
@@ -463,12 +464,18 @@ async function syncWithMode(change, base) {
   const r = await cycle()
   if (r.status === 'mixed-list') {
     // The list says public and holds private entries; the press is the
-    // member's to settle, and the answer is their choice for the whole list.
+    // member's to settle, and the answer is their choice for the whole list,
+    // for THAT list (`expectEvent`), stored and synced only once it has
+    // landed (the review, round 5: stored first, a failed cycle left every
+    // device set to private over a list still public).
     const mode = await askMixed(r.privateCount)
     if (!mode) return null
-    saveMode(window.localStorage, base.pubkey, mode)
-    noteSettingsChange()
-    return cycle({ mode, userChose: true })
+    const done = await cycle({ mode, userChose: true, expectEvent: r.eventId })
+    if (done.status === 'published' || done.status === 'unchanged') {
+      saveMode(window.localStorage, base.pubkey, mode)
+      noteSettingsChange()
+    }
+    return done
   }
   if (r.status !== 'needs-mode') return r
   const mode = await askMode()
@@ -679,7 +686,7 @@ async function exportOpml() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v365')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v366')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -764,9 +771,26 @@ function offerLocalMerge(pubkey) {
  * shows it, even after "Not now".
  */
 const card = { el: null, mark: null, pubkey: null, pending: [], then: [], onKey: null }
-/* "Keep", remembered for the page by the kept list's event id, so a browser
- * whose storage is blocked does not ask again on every press. */
+/* "Keep", remembered per member: a list of `{ kind, id, content? }` (one
+ * per finding answered, so a list both shrunk and uncheckable does not
+ * alternate between the two cards; the review, round 5), kept in
+ * localStorage so an uncheckable Keep holds across pages, and in memory
+ * where storage is blocked. The newest four. */
+const KEEP_PREFIX = 'ob-fav-keeps:'
 const kept = new Map()
+function keepsFor(pubkey) {
+  if (!pubkey) return []
+  if (kept.has(pubkey)) return kept.get(pubkey)
+  let list = []
+  try { const v = JSON.parse(localStorage.getItem(KEEP_PREFIX + pubkey) || '[]'); if (Array.isArray(v)) list = v.filter((k) => k && typeof k === 'object' && typeof k.kind === 'string') } catch {}
+  kept.set(pubkey, list)
+  return list
+}
+function addKeep(pubkey, keep) {
+  const list = [keep, ...keepsFor(pubkey).filter((k) => !(k.kind === keep.kind && k.id === keep.id))].slice(0, 4)
+  kept.set(pubkey, list)
+  try { localStorage.setItem(KEEP_PREFIX + pubkey, JSON.stringify(list)) } catch {}
+}
 
 function fmtWhen(sec) {
   try {
@@ -884,13 +908,17 @@ async function signerDeps() {
 /* "Keep": the list becomes this browser's copy, remembered for the page, and
  * what waited goes through on it. */
 async function runKeep(pubkey, kind, info, pending, thens = []) {
-  kept.set(pubkey, { id: info.current.id, kind })
+  // An uncheckable Keep is remembered by the private half's bytes too, so a
+  // publish that carries the same half does not ask again; it never moves
+  // the copy (favorites-sync.js#readList), so a signer that can open the
+  // half later still finds a shrink.
+  addKeep(pubkey, kind === 'uncheckable' ? { kind, id: info.current.id, content: info.current.content || null } : { kind, id: info.current.id })
   // A Keep answered on an out-of-date card never moves the copy back: if a
   // newer list has become the copy since the card went up (a restore landed
-  // through BoostMeBitch), it stays (the review, round 4). An uncheckable
-  // Keep saves nothing here at all; the press it carries moves the copy when
-  // it lands, so a shrink the signer can see later is still found.
-  if (kind === 'shrunk') {
+  // through BoostMeBitch), it stays (the review, round 4). A shrink Keep on a
+  // list whose private half also changed unchecked saves nothing either
+  // (round 5); the uncheckable card comes next.
+  if (kind === 'shrunk' && !info.alsoUncheckable) {
     const have = loadCopy(window.localStorage, pubkey)
     if (!have || have.event.created_at <= info.current.created_at) {
       saveCopy(window.localStorage, pubkey, info.current, info.whole ? info.to : null)
