@@ -16,6 +16,13 @@ MSP 2.0 varies. Placement, strongest first, and the method recorded on the row:
   • tag     the host item is on no feed we can read (trimmed from its feed), but
             the note names exactly one non-music show that the song is not on.
             pct unknown.
+  • wallet  the note names the host episode ALONE (Fountain's always do), and
+            the payment that reached onlyboosts@getalby.com carried the position
+            and the song. OB Boostbot matched that payment to this note and
+            recorded the song in bots/boostbot/state_songs.json (WALLET_SONGS),
+            with the window's remotePercentage. Only shows that pay that wallet
+            can be read this way: the OnlyBoosts Social Hour today (Reed,
+            2026-12-07: "might as well correct this stuff where we can").
 
 An unknown percentage gives the track the whole boost and lists the host at 0
 sats (Reed's call). Left as they are today, deliberately:
@@ -47,12 +54,14 @@ Read-only against the network (feed fetches); writes only the local index.
 import json
 import re
 import time
+from pathlib import Path
 
 import db
 import enrich
 
 SPLIT_RETRY = 7 * 24 * 60 * 60
-METHOD_RSS, METHOD_MEDIUM, METHOD_TAG = "rss", "medium", "tag"
+METHOD_RSS, METHOD_MEDIUM, METHOD_TAG, METHOD_WALLET = "rss", "medium", "tag", "wallet"
+WALLET_SONGS = Path(__file__).resolve().parent.parent / "boostbot" / "state_songs.json"
 
 _VTS_RE = re.compile(
     r"<(?:[a-zA-Z0-9]+:)?valueTimeSplit\b([^>]*?)(?:/>|>(.*?)</(?:[a-zA-Z0-9]+:)?valueTimeSplit>)",
@@ -227,6 +236,55 @@ def place(idx, feeds, items, shows, known_hosts=()):
     return None, "unplaced"
 
 
+def load_wallet_songs(path=None):
+    """{note event id: record} from OB Boostbot's state_songs.json; {} when the
+    file is missing or unreadable (the bot may not have run on this box)."""
+    try:
+        doc = json.loads(Path(path or WALLET_SONGS).read_text())
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def wallet_placements(conn, idx, songs):
+    """[(row, placement)] for each recorded note the index holds, published,
+    with no credit yet, whose note names exactly one item and that item is the
+    record's host episode on the record's show. A note naming two items is the
+    other methods' to place; one already credited keeps its credit."""
+    if not songs:
+        return []
+    out = []
+    for eid, rec in songs.items():
+        if not isinstance(rec, dict) or not all(
+                rec.get(k) for k in ("host_feed", "host_item", "track_feed", "track_item")):
+            continue
+        r = conn.execute(
+            f"""SELECT b.event_id, b.sats, b.raw_json, b.item_guid,
+                       {db.effective_guid('b')} AS credited_guid
+                FROM boosts b
+                WHERE b.event_id = ? AND {db.not_excluded('b')}
+                  AND NOT EXISTS (SELECT 1 FROM boost_credits c WHERE c.event_id = b.event_id)""",
+            (eid,)).fetchone()
+        if r is None:
+            continue
+        items, _shows = note_ids(r["raw_json"])
+        if items != [rec["host_item"]] or r["item_guid"] != rec["host_item"]:
+            continue
+        if idx.canon(r["credited_guid"]) != idx.canon(rec["host_feed"]):
+            continue
+        pct = rec.get("pct")
+        try:
+            pct = float(pct) if pct is not None else None
+        except (TypeError, ValueError):
+            continue
+        if pct is not None and not 0 <= pct <= 100:
+            continue
+        out.append((r, dict(host_feed=r["credited_guid"], host_item=rec["host_item"],
+                            track_feed=idx.canon(rec["track_feed"]), track_item=rec["track_item"],
+                            pct=pct, method=METHOD_WALLET)))
+    return out
+
+
 def credit_rows(event_id, sats, p, now):
     t_sats, h_sats = split_sats(sats, p["pct"])
     return [(event_id, "track", p["track_feed"], p["track_item"], t_sats, p["pct"], p["method"], now),
@@ -262,7 +320,7 @@ def _episode_rows_wanted(idx, feeds, placements):
     return out
 
 
-def credit_splits(conn, log=print, fetch=None, dry_run=False, now=None):
+def credit_splits(conn, log=print, fetch=None, dry_run=False, now=None, wallet_songs=None):
     """One pass. Returns {"placed", "by_method", "pct_unknown", "rewritten",
     "unplaced", "reasons", "pruned", "episodes", "feeds_read", "rows"}."""
     now = now or int(time.time())
@@ -283,7 +341,8 @@ def credit_splits(conn, log=print, fetch=None, dry_run=False, now=None):
         # the credits already written are recounted once; later ones queue their own.
         res["recount_queued"] = db.queue_credit_recount_once(conn)
     rows = db.split_credit_candidates(conn, now - SPLIT_RETRY)
-    if not rows:
+    songs = load_wallet_songs() if wallet_songs is None else wallet_songs
+    if not rows and not songs:
         return res
     idx = Index(conn)
     feeds = Feeds(idx, fetch)
@@ -327,6 +386,16 @@ def credit_splits(conn, log=print, fetch=None, dry_run=False, now=None):
             continue
         res["rewritten"] += bool(r["had_method"])
         res["placed"] += not r["had_method"]
+        res["by_method"][p["method"]] = res["by_method"].get(p["method"], 0) + 1
+        res["pct_unknown"] += p["pct"] is None
+        write += credit_rows(r["event_id"], r["sats"], p, now)
+        checks.append((r["event_id"], now, p["method"]))
+        placements.append(p)
+    for r, p in wallet_placements(conn, idx, songs):
+        if any(x in idx.excluded for x in
+               (p["host_feed"], p["host_item"], p["track_feed"], p["track_item"])):
+            continue
+        res["placed"] += 1
         res["by_method"][p["method"]] = res["by_method"].get(p["method"], 0) + 1
         res["pct_unknown"] += p["pct"] is None
         write += credit_rows(r["event_id"], r["sats"], p, now)

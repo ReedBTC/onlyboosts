@@ -271,6 +271,14 @@ under_song = {"id": "n1", "ts": SETTLED_TS + 40, "sats": 1000, "msg": "Great sho
               "booster": {"npub": NPUB, "pk": "aa" * 32}, "episode": {"guid": SONG1[1]}}
 check(coverage.decide(info, [under_song], NOW, scope)[0] == "skip",
       "a donor note filed under the SONG covers the boost: no note")
+check(info.get("covered_by") == "n1", "a skip names the note that covers the boost")
+rec = bot.song_record(info)
+check(rec and (rec["host_feed"], rec["host_item"], rec["track_feed"], rec["track_item"]) ==
+      (SHOW, EP, SONG1[0], SONG1[1]) and rec["pct"] == info["split"]["remote_pct"],
+      "and records the song it was made during, for the collector's wallet credit")
+check(bot.song_record(dict(info, split=None)) is None,
+      "no record when the show's whole share landed (the song got nothing)")
+check(bot.song_record(dict(info, covered_by=None)) is None, "no record without the covering note")
 other_song = dict(under_song, episode={"guid": SONG2[1]})
 check(coverage.decide(info, [other_song], SETTLED_TS + 30, scope)[0] == "hold",
       "a note on a different song is a different boost (held, identified donor)")
