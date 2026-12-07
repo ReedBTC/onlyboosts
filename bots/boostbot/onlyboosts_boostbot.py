@@ -47,6 +47,14 @@ item the feed does not list (remote_pct None) names no song. One exception, wher
 our leg DOES show it: when the show's whole share landed during a song (an app
 that couldn't read the song's block, or "pay the show instead"), the song got
 nothing, so the boost is the show's, verified and with no song named.
+
+The same holds for a boost ANOTHER app's note covers. Fountain's note names the
+episode alone, but its payment to this wallet carries the position and the
+song's guids (rev.hodl's 420 during Nate Johnivan's "The Poet Barfly", Reed,
+2026-12-07). So a skip during a paid song records that note and the song in
+state_songs.json, keyed by the note's event id, and the collector credits the
+note to song and host as it does a note that names both. `--songs-since`
+re-reads past covered payments to fill it in (it publishes nothing).
 """
 import argparse
 import fcntl
@@ -83,6 +91,9 @@ PUBLISHED_FILE = HERE / "state_published.json"
 PENDING_FILE = HERE / "state_pending.json"     # signed-but-unconfirmed notes, by payment hash
 DEFERRED_FILE = HERE / "state_deferred.json"   # BOLT11 boosts waiting on a descriptor
 LAST_SEEN_FILE = HERE / "last_seen.txt"
+# Another app's note that covers a boost made during a song, and the song: the
+# collector's split_credit reads this (method 'wallet'). See SONG CREDIT.
+SONGS_FILE = HERE / "state_songs.json"
 LOCK_FILE = HERE / "boostbot.lock"
 DRY_RUN_DIR = HERE / "dry-run"
 
@@ -449,6 +460,19 @@ def song_title(info, decision, config):
         info["song_artist"] = (ep.get("feedAuthor") or ep.get("author") or "").strip() or None
 
 
+def song_record(info):
+    """What state_songs.json keeps for a covered boost made during a paid song,
+    or None. The song is song_of's: none when the show's whole share landed
+    (classify set split to None) or the remote item is not in the feed."""
+    song = song_of(info, "skip")
+    if not song or not info.get("covered_by"):
+        return None
+    return {"payment_hash": info["payment_hash"], "settled_at": info["settled_at"],
+            "host_feed": info["feed_guid"], "host_item": info["episode_guid"],
+            "track_feed": song["feed_guid"], "track_item": song["item_guid"],
+            "pct": song["remote_pct"]}
+
+
 def note_text(info, decision=None):
     """The site's bot note (buildExternalNoteTemplate), with the app the donor
     used in the via line where the site writes onlyboosts.social."""
@@ -529,6 +553,9 @@ def main():
     ap.add_argument("--live", action="store_true", help="publish (DRY_RUN must also be False)")
     ap.add_argument("--fixture", help="read transactions from this JSON file instead of the hub")
     ap.add_argument("--since", help="dry runs only: ISO settledAt to start from, ignoring last_seen")
+    ap.add_argument("--songs-since", metavar="ISO",
+                    help="re-read covered payments settled since ISO and record the songs "
+                         "they were made during (state_songs.json); publishes nothing")
     args = ap.parse_args()
     dry = DRY_RUN or not args.live
 
@@ -551,12 +578,17 @@ def main():
         return 1
 
     published = load_json(PUBLISHED_FILE, {})
+    songs = load_json(SONGS_FILE, {})
     groups = {v.get("group"): k for k, v in published.items() if v.get("group")}
     own_ids = {v["event_id"] for v in published.values() if v.get("event_id")}
     pending = load_json(PENDING_FILE, {})
     DEFERRED.update(load_json(DEFERRED_FILE, {}))
     last_seen = args.since if (args.since and dry) else (
         LAST_SEEN_FILE.read_text().strip() if LAST_SEEN_FILE.exists() else None)
+    if args.songs_since:
+        # A re-read of payments already settled as covered: dry for everything
+        # but state_songs.json, so nothing is published and last_seen stays.
+        last_seen, dry = args.songs_since, True
 
     if args.fixture:
         txs = json.loads(Path(args.fixture).read_text())
@@ -574,7 +606,8 @@ def main():
                     if tx.get("type") == "incoming" and tx.get("state") == "settled"
                     and tx.get("appId") in WALLET_APP_IDS
                     and not (last_seen and (tx.get("settledAt") or "") <= last_seen)
-                    and tx.get("paymentHash") not in published),
+                    and ("covered" in published.get(tx.get("paymentHash"), {}) if args.songs_since
+                         else tx.get("paymentHash") not in published)),
                    key=lambda t: t.get("settledAt") or "")
     log(f"{'DRY-RUN — ' if dry else ''}{len(cands)} new payment(s) to {SHOW_ADDRESS} (app {sorted(WALLET_APP_IDS)})")
     if not cands:
@@ -634,7 +667,7 @@ def main():
                 newest = settled
             continue
         ph = info["payment_hash"]
-        if info["group"] and info["group"] in groups:
+        if info["group"] and groups.get(info["group"], ph) != ph:
             log(f"[dedupe] {ph[:12]}... is another leg of boost {info['group']} — no second note")
             if not dry:
                 published[ph] = {"sibling_of": groups[info["group"]], "group": info["group"], "settled_at": settled}
@@ -656,9 +689,24 @@ def main():
         if decision == "hold":
             blocked = True
             continue
+        if args.songs_since:
+            rec = song_record(info) if decision == "skip" else None
+            if rec:
+                songs[info["covered_by"]] = rec
+                save_json(SONGS_FILE, songs)
+                log(f"  [song] {info['covered_by'][:12]}... during {rec['track_item'][:12]}... ({rec['pct']}%)")
+            continue                            # a re-read: never publishes, never moves last_seen
         if decision == "skip":
+            rec = song_record(info)
+            if rec and not dry:
+                songs[info["covered_by"]] = rec
+                save_json(SONGS_FILE, songs)
+            if rec:
+                log(f"  [song] {info['covered_by'][:12]}... during {rec['track_item'][:12]}... ({rec['pct']}%)")
             if not dry:
                 published[ph] = {"covered": why, "group": info["group"], "settled_at": settled}
+                if info.get("covered_by"):
+                    published[ph]["covered_by"] = info["covered_by"]
                 save_json(PUBLISHED_FILE, published)
             if info["group"]:
                 groups[info["group"]] = ph

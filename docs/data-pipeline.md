@@ -723,6 +723,13 @@ episode, the sats divided by the window's `remotePercentage`. Reed's design,
   220 boosts), or inferred with `pct` NULL: `medium` (47, mostly live items whose
   split never reached the feed) and `tag` (33, host episodes trimmed off their
   feed). With `pct` NULL the track row carries every sat and the host row 0.
+- **`wallet`** (since 2026-12-07): a note that names the host episode alone
+  (Fountain's always do), placed from the payment that reached
+  `onlyboosts@getalby.com`, which carries the position and the song. OB Boostbot
+  matches the payment to the note that covers it and records the song in
+  `bots/boostbot/state_songs.json`; split_credit credits that note at the
+  window's percentage. Only shows paying that wallet can be read this way (the
+  OnlyBoosts Social Hour today). The first run placed 3 boosts (622 sats).
 - **Left alone**: a "song" on no known feed (7, among them a 42,000-sat Bowl
   After Bowl boost whose second item is `440`), two music items, two tracks in
   one window, and a host with no host item.

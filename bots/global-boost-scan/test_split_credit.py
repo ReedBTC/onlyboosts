@@ -228,6 +228,39 @@ with tempfile.TemporaryDirectory() as tmp:
     check(d1.execute("SELECT COUNT(*) FROM boost_credits WHERE event_id='ev_chadf'").fetchone()[0] == 0,
           "gone from the D1 copy")
 
+    print("the wallet: a note naming the episode alone, the song from OB Boostbot's record")
+    for ev, sats, raw in (("ev_ftn", 400, tags((HOST, EP))),            # Fountain: episode only
+                          ("ev_ftn_other", 100, tags((HOST, EP_NOPCT))),  # the record names another episode
+                          ("ev_ftn_dup", 100, tags((HOST, EP)))):        # a duplicate gets nothing
+        conn.execute("""INSERT INTO boosts (event_id, booster_pubkey, created_at, sats, podcast_guid,
+                                            item_guid, raw_json, excluded) VALUES (?,?,?,?,?,?,?,0)""",
+                     (ev, "pk", NOW, sats, HOST, EP if ev != "ev_ftn_other" else EP_NOPCT, raw))
+    conn.execute("UPDATE boosts SET dup_of='ev_ftn' WHERE event_id='ev_ftn_dup'")
+    conn.commit()
+    rec = {"host_feed": HOST, "host_item": EP, "track_feed": ALBUM, "track_item": SONG, "pct": 99.0}
+    songs = {"ev_ftn": rec, "ev_ftn_other": rec, "ev_ftn_dup": rec,
+             "ev_bmb": dict(rec, pct=50.0),       # already credited by its own two tags: kept
+             "ev_missing": rec,                   # a note the index does not hold
+             "ev_bad": {"host_feed": HOST}}       # a malformed record
+    res = sc.credit_splits(conn, log=lambda m: None, fetch=fetch, dry_run=True,
+                           now=NOW + sc.SPLIT_RETRY + 300, wallet_songs=songs)
+    check(not credits("ev_ftn"), "a dry run writes no wallet credit")
+    res = sc.credit_splits(conn, log=lambda m: None, fetch=fetch,
+                           now=NOW + sc.SPLIT_RETRY + 300, wallet_songs=songs)
+    c = credits("ev_ftn")
+    check(res["by_method"].get("wallet") == 1, f"one wallet placement ({res['by_method']})")
+    check(c and c["track"]["item_guid"] == SONG and c["track"]["podcast_guid"] == ALBUM
+          and (c["track"]["sats"], c["host"]["sats"]) == (396, 4) and c["host"]["method"] == "wallet"
+          and c["host"]["item_guid"] == EP and c["host"]["podcast_guid"] == HOST,
+          "400 at 99% → 396 to the song, 4 to the episode, method wallet")
+    check(not credits("ev_ftn_other"), "a record naming a different episode than the note is ignored")
+    check(not credits("ev_ftn_dup"), "a duplicate gets no wallet credit")
+    check(credits("ev_bmb")["host"]["pct"] == 90, "a boost already credited keeps its own credit")
+    res = sc.credit_splits(conn, log=lambda m: None, fetch=fetch,
+                           now=NOW + sc.SPLIT_RETRY + 400, wallet_songs=songs)
+    check(not res["by_method"].get("wallet"), "the next tick does not place it again")
+    check(sc.load_wallet_songs(os.path.join(tmp, "absent.json")) == {}, "no file is no records")
+
 print()
 if failures:
     print(f"{len(failures)} FAILED")

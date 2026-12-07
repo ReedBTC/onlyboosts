@@ -26,7 +26,8 @@ with no note of its own is held 5 minutes (`coverage.py`, HOLD_WINDOW_SEC).
 State, all gitignored: `state_published.json` (payment hash → note or "covered";
 the dedupe gate, written after every decision), `state_pending.json` (signed
 notes no relay has accepted yet), `state_deferred.json`, `last_seen.txt`,
-`dry-run/`.
+`state_songs.json` (another app's note → the song its boost was made during;
+the collector's split_credit reads it), `dry-run/`.
 
 ## Assumptions
 
@@ -67,7 +68,11 @@ The boost's position decides it, claim or untagged: this wallet's leg can't show
 whether the song's leg landed, and an untagged note is counted nowhere. A remote
 item the feed doesn't list names the show alone. When the show's whole share
 landed during a song (the app paid only the show's block), it is a verified boost
-to the show and names no song: the money shows the song got nothing. The duplicate check searches the
+to the show and names no song: the money shows the song got nothing. A boost
+another app's note covers gets the same reading: Fountain's note names the episode
+alone, so the bot records the covering note and the song in `state_songs.json`
+and the collector credits it (split_credit's `wallet` method). `--songs-since ISO`
+re-reads past covered payments to fill that file in, and publishes nothing. The duplicate check searches the
 song playing at that boost either way, because a donor's app may file its own
 note under it.
 
