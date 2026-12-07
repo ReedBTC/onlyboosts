@@ -43,9 +43,11 @@ export const VOICE_BLOSSOM_SERVER = 'https://blossom.primal.net'
  * is added when its podcaster asks for it, and only then.
  */
 export const VOICE_SHOWS = new Set([
-  // The OnlyBoosts Social Hour, Reed's own show: the quiet first test
-  // (2026-12-06), unannounced, to see whether anyone notices or uses it.
-  'de0bcde8-964b-4d71-9280-85d0ca2682c8',
+  // Local Bitcoiners, Reed's show with Rev Hodl, whose own site takes voice
+  // boosts already (Reed, 2026-12-07). The OnlyBoosts Social Hour was the
+  // first entry for a day and came out at Reed's word: it has no time on air
+  // for three-minute recordings.
+  '56fbb1aa-da79-5e4b-bebc-3b934ab8914c',
 ])
 
 /** Whether this boost's form shows the recorder. */

@@ -42,9 +42,12 @@ async function check(name, fn) {
 const NOW = Math.floor(Date.now() / 1000)
 const T = NOW - 3600
 const X = 'a'.repeat(64), Y = 'b'.repeat(64), Z = 'c'.repeat(64)
-for (const [g, title, medium, pub] of [
-  ['H', 'Host Show', 'podcast', null], ['S', 'Song Album', 'music', 'PUB'], ['S2', 'Twin Album', 'music', 'PUB'],
-]) db.prepare('INSERT INTO podcasts(podcast_guid,title,medium,publisher_guid) VALUES(?,?,?,?)').run(g, title, medium, pub)
+// The authors: the album's is its artist, printed after the song on the
+// host's side; the host's is a podcast byline, never printed on the song's.
+for (const [g, title, medium, pub, author] of [
+  ['H', 'Host Show', 'podcast', null, 'Host Byline'], ['S', 'Song Album', 'music', 'PUB', 'Song Artist'],
+  ['S2', 'Twin Album', 'music', 'PUB', null],
+]) db.prepare('INSERT INTO podcasts(podcast_guid,title,medium,publisher_guid,author) VALUES(?,?,?,?,?)').run(g, title, medium, pub, author)
 db.prepare('INSERT INTO publishers(publisher_guid,title) VALUES(?,?)').run('PUB', 'The Artist')
 for (const [i, p, title] of [['h1', 'H', 'Host Episode'], ['s1', 'S', 'Song One'], ['s2', 'S2', 'Twin A'], ['s3', 'S2', 'Twin B']])
   db.prepare('INSERT INTO episodes(item_guid,podcast_guid,title) VALUES(?,?,?)').run(i, p, title)
@@ -122,9 +125,15 @@ const get = async (fn, path, guid) => (await fn({ request: new Request('https://
     assert.ok(b1 && b2, 'a split boost is missing from the host show')
     assert.deepEqual([b1.sats, b2.sats], [1000, 500])
   })
-  await check('and each names the song with the division, or the song alone when unknown', () => {
-    assert.equal(plain(splitLineHtml(rowsFromRecords([b1])[0])), 'During Song One · 900 to the song · 100 to the show')
-    assert.equal(plain(splitLineHtml(rowsFromRecords([b2])[0])), 'During Song One')
+  await check('and each names the song and its artist with the division, or without it when unknown', () => {
+    assert.equal(plain(splitLineHtml(rowsFromRecords([b1])[0])), 'During Song One by Song Artist · 900 to the song · 100 to the show')
+    assert.equal(plain(splitLineHtml(rowsFromRecords([b2])[0])), 'During Song One by Song Artist')
+  })
+  await check('the artist is escaped, and a song feed with no author prints the title alone', () => {
+    const r = rowsFromRecords([b1])[0]
+    assert.match(splitLineHtml({ ...r, other_author: '<b>A&B</b>' }), /by &lt;b&gt;A&amp;B&lt;\/b&gt; ·/)
+    assert.equal(plain(splitLineHtml({ ...r, other_author: null })), 'During Song One · 900 to the song · 100 to the show')
+    assert.equal(plain(splitLineHtml({ ...r, other_author: '   ' })), 'During Song One · 900 to the song · 100 to the show')
   })
   await check('an ordinary boost carries no credit and no line', () => {
     const b3 = recs.find((b) => b.id.startsWith('b3'))
@@ -136,7 +145,7 @@ const get = async (fn, path, guid) => (await fn({ request: new Request('https://
   const srecs = song.boosts || []
   const s1 = srecs.find((b) => b.id.startsWith('b1'))
   await check('⚠️ the song lists the host-primary boost too', () => assert.ok(s1, 'b1 is missing from the song'))
-  await check('naming the episode and its show', () =>
+  await check('naming the episode and its show, and never the podcast\'s byline', () =>
     assert.equal(plain(splitLineHtml(rowsFromRecords([s1])[0])),
       'Heard on Host Episode (Host Show) · 900 to the song · 100 to the show'))
   await check('the episode-card drawer reads the record shape directly', () =>

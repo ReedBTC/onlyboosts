@@ -357,6 +357,7 @@ export function creditRecord(r) {
     other: {
       guid: r.other_guid ?? null, item: r.other_item ?? null, sats: r.other_sats ?? null,
       title: r.other_title ?? null, show: r.other_show ?? null,
+      author: r.other_author ?? null,
     },
   };
 }

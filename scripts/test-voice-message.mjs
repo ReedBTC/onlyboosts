@@ -36,19 +36,20 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const HASH = '2973aed99108267b2b1c4cd1e4749b8edb1fe62d1c96a0cf2b152cb6926e23bb'
 const CLIP = `https://blossom.primal.net/${HASH}.mp3`
 const GIF = 'https://gifs.nostr.build/3863d3f6b85b2cfbf1e32ea90ebcbbc7f252844c085e0fa8491a79d7a2cac72e.gif'
+const LOCAL_BITCOINERS = '56fbb1aa-da79-5e4b-bebc-3b934ab8914c'
 const SOCIAL_HOUR = 'de0bcde8-964b-4d71-9280-85d0ca2682c8'
 
 console.log('which boosts offer a voice message')
-ok('the OnlyBoosts Social Hour, and only it', () => {
-  assert.deepEqual([...VOICE_SHOWS], [SOCIAL_HOUR])
-  assert.equal(voiceAllowed({ podcastGuid: SOCIAL_HOUR }), true)
-  assert.equal(voiceAllowed({ podcastGuid: '56fbb1aa-da79-5e4b-bebc-3b934ab8914c' }), false)
+ok('Local Bitcoiners, and only it (the Social Hour came out, Reed 2026-12-07)', () => {
+  assert.deepEqual([...VOICE_SHOWS], [LOCAL_BITCOINERS])
+  assert.equal(voiceAllowed({ podcastGuid: LOCAL_BITCOINERS }), true)
+  assert.equal(voiceAllowed({ podcastGuid: SOCIAL_HOUR }), false)
   assert.equal(voiceAllowed({ podcastGuid: '' }), false)
   assert.equal(voiceAllowed({}), false)
 })
 ok('never a song boost (the artist was not asked) and never a donation', () => {
-  assert.equal(voiceAllowed({ podcastGuid: SOCIAL_HOUR, song: { feedGuid: 'f', itemGuid: 'i' } }), false)
-  assert.equal(voiceAllowed({ podcastGuid: SOCIAL_HOUR, donation: true }), false)
+  assert.equal(voiceAllowed({ podcastGuid: LOCAL_BITCOINERS, song: { feedGuid: 'f', itemGuid: 'i' } }), false)
+  assert.equal(voiceAllowed({ podcastGuid: LOCAL_BITCOINERS, donation: true }), false)
 })
 
 console.log('voiceClipHash')
@@ -95,8 +96,8 @@ console.log('the note carries the link whole, outside the quotes')
 function note(message, over = {}) {
   return buildExternalNoteTemplate({
     paidSats: 2100, legsPaid: 1, legsTotal: 1, message,
-    showTitle: 'The OnlyBoosts Social Hour', episodeTitle: 'Episode 3',
-    podcastGuid: SOCIAL_HOUR, itemGuid: 'item-3', bmbUrl: 'https://onlyboosts.social/episode/item-3',
+    showTitle: 'Local Bitcoiners', episodeTitle: 'Episode 3',
+    podcastGuid: LOCAL_BITCOINERS, itemGuid: 'item-3', bmbUrl: 'https://onlyboosts.social/episode/item-3',
     ...over,
   })
 }
@@ -258,7 +259,8 @@ ok('lamejs is the vendored upstream file', () => {
 })
 ok('the built widget carries the recorder and the gate', () => {
   const bundle = read('assets/widgets/login-widget.js')
-  assert.ok(bundle.includes(SOCIAL_HOUR))
+  assert.ok(bundle.includes(LOCAL_BITCOINERS))
+  assert.ok(!bundle.includes(SOCIAL_HOUR), 'the Social Hour is still in the built gate')
   assert.ok(bundle.includes('/assets/widgets/voice-encoder-worker.js?v=1'))
   assert.ok(bundle.includes('Upload voice boost'))
 })

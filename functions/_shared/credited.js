@@ -69,13 +69,15 @@ export const CREDITED_BY_TIME = credited("idx_boosts_created");
  * `${CREDITED} b`. `sats` is what the booster sent (the figure the row
  * prints and sorts on); `credit_sats` is this side's share; the `other_*`
  * columns name the other side, so the row can say where the rest went:
- * "During <song>" on the show's page, "Heard on <episode>" on the song's.
+ * "During <song> by <artist>" on the show's page, "Heard on <episode>" on
+ * the song's. `other_author` is the other feed's <itunes:author>, the artist
+ * on a song's side and printed only there (Reed, 2026-12-07).
  * An ordinary boost has NULL in every one of them. Use with
  * CREDIT_ROW_JOINS after `FROM ${CREDITED} b`. */
 export const CREDIT_ROW_COLS = `b.boost_sats AS sats, b.sats AS credit_sats,
          b.credit_role, b.credit_pct,
          oc.sats AS other_sats, oc.item_guid AS other_item, oc.podcast_guid AS other_guid,
-         oe.title AS other_title, op.title AS other_show`;
+         oe.title AS other_title, op.title AS other_show, op.author AS other_author`;
 export const CREDIT_ROW_JOINS = `
   LEFT JOIN boost_credits oc ON oc.event_id = b.event_id AND oc.role <> b.credit_role
   LEFT JOIN episodes oe ON oe.item_guid = oc.item_guid

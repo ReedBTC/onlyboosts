@@ -1852,9 +1852,11 @@ design record; what follows is what differs here and what must not be lost.
 every podcaster will want voice messages arriving in their boosts, so the
 recorder appears only on a show listed in `VOICE_SHOWS`
 (`login-widget/src/lib/voiceMessage.js`), and a show is added there only at
-its podcaster's request. The first and so far only entry is The OnlyBoosts
-Social Hour, Reed's own show, as an unannounced test of whether anyone notices
-or uses it. `voiceAllowed` also refuses a song boost, whose splits pay an
+its podcaster's request. The one entry is Local Bitcoiners, Reed's show with
+Rev Hodl, whose own site already takes voice boosts (Reed, 2026-12-07); it is
+unannounced, as a test of whether anyone notices or uses it. The OnlyBoosts
+Social Hour was the first entry and came out a day later at Reed's word,
+because the show has no time on air for three-minute recordings. `voiceAllowed` also refuses a song boost, whose splits pay an
 artist who was not asked, and a donation.
 
 **Every boost card plays an audio link, whoever sent it.** That half is not
@@ -1905,10 +1907,13 @@ GIF and the clip.
 
 **The LNURL comment keeps the clip whole.** `sliceKeepingVoice` cuts the words
 rather than the clip's link when a recipient's `commentAllowed` is short, and
-falls back to `sliceWholeUrls` only when the clip itself cannot fit. The
-Social Hour's value block is one Lightning address split, so this is the path
-its boosts take; the BoostBox record behind the descriptor carries the whole
-message regardless.
+falls back to `sliceWholeUrls` only when the clip itself cannot fit. Local
+Bitcoiners' value block is three Lightning address splits, so this is the path
+its boosts take. Measured 2026-12-07: both getalby.com addresses allow 255
+characters, which holds the descriptor, the clip and some of the words; the
+minibits.cash address allows 100, which holds the descriptor and the first
+words but not the clip. The BoostBox record behind the descriptor carries the
+whole message regardless.
 
 **Three static files under `/assets/widgets/`, outside the bundle**, copied
 from Local Bitcoiners unchanged: `voice-capture-worklet.js` (the audio
