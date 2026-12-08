@@ -828,6 +828,12 @@
       "reason": "Misattributed: a payment to Chad and Reeds Podcast, not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it as a Local Bitcoiners boost of 109 sats via BoostMeBitch on 2026-10-04 14:54 UTC, so it counted toward the wrong show. One of seven such notes; the seventh (b0ad07f5caa891e12534e9e619942735082ce047849e56219e89e280fed41608) is already hidden as a duplicate of a9c9beeb3e121c35f487a3df0ddd19e52c33c417b61f38a2c2d4ef5fa93a8275.",
       "added": "2026-12-05",
       "source": "Identified by the Local Bitcoiners publisher's own audit on 2026-12-05; exclusion approved by Reed the same day"
+    },
+    {
+      "id": "5121f7753a9462e90a0f79e78dfa8c6f417b4f05d4c689d208579cce057eff4a",
+      "reason": "Misattributed and a duplicate: HeyCitizen's 3,333-sat Castamatic boost of 2026-12-07 18:40 UTC went to Chad and Reeds Podcast (016. vibing it into the site), not to Local Bitcoiners. The Local Bitcoiners boost publisher (the show account) published it a day later as a Local Bitcoiners boost linking Ep. 016, so it counted toward the wrong show and twice. Boostr's note 75772b9fe9731a4a093d76393d309651079d37f50544c212226df4eed6a8d774 already carries the boost on the right episode.",
+      "added": "2026-12-08",
+      "source": "Reed's call on 2026-12-08; he reported the note"
     }
   ]
 }
