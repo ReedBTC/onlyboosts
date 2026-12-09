@@ -29,17 +29,17 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v383'
-import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v383'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v383'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v383'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v383'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v383'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v383'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v383'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v383'
-import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v383'
-import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v383'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v384'
+import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v384'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v384'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v384'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v384'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v384'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v384'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v384'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v384'
+import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v384'
+import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v384'
 
 const TILES = 10
 
@@ -48,7 +48,7 @@ function wireArt(root) {
   for (const img of root.querySelectorAll('.rt-media img:not([data-art-wired])')) {
     img.dataset.artWired = '1'
     const media = img.closest('.rt-media')
-    const chain = coverChain(img.dataset.art2).filter((u) => u !== img.getAttribute('src'))
+    const chain = coverChain(img.dataset.art2, img.dataset.art3).filter((u) => u !== img.getAttribute('src'))
     const exhausted = () => {
       if (!media) return
       const glyph = media.closest('.rail')?.dataset.glyph || '🎙'
@@ -175,7 +175,7 @@ const HERO_MS = 7000
 function wireHeroArt(root) {
   for (const img of root.querySelectorAll('.hero-art:not([data-art-wired])')) {
     img.dataset.artWired = '1'
-    const chain = coverChain(img.dataset.art2).filter((u) => u !== img.getAttribute('src'))
+    const chain = coverChain(img.dataset.art2, img.dataset.art3).filter((u) => u !== img.getAttribute('src'))
     const exhausted = () => {
       const glyph = img.closest('.hero-slide')?.dataset.kind === 'member' ? '👤' : '🎙'
       img.replaceWith(Object.assign(document.createElement('span'), { className: 'hero-art hero-art--none', textContent: glyph }))
@@ -186,8 +186,11 @@ function wireHeroArt(root) {
   }
   for (const bg of root.querySelectorAll('.hero-bg:not([data-art-wired])')) {
     bg.dataset.artWired = '1'
-    if (bg.complete && bg.naturalWidth === 0) { bg.remove(); continue }
-    bg.onerror = () => bg.remove()
+    // The thumbnail first, then the picture itself (data-art2), then nothing.
+    const next = bg.dataset.art2 && bg.dataset.art2 !== bg.getAttribute('src') ? bg.dataset.art2 : null
+    const fail = () => { if (next && bg.getAttribute('src') !== next) { bg.onerror = () => bg.remove(); bg.src = next } else bg.remove() }
+    if (bg.complete && bg.naturalWidth === 0) { fail(); continue }
+    bg.onerror = fail
   }
 }
 
@@ -210,11 +213,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v383')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v384')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v383')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v384')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -699,7 +702,7 @@ window.addEventListener('ob:favorites-read', onFavoritesRead)
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v383') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v384') } catch {}
   return window.OBFavorites || null
 }
 

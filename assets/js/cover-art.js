@@ -98,3 +98,56 @@ export function wireCoverFallback(img, chain, onExhausted) {
   img.src = chain[0]
   return true
 }
+
+/* ── Thumbnails ─────────────────────────────────────────────────────────
+ *
+ * Built 2026-12-09 after Adam's test on an iPhone: the homepage's rails
+ * loaded 31.7 MB of artwork (60 of 128 images; one PNG alone 11.9 MB) to
+ * draw tiles about 118px wide, and the rails lagged as they scrolled.
+ *
+ * A rail tile or a carousel slide now asks for `/thumb/<kind>?id=<id>&h=<h>`
+ * first: a 480px square WebP that Cloudflare makes from the same picture
+ * (functions/thumb/[kind].js, Image Transformations on the zone since
+ * 2026-12-09), cached at the edge for a week by the zone's cache rule.
+ *
+ * ⚠️ THE ROUTE TAKES A SUBJECT, NEVER AN ADDRESS. It looks the show, episode,
+ * artist or member up in D1 and resizes only a picture that subject has, so
+ * nobody can use onlyboosts.social to resize other people's images (the
+ * booster share card's rule, docs/show-artwork.md). `h` is which of the
+ * subject's pictures the tile shows first, so a picture that changes gets a
+ * new address and is never served stale.
+ *
+ * ⚠️ A THUMBNAIL IS ONLY EVER THE FIRST LINK OF THE CHAIN. A thumbnail that
+ * cannot be made (no row, a dead picture, the month's free allowance of
+ * resizes used up) answers 404, and the tile moves on to the picture itself
+ * and then art2, exactly as it did before thumbnails existed.
+ */
+export const THUMB_SIZE = 480
+export const THUMB_KINDS = ['podcast', 'episode', 'artist', 'member']
+
+/** FNV-1a, 32 bits, as eight hex digits: which picture, not a secret. */
+export function artHash(u) {
+  const s = String(u)
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16).padStart(8, '0')
+}
+
+/** The thumbnail of `src` for `subject` ({ kind, id }), or null when there is
+ *  none to ask for (no subject, a local or non-https picture). */
+export function thumbUrl(subject, src) {
+  if (!subject || !THUMB_KINDS.includes(subject.kind)) return null
+  const id = typeof subject.id === 'string' ? subject.id.trim() : ''
+  if (!id || id.length > 400) return null
+  if (typeof src !== 'string' || !src.startsWith('https://')) return null
+  return `/thumb/${subject.kind}?id=${encodeURIComponent(id)}&h=${artHash(src)}`
+}
+
+/** `chain` with the thumbnail of its first picture in front, when there is one. */
+export function withThumb(subject, chain) {
+  const t = chain.length ? thumbUrl(subject, chain[0]) : null
+  return t ? [t, ...chain] : chain
+}
