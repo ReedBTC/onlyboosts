@@ -600,6 +600,11 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   const [voiceBusy, setVoiceBusy] = useState(false)
   const [voiceUploading, setVoiceUploading] = useState(false)
   const [voiceSent, setVoiceSent] = useState(null)   // { blob, url } once uploaded
+  // From the Boost press until the payment starts or the press is abandoned.
+  // The recorder is locked for that stretch (the upload, then the signer's
+  // prompts): a clip removed or replaced there would leave the payment with
+  // the link and a Retry, a QR invoice or the note without it.
+  const [payPending, setPayPending] = useState(false)
   const hasClip = !!(allowVoice && voiceClip)
   const voiceUrl = hasClip && voiceSent?.blob === voiceClip.blob ? voiceSent.url : ''
   // The message as it will be sent, for any words and GIF: the clip's real
@@ -1433,6 +1438,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   async function startPay(sats) {
     if (payStartedRef.current) return
     payStartedRef.current = true
+    setPayPending(true)
     setAwaitingWallet(false)
 
     // ⚠️ THE VOICE CLIP GOES UP FIRST, BEFORE THE NOTE IS SIGNED AND BEFORE
@@ -1450,7 +1456,8 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
       if (!clipUrl) {
         setVoiceUploading(true)
         try {
-          const up = await uploadBlob(clip.blob, { throwaway: !usingProfile, content: 'Upload voice boost' })
+          // Closed while the signer was asking: nothing is sent.
+          const up = await uploadBlob(clip.blob, { throwaway: !usingProfile, content: 'Upload voice boost', isCancelled: () => cancelledRef.current })
           if (voiceClipHash(up.url) !== up.sha256) throw new Error('the server answered with an unexpected address')
           clipUrl = up.url
           setVoiceSent({ blob: clip.blob, url: clipUrl })
@@ -1460,6 +1467,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
             setError(`Your voice message couldn\u2019t be uploaded (${e?.message || 'unknown error'}). Nothing was paid. Press Boost to try again, or remove the clip to boost without it.`)
           }
           payStartedRef.current = false
+          setPayPending(false)
           return
         } finally {
           setVoiceUploading(false)
@@ -1471,6 +1479,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
       if (utf8Bytes(sentMessage) > MAX_MESSAGE_BYTES) {
         setError(`Your message is ${utf8Bytes(sentMessage) - MAX_MESSAGE_BYTES} over the ${MAX_MESSAGE_BYTES} a boost can carry with the voice message. Shorten it, or remove the clip.`)
         payStartedRef.current = false
+        setPayPending(false)
         return
       }
     }
@@ -1519,6 +1528,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
       setError(e?.message || 'Boost failed to start')
       setPhase('form')
       payStartedRef.current = false
+      setPayPending(false)
       return
     }
     if (cancelledRef.current) return
@@ -2052,7 +2062,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                     clip={voiceClip}
                     onChange={(next) => { setVoiceClip(next); setError('') }}
                     filename={voiceFilename()}
-                    disabled={voiceUploading}
+                    disabled={voiceUploading || payPending}
                     onBusyChange={setVoiceBusy}
                   />
                 )}

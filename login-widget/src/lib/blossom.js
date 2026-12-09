@@ -63,11 +63,15 @@ export async function uploadToBlossom(file, opts = {}) {
  * Upload and answer { url, sha256 }: the hash is the one computed here, and a
  * server that reports a different one is refused, so a caller can trust that
  * the URL names these bytes. `timeoutMs` bounds the whole PUT.
+ * `isCancelled`, when given, is asked once more after the signature and
+ * before anything is sent: a person who closed the form while their signer
+ * was asking has changed their mind, and nothing goes to the server.
  */
-export async function uploadBlob(file, { signer = null, throwaway = false, content, timeoutMs = 90_000 } = {}) {
+export async function uploadBlob(file, { signer = null, throwaway = false, content, timeoutMs = 90_000, isCancelled = null } = {}) {
   const buffer = await file.arrayBuffer()
   const hash = await sha256Hex(buffer)
   const authEventJson = await buildAuthEvent(hash, { signer, throwaway, content })
+  if (isCancelled?.()) throw new Error('cancelled')
   const authHeader = 'Nostr ' + btoa(authEventJson)
 
   const ac = new AbortController()

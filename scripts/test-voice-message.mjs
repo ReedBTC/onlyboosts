@@ -215,7 +215,22 @@ ok('the answered link must name the bytes sent', () => {
 })
 ok('a failed upload pays nothing and frees the press', () => {
   const fail = startPay.slice(startPay.indexOf('} catch (e) {'), startPay.indexOf('} finally {'))
-  assert.match(fail, /payStartedRef\.current = false\s+return/)
+  assert.match(fail, /payStartedRef\.current = false\s+setPayPending\(false\)\s+return/)
+})
+ok('the recorder is locked from the press until the payment starts or the press is abandoned', () => {
+  assert.match(startPay, /payStartedRef\.current = true\s+setPayPending\(true\)/)
+  const frees = startPay.match(/payStartedRef\.current = false/g) || []
+  const freesWithLock = startPay.match(/payStartedRef\.current = false\s+setPayPending\(false\)/g) || []
+  assert.ok(frees.length >= 3)
+  assert.equal(freesWithLock.length, frees.length, 'a path frees the press but leaves the recorder locked')
+  assert.match(modal, /<VoiceRecorder[\s\S]{0,400}disabled=\{voiceUploading \|\| payPending\}/)
+})
+ok('a form closed while the signer asks sends nothing to the server', () => {
+  assert.match(startPay, /uploadBlob\(clip\.blob, \{[^}]*isCancelled: \(\) => cancelledRef\.current \}\)/)
+  const blossom = read('login-widget/src/lib/blossom.js')
+  const fn = blossom.slice(blossom.indexOf('export async function uploadBlob('))
+  const signed = fn.indexOf('await buildAuthEvent('), asked = fn.indexOf('if (isCancelled?.()) throw'), sent = fn.indexOf('await fetch(')
+  assert.ok(signed > 0 && asked > signed && sent > asked, 'the cancel check must sit between the signature and the PUT')
 })
 ok('the payment and the pre-signed note carry the composed message', () => {
   assert.match(startPay, /message: sentMessage,/)

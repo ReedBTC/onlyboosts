@@ -1890,7 +1890,16 @@ boosts sign it with a throwaway key, never the site's. The answered link must
 be `https://blossom.primal.net/<sha256 of the bytes sent>.mp3`
 (`voiceClipHash`) or it never reaches a payment. The form is `inert` while
 the upload runs, so the message cannot change between the press and the
-payment. `startPay` hands the composed message to the pre-signed note and to
+payment, and the recorder stays locked from the press until the payment
+starts or the press is abandoned (`payPending`), so a clip removed during the
+signer's prompts cannot leave a Retry, a QR invoice or the note without the
+link the payment carried. A form closed while the signer is asking for the
+upload's signature sends nothing (`uploadBlob`'s `isCancelled`, checked
+between the signature and the PUT). One known gap, left by choice
+(2026-12-09): a clip uploaded under the person's key, a payment that then
+fails to start, and a switch to Anon before the second press reuses that
+upload; uploading it again under a throwaway key would give the same link and
+would not take the first upload back, so nothing would be gained. `startPay` hands the composed message to the pre-signed note and to
 the payment explicitly, because its render's `expandedMessage` does not hold
 the link yet; once `voiceSent` is set, `expandedMessage` carries it, so the
 note, a Retry and a QR invoice send the same text the first pass did.
