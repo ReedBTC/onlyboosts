@@ -262,7 +262,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v382" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v383" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -300,8 +300,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v382" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v383" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -377,16 +377,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v382" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v383" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v382" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v383" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -487,7 +487,7 @@ ${og ? `
                 <a href="/#rail-lang-1">Top Podcasts by Language</a>
                 <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
                 <a href="/#rail-recommended">Podcasts Recommended For You</a>
-                <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+                <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -500,7 +500,7 @@ ${og ? `
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
-                <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+                <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -572,7 +572,7 @@ ${og ? `
             <a href="/#rail-lang-1">Top Podcasts by Language</a>
             <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
-            <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+            <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
@@ -600,7 +600,7 @@ ${og ? `
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
-            <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+            <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
@@ -732,7 +732,7 @@ ${body}
 
     <div class="footer-col footer-about">
       <h3>OnlyBoosts</h3>
-      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your follows on Nostr.</p>
+      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your Nostr follows.</p>
     </div>
 
     <!-- Same two groups as the nav's Explore menu, in the same order — the
@@ -782,10 +782,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v382" defer></script>
+<script src="/assets/js/nav.js?v=ob-v383" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v382"></script>
-<script src="/assets/js/sw-register.js?v=ob-v382" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v383"></script>
+<script src="/assets/js/sw-register.js?v=ob-v383" defer></script>
 </body>
 </html>`;
 }

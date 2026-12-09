@@ -83,7 +83,13 @@ carries the name. Five steps.
    never the overlay behind it. Download the backup sheet (PDF), save to Google Drive
    (when configured, locked backups only), copy or show the key. Then **Keep
    Your Key in a Signer App**, chosen by device, with the plain secret key one
-   press away because most signer apps ask for it.
+   press away because most signer apps ask for it. A locked backup's lead line
+   names its two pieces (Reed, 2026-12-09, after Adam asked what an ncryptsec
+   was and what to write down where): the locked key, which starts with
+   ncryptsec1, and the password, which never goes with it; both are needed to
+   log back in. "ncryptsec" appears in that sentence and in the sheet's
+   other-apps paragraph, never in a label. Whether to keep NIP-49 at all is
+   open: Reed wants to see which apps accept a locked key first.
 
 6. **Connect a Wallet.** A newcomer is here to boost, and a boost needs a
    wallet (Reed, 2026-11-28). **First and open, in the accent-bordered box:

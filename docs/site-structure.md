@@ -168,8 +168,8 @@ was picked from is in the session memory; direction A won, with the sans.
 - **⚠️ THE RAIL ORDER IS REED'S AND NOTHING A SIGNED-OUT VISITOR CANNOT SEE
   COMES BEFORE THE FOURTH RAIL.** Top Shows This Week, Top Albums This
   Month, the #40HPW week, THEN Podcasts Recommended For You, Music
-  Recommended For You, Top Shows From Your Follows and (2026-10-30, Reed's
-  ask) Top Songs From Your Follows, `follows-songs` (since 2026-11-08 Latest
+  Recommended For You, Top Podcasts From Your Nostr Follows and (2026-10-30,
+  Reed's ask) Top Songs From Your Nostr Follows, `follows-songs` (since 2026-11-08 Latest
   From Podcasts You Follow, `follows-latest`, leads those four, behind the
   signed-out carrot), then New and
   Noteworthy, Movers and Podcasters Recommend, then the Because rails, then
@@ -354,11 +354,11 @@ was picked from is in the session memory; direction A won, with the sans.
   (`mediumBadge`, printed only when the caller passes `medium`; the tile
   mappers pass none). Every other rail is one side and its HEADING says
   which: **"Podcasts", never "Shows", in the homepage's rail names and the
-  ribbons** (Top Podcasts This Week, Top Podcasts From Your Follows, #1
+  ribbons** (Top Podcasts This Week, Top Podcasts From Your Nostr Follows, #1
   Podcast This Week; Reed's call, 2026-10-30), the two New and Noteworthy
   rails reading "New and Noteworthy Podcasts" and "New and Noteworthy Music". The chart pages' Shows
   view keeps its name. **Only a ranked rail prints the line**:
-  the two Recommended rails, Top Shows From Your Follows and the Because
+  the two Recommended rails, Top Podcasts From Your Nostr Follows and the Because
   rails map through `bare()` and show the title alone (Reed's call,
   2026-10-29), and the #40HPW tile reads "34.3 HPW", no episode count.
   New and Noteworthy's tiles print no line (the badge says the medium);
@@ -1118,6 +1118,7 @@ their audience.
 | **A booster** | one person who sent one. The count noun everywhere: cards, hero tiles, drawer bars. |
 | **The Nostr Community** | the *set* of them. Names a group, never counts one. |
 | **Sats** | never qualified inline. `Sats (Public)` was rejected: it reads as a claim about the payment rather than the record, and invites a private counterpart we never explain. |
+| **Follow / Nostr Follows** | two lists, two words (Reed, 2026-12-09, after Adam's test read "Top Podcasts From Your Follows" beside "Latest From Podcasts You Follow" as one list). Bare *Follow* is the podcast side: the button, "Podcasts You Follow", "Follows and Favorites" (kind 10333). The people someone follows on Nostr (kind 3) are always **Nostr Follows**: the rails, the feed bar's Global / Nostr Follows switch, and every empty or error message. Where the two meet in one sentence, the podcast side says *podcast follows*. No user-visible string says kind-3, contact list or npubs for this. The URL value stays `scope=follows`. |
 | ~~Supporter~~ | **removed from every user-visible string.** It is a claim about who supports a show, and this data cannot make it: a show with 200 keysend supporters and 3 Nostr boosters would read as having 3 supporters. |
 
 **NIP-73 is deliberately *not* the qualifier.** It is the tag linking a note to a

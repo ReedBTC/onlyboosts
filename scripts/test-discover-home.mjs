@@ -918,7 +918,7 @@ console.log('\nThe nav bar: four ribbons (Charts became one 2026-11-21), then Bo
   check("the Podcasts ribbon's Discover column is the rails not already in its lists, plus the personal ones", () => {
     const pod = links.slice(links.indexOf('data-ribbon="podcasts"'), links.indexOf('data-ribbon="music"'))
     const disc = pod.slice(pod.indexOf('<h4>Discover</h4>'), pod.indexOf('nav-ribbon-feat'))
-    for (const t of ['Top Episodes This Year', 'New and Noteworthy', 'Podcast Movers', 'Podcasters Recommend', 'Top Podcasts by Language', 'Latest From Podcasts You Follow', 'Podcasts Recommended For You', 'Top Podcasts From Your Follows']) assert.ok(disc.includes(`>${t}</a>`), t)
+    for (const t of ['Top Episodes This Year', 'New and Noteworthy', 'Podcast Movers', 'Podcasters Recommend', 'Top Podcasts by Language', 'Latest From Podcasts You Follow', 'Podcasts Recommended For You', 'Top Podcasts From Your Nostr Follows']) assert.ok(disc.includes(`>${t}</a>`), t)
     assert.ok(!disc.includes('Shows Chart') && !disc.includes('Top Podcasts This Week'))
   })
   check('the #40HPW ribbon lists #40HPW and the largest boosts, and its Discover is the three Reed named (Top Members still among them)', () => {

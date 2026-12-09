@@ -387,7 +387,8 @@ never a count), "Sats" (never qualified inline). **"Supporter" is removed from
 every user-visible string.** The qualifier is a short label at the numbers
 (`Nostr Stats:`, `Nostr Boosts:`, `Nostr Boost Stats`), never a paragraph;
 `og:description` keeps the full sentence. A superlative names the index. User-facing
-copy avoids Nostr jargon.
+copy avoids Nostr jargon. **Bare "Follow" is podcasts (kind 10333); people are
+"Nostr Follows" (kind 3)**, everywhere (`docs/site-structure.md`).
 
 ## Bot Conventions
 

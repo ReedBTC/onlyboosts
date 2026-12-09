@@ -31,8 +31,8 @@
  * need only id + pubkey. The object handed to buildActionBar below is a
  * projection, not a verified event; don't pass it anywhere that assumes one.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v382'
-import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v382'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v383'
+import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v383'
 // ⚠️ wireNpubCopy WAS IMPORTED HERE and is not any more. The avatar and the name
 // were its only two callers on this feed, and both are now links to
 // /booster/<npub>. Unlike the Episodes drawer — where the per-boost ⋮ menu
@@ -40,23 +40,23 @@ import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.
 // from this feed means opening their page, which leads with the button.
 // Its own module rather than a third export from show-link.js; see the note at
 // the head of booster-link.js and the ob-v53 entry in CLAUDE.md.
-import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v382'
-import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v382'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v382'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v382'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v382'
-import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v382'
-import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v382'
-import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v382'
+import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v383'
+import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v383'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v383'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v383'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v383'
+import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v383'
+import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v383'
+import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v383'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v382'
+} from '/assets/js/feed-controls.js?v=ob-v383'
 
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v382'
-import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v382'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v382'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v382'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v383'
+import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v383'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v383'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v383'
 
 const PAGE_SIZE = 30
 
@@ -408,18 +408,18 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   if (scope === 'follows') {
     const res = await resolveFollows()
     if (res.status === 'signed-out') {
-      renderPlaceholder(list, 'Sign in to see this feed',
-        ' Follows feeds read your kind-3 contact list, so they need a signed-in npub.')
+      renderPlaceholder(list, 'Log in to see this feed',
+        ' This view shows boosts from your Nostr follows, so it needs you logged in.')
       return
     }
     if (res.status === 'unavailable') {
-      renderPlaceholder(list, 'Couldn’t load your follow list',
-        ' We couldn’t reach a relay holding your kind-3 contact list — please try again later.')
+      renderPlaceholder(list, 'Couldn’t load your Nostr follows',
+        ' The relays holding your Nostr follows did not answer.')
       return
     }
     if (res.status === 'empty') {
-      renderPlaceholder(list, 'You’re not following anyone yet',
-        ' Follow some npubs in any Nostr client and their boosts will show up here.')
+      renderPlaceholder(list, 'You’re not following anyone on Nostr yet',
+        ' Follow some people in any Nostr app and their boosts will show up here.')
       return
     }
     // Kept as the array the API takes, not a Set — the filtering that used to
@@ -443,7 +443,7 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
 
   if (!rows.length && !source.hasMore) {
     renderPlaceholder(list,
-      follows ? 'No boosts from your follows yet' : 'No boosts yet',
+      follows ? 'No boosts from your Nostr follows yet' : 'No boosts yet',
       follows
         ? ' Nobody you follow has boosted a podcast on Nostr yet. Switch to Global to see everyone.'
         : ' When someone boosts a podcast episode on Nostr, it’ll show up here.')
@@ -709,7 +709,7 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
     }
     if (!got) {
       renderPlaceholder(list,
-        follows ? 'No boosts from your follows yet' : 'No boosts yet',
+        follows ? 'No boosts from your Nostr follows yet' : 'No boosts yet',
         follows
           ? ' Nobody you follow has boosted a podcast on Nostr yet. Switch to Global to see everyone.'
           : ' When someone boosts a podcast episode on Nostr, it’ll show up here.')

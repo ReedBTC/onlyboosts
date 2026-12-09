@@ -51,12 +51,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v382" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v383" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v382" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v382" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v383" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v383" />
 </head>
 <body>
 
@@ -156,7 +156,7 @@
                 <a href="/#rail-lang-1">Top Podcasts by Language</a>
                 <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
                 <a href="/#rail-recommended">Podcasts Recommended For You</a>
-                <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+                <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -169,7 +169,7 @@
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
-                <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+                <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -241,7 +241,7 @@
             <a href="/#rail-lang-1">Top Podcasts by Language</a>
             <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
-            <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+            <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
@@ -269,7 +269,7 @@
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
-            <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+            <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
@@ -676,8 +676,8 @@
         <h3>Latest From Podcasts You Follow</h3>
         <p>The newest episodes of the podcasts on your follows list, newest first, read from Podcast Index when the rail is drawn, since this index holds only episodes that have been boosted. A list imported from your podcast app without an account feeds it the same way. Up to forty of the podcasts you follow are asked about at a time, the ones with the newest episode first. The homepage shows the ten newest; your own member page shows twenty, and View more at the end of the row reads further back, to one hundred.</p>
 
-        <h3>Top Podcasts and Top Songs From Your Follows</h3>
-        <p>The Shows chart and the Songs chart, each computed over the boosts published by the accounts on your Nostr follow list, which is the same Follows scope the charts page offers on every ranked feed. Your own boosts count, since you are on your own list.</p>
+        <h3>Top Podcasts and Top Songs From Your Nostr Follows</h3>
+        <p>The Shows chart and the Songs chart, each computed over the boosts published by the accounts on your Nostr follow list, which is the same Nostr Follows view the charts page offers on every ranked feed. Your own boosts count, since you are on your own list.</p>
 
         <h3>New and Noteworthy</h3>
         <p>Two rails, one for podcasts and one for music. Each lists the shows or albums whose first indexed boost landed within the last 90 days and that have at least two distinct boosters. The podcast rail also lists comebacks: podcasts boosted within the last 90 days after six months or more with no indexed boost, where one booster is enough, since the show already has a history. The boost accounts that relay other listeners&rsquo; payments do not count as boosters, and a podcast with no new episode in six months is left out, as it is from the recommendations. Both rails are ordered by boosters and then sats within those 90 days. An all-time chart cannot show a debut or a comeback; these rails exist for that reason.</p>
@@ -856,7 +856,7 @@
 
     <div class="footer-col footer-about">
       <h3>OnlyBoosts</h3>
-      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your follows on Nostr.</p>
+      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your Nostr follows.</p>
     </div>
 
     <!-- Same two groups as the nav's Explore menu, in the same order — the
@@ -951,15 +951,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v382"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v383"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v382" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v383" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v382" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v383" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v382" defer></script>
+<script src="/assets/js/nav.js?v=ob-v383" defer></script>
 
 </body>
 </html>

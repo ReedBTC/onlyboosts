@@ -45,32 +45,32 @@
  * Entry point: renderPodcasts({ panel, list }) — lazy-imported by feeds.js
  * the first time the feed is opened.
  */
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v382'
-import { toEpisodeShape, normalizeBoosts, episodeApiToBoosts } from '/assets/js/ob-data.js?v=ob-v382'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v383'
+import { toEpisodeShape, normalizeBoosts, episodeApiToBoosts } from '/assets/js/ob-data.js?v=ob-v383'
 import {
   getEpisodePage, searchEpisodes, SEARCH_HITS, SEARCH_MIN_CHARS,
-} from '/assets/js/ob-live.js?v=ob-v382'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v382'
+} from '/assets/js/ob-live.js?v=ob-v383'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v383'
 import {
   rangeDays, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v382'
+} from '/assets/js/feed-controls.js?v=ob-v383'
 // Its own module, not two more exports of feed-controls.js — see the ⚠️ note
 // at the top of that file for the four-hour window that shape opens.
-import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v382'
+import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v383'
 import {
   LANG_ALL, languageOptions, langControl, langNote, langNoMatchText, langLabelFor,
-} from '/assets/js/feed-lang.js?v=ob-v382'
+} from '/assets/js/feed-lang.js?v=ob-v383'
 // The card, and the card's verbs. One definition each, shared with the edge.
 import {
   COPY, HOME_CARD_PARTS, buildEpisodes, renderEpisodeCards, RANKED_SORTS, SORT_OPTIONS,
   episodeRankValue,
-} from '/assets/js/episode-card.js?v=ob-v382'
-import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v382'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v382'
+} from '/assets/js/episode-card.js?v=ob-v383'
+import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v383'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v383'
 import {
   wireEpisodeCards, hydrateCardProfiles, prewarmBoosting,
-} from '/assets/js/episode-card-actions.js?v=ob-v382'
+} from '/assets/js/episode-card-actions.js?v=ob-v383'
 
 const INITIAL_CARDS = 30       // episodes rendered per "load more" batch
 
@@ -274,11 +274,11 @@ export async function renderPodcasts({ panel, list, scope = 'global', medium = '
   if (scope === 'follows') {
     const res = await resolveFollows()
     if (res.status === 'signed-out') {
-      renderPlaceholder(list, 'Sign in to see this feed', 'Follows feeds read your kind-3 contact list, so they need a signed-in npub.')
+      renderPlaceholder(list, 'Log in to see this feed', 'This view ranks what your Nostr follows boosted, so it needs you logged in.')
       return
     }
     if (res.status === 'unavailable') {
-      renderPlaceholder(list, 'Couldn’t load your follow list', 'We couldn’t reach a relay holding your kind-3 contact list — please try again later.')
+      renderPlaceholder(list, 'Couldn’t load your Nostr follows', 'The relays holding your Nostr follows did not answer.')
       return
     }
     if (res.status === 'empty') {

@@ -878,7 +878,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
         <p className={leadClass}>
           {plainMode
             ? 'This is your secret key itself, with no password; anyone who finds it can use your account.'
-            : 'Locked with your password. Keep it in more than one place.'}
+            : 'Your backup is two pieces, kept apart: the locked key below, which starts with ncryptsec1, and your password, which never goes with it. To log back in you need both. Keep the key in more than one place.'}
         </p>
       </div>
       {storageWarning()}
