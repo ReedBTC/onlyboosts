@@ -730,6 +730,9 @@ episode, the sats divided by the window's `remotePercentage`. Reed's design,
   `bots/boostbot/state_songs.json`; split_credit credits that note at the
   window's percentage. Only shows paying that wallet can be read this way (the
   OnlyBoosts Social Hour today). The first run placed 3 boosts (622 sats).
+  Local Bitcoiners' boost bot writes the same record for its own node's
+  payments to `~/localbitcoiners/bots/boost-publisher/state_songs.json`, and
+  split_credit reads both (`WALLET_SONGS`; a missing file adds nothing).
 - **Left alone**: a "song" on no known feed (7, among them a 42,000-sat Bowl
   After Bowl boost whose second item is `440`), two music items, two tracks in
   one window, and a host with no host item.

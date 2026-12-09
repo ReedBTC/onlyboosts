@@ -260,6 +260,17 @@ with tempfile.TemporaryDirectory() as tmp:
                            now=NOW + sc.SPLIT_RETRY + 400, wallet_songs=songs)
     check(not res["by_method"].get("wallet"), "the next tick does not place it again")
     check(sc.load_wallet_songs(os.path.join(tmp, "absent.json")) == {}, "no file is no records")
+    a_path, b_path = os.path.join(tmp, "songs_a.json"), os.path.join(tmp, "songs_b.json")
+    with open(a_path, "w") as f:
+        json.dump({"n1": {"pct": 99}, "n2": {"pct": 99}}, f)
+    with open(b_path, "w") as f:
+        json.dump({"n2": {"pct": 97}, "n3": {"pct": 97}}, f)
+    both = sc.load_wallet_songs([a_path, os.path.join(tmp, "absent.json"), b_path])
+    check(sorted(both) == ["n1", "n2", "n3"] and both["n2"]["pct"] == 99,
+          "two files merge, a missing one adds nothing, the first wins a shared id")
+    check(len(sc.WALLET_SONGS) == 2 and sc.WALLET_SONGS[1].parts[-4:]
+          == ("localbitcoiners", "bots", "boost-publisher", "state_songs.json"),
+          "Local Bitcoiners' file is on the default list")
 
 print()
 if failures:

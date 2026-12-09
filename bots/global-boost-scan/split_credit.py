@@ -23,6 +23,8 @@ MSP 2.0 varies. Placement, strongest first, and the method recorded on the row:
             with the window's remotePercentage. Only shows that pay that wallet
             can be read this way: the OnlyBoosts Social Hour today (Reed,
             2026-12-07: "might as well correct this stuff where we can").
+            Local Bitcoiners' boost bot keeps the same file, in the same
+            shape, for the payments its node sees (since 2026-12-09).
 
 An unknown percentage gives the track the whole boost and lists the host at 0
 sats (Reed's call). Left as they are today, deliberately:
@@ -61,7 +63,13 @@ import enrich
 
 SPLIT_RETRY = 7 * 24 * 60 * 60
 METHOD_RSS, METHOD_MEDIUM, METHOD_TAG, METHOD_WALLET = "rss", "medium", "tag", "wallet"
-WALLET_SONGS = Path(__file__).resolve().parent.parent / "boostbot" / "state_songs.json"
+# Each bot that reads a show's wallet keeps one file, {covering note id: record}.
+# Local Bitcoiners' checkout sits beside this one on the collector box.
+_HOME = Path(__file__).resolve().parents[3]
+WALLET_SONGS = (
+    Path(__file__).resolve().parent.parent / "boostbot" / "state_songs.json",
+    _HOME / "localbitcoiners" / "bots" / "boost-publisher" / "state_songs.json",
+)
 
 _VTS_RE = re.compile(
     r"<(?:[a-zA-Z0-9]+:)?valueTimeSplit\b([^>]*?)(?:/>|>(.*?)</(?:[a-zA-Z0-9]+:)?valueTimeSplit>)",
@@ -236,14 +244,25 @@ def place(idx, feeds, items, shows, known_hosts=()):
     return None, "unplaced"
 
 
-def load_wallet_songs(path=None):
-    """{note event id: record} from OB Boostbot's state_songs.json; {} when the
-    file is missing or unreadable (the bot may not have run on this box)."""
-    try:
-        doc = json.loads(Path(path or WALLET_SONGS).read_text())
-    except (OSError, ValueError):
-        return {}
-    return doc if isinstance(doc, dict) else {}
+def load_wallet_songs(paths=None):
+    """{note event id: record} from every state_songs.json in `paths` (a path or
+    a list, WALLET_SONGS by default). A missing or unreadable file adds nothing
+    (its bot may not have run on this box); on a shared note id the first file
+    wins, and wallet_placements checks the record against the note either way."""
+    if paths is None:
+        paths = WALLET_SONGS
+    elif isinstance(paths, (str, Path)):
+        paths = (paths,)
+    out = {}
+    for path in paths:
+        try:
+            doc = json.loads(Path(path).read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict):
+            for eid, rec in doc.items():
+                out.setdefault(eid, rec)
+    return out
 
 
 def wallet_placements(conn, idx, songs):
