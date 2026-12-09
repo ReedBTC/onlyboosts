@@ -38,7 +38,7 @@ finds the paragraph that used to explain any name.
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
-| Creating a Nostr account, its password-locked backup, Drive, log in with a backup | `docs/onboarding.md` |
+| Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
 
 ## Pages
 

@@ -18,10 +18,15 @@
  * avoids is jargon that means nothing to a newcomer (relays, NIP numbers,
  * kinds, bunkers).
  *
- * ⚠️ THE BACKUP IS PASSWORD-LOCKED BY DEFAULT (Reed: "password protected"),
- * as NIP-49 (`ncryptsec`), the standard other Nostr apps read. The sheet, the
- * Drive copy and the copy button all carry the locked key. The plain key is
- * one deliberate press away, because most signer apps ask for it.
+ * ⚠️ THE BACKUP IS THE PLAIN SECRET KEY, COPIED, AND NOTHING IS DOWNLOADED
+ * UNLESS IT IS LOCKED (Reed, 2026-12-09, reversing his 2026-11-28 "password
+ * protected" default after Adam's test). The default is the status quo of the
+ * big Nostr apps (Damus: copy it into your password manager), because the
+ * plain key is the one every app accepts and few read a locked one. A file
+ * holding the plain key is not offered at all: on a phone it sits forgotten
+ * in Downloads. The NIP-49 lock (`ncryptsec`) is the advanced option, folded
+ * closed under the default, and the only thing that makes a file: the locked
+ * sheet and the Drive copy. "Log in with your backup" takes either.
  *
  * ⚠️ THE ACCOUNT EXISTS FROM THE MOMENT "Create account" IS PRESSED, NOT
  * BEFORE. Until then the key lives only in this component (it signs the
@@ -62,7 +67,7 @@ import { useModalTransition } from '../lib/useModalTransition.js'
 import { withTimeout } from '../lib/utils.js'
 import ReportLink from './ReportLink.jsx'
 
-const SIGNUP_STEPS = ['name', 'photo', 'about', 'protect', 'save', 'wallet']
+const SIGNUP_STEPS = ['name', 'photo', 'about', 'save', 'wallet']
 
 const inputClass = 'w-full px-4 py-3 rounded-lg bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] text-[var(--ink,#0f2733)] placeholder-[var(--muted,#5a7488)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]'
 const primaryClass = 'w-full py-3 px-4 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold transition-colors'
@@ -86,7 +91,7 @@ const nextFrame = () => new Promise((r) => setTimeout(r, 30))
  * @param {() => void} [p.onSwitchToLogin]
  */
 export default function OnboardingModal({ startAt = 'name', suggestedName = '', existing = null, onFinish, onSwitchToLogin }) {
-  const [step, setStep] = useState(startAt === 'backup' ? 'protect' : startAt)
+  const [step, setStep] = useState(startAt === 'backup' ? 'save' : startAt)
   const [nameText, setNameText] = useState(() => cleanName(suggestedName))
   const [about, setAbout] = useState('')
   const [picture, setPicture] = useState('')
@@ -110,7 +115,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const [password2, setPassword2] = useState('')
   const [locking, setLocking] = useState(false)
   const [lockedKey, setLockedKey] = useState('')
-  const [plainMode, setPlainMode] = useState(false)
+  const [lockOpen, setLockOpen] = useState(false)   // the advanced NIP-49 lock, folded closed
   const [showCode, setShowCode] = useState(false)
   const [showPlain, setShowPlain] = useState(false)
   const [copied, setCopied] = useState('')
@@ -165,9 +170,8 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const { visible, requestClose } = useModalTransition(() => finish(committed ? 'closed' : 'cancelled'))
   function close() {
     if (working) return
-    // The X on a sign-up with no backup yet asks once, like "Skip for now",
-    // on whichever backup step it was pressed.
-    if ((step === 'protect' || step === 'save') && !backupOnly && !backedUp && !confirmSkip) {
+    // The X on a sign-up with no backup yet asks once, like "Skip for now".
+    if (step === 'save' && !backupOnly && !backedUp && !confirmSkip) {
       setConfirmSkip(true)
       return
     }
@@ -269,12 +273,11 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     user.profile = { name: n, displayName: n, image: picture, about: a }
     setAccount({ user, pubkey: key.pubkey, npub: key.npub, secret: key.secret, name: n, createdAt: Date.now(), storage })
     setBusyLine('')
-    setStep('protect')
+    setStep('save')
   }
 
-  // ── Protect and save ───────────────────────────────────────────────────
+  // ── Save, and the optional lock ────────────────────────────────────────
   const plainCode = account?.secret ? backupCodeOf(account.secret) : ''
-  const code = plainMode ? plainCode : lockedKey
 
   async function lockBackup() {
     setError('')
@@ -287,24 +290,14 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       // Prove the lock opens before anyone relies on it.
       if (unlockKey(ncryptsec, password).secret !== account.secret) throw new Error('round trip')
       setLockedKey(ncryptsec)
-      setPlainMode(false)
       setPassword('')
       setPassword2('')
-      setStep('save')
     } catch (err) {
       console.warn('[onboarding] lock failed', err)
-      setError('The backup could not be locked in this browser. Try again, or back up without a password.')
+      setError('Your key could not be locked in this browser. Try again, or copy the plain key instead.')
     } finally {
       setLocking(false)
     }
-  }
-
-  function choosePlain() {
-    setPlainMode(true)
-    setLockedKey('')
-    setPassword('')
-    setPassword2('')
-    setStep('save')
   }
 
   function noteBackedUp(what) {
@@ -315,22 +308,25 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     if (what) setSaved((s) => ({ ...s, [what]: true }))
   }
 
+  // ⚠️ THE SHEET IS THE LOCKED KEY'S ONLY (Reed, 2026-12-09): a plain key in
+  // a downloaded file is a secret left lying in a phone's Downloads.
   function downloadSheet() {
     setError('')
+    if (!lockedKey) return
     try {
       const svg = qrHolderRef.current?.querySelector('svg')
       const bytes = buildBackupSheet({
         name: account.name || account.user?.profile?.displayName || '',
-        code,
+        code: lockedKey,
         npub: account.npub,
         qr: qrFromSvg(svg),
         createdAt: account.createdAt,
       })
-      downloadBytes(bytes, backupFileName(account.name, { plain: plainMode }))
+      downloadBytes(bytes, backupFileName(account.name))
       noteBackedUp('sheet')
     } catch (err) {
       console.warn('[onboarding] sheet failed', err)
-      setError('The backup sheet could not be made in this browser. Copy the key instead and keep it somewhere private.')
+      setError('The backup sheet could not be made in this browser. Copy the locked key instead and keep it somewhere private.')
     }
   }
 
@@ -607,6 +603,10 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     </div>
   )
 
+  const chevron = (open) => (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}><path d="M6 9l6 6 6-6" /></svg>
+  )
+
   const checkLine = (label) => (
     <p className="text-sm text-[var(--ok,#0b7a4b)] flex items-center gap-2">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
@@ -808,101 +808,37 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     </>
   )
 
-  const renderProtect = () => (
-    <div className="space-y-5">
+  const renderSave = () => (
+    <div className="space-y-4">
       {progress()}
       <div className="space-y-2">
-        <h2 className={headingClass}>{backupOnly ? 'Back Up Your Nostr Key' : 'Protect Your Nostr Key'}</h2>
+        <h2 className={headingClass}>{backupOnly ? 'Back Up Your Nostr Key' : 'Save Your Secret Key'}</h2>
       </div>
       <div className={noteBoxClass}>
         Your account is a Nostr key. Its public half is your address; its secret half, the{' '}
         <strong>secret key</strong> (nsec), is what proves you are you. It is a private key, not a
         password: it can&rsquo;t be reset or changed, anyone who has it can use your account, and
-        OnlyBoosts keeps no copy. This browser holds it for now. The backup is how you keep it.
+        OnlyBoosts keeps no copy. This browser holds it for now.
       </div>
       {storageWarning()}
       <p className={leadClass}>
-        Choose a backup password. It locks the backup, so a lost sheet or file is no use to whoever finds it.
+        Copy it into your password manager, or write it down and keep it somewhere private. That
+        copy is how you log back in, here or in any Nostr app.
       </p>
-      <div className="space-y-3">
-        <div className="space-y-1">
-          <label htmlFor="ob-backup-pw" className="block text-sm text-[var(--muted,#5a7488)]">Backup password</label>
-          <input id="ob-backup-pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className={inputClass} />
-        </div>
-        <div className="space-y-1">
-          <label htmlFor="ob-backup-pw2" className="block text-sm text-[var(--muted,#5a7488)]">Type it again</label>
-          <input
-            id="ob-backup-pw2"
-            type="password"
-            value={password2}
-            onChange={(e) => setPassword2(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') lockBackup() }}
-            autoComplete="new-password"
-            className={inputClass}
-          />
-        </div>
-        <p className="text-xs text-[var(--warn,#b45309)] leading-relaxed">
-          Write the password down somewhere apart from the backup. Forget it and the backup can&rsquo;t
-          be opened; nobody can reset it.
-        </p>
+      <div className="flex gap-3">
+        <button type="button" onClick={() => copyText(plainCode, 'plain')} className={`${primaryClass} flex-1`}>
+          {copied === 'plain' ? 'Copied' : 'Copy secret key'}
+        </button>
+        <button type="button" onClick={() => setShowPlain((v) => !v)} className={ghostClass}>
+          {showPlain ? 'Hide' : 'Show'}
+        </button>
       </div>
-      {errorLine()}
-      {confirmSkip && !backedUp && (
-        <div className="rounded-lg border border-[var(--warn,#b45309)] bg-[var(--modal-inset,#e6f1f9)] p-3 space-y-3">
-          <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
-            Leave without a backup? Clearing this browser&rsquo;s data or losing this device would
-            lose the account for good. You can back up later from your account menu.
-          </p>
-          <div className="flex gap-3">
-            <button type="button" onClick={() => setConfirmSkip(false)} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Stay and back up</button>
-            <button type="button" onClick={requestClose} className={`${ghostClass} py-2.5 text-sm`}>Leave anyway</button>
-          </div>
-        </div>
+      {showPlain && plainCode && (
+        <>
+          <p className="text-xs text-[var(--warn,#b45309)]">Anyone who sees this key can use your account.</p>
+          {codeBlock(plainCode)}
+        </>
       )}
-      <button type="button" onClick={lockBackup} disabled={locking || !password || !password2} className={primaryClass}>
-        {locking ? 'Locking…' : 'Lock my backup'}
-      </button>
-      <p className="text-center">
-        <button type="button" onClick={choosePlain} disabled={locking} className="bg-transparent p-0 text-xs text-[var(--muted,#5a7488)] underline underline-offset-2">
-          Back up without a password instead
-        </button>
-      </p>
-    </div>
-  )
-
-  const renderSave = () => (
-    <div className="space-y-4">
-      {progress()}
-      <div className="space-y-1.5">
-        <h2 className={headingClass}>Save Your Backup</h2>
-        <p className={leadClass}>
-          {plainMode
-            ? 'This is your secret key itself, with no password; anyone who finds it can use your account.'
-            : 'Your backup is two pieces, kept apart: the locked key below, which starts with ncryptsec1, and your password, which never goes with it. To log back in you need both. Keep the key in more than one place.'}
-        </p>
-      </div>
-      {storageWarning()}
-      <div className="space-y-2">
-        <button type="button" onClick={downloadSheet} className={primaryClass}>
-          {plainMode ? 'Download backup sheet (no password)' : 'Download backup sheet'}
-        </button>
-        {driveOn && !plainMode && (
-          <button type="button" onClick={backupToDrive} disabled={driveBusy} className={secondaryClass}>
-            {driveBusy ? 'Saving to Google Drive…' : 'Save to Google Drive'}
-          </button>
-        )}
-        <div className="flex gap-3">
-          <button type="button" onClick={() => copyText(code, 'code')} className={`${ghostClass} flex-1 py-2.5 text-sm`}>
-            {copied === 'code' ? 'Copied' : plainMode ? 'Copy secret key' : 'Copy locked key'}
-          </button>
-          <button type="button" onClick={() => setShowCode((v) => !v)} className={`${ghostClass} py-2.5 text-sm`}>
-            {showCode ? 'Hide' : 'Show'}
-          </button>
-        </div>
-      </div>
-      {showCode && code && codeBlock(code)}
-      {saved.sheet && checkLine('Backup sheet downloaded.')}
-      {saved.drive && checkLine('Saved to Google Drive, in a hidden app folder that only OnlyBoosts can open.')}
       {backedUp && !saved.sheet && !saved.drive && checkLine('Backup taken. Keep it somewhere only you can reach.')}
 
       <div className="space-y-2 pt-4 border-t border-[var(--modal-line,#b9d4e6)]">
@@ -911,23 +847,78 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
           It holds your key and logs you in to other Nostr apps without pasting it. For this device:
         </p>
         {storeList(signersFor(platform))}
-        {!plainMode && (
-          <div className="space-y-2">
+      </div>
+
+      {/* The advanced option (Reed, 2026-12-09): NIP-49, folded closed. The
+          only thing on this screen that makes a file. */}
+      <div className="pt-4 border-t border-[var(--modal-line,#b9d4e6)]">
+        <button
+          type="button"
+          onClick={() => setLockOpen((v) => !v)}
+          aria-expanded={lockOpen}
+          className="w-full flex items-center justify-between gap-2 bg-transparent p-0 text-left text-sm font-semibold text-[var(--ink,#0f2733)]"
+        >
+          <span>Lock It With a Password <span className="font-normal text-[var(--muted,#5a7488)]">(advanced)</span></span>
+          {chevron(lockOpen)}
+        </button>
+        {lockOpen && (
+          <div className="space-y-3 pt-3">
             <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-              Signer apps ask for the unlocked secret key (nsec).
+              Locks a copy of your key with a password you choose, using NIP-49, the Nostr standard
+              for password-locked keys. The locked key is safe to keep as a file or on paper, since it
+              is no use without the password. It opens on OnlyBoosts (Log in with your backup),
+              Amethyst and Amber. Other apps want the plain key: log in here and copy it from
+              &ldquo;Back up your Nostr key&rdquo; in your account menu.
             </p>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setShowPlain((v) => !v)} className={`${ghostClass} flex-1 py-2 text-xs`}>
-                {showPlain ? 'Hide secret key' : 'Show secret key (nsec)'}
-              </button>
-              <button type="button" onClick={() => copyText(plainCode, 'plain')} className={`${ghostClass} py-2 text-xs`}>
-                {copied === 'plain' ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-            {showPlain && (
+            {!lockedKey ? (
               <>
-                <p className="text-xs text-[var(--warn,#b45309)]">This is the unlocked key. Anyone who sees it can use your account.</p>
-                {codeBlock(plainCode)}
+                <div className="space-y-1">
+                  <label htmlFor="ob-backup-pw" className="block text-sm text-[var(--muted,#5a7488)]">Password</label>
+                  <input id="ob-backup-pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className={inputClass} />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="ob-backup-pw2" className="block text-sm text-[var(--muted,#5a7488)]">Type it again</label>
+                  <input
+                    id="ob-backup-pw2"
+                    type="password"
+                    value={password2}
+                    onChange={(e) => setPassword2(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') lockBackup() }}
+                    autoComplete="new-password"
+                    className={inputClass}
+                  />
+                </div>
+                <p className="text-xs text-[var(--warn,#b45309)] leading-relaxed">
+                  Keep the password apart from the locked key. Forget it and the locked key can&rsquo;t
+                  be opened; nobody can reset it.
+                </p>
+                <button type="button" onClick={lockBackup} disabled={locking || !password || !password2} className={secondaryClass}>
+                  {locking ? 'Locking…' : 'Lock my key'}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
+                  Locked. The locked key starts with ncryptsec1; keep it in more than one place, apart from
+                  the password.
+                </p>
+                <button type="button" onClick={downloadSheet} className={secondaryClass}>Download locked backup sheet</button>
+                {driveOn && (
+                  <button type="button" onClick={backupToDrive} disabled={driveBusy} className={secondaryClass}>
+                    {driveBusy ? 'Saving to Google Drive…' : 'Save to Google Drive'}
+                  </button>
+                )}
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => copyText(lockedKey, 'code')} className={`${ghostClass} flex-1 py-2.5 text-sm`}>
+                    {copied === 'code' ? 'Copied' : 'Copy locked key'}
+                  </button>
+                  <button type="button" onClick={() => setShowCode((v) => !v)} className={`${ghostClass} py-2.5 text-sm`}>
+                    {showCode ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                {showCode && codeBlock(lockedKey)}
+                {saved.sheet && checkLine('Locked backup sheet downloaded.')}
+                {saved.drive && checkLine('Saved to Google Drive, in a hidden app folder that only OnlyBoosts can open.')}
               </>
             )}
           </div>
@@ -942,32 +933,27 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
             account for good, with its boosts and favorites. You can back up later from your account menu.
           </p>
           <div className="flex gap-3">
-            <button type="button" onClick={downloadSheet} disabled={!code} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Back up now</button>
+            <button type="button" onClick={() => setConfirmSkip(false)} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Stay and back up</button>
             <button type="button" onClick={() => setStep('wallet')} className={`${ghostClass} py-2.5 text-sm`}>Skip anyway</button>
           </div>
         </div>
       )}
+      {/* No Back: the account exists from "Create account", and the step
+          before this one is the button that made it. */}
       {!confirmSkip && (
-        <div className="flex gap-3">
-          {!backupOnly && <button type="button" onClick={() => setStep('protect')} className={ghostClass}>Back</button>}
-          <button type="button" onClick={leaveSave} className={backedUp ? `${primaryClass} flex-1` : `${ghostClass} flex-1`}>
-            {backupOnly ? 'Done' : backedUp ? 'Continue' : 'Skip for now'}
-          </button>
-        </div>
+        <button type="button" onClick={leaveSave} className={backedUp ? primaryClass : `${ghostClass} w-full`}>
+          {backupOnly ? 'Done' : backedUp ? 'Continue' : 'Skip for now'}
+        </button>
       )}
-      {/* The sheet's QR, drawn off-screen for the PDF writer to read. */}
+      {/* The locked sheet's QR, drawn off-screen for the PDF writer to read. */}
       <div ref={qrHolderRef} className="hidden" aria-hidden="true">
-        {code && <QRCodeSVG value={code} level="M" />}
+        {lockedKey && <QRCodeSVG value={lockedKey} level="M" />}
       </div>
     </div>
   )
 
   const walletSaved = walletSnap.connected && !walletSnap.sessionOnly
   const usingStarter = walletSnap.connected && walletSnap.kind === 'spark'
-
-  const chevron = (open) => (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}><path d="M6 9l6 6 6-6" /></svg>
-  )
 
   const ownWalletForm = () => (
     <div className="space-y-2">
@@ -1125,8 +1111,8 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       <div className="space-y-2">
         <h2 className={headingClass}>Log In With Your Backup</h2>
         <p className={leadClass}>
-          Type or paste the Nostr key from your backup: the locked key (ncryptsec1…) or the secret
-          key (nsec1…). The spaces between groups do not matter.
+          Paste your secret key (nsec1…), or your locked key (ncryptsec1…) if you made one. The
+          spaces between groups do not matter.
         </p>
       </div>
       <div className="space-y-1">
@@ -1260,7 +1246,6 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       case 'about': return renderAbout()
       case 'creating':
       case 'restoring': return renderBusy()
-      case 'protect': return renderProtect()
       case 'save': return renderSave()
       case 'wallet': return renderWallet()
       case 'done': return renderDone()

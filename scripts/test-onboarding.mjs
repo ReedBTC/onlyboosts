@@ -400,7 +400,11 @@ await test('Drive stays off without a client id and holds only a locked key', as
   assert.match(src, /const SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/drive\.appdata'/)
   assert.ok(!/auth\/drive['.]|drive\.file|drive\.readonly/.test(src.replace("auth/drive.appdata", '')), 'no broader Drive scope')
   const modal = read('login-widget/src/components/OnboardingModal.jsx')
-  assert.match(modal, /\{driveOn && !plainMode && \(/, 'the Drive button is for a locked key only')
+  // The Drive button sits in the lock's locked branch only (2026-12-09).
+  const save = modal.slice(modal.indexOf('const renderSave = () => ('), modal.indexOf('const walletSaved = '))
+  const unlocked = save.slice(save.indexOf('{!lockedKey ? ('), save.indexOf(') : ('))
+  assert.ok(!unlocked.includes('Save to Google Drive') && save.includes('Save to Google Drive'), 'the Drive button is for a locked key only')
+  assert.match(modal.slice(modal.indexOf('async function backupToDrive'), modal.indexOf('function leaveSave')), /if \(!lockedKey\) return/)
 })
 
 await test("every page's CSP admits Google's sign-in script, and the card frames do not", () => {
@@ -441,7 +445,7 @@ await test('the login screen: Nostr Connect first, the fallbacks in closed drawe
 
 await test('the sign-up ends on a wallet step, after the backup and before the finish', () => {
   const src = read('login-widget/src/components/OnboardingModal.jsx')
-  assert.match(src, /const SIGNUP_STEPS = \['name', 'photo', 'about', 'protect', 'save', 'wallet'\]/)
+  assert.match(src, /const SIGNUP_STEPS = \['name', 'photo', 'about', 'save', 'wallet'\]/)
   const leave = src.slice(src.indexOf('function leaveSave()'), src.indexOf('// ── Wallet'))
   assert.match(leave, /setStep\('wallet'\)/, 'Continue from the backup goes to the wallet step')
   assert.doesNotMatch(leave, /setStep\('done'\)/)
@@ -508,9 +512,30 @@ await test('the onboarding finishes on close once the account exists, and has no
 
 await test('the built widget carries the sign-up', () => {
   const built = read('assets/widgets/login-widget.js')
-  for (const s of ['lb_local_key_v1', 'lb_local_accounts_v1', 'Create an account', 'Log in with your backup', 'Protect Your Nostr Key', 'Save Your Backup', 'Your Nostr Account Is Ready', 'Back up your Nostr key', 'Keep Your Key in a Signer App']) {
+  for (const s of ['lb_local_key_v1', 'lb_local_accounts_v1', 'Create an account', 'Log in with your backup', 'Save Your Secret Key', 'Lock It With a Password', 'Your Nostr Account Is Ready', 'Back up your Nostr key', 'Keep Your Key in a Signer App']) {
     assert.ok(built.includes(s), s)
   }
+})
+
+await test('the backup is the plain key, copied; only a locked key makes a file (Reed, 2026-12-09)', () => {
+  const src = read('login-widget/src/components/OnboardingModal.jsx')
+  const save = src.slice(src.indexOf('const renderSave = () => ('), src.indexOf('const walletSaved = '))
+  // The default: copy or show the plain key, no download.
+  assert.ok(save.includes("onClick={() => copyText(plainCode, 'plain')}") && save.includes("'Copy secret key'"), 'Copy secret key is the default action')
+  const before = save.slice(0, save.indexOf('Lock It With a Password'))
+  assert.ok(!before.includes('downloadSheet'), 'nothing above the lock downloads a file')
+  assert.ok(!src.includes('Download backup sheet (no password)') && !src.includes('plainMode'), 'no plain-key sheet anywhere')
+  // The sheet carries the locked key and nothing else.
+  const dl = src.slice(src.indexOf('function downloadSheet()'), src.indexOf('async function copyText'))
+  assert.match(dl, /if \(!lockedKey\) return/)
+  assert.match(dl, /code: lockedKey,/)
+  // The lock is folded closed and the step before the save has no way back to it.
+  assert.match(src, /const \[lockOpen, setLockOpen\] = useState\(false\)/)
+  assert.ok(save.includes('{lockOpen && ('), 'the lock opens on request')
+  assert.ok(!src.includes('renderProtect') && !/setStep\('protect'\)/.test(src), 'the protect step is gone')
+  assert.match(src, /useState\(startAt === 'backup' \? 'save' : startAt\)/, "the account menu's backup opens the same screen")
+  // Login still takes both.
+  assert.ok(src.includes('Paste your secret key (nsec1…), or your locked key (ncryptsec1…) if you made one.'))
 })
 
 console.log(`\n${passed} passed`)

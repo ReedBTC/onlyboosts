@@ -75,23 +75,36 @@ carries the name. Five steps.
    a canvas (`squareImage.js`), which also strips EXIF and with it any GPS
    position, then uploaded to `blossom.primal.net` signed by the new key.
 3. **About You.** Optional bio, 300 characters. "Create account" is pressed here.
-4. **Protect Your Nostr Key.** What the key is, then a backup password (at
-   least 8 characters, typed twice) that locks the backup. "Back up without a
-   password instead" is a small link under the button.
-5. **Save Your Backup.** Kept short enough to scroll comfortably on a phone
-   (Reed, 2026-11-28); the card's height is capped so only the card scrolls,
-   never the overlay behind it. Download the backup sheet (PDF), save to Google Drive
-   (when configured, locked backups only), copy or show the key. Then **Keep
-   Your Key in a Signer App**, chosen by device, with the plain secret key one
-   press away because most signer apps ask for it. A locked backup's lead line
-   names its two pieces (Reed, 2026-12-09, after Adam asked what an ncryptsec
-   was and what to write down where): the locked key, which starts with
-   ncryptsec1, and the password, which never goes with it; both are needed to
-   log back in. "ncryptsec" appears in that sentence and in the sheet's
-   other-apps paragraph, never in a label. Whether to keep NIP-49 at all is
-   open: Reed wants to see which apps accept a locked key first.
+4. **Save Your Secret Key.** What the key is (a private key, not a password;
+   it can't be reset; OnlyBoosts keeps no copy), then **Copy secret key** and
+   Show, with one line: copy it into your password manager, or write it down.
+   Then **Keep Your Key in a Signer App**, chosen by device. Kept short enough
+   to scroll on a phone; the card's height is capped so only the card
+   scrolls, never the overlay behind it. The account menu's "Back up your
+   Nostr key" opens this same screen.
 
-6. **Connect a Wallet.** A newcomer is here to boost, and a boost needs a
+   **⚠️ THE PLAIN KEY IS THE DEFAULT AND NO FILE OF IT IS EVER OFFERED**
+   (Reed, 2026-12-09, reversing his 2026-11-28 password-locked default). Adam
+   (Pod Monster) tested the sign-up on an iPhone and did not know what an
+   ncryptsec was or what to write down where. Asked what the popular apps do,
+   the answer was the plain key: Damus tells you to copy it into a password
+   manager; few apps read a locked key (Amethyst, Amber, Formstr; Boost Me
+   Bitch refuses one). A downloaded plain key, though, is a secret left in a
+   phone's Downloads folder and forgotten, so the plain key is copied or
+   shown and never saved as a file. A sample password-locked PDF (AES-256,
+   opens in any PDF reader) was tried the same day on Windows and Android
+   and worked, and was set aside: its password check is far quicker to guess
+   against than NIP-49's, and the default no longer needs a file.
+
+   **Lock It With a Password (advanced)**, folded closed under the default:
+   NIP-49, explained in one paragraph (what it is; it opens on OnlyBoosts,
+   Amethyst and Amber; other apps want the plain key, which "Back up your
+   Nostr key" in the account menu copies). A password of at least 8
+   characters, typed twice, then the locked sheet (PDF), Google Drive (when
+   configured; locked keys only) and Copy locked key. This is the only thing
+   on the screen that makes a file.
+
+5. **Connect a Wallet.** A newcomer is here to boost, and a boost needs a
    wallet (Reed, 2026-11-28). **First and open, in the accent-bordered box:
    Connect a Standalone Wallet** (Reed, 2026-11-29, after trying it on his
    phone): the browser extension when there is one, a Nostr Wallet Connect
@@ -133,19 +146,21 @@ acknowledges waits in `lb_local_unpublished_v1` and is offered again on each
 page load that restores the account. No kind 3 is published; nobody is
 followed on the member's behalf.
 
-## The Backup Is Password-Locked By Default
+## The Optional Password Lock
 
-Reed's call, 2026-11-28. The lock is NIP-49 (`ncryptsec`, scrypt at log_n 16,
+The default from 2026-11-28 to 2026-12-09 (Reed's "password protected"); since
+2026-12-09 the advanced option under the copied plain key (Save Your Secret
+Key, above). The lock is NIP-49 (`ncryptsec`, scrypt at log_n 16,
 XChaCha20-Poly1305), via `nostr-tools/nip49`; Sidecar prints the same format.
 Measured on this machine: about 0.33 s to lock and the same to open; a phone
 takes a second or two, so the step yields a frame for its spinner. A locked
 key is 162 characters. The onboarding opens the lock once with the password
 before offering it, so a backup that does not open is never handed out.
 
-The trade, stated on the step: a lost sheet or file is useless to whoever finds
-it, and a forgotten password loses the backup for good. The plain key (nsec)
-remains available, because most signer apps import it; it is shown only on a
-press, under a warning.
+The trade, stated on the step: a locked sheet or file is useless to whoever
+finds it, and a forgotten password loses it for good. Login takes a locked key
+or a plain one, so a member who saved a locked backup while it was the default
+is never stranded.
 
 ## Where The Key Lives In The Browser
 

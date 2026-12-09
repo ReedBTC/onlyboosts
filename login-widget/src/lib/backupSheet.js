@@ -128,9 +128,11 @@ function formatDate(ms) {
 }
 
 /**
- * The sheet's PDF bytes. A locked key (ncryptsec, the default since Reed's
- * call on 2026-11-28) prints with the password caveats; a plain key (nsec)
- * prints with the "anyone holding this" ones. The words are Nostr's own,
+ * The sheet's PDF bytes. A locked key (ncryptsec) prints with the password
+ * caveats; a plain key (nsec) prints with the "anyone holding this" ones.
+ * Since 2026-12-09 the sign-up offers the sheet for a locked key only (Reed:
+ * a plain key in a downloaded file is forgotten in a phone's Downloads); the
+ * plain variant stays because the tests and older callers build it. The words are Nostr's own,
  * on purpose (Reed, same day): the member must know this is a Nostr private
  * key that other apps log in with, not a site password.
  *
