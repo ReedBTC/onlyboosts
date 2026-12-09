@@ -11,8 +11,8 @@
  * that's sitting in localStorage. Reading it directly means the Follows tabs
  * can resolve on a cold load without paying for the bundle.
  */
-import { SimplePool, verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v381'
-import { STATIC_RELAYS } from '/assets/js/boosts-thread.js?v=ob-v381'
+import { SimplePool, verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v382'
+import { STATIC_RELAYS } from '/assets/js/boosts-thread.js?v=ob-v382'
 
 // Written by the login widget (login-widget/src/lib/sessionPersistence.js).
 // If that key ever changes there, this breaks silently — the Follows tabs
@@ -87,32 +87,64 @@ export function clearFollowCache() {
 }
 
 /**
- * Newest kind-3 for `pubkey` across the static relay set.
+ * Newest kind-3 for `pubkey` across the static relay set, and whether the
+ * set ANSWERED.
  *
  * Relays are queried together and the highest created_at wins: a stale replica
  * on one relay would otherwise silently truncate the user's follow list. The
  * whole thing is bounded by FETCH_TIMEOUT_MS — the feed degrades to "couldn't
  * load" rather than hanging on an unreachable relay.
+ *
+ * ⚠️ EACH RELAY ON ITS OWN SUBSCRIPTION, NOT querySync. The pool reports a relay that never
+ * answers exactly like one that answered "nothing here": its subscriptions
+ * fake an EOSE on a timer, and a failed connection counts as one too. So a
+ * brand-new account, which has no kind 3 at all because OnlyBoosts publishes
+ * none, was told "the relays did not answer" on every visit (Adam's test,
+ * 2026-12-09). Here each relay's subscription gets an EOSE timer longer than
+ * the whole read, so an EOSE inside the read is the relay's own.
+ *
+ * `listless` is true only when every relay that could be reached answered,
+ * at least two did, and none had a list. A relay still thinking at the
+ * deadline might hold it, so that stays "unavailable". Measured 2026-12-09 on
+ * the 90 most recent boosters: this set found a kind 3 for 81, and nine relays
+ * together (primal, purplepag.es, nostr.wine, snort and nostr.band added)
+ * found the same 81. Ditto alone found 80.
  */
 async function fetchContactList(pubkey) {
   const pool = new SimplePool()
+  const relays = STATIC_RELAYS
+  const filter = { kinds: [3], authors: [pubkey], limit: 8 }
+  let newest = null
+  let answered = 0
+  let settled = 0
+  const take = (ev) => {
+    if (ev?.kind !== 3 || ev.pubkey !== pubkey) return
+    if (newest && ev.created_at <= newest.created_at) return
+    // Only verify the candidate we're about to accept — verifying every
+    // replica is wasted signature math on identical events.
+    if (!verifyEvent(ev)) return
+    newest = ev
+  }
   try {
-    const events = await Promise.race([
-      pool.querySync(STATIC_RELAYS, { kinds: [3], authors: [pubkey], limit: 8 }),
-      new Promise((resolve) => setTimeout(() => resolve([]), FETCH_TIMEOUT_MS)),
-    ])
-    let newest = null
-    for (const ev of (events || [])) {
-      if (ev?.kind !== 3 || ev.pubkey !== pubkey) continue
-      if (newest && ev.created_at <= newest.created_at) continue
-      // Only verify the candidate we're about to accept — verifying every
-      // replica is wasted signature math on identical events.
-      if (!verifyEvent(ev)) continue
-      newest = ev
-    }
-    return newest
+    const all = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), FETCH_TIMEOUT_MS)
+      const settle = () => { if (++settled === relays.length) { clearTimeout(timer); resolve(true) } }
+      for (const url of relays) {
+        let done = false
+        const finish = (eose) => { if (done) return; done = true; if (eose) answered++; settle() }
+        pool.ensureRelay(url, { connectionTimeout: FETCH_TIMEOUT_MS }).then((relay) => {
+          relay.subscribe([filter], {
+            eoseTimeout: FETCH_TIMEOUT_MS * 10,
+            onevent: take,
+            oneose: () => finish(true),
+            onclose: () => finish(false),
+          })
+        }).catch(() => finish(false))
+      }
+    })
+    return { event: newest, listless: !newest && all && answered >= 2 }
   } finally {
-    try { pool.close(STATIC_RELAYS) } catch {}
+    try { pool.close(relays) } catch {}
   }
 }
 
@@ -123,8 +155,10 @@ async function fetchContactList(pubkey) {
  *   status is one of:
  *     'signed-out'  — nobody signed in; caller should show the sign-in prompt
  *     'ok'          — follows[] is populated
- *     'empty'       — signed in, kind-3 found, but it follows nobody
- *     'unavailable' — signed in but no kind-3 could be fetched (relay trouble)
+ *     'empty'       — signed in and follows nobody: a kind-3 with no p-tags,
+ *                     or no kind-3 at all on relays that answered (every
+ *                     account made on OnlyBoosts starts that way)
+ *     'unavailable' — signed in but the relays did not answer in time
  *
  * The user's own pubkey is included in `follows`, so your own boosts appear in
  * your Follows feed. That matches what most Nostr clients do and avoids the
@@ -139,7 +173,9 @@ export async function resolveFollows() {
 
   let ev = null
   try {
-    ev = await fetchContactList(pubkey)
+    const got = await fetchContactList(pubkey)
+    if (got.listless) return { status: 'empty', pubkey, follows: [pubkey] }
+    ev = got.event
   } catch (e) {
     console.warn('[follows] contact-list fetch failed', e)
     return { status: 'unavailable', pubkey, follows: [] }

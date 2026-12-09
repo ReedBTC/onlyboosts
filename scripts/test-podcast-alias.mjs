@@ -156,7 +156,7 @@ await check('a guid with no row and no alias is the ordinary 404', async () => {
   const { env } = makeEnv(makeDb())
   const r = await showPage.onRequestGet(ctx(env, '/show/never-seen', 'never-seen'))
   assert.equal(r.status, 404)
-  assert.match(await r.text(), /Show not found/)
+  assert.match(await r.text(), /Show Not Found/)
 })
 
 await check('before the collector creates the table, a miss is still a 404, not a 500', async () => {

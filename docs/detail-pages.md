@@ -517,7 +517,25 @@ and interesting page rather than a degraded one. Measured across the 51 boosters
 the collector could not resolve a kind-0 for on any of the five profile relays:
 the median has one boost, eleven have five or more, and the heaviest has 374
 boosts and 97,300 sats. The header falls back to the npub and everything below is
-unaffected. **A pubkey with no boosts at all has nothing to render and 404s.**
+unaffected.
+
+**⚠️ A VALID NPUB WITH NO BOOSTS IS A PAGE, since 2026-12-09** (Reed's go, after
+Adam's test). It used to 404 ("a page of zeroes is not a page"). Two things
+changed that: the page has held the member's Favorites, Latest and Recommended
+since 2026-11-08, which a member who follows podcasts but has never boosted
+does have; and the account menu's name row and the homepage's "Your full list"
+both link here, so every account made on OnlyBoosts landed on a 404 for its own
+page. With no boosts the page renders the header ("No boosts recorded yet",
+Primal's backfill naming an account the collector has no profile for), the
+Favorites drawer and a `#boosts` that says "No boosts yet" and carries none of
+the list's hooks; no stat tiles, no boosted rails, and `noindex`. Only an
+address that is not a pubkey still 404s.
+
+**The four detail pages' misses are `404.html`** since the same day
+(`functions/_shared/not-found.js`): the site's own 404 with the nav, the theme
+boot and the footer, and the page's title, heading, line and card put in. Each
+used to build a bare inline page with none of those, a dead end in an app opened
+from the home screen. Without static files to fetch it serves that plain page.
 
 **It accepts hex as well as bech32**, because `booster.npub` is nullable where
 `booster.pk` is not, so a record with no npub links on its pubkey instead.

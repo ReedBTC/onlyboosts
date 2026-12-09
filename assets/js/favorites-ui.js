@@ -41,15 +41,15 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v381'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v381'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v381'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v381'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v381'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v381'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v381'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile } from '/assets/js/favorites-sync.js?v=ob-v382'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v382'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v382'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v382'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v382'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v382'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v382'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v381'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v382'
 
 const state = {
   pubkey: null,
@@ -690,15 +690,28 @@ async function exportOpml() {
   }
 }
 
+/* Whether signing goes through an app that may stop and ask: a browser
+   extension or a signer app on the phone. A key made on OnlyBoosts
+   ('local') or pasted in (kept in memory, so no stored session) signs
+   without asking, and the import told such an account its signer would ask
+   (Adam's test, 2026-12-09). */
+function signerMayAsk() {
+  try {
+    const method = JSON.parse(window.localStorage.getItem('lb_nostr_session') || 'null')?.method
+    return method === 'extension' || method === 'nip46'
+  } catch { return false }
+}
+
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v381')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v382')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
       view,
       signedIn: !!pubkey,
+      signerMayAsk: signerMayAsk(),
       isFollowed: (guid) => state.feeds.includes(guid) || state.keys.has(FEED_PREFIX + guid),
       local: () => loadLocal(),
       addRows: importFeeds,
@@ -1023,13 +1036,21 @@ async function setMode(mode) {
     await ensureWidget()
     const user = window.LBLogin?.getUser?.()
     if (!user?.pubkey) { window.LBLogin?.requestLogin?.(); return { status: 'signed-out' } }
+    const t0 = performance.now()
     const deps = await widgetDeps(window.LBLogin)
     const previous = loadMode(window.localStorage, deps.pubkey)
     saveMode(window.localStorage, deps.pubkey, mode)
+    const t1 = performance.now()
     const r = await serial((t) => syncFavorites(null, { ...baseDeps(deps), mode, userChose: true, isLive: () => t.live, onCommit: () => { t.committed = true } }))
+    const t2 = performance.now()
+    // Where the switch's wait goes (Adam measured about ten seconds,
+    // 2026-12-09): the signer, the read-check-publish cycle, and the read
+    // after it. In the site log a bug report carries.
+    const ms = (a, b) => Math.round(b - a)
     if (r.status === 'published' || r.status === 'unchanged') {
       noteSettingsChange()
       await reload({ withWidget: true })
+      console.info('[favorites] setMode timing', { mode, status: r.status, signerMs: ms(t0, t1), syncMs: ms(t1, t2), rereadMs: ms(t2, performance.now()) })
       showToast(mode === 'private' ? 'Your follows and favorites are private now' : 'Your follows and favorites are public now')
       return r
     }

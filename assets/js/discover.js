@@ -29,17 +29,17 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v381'
-import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v381'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v381'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v381'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v381'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v381'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v381'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v381'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v381'
-import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v381'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v381'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v382'
+import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v382'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v382'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v382'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v382'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v382'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v382'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v382'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v382'
+import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v382'
+import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v382'
 
 const TILES = 10
 
@@ -163,7 +163,7 @@ async function fillRail(section) {
     return rows[0] ? src.slide(rows[0]) : null
   } catch (e) {
     console.warn('[discover] rail', key, e)
-    track.innerHTML = '<p class="rail-empty">This rail could not load. Reload to try again.' +
+    track.innerHTML = '<p class="rail-empty">This rail could not load.' + retryButtonHtml() +
       reportButtonHtml(`Rail ${key} could not load: ${e?.message || e}`, 'Homepage rail') + '</p>'
     return null
   }
@@ -210,11 +210,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v381')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v382')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v381')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v382')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -399,11 +399,15 @@ function showCarrot(sections, on) {
 function lockedCardNote(section, title, text, actions = '') {
   const card = section.querySelector('.rail-locked-card > div')
   if (!card) return
-  card.innerHTML = `<div><h3></h3><p></p></div>${actions ? `<span class="rail-locked-actions">${actions}</span>` : ''}`
+  card.innerHTML = `<div><h3></h3>${text ? '<p></p>' : ''}</div>${actions ? `<span class="rail-locked-actions">${actions}</span>` : ''}`
   card.querySelector('h3').textContent = title
-  card.querySelector('p').textContent = text
+  if (text) card.querySelector('p').textContent = text
   reveal(section)
 }
+/* The locked card's way out of a failed load: "Reload to try again" was a
+   dead end in an app opened from the home screen, which has no reload
+   button and no pull-to-refresh (Adam's test, 2026-12-09). */
+const RETRY = retryButtonHtml('ob-cta ob-cta--quiet')
 
 /* The two follows rails: the Shows chart and the Songs chart over the
    accounts the member follows (songs since 2026-10-30, Reed's ask). Both are
@@ -411,11 +415,11 @@ function lockedCardNote(section, title, text, actions = '') {
 const FOLLOWS = {
   'follows': {
     url: `/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=${TILES}`, rows: (j) => j.podcasts, tile: bare(showTile),
-    empty: 'Nobody you follow has boosted a show yet. Follow a few boosters on the Members tab.',
+    empty: 'Nobody you follow has boosted a show yet.',
   },
   'follows-songs': {
     url: `/api/v1/episodes?medium=music&sort=chart&range=all&limit=${TILES}`, rows: (j) => j.episodes, tile: bare((r, i) => episodeTile(r, i, '🎵')),
-    empty: 'Nobody you follow has boosted a song yet. Follow a few boosters on the Members tab.',
+    empty: 'Nobody you follow has boosted a song yet.',
   },
 }
 
@@ -437,7 +441,7 @@ async function paintFollows(section, follows) {
     if (link) link.hidden = false
   } catch (e) {
     console.warn('[discover] follows rail', e)
-    lockedCardNote(section, 'Your follows could not be loaded', 'Reload to try again.')
+    lockedCardNote(section, 'Your follows could not be loaded', '', RETRY)
   }
 }
 
@@ -577,7 +581,7 @@ async function paintRecommended(sections, pubkey, favorites = []) {
   } catch (e) {
     console.warn('[discover] recommend', e)
     setCarrot(sections, pubkey ? null : 'imported')
-    if (rec) lockedCardNote(rec, 'Your recommendations could not be loaded', 'Reload to try again.')
+    if (rec) lockedCardNote(rec, 'Your recommendations could not be loaded', '', RETRY)
     conceal(music)
   }
 }
@@ -604,12 +608,12 @@ async function paintLatest(sections, feeds, { local = false, pubkey = null } = {
     })
     if (section.dataset.latestFor !== key) return
     if (j.episodes?.length) { unlock(section, railListHtml(j.episodes.map(latestTile))); if (local) importedNote(section); else linkFullList(section, pubkey, '#latest') }
-    else if (j.shows) lockedCardNote(section, 'Nothing new to show just now', 'The newest episodes of the podcasts you follow could not be read from Podcast Index. Reload to try again.')
+    else if (j.shows) lockedCardNote(section, 'Nothing new to show just now', 'The newest episodes of the podcasts you follow could not be read from Podcast Index.', RETRY)
     else lockedCardNote(section, 'None of the podcasts you follow are in the index yet', 'A podcast joins the index with its first Nostr boost. Boost one of yours and its new episodes will show here.')
   } catch (e) {
     console.warn('[discover] latest', e)
     section.dataset.latestFor = ''
-    lockedCardNote(section, 'Your latest episodes could not be loaded', 'Reload to try again.')
+    lockedCardNote(section, 'Your latest episodes could not be loaded', '', RETRY)
   }
 }
 
@@ -648,8 +652,11 @@ async function paintPersonal() {
   for (const s of sections) {
     if (!FOLLOWS[s.dataset.rail]) continue
     if (res.status === 'ok') paintFollows(s, res.follows)
-    else if (res.status === 'empty') lockedCardNote(s, 'You follow nobody yet', `Follow a few boosters on the Members tab and their ${s.dataset.rail === 'follows' ? 'shows' : 'songs'} will rank here.`)
-    else lockedCardNote(s, 'Your follow list could not be read', 'The relays did not answer. Reload to try again.')
+    // No follow list at all is 'empty' too since 2026-12-09: an account made
+    // here has none, and was told the relays did not answer. Nothing on this
+    // site follows a person, so the way in names any Nostr app.
+    else if (res.status === 'empty') lockedCardNote(s, 'You’re not following anyone yet', `Follow a few boosters in any Nostr app and the ${s.dataset.rail === 'follows' ? 'shows' : 'songs'} they boost will rank here.`)
+    else lockedCardNote(s, 'Your follow list could not be read', 'The relays did not answer.', RETRY)
   }
   if (res.pubkey) {
     const api = await favoritesApi()
@@ -692,7 +699,7 @@ window.addEventListener('ob:favorites-read', onFavoritesRead)
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v381') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v382') } catch {}
   return window.OBFavorites || null
 }
 

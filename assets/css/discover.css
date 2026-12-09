@@ -415,11 +415,17 @@ a.rt:hover .rt-title { color: var(--brand-dd); }
   color: #ffffff;
   font-family: var(--font-sans);
 }
+/* overflow-y is stated, not left to compute: each slide's blurred backdrop
+   runs 12% past the slide on every side, and `overflow-x: auto` alone makes
+   overflow-y auto too, so on a phone the strip scrolled up and down inside
+   its frame (Adam's recording, 2026-12-09). Hidden is what the strip always
+   showed at rest; only the vertical drag goes. */
 .hero-slides {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   overscroll-behavior-x: contain;

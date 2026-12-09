@@ -114,9 +114,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-three test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-four test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-three before a merge.
+all forty-four before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -174,7 +174,9 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 - **Link pages without `.html`.**
 - **⚠️ `404.html` is what makes a missing path answer 404**; without it Pages
   answers every unmatched path 200 with the homepage, and a missing module
-  reports as a MIME error.
+  reports as a MIME error. It is also the four detail pages' miss
+  (`_shared/not-found.js` swaps in their wording); a valid npub with no
+  boosts is a page, not a miss (`docs/detail-pages.md`).
 - **Pages Functions bound every upstream fetch**: timeout, byte cap, streamed
   read (`functions/api/data/[[path]].js` is the shape).
 - **⚠️ Every Function that exports `onRequestGet` also exports

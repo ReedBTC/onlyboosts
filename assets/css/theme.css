@@ -458,6 +458,17 @@ a.msg-media img {
 .ob-report:hover, .ob-report:focus-visible { opacity: 1; }
 .ob-report:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
 .pcast-toast:not(.is-visible) .ob-report, .lb-toast:not(.show) .ob-report { pointer-events: none; visibility: hidden; }
+/* "Try again" beside a failed load (bug-link.js#retryButton, 2026-12-09):
+   the way out, so it reads as a link in the accent at full strength, where
+   "Report this" beside it stays dimmed. */
+.ob-retry {
+  appearance: none; background: none; border: 0; padding: 0; margin: 0 0 0 0.35em;
+  font: inherit; font-weight: 600; line-height: inherit;
+  color: var(--brand-dd, #0a6fa8); cursor: pointer; white-space: nowrap;
+  text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;
+}
+.ob-retry:hover { color: var(--brand-ddd, #095e90); }
+.ob-retry:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
 
 /* The site toast (copy-npub.js showToast). It lived in feed-cards.css until
    2026-11-29, which /show, /artist and / do not load, so there it sat

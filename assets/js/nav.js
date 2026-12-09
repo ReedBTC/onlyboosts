@@ -6,7 +6,7 @@
   'use strict'
   // The recent site log a bug report carries (bug-capture.js, 2026-11-29),
   // first, so it sees as much of the page's life as it can.
-  try { import('/assets/js/bug-capture.js?v=ob-v381').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/bug-capture.js?v=ob-v382').catch(function () {}) } catch (e) {}
   document.addEventListener('click', function (e) {
     var open = document.querySelectorAll('details.nav-more[open]')
     for (var i = 0; i < open.length; i++) {
@@ -115,7 +115,7 @@
         return
       }
       var s = document.createElement('script')
-      s.src = '/assets/widgets/login-widget.js?v=ob-v381'
+      s.src = '/assets/widgets/login-widget.js?v=ob-v382'
       s.async = true
       s.onload = function () { Promise.resolve().then(resolve) }
       s.onerror = function () { window.__lbWidgetLoad = null; reject(new Error('widget load failed')) }
@@ -123,6 +123,16 @@
     })
     return window.__lbWidgetLoad
   }
+
+  // "Try again" beside a load that failed (bug-link.js#retryButton): reload
+  // the page, the one retry an app opened from the home screen cannot do
+  // for itself (no reload button, no pull-to-refresh).
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('[data-ob-retry]')
+    if (!t) return
+    e.preventDefault()
+    window.location.reload()
+  })
 
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest && e.target.closest('[data-lb-bug-trigger]')
@@ -142,16 +152,16 @@
   // controller (assets/js/favorites-ui.js), and the menu is on every page, so
   // the controller is too. A dynamic import so a page with no hearts pays for
   // the module and no relay read; the stamper rewrites this URL like any other.
-  try { import('/assets/js/favorites-ui.js?v=ob-v381').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/favorites-ui.js?v=ob-v382').catch(function () {}) } catch (e) {}
   // The nav bar's search typeahead (2026-10-17), the same way: the field is
   // on every page and works as a plain form until this lands.
-  try { import('/assets/js/nav-search.js?v=ob-v381').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-search.js?v=ob-v382').catch(function () {}) } catch (e) {}
   // The voice message player (2026-12-06): a boost message's audio link is
   // rendered as a box (voice-clip.js), and this makes every box on the page
   // playable, now and as feeds repaint. The box is a link to the file until
   // it lands.
-  try { import('/assets/js/voice-player.js?v=ob-v381').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/voice-player.js?v=ob-v382').catch(function () {}) } catch (e) {}
   // The section ribbons (2026-10-20): hover, close rules and the lists'
   // fetch. The caret opens a ribbon before this lands; it is a <details>.
-  try { import('/assets/js/nav-ribbons.js?v=ob-v381').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-ribbons.js?v=ob-v382').catch(function () {}) } catch (e) {}
 })()

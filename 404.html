@@ -47,12 +47,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v382" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v382" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v382" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v382" />
 </head>
 <body>
 
@@ -374,13 +374,14 @@
 </header>
 <!-- NAV:END -->
 
-<!-- Same shape as the two Function-rendered 404s (`functions/show/[guid].js`
-     and `functions/episode/[guid].js`): the eyebrow carries the status, the
-     h1 names what was not found, and a .soon-card explains and points out.
-     Those two are minimal by necessity, since they are built inline in a
-     template literal; this one is a real page in the tree, so it gets the
-     shared nav and footer, which between them are the whole site map and are
-     the actual answer for a reader who is lost. -->
+<!-- The eyebrow carries the status, the h1 names what was not found, and a
+     .soon-card explains and points out. This page is also the four detail
+     pages' 404 since 2026-12-09: functions/_shared/not-found.js serves it with
+     the page's own <title>, h1, the paragraph after the h1 and the soon-card
+     put in, so ⚠️ KEEP THOSE FOUR WHERE THEY ARE. Before that, each detail
+     page built a bare 404 inline with no nav, no footer and no theme, a dead
+     end in an app opened from the home screen. The shared nav and footer are
+     the whole site map and the actual answer for a reader who is lost. -->
 <header class="page-header">
   <span class="page-eyebrow">404</span>
   <h1>Page Not Found</h1>
@@ -471,14 +472,14 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v381"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v382"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v381" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v382" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v381" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v382" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v381" defer></script>
+<script src="/assets/js/nav.js?v=ob-v382" defer></script>
 </body>
 </html>

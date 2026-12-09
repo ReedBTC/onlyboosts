@@ -26,11 +26,11 @@
  * episode or song), which read the show off the slide's own data attributes
  * exactly as they read a card's. Those attribute names are their contract.
  */
-import { coverChain } from './cover-art.js?v=ob-v381'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v381'
-import { boosterPageHref } from './booster-link.js?v=ob-v381'
-import { episodeBoostLink } from './episode-link.js?v=ob-v381'
-import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v381'
+import { coverChain } from './cover-art.js?v=ob-v382'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v382'
+import { boosterPageHref } from './booster-link.js?v=ob-v382'
+import { episodeBoostLink } from './episode-link.js?v=ob-v382'
+import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v382'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
