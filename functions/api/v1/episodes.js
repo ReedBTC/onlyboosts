@@ -117,7 +117,7 @@ async function attachBoosts(env, episodes, followsIn, cutoff = null) {
       SELECT item_guid, event_id, booster_pubkey, booster_npub, created_at, sats,
              amount_source, client, message, pr_name, pr_pic,
              credit_sats, credit_role, credit_pct, other_sats, other_item, other_guid,
-             other_title, other_show
+             other_title, other_show, other_author
       FROM (
         SELECT b.item_guid, b.event_id, b.booster_pubkey, b.booster_npub, b.created_at,
                ${CREDIT_ROW_COLS}, b.amount_source, b.client, b.message,

@@ -33,6 +33,7 @@ const TLV_BOOSTAGRAM = 7629169  // Podcasting 2.0 TLV record for the boostagram 
  */
 import { receiptQuote } from '../../../assets/js/zap-receipt.js'
 import { splitGif, gifImetaTag, sliceWholeUrls } from './gif.js'
+import { splitVoice } from './voiceMessage.js'
 
 export const MAX_MESSAGE_BYTES = 300
 const _enc = new TextEncoder()
@@ -356,7 +357,12 @@ export function buildExternalNoteTemplate({
   // A picked GIF arrives as the message's last line (gif.js#withGif). It goes
   // on a line of its own under the quoted words, never inside the quotation
   // marks, where a client's link parser would take the closing mark with it.
-  const { text: msg, gifUrl } = splitGif(message)
+  // A voice clip's link (voiceMessage.js#withVoice, 2026-12-06) is the line
+  // after the GIF's and is treated the same way: split off first, printed
+  // last. No `imeta` is written for it; an .mp3 link is enough for every
+  // client that plays one, and the oracle admits `imeta` for a GIF only.
+  const { text: rest, voiceUrl } = splitVoice(message)
+  const { text: msg, gifUrl } = splitGif(rest)
   const showEp = episodeTitle
     ? `${showTitle || 'a podcast'} • ${episodeTitle}`
     : (showTitle || 'a podcast')
@@ -381,6 +387,7 @@ export function buildExternalNoteTemplate({
   if (from) lines.push(`👤 From ${from}`)
   if (msg) lines.push(`💬 "${clipMessage(msg)}"`)
   if (gifUrl) lines.push(gifUrl)
+  if (voiceUrl) lines.push(voiceUrl)
   lines.push('')
   lines.push(`🎙️ ${showEp}`)
   // ⚠️ THE SONG IS NAMED ONLY WHEN THE CALLER SAYS A SONG SPLIT LANDED, and
@@ -570,17 +577,36 @@ export function buildLnurlComment({ descriptorUrl, message, commentAllowed }) {
   if (allowed <= 0) return ''
   const msg = clipMessage((message || '').trim())
   const url = (descriptorUrl || '').trim()
-  if (!url) return sliceWholeUrls(msg, allowed)
+  if (!url) return sliceKeepingVoice(msg, allowed)
 
   const descriptor = `rss::payment::boost ${url}`
   // Not merely "too long to be useful": a partial URL is an active harm,
   // because the recipient's tooling will try to fetch it.
-  if (descriptor.length > allowed) return sliceWholeUrls(msg, allowed)
+  if (descriptor.length > allowed) return sliceKeepingVoice(msg, allowed)
   if (!msg) return descriptor
 
   // One space between them, so the remaining budget is what is left after it.
   const remaining = allowed - descriptor.length - 1
   if (remaining <= 0) return descriptor
-  const rest = sliceWholeUrls(msg, remaining)
+  const rest = sliceKeepingVoice(msg, remaining)
   return rest ? `${descriptor} ${rest}` : descriptor
+}
+
+/**
+ * `sliceWholeUrls`, except that a voice clip's link, the message's last line
+ * (voiceMessage.js#withVoice), is kept whole while it fits and the cut falls
+ * on what comes before it. Without this, a comment cut short of a long
+ * message dropped the clip with the words after the cut, and the podcaster
+ * whose app reads the comment never heard it (Local Bitcoiners'
+ * `sliceKeepingLinks`, the Coordinator's review there, 2026-12-06).
+ */
+export function sliceKeepingVoice(text, max) {
+  const s = String(text || '')
+  const n = Math.floor(Number(max) || 0)
+  if (n <= 0) return ''
+  if (s.length <= n) return s
+  const { text: rest, voiceUrl } = splitVoice(s)
+  if (!voiceUrl || voiceUrl.length > n) return sliceWholeUrls(s, n)
+  const head = sliceWholeUrls(rest, n - voiceUrl.length - 1).trimEnd()
+  return head ? `${head}\n${voiceUrl}` : voiceUrl
 }

@@ -30,17 +30,17 @@
  */
 import {
   htmlEscape, isSafeUrl, truncate, renderMessage,
-} from './nostr-text.js?v=ob-v377';
-import { episodePageHref, showPageHref } from './show-link.js?v=ob-v377';
+} from './nostr-text.js?v=ob-v381';
+import { episodePageHref, showPageHref } from './show-link.js?v=ob-v381';
 /* ⚠️ THE REAL MODULE, NOT A FOURTH COPY OF THE RULE. booster-link.js has been
  * dependency-free since it was written, so esbuild inlines it here exactly as it
  * does nostr-text.js, and the boost rows link a booster by the same test every
  * feed surface uses rather than by a transcription of it. This is the collapse
  * that functions/_shared/detail-page.js#boosterPageUrl said was available; that
  * name is now an alias for this function rather than a second copy of it. */
-import { boosterPageHref } from './booster-link.js?v=ob-v377';
-import { httpsUrl } from './cover-art.js?v=ob-v377';
-import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v377';
+import { boosterPageHref } from './booster-link.js?v=ob-v381';
+import { httpsUrl } from './cover-art.js?v=ob-v381';
+import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v381';
 
 // ── The formatters the row needs ─────────────────────────────────────────────
 //
@@ -160,6 +160,7 @@ export function rowsFromRecords(records) {
       credit_sats: b.credit.sats ?? null, other_sats: b.credit.other?.sats ?? null,
       other_item: b.credit.other?.item ?? null, other_guid: b.credit.other?.guid ?? null,
       other_title: b.credit.other?.title ?? null, other_show: b.credit.other?.show ?? null,
+      other_author: b.credit.other?.author ?? null,
     } : {}),
   }));
 }
@@ -399,7 +400,7 @@ function stateScript(state) {
  * other side, so a reader on either page can tell this boost from an ordinary
  * one and see why the totals count less than the row shows:
  *
- *   on the show's side  "During <song> · 990 to the song · 10 to the show"
+ *   on the show's side  "During <song> by <artist> · 990 to the song · 10 to the show"
  *   on the song's side  "Heard on <episode> · 990 to the song · 10 to the show"
  *
  * The row's own figure stays what the booster sent. The split is the feed's
@@ -433,9 +434,15 @@ export function splitLineHtml(r) {
   // show rides beside it when the title is what was linked.
   const showAfter = onSong && title && r.other_show
     ? ` (${htmlEscape(truncate(r.other_show, 60))})` : "";
+  // On the show's side the other half is the song, and a title alone does not
+  // say whose song it is, so the artist follows it (the song feed's
+  // <itunes:author>; Reed, 2026-12-07). Never on the song's side, where the
+  // other feed is a podcast and its author field is only a weak byline.
+  const artist = typeof r.other_author === "string" ? r.other_author.trim() : "";
+  const byArtist = !onSong && artist ? ` by ${htmlEscape(truncate(artist, 60))}` : "";
   const lead = onSong
     ? (other ? `Heard on ${other}${showAfter}` : "Heard on a show")
-    : (other ? `During ${other}` : "During a song");
+    : (other ? `During ${other}${byArtist}` : `During a song${byArtist}`);
   const songSats = Number(onSong ? r.credit_sats : r.other_sats);
   const showSats = Number(onSong ? r.other_sats : r.credit_sats);
   const known = r.credit_pct != null && Number.isFinite(songSats) && Number.isFinite(showSats);

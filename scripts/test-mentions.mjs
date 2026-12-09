@@ -336,7 +336,13 @@ const share = readFileSync(join(ROOT, 'assets/js/hpw-share.js'), 'utf8')
 const picker = readFileSync(join(ROOT, 'assets/js/mention-picker.js'), 'utf8')
 const component = readFileSync(join(ROOT, 'login-widget/src/components/MentionAutocomplete.jsx'), 'utf8')
 ok('the boost modal reads the EXPANDED message everywhere, and never the raw field', () => {
-  assert.equal((modal.match(/message: expandedMessage/g) || []).length, 5, 'the TLV, the note, the presign, the retry and the other-wallet invoice')
+  assert.equal((modal.match(/message: expandedMessage/g) || []).length, 3, 'the note, the retry and the other-wallet invoice')
+  // The TLV and the presign take `sentMessage` (2026-12-06, voice boosts):
+  // the same expanded text with a voice clip's link added once the upload has
+  // answered, which this render's `expandedMessage` does not hold yet.
+  assert.equal((modal.match(/message: sentMessage,/g) || []).length, 2, 'the TLV and the presign')
+  assert.ok(modal.includes('let sentMessage = expandedMessage') && modal.includes('sentMessage = withVoice(wordsAndGif, clipUrl)'))
+  assert.ok(modal.includes('const wordsAndGif = useMemo(() => withGif(mentionMapRef.current.expand(message), gif?.url)'))
   assert.equal(modal.includes('message: message.trim()'), false)
   assert.equal(modal.includes('message.trim()'), false)
   assert.ok(modal.includes('{messageBytes}/{MAX_MESSAGE_BYTES}'), 'the counter is the wire length, in bytes')

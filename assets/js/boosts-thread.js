@@ -15,11 +15,12 @@
  * already-fetched profile data, and so the same DOM nodes get reused across
  * mutating repaints.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v377'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v381'
 // Primal profile lookup lives in its own module so /show pages can use it
 // without importing this one. See primal-profiles.js.
-import { fetchProfilesFromPrimal } from '/assets/js/primal-profiles.js?v=ob-v377'
-import { isImageUrl, linkLabel } from '/assets/js/nostr-text.js?v=ob-v377'
+import { fetchProfilesFromPrimal } from '/assets/js/primal-profiles.js?v=ob-v381'
+import { isImageUrl, linkLabel } from '/assets/js/nostr-text.js?v=ob-v381'
+import { isAudioUrl, voiceClipHtml } from '/assets/js/voice-clip.js?v=ob-v381'
 /* ⚠️ THE TWO NIP-52 KINDS, INLINED, AND THAT IS THE WHOLE OF WHAT IS LEFT OF
  * THE CALENDAR PATH. This module used to import four things from
  * calendar-events.js and render a rich card for a calendar event quoted inside
@@ -204,7 +205,18 @@ function renderSegmentsInto(el, segments, opts = {}) {
       el.appendChild(document.createTextNode(v))
     } else if (seg.type === 'link') {
       const url = seg.data?.url || seg.value
-      if (isSafeUrl(url)) {
+      if (isSafeUrl(url) && isAudioUrl(url)) {
+        // A voice message: the same box the edge renders
+        // (voice-clip.js#voiceClipHtml), which voice-player.js swaps for the
+        // working player. A block, so it swallows a line break on either
+        // side like a picture.
+        const t = document.createElement('template')
+        t.innerHTML = voiceClipHtml(url)
+        const prev = el.lastChild
+        if (prev && prev.nodeType === 3) prev.nodeValue = prev.nodeValue.replace(/\n$/, '')
+        el.appendChild(t.content)
+        afterMedia = true
+      } else if (isSafeUrl(url)) {
         const a = document.createElement('a')
         a.href = url
         a.target = '_blank'

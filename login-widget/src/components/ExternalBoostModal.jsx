@@ -49,6 +49,9 @@ import { QRCodeSVG } from 'qrcode.react'
 import { buildExternalNoteTemplate, buildDonationNoteTemplate, resolveNoteFigure, sanitizeSenderName, MAX_MESSAGE_BYTES, utf8Bytes, MAX_SENDER_NAME_CHARS } from '../lib/externalBoostagram.js'
 import { withGif } from '../lib/gif.js'
 import GifPicker from './GifPicker.jsx'
+import VoiceRecorder from './VoiceRecorder.jsx'
+import { voiceAllowed, withVoice, voiceClipHash, voiceFilename, VOICE_PLACEHOLDER } from '../lib/voiceMessage.js'
+import { uploadBlob } from '../lib/blossom.js'
 import { signKindOneShareWithUser, publishSignedKindOne, fetchLnurlMeta, SITE_URL } from '../lib/boostagram.js'
 import { signKindOneWithSite } from '../lib/siteSign.js'
 import { mintSummaryReceipt, publishReceipt } from '../lib/summaryReceipt.js'
@@ -560,11 +563,63 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   const [gif, setGif] = useState(null)
   const [gifOpen, setGifOpen] = useState(false)
   const gifButtonRef = useRef(null)
-  const expandedMessage = useMemo(() => withGif(mentionMapRef.current.expand(message), gif?.url), [message, gif])
+  /**
+   * The voice message (`VoiceRecorder.jsx`, Local Bitcoiners' feature, ported
+   * 2026-12-06), offered only on a show whose podcaster asked for it
+   * (`voiceAllowed`, lib/voiceMessage.js), never on a song boost or a
+   * donation. The clip is { blob, url, seconds, peaks }; its object URL is
+   * revoked when it is replaced or the modal closes.
+   *
+   * ⚠️ LIKE THE GIF, IT IS PART OF THE MESSAGE: its link is the last line
+   * (`withVoice`), after the words and the GIF. And like the GIF it counts
+   * toward the 300 bytes, from the moment it is attached: until the upload
+   * answers, `VOICE_PLACEHOLDER` stands in for the link at its exact length,
+   * so the counter, the field and every pick measure the message that will be
+   * sent. Nothing is cut to make room; a message over the limit with the clip
+   * says so and the Boost press refuses it.
+   *
+   * ⚠️ THE UPLOAD HAPPENS IN `startPay`, BEFORE THE PRE-SIGNED NOTE AND BEFORE
+   * ANY PAYMENT, and a failed upload stops the press with nothing paid. Once
+   * it answers, `voiceSent` holds the link for this clip, and `expandedMessage`
+   * carries it, so the note, a Retry and a QR invoice all send the same text
+   * the first pass sent. A clip from a boost that is never sent never leaves
+   * the browser (nothing on Primal can be deleted).
+   */
+  const allowVoice = voiceAllowed({ podcastGuid: episode?.podcastGuid, song: episode?.song, donation })
+  const [voiceClip, setVoiceClipState] = useState(null)
+  const voiceClipRef = useRef(null)
+  const setVoiceClip = useCallback((next) => {
+    const prev = voiceClipRef.current
+    if (prev?.url && prev.url !== next?.url) URL.revokeObjectURL(prev.url)
+    voiceClipRef.current = next
+    setVoiceClipState(next)
+  }, [])
+  useEffect(() => () => { if (voiceClipRef.current?.url) URL.revokeObjectURL(voiceClipRef.current.url) }, [])
+  // True while the recorder is starting, recording or finishing a clip:
+  // Boost waits, so a half-made clip can never leave with a payment.
+  const [voiceBusy, setVoiceBusy] = useState(false)
+  const [voiceUploading, setVoiceUploading] = useState(false)
+  const [voiceSent, setVoiceSent] = useState(null)   // { blob, url } once uploaded
+  // From the Boost press until the payment starts or the press is abandoned.
+  // The recorder is locked for that stretch (the upload, then the signer's
+  // prompts): a clip removed or replaced there would leave the payment with
+  // the link and a Retry, a QR invoice or the note without it.
+  const [payPending, setPayPending] = useState(false)
+  const hasClip = !!(allowVoice && voiceClip)
+  const voiceUrl = hasClip && voiceSent?.blob === voiceClip.blob ? voiceSent.url : ''
+  // The message as it will be sent, for any words and GIF: the clip's real
+  // link once uploaded, its placeholder while attached, nothing without one.
+  const sentFor = useCallback(
+    (text, gifUrl) => withVoice(withGif(mentionMapRef.current.expand(text), gifUrl), hasClip ? (voiceUrl || VOICE_PLACEHOLDER) : ''),
+    [hasClip, voiceUrl],
+  )
+  const wordsAndGif = useMemo(() => withGif(mentionMapRef.current.expand(message), gif?.url), [message, gif])
+  const expandedMessage = useMemo(() => withVoice(wordsAndGif, voiceUrl), [wordsAndGif, voiceUrl])
   // What the link costs out of the cap: its own bytes, and the line break
   // when there are words above it.
-  const gifBytes = useMemo(() => (gif ? utf8Bytes(expandedMessage) - utf8Bytes(withGif(mentionMapRef.current.expand(message), '')) : 0), [expandedMessage, message, gif])
-  const messageBytes = useMemo(() => utf8Bytes(expandedMessage), [expandedMessage])
+  const gifBytes = useMemo(() => (gif ? utf8Bytes(wordsAndGif) - utf8Bytes(withGif(mentionMapRef.current.expand(message), '')) : 0), [wordsAndGif, message, gif])
+  const messageBytes = useMemo(() => utf8Bytes(sentFor(message, gif?.url)), [sentFor, message, gif])
+  const messageOver = messageBytes > MAX_MESSAGE_BYTES
   const mentionPubkeys = useMemo(() => mentionedPubkeys(expandedMessage), [expandedMessage])
   function onMessageChange(e) {
     let next = e.target.value
@@ -578,7 +633,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
       requestAnimationFrame(() => messageRef.current?.setSelectionRange(at, at))
     }
     setCaret(at)
-    if (next.length < message.length || utf8Bytes(withGif(mentionMapRef.current.expand(next), gif?.url)) <= MAX_MESSAGE_BYTES) {
+    if (next.length < message.length || utf8Bytes(sentFor(next, gif?.url)) <= MAX_MESSAGE_BYTES) {
       setMessage(next)
       setMentionNotice('')
     }
@@ -588,7 +643,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     const map = mentionMapRef.current
     const label = map.label(profile)
     const { text, caret: nextCaret } = insertMention(message, range, label)
-    if (utf8Bytes(withGif(map.expand(text), gif?.url)) > MAX_MESSAGE_BYTES) {
+    if (utf8Bytes(sentFor(text, gif?.url)) > MAX_MESSAGE_BYTES) {
       // `nostr:` + a 63-character npub, which is what the wire carries.
       setMentionNotice(`No room for @${label}: a mention takes 69 of the ${MAX_MESSAGE_BYTES}.`)
       return
@@ -600,7 +655,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
       const ta = messageRef.current
       if (ta) { ta.focus(); ta.setSelectionRange(nextCaret, nextCaret) }
     })
-  }, [message, gif])
+  }, [message, gif, sentFor])
   // Focus goes back to the button the picker was opened from, on a pick and
   // on a cancel alike; the form under the picker is inert until then.
   function closeGifPicker() {
@@ -609,9 +664,9 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   }
   function onGifPick(picked) {
     const words = mentionMapRef.current.expand(message)
-    const whole = utf8Bytes(withGif(words, picked.url))
+    const whole = utf8Bytes(sentFor(message, picked.url))
     if (whole > MAX_MESSAGE_BYTES) {
-      setMentionNotice(`No room for that GIF: its link takes ${whole - utf8Bytes(withGif(words, ''))} of the ${MAX_MESSAGE_BYTES}. Shorten the message and pick it again.`)
+      setMentionNotice(`No room for that GIF: its link takes ${utf8Bytes(withGif(words, picked.url)) - utf8Bytes(withGif(words, ''))} of the ${MAX_MESSAGE_BYTES}. Shorten the message and pick it again.`)
     } else {
       setGif(picked)
       setMentionNotice('')
@@ -1290,6 +1345,9 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     const sats = parseInt(amount, 10)
     if (!Number.isFinite(sats) || sats < MIN_SATS) { setError(`Minimum boost is ${MIN_SATS} sats.`); return }
     if (sats > MAX_SATS) { setError(`Max ${MAX_SATS.toLocaleString()} sats per boost.`); return }
+    // The clip is still being made, or the message with it would not fit.
+    if (voiceBusy || voiceUploading) return
+    if (messageOver) { setError(`Your message is ${messageBytes - MAX_MESSAGE_BYTES} over the ${MAX_MESSAGE_BYTES} a boost can carry with the voice message. Shorten it, or remove the clip.`); return }
 
     if (!wallet.isReady()) {
       // Fire and forget. It either unlocks a remembered wallet (in which case
@@ -1329,7 +1387,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
    * (the payment was never contingent on it) and the done screen offers the
    * press. **A boost must never fail because a note could not be signed.**
    */
-  async function presignNote(sats) {
+  async function presignNote(sats, sentMessage = expandedMessage) {
     presignedRef.current = null
     if (noteRoute !== 'donor') return
     const plan = distributeSats(sats, recipients, totalWeight)
@@ -1357,7 +1415,9 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         // nothing fell short, so it must carry no shortfall line.
         legsPaid: projected,
         legsTotal: projected,
-        message: expandedMessage,
+        // The message as `startPay` composed it: with the voice clip's link,
+        // which this render's `expandedMessage` does not hold yet.
+        message: sentMessage,
         mentionPubkeys,   // presign runs on the donor route alone
         senderName: '',
         showTitle: episode?.showTitle,
@@ -1378,12 +1438,57 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   async function startPay(sats) {
     if (payStartedRef.current) return
     payStartedRef.current = true
+    setPayPending(true)
     setAwaitingWallet(false)
+
+    // ⚠️ THE VOICE CLIP GOES UP FIRST, BEFORE THE NOTE IS SIGNED AND BEFORE
+    // ANY PAYMENT: its link is part of the message both carry. A failed upload
+    // stops here with nothing paid and the form as it was. Boosting as
+    // yourself signs the upload (kind 24242) with your key; Anon and
+    // signed-out boosts use a throwaway key, never the site's, so the upload
+    // carries no npub the boost does not. The answered link must name the
+    // bytes sent (`voiceClipHash`) or it never reaches a payment. One upload
+    // per clip: a second press after a failed payment start reuses it.
+    let sentMessage = expandedMessage
+    const clip = hasClip ? voiceClipRef.current : null
+    if (clip) {
+      let clipUrl = voiceSent?.blob === clip.blob ? voiceSent.url : ''
+      if (!clipUrl) {
+        setVoiceUploading(true)
+        try {
+          // Closed while the signer was asking: nothing is sent.
+          const up = await uploadBlob(clip.blob, { throwaway: !usingProfile, content: 'Upload voice boost', isCancelled: () => cancelledRef.current })
+          if (voiceClipHash(up.url) !== up.sha256) throw new Error('the server answered with an unexpected address')
+          clipUrl = up.url
+          setVoiceSent({ blob: clip.blob, url: clipUrl })
+        } catch (e) {
+          console.warn('[lb] voice upload failed', e?.message || e)
+          if (!cancelledRef.current) {
+            setError(`Your voice message couldn\u2019t be uploaded (${e?.message || 'unknown error'}). Nothing was paid. Press Boost to try again, or remove the clip to boost without it.`)
+          }
+          payStartedRef.current = false
+          setPayPending(false)
+          return
+        } finally {
+          setVoiceUploading(false)
+        }
+      }
+      sentMessage = withVoice(wordsAndGif, clipUrl)
+      // The form held the placeholder's length, which is the link's; this
+      // cannot be over unless something above has changed shape.
+      if (utf8Bytes(sentMessage) > MAX_MESSAGE_BYTES) {
+        setError(`Your message is ${utf8Bytes(sentMessage) - MAX_MESSAGE_BYTES} over the ${MAX_MESSAGE_BYTES} a boost can carry with the voice message. Shorten it, or remove the clip.`)
+        payStartedRef.current = false
+        setPayPending(false)
+        return
+      }
+    }
+    if (cancelledRef.current) return
 
     // ⚠️ BEFORE THE PAYMENT, AND AWAITED. Two prompts back to back is the
     // checkout shape a donor expects; a signer prompt arriving after the sats
     // have gone is the thing being fixed. It cannot fail the boost.
-    await presignNote(sats)
+    await presignNote(sats, sentMessage)
     if (cancelledRef.current) return
 
     // Seed one pending row per recipient so the list renders immediately.
@@ -1398,7 +1503,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         recipients,
         totalWeight,
         totalSats: sats,
-        message: expandedMessage,
+        message: sentMessage,
         senderName: wireSenderName,
         senderPubkey: wireSenderPubkey,
         meta: {
@@ -1423,6 +1528,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
       setError(e?.message || 'Boost failed to start')
       setPhase('form')
       payStartedRef.current = false
+      setPayPending(false)
       return
     }
     if (cancelledRef.current) return
@@ -1435,11 +1541,14 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   useEffect(() => {
     if (!awaitingWallet || !walletStatus.connected) return
     if (phase !== 'form' || payStartedRef.current) return
+    // A clip still being made, or a message over the limit with one, waits
+    // for the next press rather than paying from the background.
+    if (voiceBusy || voiceUploading || messageOver) { setAwaitingWallet(false); return }
     const sats = parseInt(amount, 10)
     if (!Number.isFinite(sats) || sats < MIN_SATS || sats > MAX_SATS) { setAwaitingWallet(false); return }
     startPay(sats)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [awaitingWallet, walletStatus.connected, phase])
+  }, [awaitingWallet, walletStatus.connected, phase, voiceBusy, voiceUploading, messageOver])
 
   /**
    * Re-pay a leg. ⚠️ FAILED ONLY — see canRepayLeg. There is deliberately no
@@ -1738,7 +1847,9 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
             <button onClick={guardedClose} className="text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)] transition-colors text-lg leading-none" aria-label="Close">✕</button>
           </div>
 
-          <div inert={pickingGif ? '' : undefined} className="px-4 sm:px-6 py-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
+          {/* And while a voice clip uploads: the message is final from the
+              press, so nothing in the form may change under the upload. */}
+          <div inert={pickingGif || voiceUploading ? '' : undefined} className="px-4 sm:px-6 py-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
             {/* A song's boost names the song first, then the episode it was
                 heard on, then how the feed divides it (Reed, 2026-11-25: the
                 screen should say plainly which one is being boosted). */}
@@ -1916,7 +2027,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                         className="shrink-0 px-2 py-0.5 rounded-md border border-[var(--modal-line,#b9d4e6)] text-[11px] font-semibold tracking-wide text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)] hover:border-[var(--brand,#00aff0)] transition-colors">GIF</button>
                       <p className="text-[10px] text-[var(--muted,#5a7488)] leading-snug" aria-live="polite">{mentionNotice}</p>
                     </div>
-                    <p className="text-[10px] text-[var(--muted,#5a7488)] text-right shrink-0">{messageBytes}/{MAX_MESSAGE_BYTES}</p>
+                    <p className={`text-[10px] text-right shrink-0 ${messageOver ? 'text-[var(--danger,#b3261e)] font-semibold' : 'text-[var(--muted,#5a7488)]'}`}>{messageBytes}/{MAX_MESSAGE_BYTES}</p>
                   </div>
                   {/* One animated <img>, the small preview and never the
                       original file (often megabytes). The grid's rule against
@@ -1932,7 +2043,29 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       </div>
                     </div>
                   )}
+                  {/* Only when a clip made the message too long: an edit in
+                      the field can never go over, and a clip attached to words
+                      already near the limit is the one way there. */}
+                  {hasClip && messageOver && (
+                    <p className="mt-1.5 text-[11px] text-[var(--danger,#b3261e)] leading-snug">
+                      With the voice message, this boost is {messageBytes - MAX_MESSAGE_BYTES} over the {MAX_MESSAGE_BYTES} it can carry. Shorten your message to send it.
+                    </p>
+                  )}
                 </div>
+
+                {/* The voice message, on a show that asked for it
+                    (`allowVoice`). Its link is the message's last line and is
+                    counted in the figure above from the moment it is
+                    attached. */}
+                {allowVoice && (
+                  <VoiceRecorder
+                    clip={voiceClip}
+                    onChange={(next) => { setVoiceClip(next); setError('') }}
+                    filename={voiceFilename()}
+                    disabled={voiceUploading || payPending}
+                    onBusyChange={setVoiceBusy}
+                  />
+                )}
 
                 {/* ⚠️ THE LABEL CARRIES ITS OWN SCOPE, and a bare "Boost
                     privately" is not allowed to replace it (D12). This
@@ -1970,10 +2103,12 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
 
                 {error && <p className="text-xs text-[var(--danger,#b3261e)]">{error}<ReportLink message={error} where="Boost" /></p>}
 
-                <button onClick={handleBoost}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-sm font-medium text-white transition-colors">
+                <button onClick={handleBoost} disabled={voiceBusy || voiceUploading}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-60 disabled:cursor-not-allowed text-sm font-medium text-white transition-colors">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clipRule="evenodd"/></svg>
-                  {episode?.song ? 'Boost song' : 'Boost episode'}
+                  {voiceUploading
+                    ? (usingProfile ? 'Uploading your voice message (approve it in your signer if asked)\u2026' : 'Uploading your voice message\u2026')
+                    : (episode?.song ? 'Boost song' : 'Boost episode')}
                 </button>
                 {/* Said before the press rather than only after it, because
                     the wallet gate now sits behind this button: a reader who
@@ -2203,6 +2338,15 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                     Nothing was posted to Nostr, as you asked. Your sats and your message reached
                     the show, and this boost stays out of the OnlyBoosts feeds and totals.
                   </p>
+                )}
+                {/* The booster's own copy of what they sent (LB's done screen,
+                    Reed's ask there 2026-11-28): the recording, from the
+                    browser, which is the file that was uploaded. */}
+                {phase === 'done' && voiceUrl && voiceClip?.url && (
+                  <a href={voiceClip.url} download={voiceFilename()}
+                    className="block w-full py-2.5 no-underline rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-field,#ffffff)] hover:border-[var(--brand,#00aff0)] text-center text-sm text-[var(--ink,#0f2733)] transition-colors">
+                    Save a copy of your voice message
+                  </a>
                 )}
                 {phase === 'done' && (
                   <button onClick={requestClose} className="mt-1 w-full py-2.5 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--border,#cfe2ee)] text-sm text-[var(--ink,#0f2733)] transition-colors">Done</button>
