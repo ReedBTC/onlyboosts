@@ -1248,6 +1248,19 @@ console.log('\nThe shell kept its address book:')
   })
 }
 
+console.log('\nThe iPhone rails (2026-12-10):')
+check('a rail row is drawn only near the screen, and the search groups that do not scroll opt out', () => {
+  const css = read('assets/css/discover.css')
+  assert.match(css, /\.rail-list \{ content-visibility: auto; contain-intrinsic-height: auto 190px; \}/)
+  assert.match(css, /\.rail-list--wrap \{[^}]*content-visibility: visible;/)
+  assert.ok(!css.includes('-webkit-touch-callout'), 'the snapping trial is gone')
+})
+check('the lab switches and the test page are gone', () => {
+  assert.ok(!read('assets/js/discover.js').includes('LAB'), 'discover.js')
+  assert.ok(!read('assets/js/nav-widget-boot.js').includes('lab='), 'nav-widget-boot.js')
+  assert.throws(() => read('rail-lab.html'), 'rail-lab.html')
+})
+
 console.log('\nThe Nostr Follows rails:')
 check('an account following nobody on Nostr sees no Nostr Follows rails (Reed, 2026-12-10)', () => {
   const disc = read('assets/js/discover.js')

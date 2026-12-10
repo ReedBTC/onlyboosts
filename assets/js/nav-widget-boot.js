@@ -11,9 +11,6 @@
 // three more copies of it.
 (function () {
   'use strict';
-  // LAB SWITCH, DELETE BEFORE THE MERGE (2026-12-10): ?lab=quiet loads no
-  // login widget, so the homepage can be scrolled without its relay work.
-  try { if (/[?&]lab=[^&]*quiet/.test(location.search)) return; } catch (e) {}
 
   // Shares one promise (window.__lbWidgetLoad) with every other trigger on
   // the page — assets/js/widget-loader.js for the module-side callers,
@@ -44,7 +41,7 @@
       }
       const s = document.createElement('script');
       // Absolute — this file is shared by pages at more than one path.
-      s.src = '/assets/widgets/login-widget.js?v=ob-v390';
+      s.src = '/assets/widgets/login-widget.js?v=ob-v391';
       s.async = true;
       s.onload = () => { Promise.resolve().then(resolve); };
       s.onerror = () => {

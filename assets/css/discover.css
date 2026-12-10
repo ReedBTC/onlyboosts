@@ -94,18 +94,25 @@
 }
 /* The search page's groups wrap instead of scrolling: every hit on screen. */
 .rail-list--wrap,
-.rail-list--wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); overflow: visible; }
+.rail-list--wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); overflow: visible; content-visibility: visible; contain-intrinsic-height: none; }
 @media (min-width: 1100px) { .rail-list--wrap { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); } }
 .rail-tile { min-width: 0; scroll-snap-align: start; }
-/* ⚠️ A TRIAL, NOT A DIAGNOSIS (2026-12-10): Reed found the rails smooth on
-   Android and "sticky", a little choppy, on an iPhone (Safari, Chrome and the
-   home-screen app alike, which are all WebKit). Nothing here could measure an
-   iPhone's scrolling. Snapping is the likeliest WebKit-only difference, so
-   iOS (the only engine with -webkit-touch-callout) scrolls the rails freely;
-   Android keeps the snap. Keep it only if his iPhone says it helped. */
-@supports (-webkit-touch-callout: none) {
-  .rail-list { scroll-snap-type: none; }
-}
+/* ⚠️ AN OFF-SCREEN RAIL IS NOT DRAWN (2026-12-10). Reed found the homepage's
+   rails choppy on an iPhone (Safari, Chrome and the home-screen app, all
+   WebKit) and smooth on Android. Found by elimination on his phone, since
+   nothing here can measure an iPhone: the same rail alone on a test page was
+   smooth drawn four ways; the homepage stayed choppy without the carousel,
+   without the login widget's relay work and personal rails, without the
+   sticky nav and without the locked rails; it was smooth with only its
+   first few rails. Twenty-odd scrolling rows on one page is the cost, so
+   each row is drawn only near the screen. On the row itself, which already
+   clips its contents, so nothing that drew before is clipped now. The
+   heights are the rows' measured ones (phone 190, 900px 246, desktop 172);
+   `auto` keeps a row's real height once it has been drawn. Disabling scroll
+   snapping on iOS was tried first and made no difference. */
+.rail-list { content-visibility: auto; contain-intrinsic-height: auto 190px; }
+@media (min-width: 900px) { .rail-list { contain-intrinsic-height: auto 246px; } }
+@media (min-width: 1100px) { .rail-list { contain-intrinsic-height: auto 172px; } }
 .rt {
   display: flex;
   flex-direction: column;
