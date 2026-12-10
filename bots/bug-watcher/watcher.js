@@ -23,8 +23,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { nip19 } from 'nostr-tools'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { nip19, verifyEvent } from 'nostr-tools'
 
 const CONFIG = {
   // Shared bug relay (same one mynostr and LB use); OnlyBoosts reports are
@@ -123,17 +123,27 @@ function fetchTaggedEvents({ since, limit = 500 }) {
   })
 }
 
-// ─── Per-event safety: confirm the tag really is on the event ─────────────────
+// ─── Per-event safety: a genuine report, and the one we asked for ─────────────
 // Belt-and-braces. The relay enforces the tag via its write-policy plugin,
-// AND our REQ filter pins '#t' to the tag — but if the relay ever loosened
-// or someone misconfigures, we'd still skip mis-tagged events instead of
-// filing them as bugs.
+// AND our REQ filter pins kind 1 and '#t' to the tag — but if the relay ever
+// loosened or someone misconfigures, we'd still skip mis-tagged events
+// instead of filing them as bugs.
+//
+// And the event must be what it claims (2026-12-10, after the Primal worm
+// review). A relay is not a trusted party: without this, whoever runs or
+// impersonates it could serve a "report" under any pubkey and have it filed
+// on the public repo. nostr-tools' verifyEvent recomputes the id from the
+// serialization, compares it with the claimed id, then checks the Schnorr
+// signature.
 
-function eventHasOurTag(ev) {
+export function isGenuineReport(ev) {
+  if (!ev || typeof ev !== 'object' || ev.kind !== 1) return false
   if (!Array.isArray(ev.tags)) return false
-  return ev.tags.some(t =>
+  const tagged = ev.tags.some(t =>
     Array.isArray(t) && t[0] === 't' && t[1] === CONFIG.tag,
   )
+  if (!tagged) return false
+  try { return verifyEvent(ev) } catch { return false }
 }
 
 // ─── Issue body construction ──────────────────────────────────────────────────
@@ -287,7 +297,7 @@ async function main() {
     let added = 0
     for (const ev of events) {
       if (!ev?.id) continue
-      if (!eventHasOurTag(ev)) continue
+      if (!isGenuineReport(ev)) continue
       seen.add(ev.id)
       added++
     }
@@ -312,7 +322,7 @@ async function main() {
   let skipped = 0
   for (const ev of events) {
     if (!ev?.id) continue
-    if (!eventHasOurTag(ev)) { skipped++; continue }   // strict tag check
+    if (!isGenuineReport(ev)) { skipped++; continue }  // signed, kind 1, our tag
     if (seen.has(ev.id))     { skipped++; continue }   // already filed
 
     try {
@@ -332,7 +342,10 @@ async function main() {
   console.log(`[bug-watcher] Done. created=${created} skipped=${skipped} total-seen=${seen.size}`)
 }
 
-main().catch(e => {
-  console.error(`[bug-watcher] Fatal: ${e.message}`)
-  process.exit(1)
-})
+// Run when executed (run.sh), not when a test imports isGenuineReport.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(e => {
+    console.error(`[bug-watcher] Fatal: ${e.message}`)
+    process.exit(1)
+  })
+}
