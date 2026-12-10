@@ -11,8 +11,8 @@
  * that's sitting in localStorage. Reading it directly means the Follows tabs
  * can resolve on a cold load without paying for the bundle.
  */
-import { SimplePool, verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v387'
-import { STATIC_RELAYS } from '/assets/js/boosts-thread.js?v=ob-v387'
+import { SimplePool, verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v388'
+import { STATIC_RELAYS } from '/assets/js/boosts-thread.js?v=ob-v388'
 
 // Written by the login widget (login-widget/src/lib/sessionPersistence.js).
 // If that key ever changes there, this breaks silently — the Follows tabs
@@ -164,17 +164,33 @@ async function fetchContactList(pubkey) {
  * your Follows feed. That matches what most Nostr clients do and avoids the
  * confusing case where you boost something and it doesn't show up.
  */
+/* ⚠️ THE NAV HIDES ITS TWO NOSTR FOLLOWS LINKS FOR AN ACCOUNT THAT FOLLOWS
+ * NOBODY (Reed, 2026-12-10): the homepage hides those two rails for it
+ * (discover.js), so a link to them went nowhere. The menu is static on every
+ * page and only some pages read the follow list, so the answer is remembered
+ * here, as the pubkey of the account this browser saw following nobody, and
+ * nav.js reads the same key. A list read later clears it; a read the relays
+ * did not answer changes nothing. */
+export const NO_FOLLOWS_KEY = 'ob_no_nostr_follows'
+function rememberFollows(pubkey, none) {
+  try {
+    if (none) localStorage.setItem(NO_FOLLOWS_KEY, pubkey)
+    else if (localStorage.getItem(NO_FOLLOWS_KEY) === pubkey) localStorage.removeItem(NO_FOLLOWS_KEY)
+  } catch { /* storage blocked: the links stay, as before */ }
+  try { window.dispatchEvent(new CustomEvent('ob:nostr-follows', { detail: { pubkey, none } })) } catch {}
+}
+
 export async function resolveFollows() {
   const pubkey = getSessionPubkey()
   if (!pubkey) return { status: 'signed-out', pubkey: null, follows: [] }
 
   const cached = readCache(pubkey)
-  if (cached) return { status: 'ok', pubkey, follows: cached }
+  if (cached) { rememberFollows(pubkey, false); return { status: 'ok', pubkey, follows: cached } }
 
   let ev = null
   try {
     const got = await fetchContactList(pubkey)
-    if (got.listless) return { status: 'empty', pubkey, follows: [pubkey] }
+    if (got.listless) { rememberFollows(pubkey, true); return { status: 'empty', pubkey, follows: [pubkey] } }
     ev = got.event
   } catch (e) {
     console.warn('[follows] contact-list fetch failed', e)
@@ -189,9 +205,10 @@ export async function resolveFollows() {
     if (/^[0-9a-f]{64}$/.test(hex)) set.add(hex)
   }
   // size 1 == self only, i.e. the kind-3 carried no p-tags.
-  if (set.size <= 1) return { status: 'empty', pubkey, follows: [...set] }
+  if (set.size <= 1) { rememberFollows(pubkey, true); return { status: 'empty', pubkey, follows: [...set] } }
 
   const follows = [...set]
   writeCache(pubkey, follows)
+  rememberFollows(pubkey, false)
   return { status: 'ok', pubkey, follows }
 }

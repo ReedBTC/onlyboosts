@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <!-- ⚠️ A TEST PAGE FOR ONE QUESTION, DELETED BEFORE THE MERGE (2026-12-10).
+       Reed found the homepage rails smooth on Android and "herky-jerky" on
+       an iPhone (Safari, Chrome and the home-screen app), with Rotten
+       Tomatoes' rails smooth on the same phone. Nothing on this machine can
+       measure an iPhone's scrolling, so the same rail is drawn four ways,
+       each simpler than the last, and his thumb says which are smooth. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: https:;
+    font-src 'self' data:;
+    connect-src 'self' https: wss:;
+    media-src 'self' https: blob:;
+    base-uri 'self';
+    form-action 'self';
+    object-src 'none';
+  " />
+  <title>Rail Test</title>
+  <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v388" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v388" />
+  <style>
+    body { margin: 0; background: var(--bg, #f4fafd); color: var(--text, #0f2733); font-family: system-ui, sans-serif; }
+    .lab-intro { max-width: 60rem; margin: 0 auto; padding: 1.2rem 1rem 0; font-size: 0.95rem; line-height: 1.45; }
+    .lab-intro h1 { font-size: 1.3rem; margin: 0 0 0.4rem; }
+    .lab-intro p { margin: 0 0 0.5rem; }
+    .lab-note { font-size: 0.85rem; color: var(--muted, #5a7488); margin: -0.4rem 0 0.6rem; }
+
+    /* 2. Rotten Tomatoes' layout: a flex row, fixed-width tiles, no snapping. */
+    .lab-flex .rail-list { display: flex; scroll-snap-type: none; }
+    .lab-flex .rail-tile { flex: 0 0 118px; scroll-snap-align: none; }
+
+    /* 3. The flex row, and plain tiles: no rounded clip around the picture,
+       no border, no rank badge or medium badge, no figure line. */
+    .lab-plain .rt-media { border-radius: 0; overflow: visible; border: 0; background: none; }
+    .lab-plain .rt-rank, .lab-plain .rt-medium, .lab-plain [class*="badge"], .lab-plain .rt-sub { display: none !important; }
+
+    /* 4. Pictures only: the flex row of bare images, nothing else in a tile. */
+    .lab-bare .rail-list { display: flex; gap: 0.9rem; overflow-x: auto; scroll-snap-type: none; list-style: none; margin: 0; padding: 0 0 0.35rem; }
+    .lab-bare .rail-list li { flex: 0 0 118px; }
+    .lab-bare img { width: 118px; height: 118px; display: block; object-fit: cover; }
+  </style>
+</head>
+<body>
+  <div class="lab-intro">
+    <h1>Rail Test</h1>
+    <p>The same rail of podcasts, drawn four ways. Scroll each one sideways on the iPhone and note which feel smooth.</p>
+  </div>
+  <main class="discover">
+    <section class="rail" data-lab="1"><div class="rail-head"><h2>1. As on the homepage</h2></div><p class="lab-note">The grid row and tiles the homepage uses today.</p><div class="rail-track" data-track></div></section>
+    <section class="rail lab-flex" data-lab="2"><div class="rail-head"><h2>2. Flex row</h2></div><p class="lab-note">Rotten Tomatoes' layout: a plain row, fixed-width tiles. Tiles unchanged.</p><div class="rail-track" data-track></div></section>
+    <section class="rail lab-flex lab-plain" data-lab="3"><div class="rail-head"><h2>3. Flex row, plain tiles</h2></div><p class="lab-note">No rounded corners, borders, badges or figure line.</p><div class="rail-track" data-track></div></section>
+    <section class="rail lab-bare" data-lab="4"><div class="rail-head"><h2>4. Pictures only</h2></div><p class="lab-note">Bare thumbnails in a plain row, nothing else.</p><div class="rail-track" data-track></div></section>
+  </main>
+  <script type="module">
+    import { railListHtml, showTile } from '/assets/js/rail-tile.js?v=ob-v388'
+    const res = await fetch('/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=20')
+    const rows = (await res.json()).podcasts || []
+    const rail = railListHtml(rows.map((r, i) => showTile(r, i)))
+    for (const s of document.querySelectorAll('[data-lab="1"], [data-lab="2"], [data-lab="3"]')) s.querySelector('[data-track]').innerHTML = rail
+    // 4: the first picture of each tile's chain (the thumbnail), alone.
+    const tmp = document.createElement('div')
+    tmp.innerHTML = rail
+    const srcs = [...tmp.querySelectorAll('.rt-media img')].map((i) => i.getAttribute('src'))
+    document.querySelector('[data-lab="4"] [data-track]').innerHTML =
+      '<ol class="rail-list">' + srcs.map((s) => `<li><img alt="" loading="lazy" decoding="async" src="${s}"></li>`).join('') + '</ol>'
+  </script>
+</body>
+</html>

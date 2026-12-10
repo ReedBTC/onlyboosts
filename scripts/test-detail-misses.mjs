@@ -216,4 +216,21 @@ await check('a list on one relay is read', async () => {
   assert.ok(r.follows.includes('b'.repeat(64)))
 })
 
+await check('the nav is told: following nobody is remembered for this account, a list clears it, no answer changes nothing (2026-12-10)', async () => {
+  globalThis.window = globalThis.window || { dispatchEvent: () => true }
+  store.delete('ob_no_nostr_follows')
+  plan('empty', 'empty', 'empty', 'empty')
+  assert.equal((await resolveFollows()).status, 'empty')
+  assert.equal(store.get('ob_no_nostr_follows'), ME, 'remembered as this pubkey')
+  plan('empty', 'empty', 'empty', 'hang')
+  assert.equal((await resolveFollows()).status, 'unavailable')
+  assert.equal(store.get('ob_no_nostr_follows'), ME, 'a read nobody answered leaves it')
+  plan('empty', 'list', 'empty', 'hang')
+  assert.equal((await resolveFollows()).status, 'ok')
+  assert.equal(store.has('ob_no_nostr_follows'), false, 'a list clears it')
+  const nav = readFileSync(join(ROOT, 'assets/js/nav.js'), 'utf8')
+  assert.ok(nav.includes("localStorage.getItem('ob_no_nostr_follows') === s.pubkey") && nav.includes('a[href="/#rail-follows"], a[href="/#rail-follows-songs"]'), 'nav.js reads the same key and hides both links')
+  assert.ok(!/`|\$\{/.test(nav.slice(nav.indexOf('The Nostr Follows links'))), 'no backtick or dollar-brace in nav.js')
+})
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)
