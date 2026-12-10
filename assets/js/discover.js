@@ -29,17 +29,17 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v385'
-import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v385'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v385'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v385'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v385'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v385'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v385'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v385'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v385'
-import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v385'
-import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v385'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v386'
+import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v386'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v386'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v386'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v386'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v386'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v386'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v386'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v386'
+import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v386'
+import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v386'
 
 const TILES = 10
 
@@ -213,11 +213,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v385')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v386')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v385')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v386')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -655,10 +655,14 @@ async function paintPersonal() {
   for (const s of sections) {
     if (!FOLLOWS[s.dataset.rail]) continue
     if (res.status === 'ok') paintFollows(s, res.follows)
-    // No follow list at all is 'empty' too since 2026-12-09: an account made
-    // here has none, and was told the relays did not answer. Nothing on this
-    // site follows a person, so the way in names any Nostr app.
-    else if (res.status === 'empty') lockedCardNote(s, 'You’re not following anyone on Nostr yet', `Follow a few boosters in any Nostr app and the ${s.dataset.rail === 'follows' ? 'shows' : 'songs'} they boost will rank here.`)
+    // ⚠️ FOLLOWING NOBODY ON NOSTR HIDES BOTH RAILS (Reed, 2026-12-10). No
+    // follow list at all is 'empty' too (2026-12-09): every account made here
+    // starts with none. A card asking them to follow people, on a site with
+    // no way to follow anyone yet, was a call to action with no action. The
+    // rails stay concealed, as the loop above left them; they appear for
+    // anyone with a follow list, and a list the relays did not answer for
+    // still says so.
+    else if (res.status === 'empty') continue
     else lockedCardNote(s, 'Your Nostr follows could not be read', 'The relays did not answer.', RETRY)
   }
   if (res.pubkey) {
@@ -702,7 +706,7 @@ window.addEventListener('ob:favorites-read', onFavoritesRead)
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v385') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v386') } catch {}
   return window.OBFavorites || null
 }
 

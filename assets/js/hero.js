@@ -26,11 +26,11 @@
  * episode or song), which read the show off the slide's own data attributes
  * exactly as they read a card's. Those attribute names are their contract.
  */
-import { coverChain, withThumb } from './cover-art.js?v=ob-v385'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v385'
-import { boosterPageHref } from './booster-link.js?v=ob-v385'
-import { episodeBoostLink } from './episode-link.js?v=ob-v385'
-import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v385'
+import { coverChain, withThumb } from './cover-art.js?v=ob-v386'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v386'
+import { boosterPageHref } from './booster-link.js?v=ob-v386'
+import { episodeBoostLink } from './episode-link.js?v=ob-v386'
+import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v386'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -162,10 +162,10 @@ export function slideHtml(s, i = 0, n = 1) {
   const chain = withThumb(slideSubject(s), coverChain(s.img, s.art2))
   const eager = i === 0
   const art = chain.length
-    ? `<img class="hero-art" alt="" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${attr('data-art3', chain[2])}${eager ? ' fetchpriority="high"' : ' loading="lazy"'} />`
+    ? `<img class="hero-art" alt="" decoding="async" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${attr('data-art3', chain[2])}${eager ? ' fetchpriority="high"' : ' loading="lazy"'} />`
     : `<span class="hero-art hero-art--none" aria-hidden="true">${esc(s.glyph || '🎙')}</span>`
   const bg = chain.length
-    ? `<img class="hero-bg" alt="" aria-hidden="true" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${eager ? '' : ' loading="lazy"'} />`
+    ? `<img class="hero-bg" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${eager ? '' : ' loading="lazy"'} />`
     : ''
   const title = s.href
     ? `<a href="${esc(s.href)}">${esc(s.title || 'Untitled')}</a>`

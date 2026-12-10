@@ -97,6 +97,15 @@
 .rail-list--wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); overflow: visible; }
 @media (min-width: 1100px) { .rail-list--wrap { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); } }
 .rail-tile { min-width: 0; scroll-snap-align: start; }
+/* ⚠️ A TRIAL, NOT A DIAGNOSIS (2026-12-10): Reed found the rails smooth on
+   Android and "sticky", a little choppy, on an iPhone (Safari, Chrome and the
+   home-screen app alike, which are all WebKit). Nothing here could measure an
+   iPhone's scrolling. Snapping is the likeliest WebKit-only difference, so
+   iOS (the only engine with -webkit-touch-callout) scrolls the rails freely;
+   Android keeps the snap. Keep it only if his iPhone says it helped. */
+@supports (-webkit-touch-callout: none) {
+  .rail-list { scroll-snap-type: none; }
+}
 .rt {
   display: flex;
   flex-direction: column;
@@ -394,6 +403,11 @@ a.rt:hover .rt-title { color: var(--brand-dd); }
 @media (max-width: 640px) {
   .rail-head { flex-wrap: wrap; }
   .rail-head .rail-sub { text-align: left; flex-basis: 100%; }
+  /* On a phone a heading wider than the screen wraps (Reed, 2026-12-10: "Top
+     Podcasts From Your Nostr Follows" and the Because rails ran off an
+     iPhone with no way to scroll to the end). The desktop rule above, a
+     heading that never wraps beside its explanation, stands. */
+  .rail-head h2 { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
 }
 
 /* ── The featured carousel (Reed's call, 2026-10-19) ──────────────────────

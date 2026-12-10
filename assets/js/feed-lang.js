@@ -43,9 +43,9 @@
  * scrolls it (feed-cards.css). That is the real constraint; a floor would have
  * been a cap on the data to avoid solving it.
  */
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v385'
-import { getLanguages } from '/assets/js/ob-live.js?v=ob-v385'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v385'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v386'
+import { getLanguages } from '/assets/js/ob-live.js?v=ob-v386'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v386'
 
 /** No filter. The opening state of every feed, and never sent to the API. */
 export const LANG_ALL = 'all'

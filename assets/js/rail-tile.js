@@ -11,12 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain, withThumb } from './cover-art.js?v=ob-v385'
-import { rankLabel } from './rank.js?v=ob-v385'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v385'
-import { boosterPageHref } from './booster-link.js?v=ob-v385'
-import { languageName } from './lang-name.js?v=ob-v385'
-import { pacificWeekStart } from './pacific-week.js?v=ob-v385'
+import { coverChain, withThumb } from './cover-art.js?v=ob-v386'
+import { rankLabel } from './rank.js?v=ob-v386'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v386'
+import { boosterPageHref } from './booster-link.js?v=ob-v386'
+import { languageName } from './lang-name.js?v=ob-v386'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v386'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -134,7 +134,7 @@ export function rankTripletHtml(r) {
 export function tileHtml({ rank = null, tied = false, href = null, title, sub = '', subHtml = '', subTitle = '', subClass = '', img = null, art2 = null, thumb = null, glyph = '🎙', gold = false, person = false, medium = null, external = false }) {
   const chain = withThumb(thumb, coverChain(img, art2))
   const media = chain.length
-    ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${attr('data-art3', chain[2])} />`
+    ? `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${attr('data-art3', chain[2])} />`
     : `<span class="rt-glyph" aria-hidden="true">${esc(glyph)}</span>`
   const badge = rank != null
     ? `<span class="rt-rank${gold ? ' rt-rank--gold' : ''}"${tied ? ' data-tied="1"' : ''}>${esc(rankLabel(rank, tied))}</span>`

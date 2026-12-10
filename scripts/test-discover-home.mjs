@@ -1248,5 +1248,15 @@ console.log('\nThe shell kept its address book:')
   })
 }
 
+console.log('\nThe Nostr Follows rails:')
+check('an account following nobody on Nostr sees no Nostr Follows rails (Reed, 2026-12-10)', () => {
+  const disc = read('assets/js/discover.js')
+  assert.ok(disc.includes("else if (res.status === 'empty') continue"), 'the empty list leaves both rails concealed')
+  assert.ok(!disc.includes("lockedCardNote(s, 'You’re not following anyone on Nostr yet'"), 'no call to action without an action')
+  const at = disc.indexOf("else if (res.status === 'empty') continue")
+  const from = disc.lastIndexOf('for (const k of PERSONAL) conceal(railOf(sections, k))', at)
+  assert.ok(from > 0 && at - from < 900, 'the rails were concealed just above, in the same pass')
+})
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
 process.exit(failed ? 1 : 0)
