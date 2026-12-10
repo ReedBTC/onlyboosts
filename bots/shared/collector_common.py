@@ -35,6 +35,7 @@ import sys as _sys
 _sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nostr_utils import (NOSTR_RELAYS, get_outbox_relays,  # noqa: E402,F401
                          verify_raw_event, matches_filter, accept_event)
+import safe_fetch  # noqa: E402
 
 
 DEFAULT_RELAY_TIMEOUT = 15
@@ -93,7 +94,10 @@ def query_relay(relay, filt, timeout=DEFAULT_RELAY_TIMEOUT,
     deadline = time.monotonic() + max_wall_seconds
     try:
         try:
-            ws = websocket.create_connection(relay, timeout=timeout)
+            # To an address safe_fetch vetted: the relay may be a stranger's
+            # (kind 10002) and its name may resolve into the LAN.
+            ws = websocket.create_connection(
+                relay, timeout=timeout, socket=safe_fetch.relay_socket(relay, timeout))
         except (websocket.WebSocketTimeoutException, TimeoutError) as e:
             # Two classes, one cost. A host that accepts TCP and never answers
             # the upgrade (relay.mostr.pub behind Cloudflare, 2026-09-06) is

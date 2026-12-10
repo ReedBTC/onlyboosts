@@ -228,7 +228,29 @@ try:
 finally:
     del os.environ["HTTP_PROXY"], os.environ["HTTPS_PROXY"]
 
+print("relay sockets")
+for u in ["ws://127.0.0.1:4848", "wss://192.168.1.2/", "ws://[::ffff:10.0.0.1]/", "ws://2130706433/",
+          "http://relay.example/", "wss:///nohost"]:
+    try:
+        sf.relay_socket(u, 2)
+        check(False, f"relay {u} refused")
+    except sf.UnsafeURL:
+        check(True, f"relay {u} refused")
+socket.getaddrinfo = fake_gai(["93.184.216.34", "192.168.1.2"])
+try:
+    try:
+        sf.relay_socket("wss://split.test/", 2)
+        check(False, "relay name resolving into the LAN refused")
+    except sf.UnsafeURL:
+        check(True, "relay name resolving into the LAN refused")
+finally:
+    socket.getaddrinfo = real
+
 if "--offline" not in sys.argv:
+    print("live: a real relay through the vetted socket")
+    import collector_common
+    got = collector_common.query_relay("wss://nos.lol", {"kinds": [1], "limit": 5}, max_wall_seconds=20)
+    check(len(got) > 0, f"wss://nos.lol answered {len(got)} event(s)")
     print("live: real public feeds")
     # Feeds the collector really fetches (shows.feed_url, 2026-12-10); anchor.fm
     # redirects, so it also exercises a vetted public hop.

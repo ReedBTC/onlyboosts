@@ -39,6 +39,7 @@ chosen by a stranger.
 """
 import ipaddress
 import socket
+import ssl
 import threading
 import time
 from urllib.parse import urlsplit
@@ -297,3 +298,47 @@ def get(url, **kwargs):
 def head(url, **kwargs):
     kwargs.setdefault("allow_redirects", False)
     return request("HEAD", url, **kwargs)
+
+
+# ── relays ────────────────────────────────────────────────────────────────────
+# A relay URL is as much a stranger's address as a feed URL: the collector
+# reads every booster's kind 10002 and connects to what it names.
+# relays.reachable_from_here drops a literal private IP or a local name, but a
+# public name that resolves to 192.168.1.2 passed (2026-12-10). So the relay
+# socket is opened here, to a vetted address, and websocket-client is handed
+# it (`create_connection(url, socket=...)` skips its own lookup and, for wss,
+# its own TLS: the wrap below does that, verifying the certificate against
+# the name).
+_RELAY_SCHEMES = {"ws": 80, "wss": 443}
+
+
+def relay_socket(url, timeout):
+    """A connected socket for relay `url`, TLS-wrapped for wss, to an address
+    `vetted_addresses` passed. Raises UnsafeURL for a scheme or an address it
+    refuses, and the socket's own error (TimeoutError, OSError) for one it
+    could not reach."""
+    parts = urlsplit(url)
+    scheme = (parts.scheme or "").lower()
+    if scheme not in _RELAY_SCHEMES or not parts.hostname:
+        raise UnsafeURL(f"not a relay URL: {url[:80]}")
+    host, port = parts.hostname, parts.port or _RELAY_SCHEMES[scheme]
+    try:
+        addrs = vetted_addresses(host, port)
+    except _Blocked as e:
+        raise UnsafeURL(str(e)) from None
+    last = None
+    for addr in addrs:
+        try:
+            sock = socket.create_connection((addr, port), timeout=timeout)
+        except OSError as e:
+            last = e
+            continue
+        if scheme == "wss":
+            try:
+                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            except Exception:
+                sock.close()
+                raise
+        return sock
+    raise last
+
