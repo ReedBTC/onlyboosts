@@ -14,7 +14,10 @@ What it holds:
   * an untagged relay note does too, through the ordinary tiers;
   * the donor's note stays the keeper;
   * without a credit row nothing pairs (the old behaviour);
-  * a host credit on a different episode of the show never pairs.
+  * a host credit on a different episode of the show never pairs;
+  * the mirror (2026-12-10): the relay note on the SONG with its own host
+    credit on the episode, the donor's note on the episode with no credit,
+    pairs in tier 0 and the ordinary tiers, and not on another episode.
 """
 import os
 import sys
@@ -102,6 +105,66 @@ check(pairs_of(fresh(bot_sender=False, credit_item=EP2)) == {}, "nothing pairs")
 
 print("sender-tagged, host credit on another episode")
 check(pairs_of(fresh(credit_item=EP2)) == {}, "nothing pairs")
+
+
+# The mirror: Boostr_Bot files the payment under the song it tags, Fountain's
+# note tags the episode alone (Rollz McGuyver, Heycitizen, 2026-12-10).
+FTN_MSG = "Damnit, this nostr:npub1x Christmas song is so catchy."
+BOOSTR_MSG = ("⚡ Boost ⚡\n\nDamnit, this nostr:npub1x Christmas song is so catchy.\n\n"
+              "rollz@fountain.fm boosted 510 sats → The Heycitizen Experience\n"
+              "📻 It's Christmastime Again!")
+
+
+def mirror(bot_sender=True, credit_item=EP):
+    d = tempfile.mkdtemp()
+    conn = db.connect(os.path.join(d, "t.db"), apply_exclusions=False)
+    db.upsert_boosts(conn, [
+        note("ftn", DONOR, T0 + 2, 500, FTN_MSG, "fountain", HOST, EP),
+        note("boostr", BOT, T0, 510, BOOSTR_MSG, "boostr-bot", SONG_FEED, SONG,
+             sender=DONOR if bot_sender else None),
+    ])
+    if credit_item:
+        conn.executemany(
+            """INSERT INTO boost_credits (event_id, role, podcast_guid, item_guid,
+               sats, pct, method, checked_at) VALUES (?,?,?,?,?,?,?,?)""",
+            [("boostr", "track", SONG_FEED, SONG, 495, 97.0, "rss", T0),
+             ("boostr", "host", HOST, credit_item, 15, 97.0, "rss", T0)])
+        conn.commit()
+    return conn
+
+
+print("mirror: sender-tagged bot note on the song, donor's note on the episode")
+p = pairs_of(mirror())
+check(p.get("boostr") == ("ftn", "sender"), "bot note marked dup of the donor's note, tier sender")
+check("ftn" not in p, "the donor's note is the keeper")
+
+print("mirror: untagged")
+p = pairs_of(mirror(bot_sender=False))
+check(p.get("boostr", (None,))[0] == "ftn", "bot note marked dup through the ordinary tiers")
+
+print("mirror: no credit row")
+check(pairs_of(mirror(credit_item=None)) == {}, "nothing pairs")
+
+print("mirror: host credit on another episode")
+check(pairs_of(mirror(credit_item=EP2)) == {}, "nothing pairs, tagged")
+check(pairs_of(mirror(bot_sender=False, credit_item=EP2)) == {}, "nothing pairs, untagged")
+
+print("mirror: tagged, app agreement only, amounts apart (MSP 2.0 on Homegrown Hits)")
+d = tempfile.mkdtemp()
+conn = db.connect(os.path.join(d, "t.db"), apply_exclusions=False)
+db.upsert_boosts(conn, [
+    note("bmb", DONOR, T0 + 400, 333, "⚡ Boost ⚡\n\nChadF boosted 333 sats → Homegrown Hits",
+         "boostmebitch", HOST, EP),
+    note("msp", BOT, T0, 200, "⚡ Boost ⚡\n\nChadF boosted 200 sats → Homegrown Hits",
+         "msp-2-0", SONG_FEED, SONG, sender=DONOR),
+])
+conn.executemany(
+    """INSERT INTO boost_credits (event_id, role, podcast_guid, item_guid,
+       sats, pct, method, checked_at) VALUES (?,?,?,?,?,?,?,?)""",
+    [("msp", "track", SONG_FEED, SONG, 190, 95.0, "rss", T0),
+     ("msp", "host", HOST, EP, 10, 95.0, "rss", T0)])
+conn.commit()
+check(pairs_of(conn) == {}, "nothing pairs")
 
 if failures:
     print(f"\n{len(failures)} FAILED"); sys.exit(1)
