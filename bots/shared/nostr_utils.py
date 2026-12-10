@@ -229,7 +229,8 @@ def follow_all(target_npubs, nsec, relays=None, dry_run=False):
     Fetches the most recent kind-3 across relays, appends a p-tag for each target
     npub not already followed, and republishes (or writes a dry-run preview).
     The author's own pubkey is skipped. Malformed npubs are skipped with a warning.
-    Returns True if a kind-3 update was published/previewed, False if no-op."""
+    Returns True if a kind-3 update was published/previewed, False if no-op.
+    Refuses, False, when no current kind-3 could be read from any relay."""
     if not target_npubs:
         return False
 
@@ -248,7 +249,16 @@ def follow_all(target_npubs, nsec, relays=None, dry_run=False):
     if not target_hexes:
         return False
 
-    follows, content, _, tags = get_follow_list(author_hex, relays)
+    follows, content, read_at, tags = get_follow_list(author_hex, relays)
+    if not read_at:
+        # ⚠️ NO LIST READ, NO LIST PUBLISHED (Reed, 2026-12-10). A kind 3 is
+        # replaced whole, so publishing on an empty read (relays down, or every
+        # answer refused by the signature check) would replace the account's
+        # follows with the new targets alone. Nothing calls this today; an
+        # account that truly has no kind 3 yet needs its first list made by hand.
+        print("  [follow] could not read the current kind-3 from any relay; "
+              "refusing to publish a list that would replace it")
+        return False
     follow_set = set(follows)
 
     # Dedupe target_hexes preserving order, then filter to only new additions.

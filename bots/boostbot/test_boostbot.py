@@ -611,6 +611,23 @@ try:
 finally:
     bot._pi_get, bot.feedmod.fetch = real_pi, real_fetch
 
+print("follow_all: no list read, no list published (Reed, 2026-12-10)")
+_pub, _gfl = nostr_utils.publish_to_nostr, nostr_utils.get_follow_list
+_sent = []
+nostr_utils.publish_to_nostr = lambda *a, **k: _sent.append(k.get("extra_tags")) or "e" * 64
+try:
+    _key = __import__("pynostr.key", fromlist=["PrivateKey"]).PrivateKey()
+    _target = nostr_utils.hex_to_npub("ab" * 32)
+    nostr_utils.get_follow_list = lambda author, relays=None: ([], "", 0, [])
+    check(nostr_utils.follow_all([_target], _key.bech32()) is False and _sent == [],
+          "an empty read publishes nothing")
+    nostr_utils.get_follow_list = lambda author, relays=None: (["cd" * 32], "", 1_796_000_000,
+                                                               [["p", "cd" * 32]])
+    check(nostr_utils.follow_all([_target], _key.bech32()) is True
+          and _sent == [[["p", "cd" * 32], ["p", "ab" * 32]]], "a read list is extended, never replaced")
+finally:
+    nostr_utils.publish_to_nostr, nostr_utils.get_follow_list = _pub, _gfl
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)
