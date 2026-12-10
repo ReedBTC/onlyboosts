@@ -41,15 +41,16 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, extrasOf } from '/assets/js/favorites-sync.js?v=ob-v393'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v393'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v393'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v393'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v393'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v393'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v393'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v394'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v394'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v394'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v394'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v394'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v394'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v394'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v394'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v393'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v394'
 
 const state = {
   pubkey: null,
@@ -705,7 +706,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v393')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v394')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -859,61 +860,18 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
   card.then = then ? [then] : []
 
   const shrunk = kind === 'shrunk'
-  const title = shrunk ? 'Missing Follows and Favorites' : 'Follows and Favorites Changed Elsewhere'
   const offers = Array.isArray(info.downloads) ? info.downloads : []
   // PUT BACK: the fullest earlier version, on the shrink card only (an
   // uncheckable list could not be counted, so nothing says which is fuller).
   const back = shrunk && offers[0] ? offers[0] : null
   const how = back ? putBackPlan(back.event, info.current) : null
-  const extras = how ? extrasOf(back.event, info.current) : { changes: [], uncarried: 0 }
-  const ticks = how?.extras ? extras.changes : []
-  const leftOut = how ? (how.extras ? 0 : extras.changes.length) + extras.uncarried : 0
-  // A file is offered only when it provably holds more than the list does
-  // now (favorites-sync.js#fuller); with none, the card says so.
-  const restoreHow = how
-    ? 'Or download the earlier list as a file; BoostMeBitch’s Restore From Backup reads it too.'
-    : offers.length
-      ? `${back ? 'Your newer list has a private part this page can’t carry, so it can’t be put back from here. ' : ''}To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page. Restoring replaces your list with the file, so anything favorited since that version was saved is not in it.`
-      : 'No earlier version this page can see is known to hold more than the list does now, so there is nothing to download here.'
-  const lead = shrunk
-    ? `The list on your relays now holds ${info.to}, down from ${info.from}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose.`
-    : `Your list was changed on ${fmtWhen(info.at)}, possibly by another app, and its private part can’t be opened here to check what changed. Nothing is saved over it until you choose.`
-  const backCount = back ? (back.count != null ? back.count : null) : null
-  const putBack = how
-    ? `<button type="button" class="ob-fav-ask-btn ob-fav-putback" data-do="putback"><strong>${backCount != null ? `Put back your list of ${backCount}` : 'Put back your earlier list'}</strong>` +
-      `<span>From ${fmtWhen(back.event.created_at)}, as you saved it; one signed update to your relays</span></button>` +
-      (ticks.length
-        ? `<fieldset class="ob-fav-extras"><legend>Also keep ${ticks.length === 1 ? 'this one' : 'these'} from the newer list</legend>` +
-          ticks.map((c, i) => `<label><input type="checkbox" checked data-x="${i}"> <span data-name="${i}">${placeholderName(c)}</span></label>`).join('') +
-          `</fieldset>`
-        : '') +
-      (leftOut ? `<p class="ob-fav-note">${leftOut === 1 ? 'One entry' : `${leftOut} entries`} on the newer list can’t be carried back with it; favorite ${leftOut === 1 ? 'it' : 'them'} again afterwards if you want ${leftOut === 1 ? 'it' : 'them'}.</p>` : '')
-    : ''
-  const body = `${lead}${how ? '' : ` ${restoreHow}`}`
-  // Each file is described by its own date and count, never by another
-  // version's (the review, round 6).
-  const download = offers.map((d, i) =>
-    `<button type="button" class="ob-fav-ask-btn" data-do="download" data-i="${i}"><strong>Download your list from ${fmtWhen(d.event.created_at)}</strong>` +
-    `<span>${d.count != null ? `${d.count} follows and favorites` : `${d.pub}, plus a private part this page can’t count`}${d.mine ? ', as this browser last saw it' : ''}; signed by you</span></button>`).join('')
-  const keepWord = shrunk ? `Keep ${info.to}` : 'Keep this version'
-  const keepWhy = shrunk ? 'I removed them on purpose' : 'I made this change'
+  const built = how ? listCard(info, back, how, offers) : plainCard(kind, info, back, offers)
   const wrap = document.createElement('div')
   wrap.className = 'ob-fav-ask ob-fav-guard' // the hook class; the look is .ob-fav-ask's
   wrap.setAttribute('role', 'dialog')
   wrap.setAttribute('aria-modal', 'true')
   wrap.setAttribute('aria-labelledby', 'ob-fav-card-title')
-  wrap.innerHTML =
-    `<div class="ob-fav-ask-card">` +
-      `<h2 id="ob-fav-card-title">${title}</h2>` +
-      `<p>${body}</p>` +
-      putBack +
-      (how && offers.length ? `<p class="ob-fav-note">${restoreHow}</p>` : '') +
-      `<div class="ob-fav-ask-row">` +
-        download +
-        `<button type="button" class="ob-fav-ask-btn" data-do="keep"><strong>${keepWord}</strong><span>${keepWhy}</span></button>` +
-      `</div>` +
-      `<button type="button" class="ob-fav-ask-cancel" data-cancel>Not now</button>` +
-    `</div>`
+  wrap.innerHTML = built.html
   card.el = wrap
   // A put back under way holds the card open: closing it would say "nothing
   // was changed" over a list that is being republished.
@@ -921,9 +879,9 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
   wrap.addEventListener('click', (e) => {
     if (wrap.classList.contains('is-busy')) return
     const b = e.target.closest?.('[data-do]')
-    if (b?.dataset.do === 'putback') {
-      const adds = ticks.filter((_, i) => wrap.querySelector(`input[data-x="${i}"]`)?.checked)
-      runPutBack(pubkey, info, back, adds, wrap)
+    if (b?.dataset.do === 'putback' && built.rows) {
+      const { adds, removes } = built.choice(wrap)
+      runPutBack(pubkey, info, back, { adds, removes }, wrap)
       return
     }
     if (b?.dataset.do === 'download') { const d = offers[Number(b.dataset.i)]; if (d) downloadList(d.event); return }
@@ -934,13 +892,146 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
     }
     if (e.target.closest?.('[data-cancel]') || e.target === wrap) closeCard(true)
   })
+  if (built.rows) wrap.addEventListener('change', () => built.count(wrap))
   document.addEventListener('keydown', card.onKey)
   document.body.appendChild(wrap)
   wrap.querySelector('[data-do]')?.focus()
-  if (ticks.length) nameTicks(wrap, ticks)
+  if (built.rows) { built.count(wrap); nameRows(wrap, built.rows) }
 }
 
-/* What a tick says until its name arrives. */
+/* The shrink card with Put back (Reed, 2026-12-10: "tell me about the ones
+ * that are missing"): the earlier list and the list now, entry by entry and
+ * by name, in three groups (Removed, New, Still on your list), one box each.
+ * A ticked box is on the list Put back saves; a box that cannot change is
+ * shown disabled, ticked or not as Put back will leave it. Boxes change only
+ * on a wholly public earlier list (`putBackPlan`'s `extras`); otherwise the
+ * earlier list goes back as it was and the card only shows what it holds. */
+function listCard(info, back, how, offers) {
+  const cmp = compareLists(back.event, info.current)
+  const free = how.extras
+  const rows = []
+  const row = (entry, group, op) => {
+    const i = rows.length
+    const change = entry.kind === 'item'
+      ? { op, kind: 'item', feedId: entry.feedId, itemId: entry.itemId, medium: entry.medium }
+      : { op, kind: entry.kind, id: entry.id, medium: entry.medium }
+    rows.push({ entry, group, change })
+    // Removed and New may change on a wholly public list; Still on your list
+    // never does; a New entry that cannot be carried is shown unticked.
+    const box = group === 'kept' || !free
+      ? `<input type="checkbox" disabled${group === 'added' ? '' : ' checked'}>`
+      : `<input type="checkbox" checked data-r="${i}">`
+    return `<li><label>${box}<span class="ob-fav-art" data-art="${i}" aria-hidden="true"></span>` +
+      `<span class="ob-fav-txt"><span class="ob-fav-t" data-name="${i}">${placeholderName(entry)}</span>` +
+      `<span class="ob-fav-m" data-sub="${i}">${kindWord(entry)}</span></span></label></li>`
+  }
+  const more = (n, word) => n ? `<li class="ob-fav-more">${n === 1 ? 'One more' : `${n} more`} this page can’t name; ${word}</li>` : ''
+  // A private part the list now lacks goes back with the rest, unopened.
+  const privateGone = Boolean(back.event.content) && !info.current.content
+  const section = (title, n, items) => n
+    ? `<section class="ob-fav-group"><h3>${title} <span>${n}</span></h3><ul>${items}</ul></section>`
+    : ''
+  const goneN = cmp.gone.length + cmp.goneFixed + (privateGone ? 1 : 0)
+  const groups =
+    section('Removed', goneN,
+      cmp.gone.map((e) => row(e, 'gone', 'remove')).join('') +
+      more(cmp.goneFixed, 'it comes back as it was.') +
+      (privateGone ? '<li><label><input type="checkbox" disabled checked><span class="ob-fav-art" aria-hidden="true"></span><span class="ob-fav-txt"><span class="ob-fav-t">Your private follows and favorites</span><span class="ob-fav-m">Can’t be opened here; they come back as they were</span></span></label></li>' : '')) +
+    section('New', cmp.added.length + cmp.addedFixed,
+      cmp.added.map((e) => row(e, 'added', 'add')).join('') +
+      more(cmp.addedFixed, 'favorite it again afterwards if you want it.') +
+      (!free && cmp.added.length ? `<li class="ob-fav-more">These can’t be carried back with a list that has a private part; favorite them again afterwards if you want them.</li>` : '')) +
+    section('Still on your list', cmp.kept.length + cmp.keptFixed,
+      cmp.kept.map((e) => row(e, 'kept', 'add')).join('') + more(cmp.keptFixed, 'it stays.'))
+  const keepWord = info.to === 0 ? 'Leave it empty' : `Leave it at ${info.to}`
+  const download = offers.map((d, i) =>
+    `<button type="button" class="ob-fav-link" data-do="download" data-i="${i}">Download the list from ${fmtWhen(d.event.created_at)}</button>`).join('')
+  const html =
+    `<div class="ob-fav-ask-card ob-fav-listcard">` +
+      `<h2 id="ob-fav-card-title">Missing Follows and Favorites</h2>` +
+      `<p>Your list went from ${info.from} to ${info.to} on ${fmtWhen(info.at)}, possibly in another app. ` +
+        `${free ? 'Ticked entries will be on your list.' : 'Put back brings the earlier list back as it was.'}</p>` +
+      `<div class="ob-fav-groups">${groups}</div>` +
+      `<div class="ob-fav-ask-row">` +
+        `<button type="button" class="ob-fav-ask-btn ob-fav-putback" data-do="putback"><strong></strong><span></span></button>` +
+        `<button type="button" class="ob-fav-ask-btn" data-do="keep"><strong>${keepWord}</strong><span>I removed them on purpose</span></button>` +
+      `</div>` +
+      `<div class="ob-fav-links">${download}<button type="button" class="ob-fav-link" data-cancel>Not now</button></div>` +
+    `</div>`
+  const ticked = (wrap, group) => rows.filter((r, i) => r.group === group && (!free || wrap.querySelector(`input[data-r="${i}"]`)?.checked))
+  return {
+    html,
+    rows,
+    choice(wrap) {
+      if (!free) return { adds: [], removes: [] }
+      const on = new Set([...ticked(wrap, 'gone'), ...ticked(wrap, 'added')])
+      return {
+        adds: rows.filter((r) => r.group === 'added' && on.has(r)).map((r) => r.change),
+        removes: rows.filter((r) => r.group === 'gone' && !on.has(r)).map((r) => r.change),
+      }
+    },
+    // The button says what it will do, and is off when nothing would come back.
+    count(wrap) {
+      const btn = wrap.querySelector('[data-do="putback"]')
+      if (!btn || wrap.classList.contains('is-busy')) return
+      const label = btn.querySelector('strong')
+      const sub = btn.querySelector('span')
+      if (!free) {
+        label.textContent = back.count != null ? `Put back your list of ${back.count}` : 'Put back your earlier list'
+        sub.textContent = `From ${fmtWhen(back.event.created_at)}, as you saved it`
+        return
+      }
+      const k = ticked(wrap, 'gone').length + cmp.goneFixed
+      const total = cmp.kept.length + cmp.keptFixed + k + ticked(wrap, 'added').length
+      btn.disabled = k === 0
+      label.textContent = k === 0 ? 'Nothing ticked to put back' : `Put back ${k}`
+      sub.textContent = k === 0 ? 'Tick what you want back' : `Your list will have ${total}`
+    },
+  }
+}
+
+/* The card without the entries: the uncheckable card, and a shrink this page
+ * cannot put back (the list now has a private part of its own, or no earlier
+ * version here holds more). */
+function plainCard(kind, info, back, offers) {
+  const shrunk = kind === 'shrunk'
+  const title = shrunk ? 'Missing Follows and Favorites' : 'Follows and Favorites Changed Elsewhere'
+  // A file is offered only when it provably holds more than the list does
+  // now (favorites-sync.js#fuller); with none, the card says so.
+  const restoreHow = offers.length
+    ? `${back ? 'Your newer list has a private part this page can’t carry, so it can’t be put back from here. ' : ''}To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page. Restoring replaces your list with the file, so anything favorited since that version was saved is not in it.`
+    : 'No earlier version this page can see is known to hold more than the list does now, so there is nothing to download here.'
+  const lead = shrunk
+    ? `The list on your relays now holds ${info.to}, down from ${info.from}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose.`
+    : `Your list was changed on ${fmtWhen(info.at)}, possibly by another app, and its private part can’t be opened here to check what changed. Nothing is saved over it until you choose.`
+  // Each file is described by its own date and count, never by another
+  // version's (the review, round 6).
+  const download = offers.map((d, i) =>
+    `<button type="button" class="ob-fav-ask-btn" data-do="download" data-i="${i}"><strong>Download your list from ${fmtWhen(d.event.created_at)}</strong>` +
+    `<span>${d.count != null ? `${d.count} follows and favorites` : `${d.pub}, plus a private part this page can’t count`}${d.mine ? ', as this browser last saw it' : ''}; signed by you</span></button>`).join('')
+  const keepWord = shrunk ? `Keep ${info.to}` : 'Keep this version'
+  const keepWhy = shrunk ? 'I removed them on purpose' : 'I made this change'
+  return {
+    html:
+      `<div class="ob-fav-ask-card">` +
+        `<h2 id="ob-fav-card-title">${title}</h2>` +
+        `<p>${lead} ${restoreHow}</p>` +
+        `<div class="ob-fav-ask-row">` +
+          download +
+          `<button type="button" class="ob-fav-ask-btn" data-do="keep"><strong>${keepWord}</strong><span>${keepWhy}</span></button>` +
+        `</div>` +
+        `<button type="button" class="ob-fav-ask-cancel" data-cancel>Not now</button>` +
+      `</div>`,
+    rows: null,
+  }
+}
+
+/* What a row is, in a word, and what it says until its name arrives. */
+function kindWord(c, music = c.medium === 'music') {
+  if (c.kind === 'item') return music ? 'Song' : 'Episode'
+  if (c.kind === 'artist') return 'Artist'
+  return music ? 'Album' : 'Podcast'
+}
 function placeholderName(c) {
   const music = c.medium === 'music'
   if (c.kind === 'item') return music ? 'A song' : 'An episode'
@@ -948,28 +1039,62 @@ function placeholderName(c) {
   return music ? 'An album' : 'A podcast'
 }
 
-/* The ticks' names, from the same resolver the /booster section uses; a
- * name nobody knows stays the placeholder. Written as text, never markup. */
-async function nameTicks(wrap, ticks) {
+/* The rows' names and artwork, from the same resolver the /booster section
+ * uses; an episode or song also asks for its show, for the show's name under
+ * it and its artwork when it has none. A name nobody knows stays the
+ * placeholder. Written as text, never markup. */
+async function nameRows(wrap, rows) {
   const bare = (id, prefix) => (typeof id === 'string' && id.startsWith(prefix) ? id.slice(prefix.length) : '')
   const req = { feeds: [], items: [], publishers: [] }
-  const keyOf = ticks.map((c) => {
-    if (c.kind === 'feed') { const g = feedGuidOf(c.id); if (g) req.feeds.push(g); return ['feeds', g] }
-    if (c.kind === 'artist') { const g = bare(c.id, 'podcast:publisher:guid:'); if (g) req.publishers.push(g); return ['publishers', g] }
+  const plan = rows.map(({ entry: c }) => {
+    if (c.kind === 'feed') { const g = feedGuidOf(c.id); if (g) req.feeds.push(g); return { g } }
+    if (c.kind === 'artist') { const g = bare(c.id, 'podcast:publisher:guid:'); if (g) req.publishers.push(g); return { g } }
     const f = feedGuidOf(c.feedId); const i = bare(c.itemId, 'podcast:item:guid:')
+    if (f) req.feeds.push(f)
     if (f && i) req.items.push([f, i])
-    return ['items', f + '|' + i]
+    return { f, i }
   })
+  let named = null
   try {
     const resp = await fetch('/api/v1/favorites/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) })
-    if (!resp.ok) return
-    const named = await resp.json()
-    keyOf.forEach(([group, k], i) => {
-      const title = named?.[group]?.[k]?.title
-      const el = wrap.querySelector(`[data-name="${i}"]`)
-      if (el && typeof title === 'string' && title.trim()) el.textContent = title.trim()
-    })
+    if (resp.ok) named = await resp.json()
   } catch {}
+  rows.forEach(({ entry: c }, n) => {
+    const p = plan[n]
+    let title = null
+    let sub = kindWord(c)
+    let chain = []
+    if (c.kind === 'feed' && p.g) {
+      const r = named?.feeds?.[p.g]
+      title = r?.title
+      if (r) sub = kindWord(c, r.medium === 'music' || c.medium === 'music')
+      chain = withThumb({ kind: 'podcast', id: p.g }, coverChain(r?.image, r?.artwork))
+    } else if (c.kind === 'artist' && p.g) {
+      const r = named?.publishers?.[p.g]
+      title = r?.title
+      chain = withThumb({ kind: 'artist', id: p.g }, coverChain(r?.image, r?.artwork))
+    } else if (c.kind === 'item') {
+      const r = p.f && p.i ? named?.items?.[p.f + '|' + p.i] : null
+      const show = p.f ? named?.feeds?.[p.f] : null
+      title = r?.title
+      const word = kindWord(c, show?.medium === 'music' || c.medium === 'music')
+      sub = typeof show?.title === 'string' && show.title.trim() ? `${word} · ${show.title.trim()}` : word
+      chain = p.i ? withThumb({ kind: 'episode', id: p.i }, coverChain(r?.image, show?.image, show?.artwork)) : []
+    }
+    const nameEl = wrap.querySelector(`[data-name="${n}"]`)
+    if (nameEl && typeof title === 'string' && title.trim()) nameEl.textContent = title.trim()
+    const subEl = wrap.querySelector(`[data-sub="${n}"]`)
+    if (subEl) subEl.textContent = sub
+    const art = wrap.querySelector(`[data-art="${n}"]`)
+    if (art && chain.length) {
+      const img = document.createElement('img')
+      img.alt = ''
+      img.loading = 'lazy'
+      img.decoding = 'async'
+      wireCoverFallback(img, chain, () => img.remove())
+      art.appendChild(img)
+    }
+  })
 }
 
 /* PUT BACK. The press waits on the page's publish queue like any other, says
@@ -983,12 +1108,13 @@ const PUTBACK_MESSAGES = {
   'bad-restore': 'That earlier list can’t be put back from here. Download it instead.',
   'bad-change': 'Something went wrong preparing this change, so nothing was saved and your list is as it was.',
 }
-async function runPutBack(pubkey, info, back, adds, wrap) {
+async function runPutBack(pubkey, info, back, { adds = [], removes = [] } = {}, wrap) {
   const btn = wrap.querySelector('[data-do="putback"]')
   const label = btn?.querySelector('strong')
   const sub = btn?.querySelector('span')
   const was = [label?.textContent, sub?.textContent]
-  const controls = [...wrap.querySelectorAll('button, input')]
+  // The boxes that cannot change stay disabled when the rest come back.
+  const controls = [...wrap.querySelectorAll('button, input')].filter((c) => !c.disabled)
   controls.forEach((c) => { c.disabled = true })
   wrap.classList.add('is-busy')
   if (label) label.textContent = 'Putting it back…'
@@ -1004,11 +1130,11 @@ async function runPutBack(pubkey, info, back, adds, wrap) {
     const base = await signerDeps()
     if (!base) { undo(); return }
     if (base.pubkey !== pubkey) { clearTimeout(slow); closeCard(true); showToast('You switched accounts, so nothing was changed.', true); return }
-    const r = await serial((t) => restoreFavorites({ from: back.event, expect: info.current.id, adds }, { ...base, isLive: () => t.live, onCommit: () => { t.committed = true } }))
+    const r = await serial((t) => restoreFavorites({ from: back.event, expect: info.current.id, adds, removes }, { ...base, isLive: () => t.live, onCommit: () => { t.committed = true } }))
     clearTimeout(slow)
     if (r.status === 'published') {
       const { pending, then: thens } = closeCard(false)
-      showToast(r.total != null ? `Put back your list of ${r.total}` : 'Put back your earlier list')
+      showToast(r.total != null ? `Your list is back: ${r.total} follows and favorites` : 'Your earlier list is back')
       await reload({ withWidget: true })
       if (pending.length) await runPending(pubkey, pending)
       for (const fn of thens) { try { await fn() } catch (err) { console.warn('[favorites] after put back', err) } }

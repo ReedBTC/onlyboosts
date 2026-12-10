@@ -41,11 +41,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v393'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v394'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v393'
+} from '/assets/js/favorites-merge.js?v=ob-v394'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -82,8 +82,9 @@ import {
  *      file (`backupFile`): the bare signed event, the format BoostMeBitch's
  *      Restore From Backup reads. Since 2026-12-10 it also puts that version
  *      back from here (`restoreFavorites`): the earlier event as it was, plus
- *      only the newer list's public entries the member ticks, nothing
- *      decrypted, and never over a newer list with a private part of its own.
+ *      only the newer list's public entries the member ticks, less only the
+ *      missing entries the member unticks, nothing decrypted, and never over
+ *      a newer list with a private part of its own.
  *      The 2026-12-05 restore, which merged everything since and opened
  *      private halves, stays parked on `favorites-restore` (three review
  *      rounds found its private-half handling opening new holes each time).
@@ -1013,11 +1014,15 @@ export async function syncFavorites(change, deps) {
  *     and the earlier one lacks (`extrasOf`), and is offered only when the
  *     earlier version is wholly public, so a public entry is never added
  *     beside a private part;
+ *   - an unticked one (the card lists what went missing, ticked to come
+ *     back; Reed, same day) can only be an entry of the earlier version the
+ *     newer list lacks, on the same wholly public condition, so the member
+ *     leaves off only what was already gone and only by name;
  *   - it is not offered at all over a newer list with a private part of its
  *     own, which putting back would drop unseen (`putBackPlan`);
  *   - the newest list must still be the one the card showed (`expect`);
- *   - before signing, every entry of the earlier version is there, every
- *     tick is there, and nothing else is.
+ *   - before signing, every entry of the earlier version but the unticks is
+ *     there, every tick is there, and nothing else is.
  */
 
 /**
@@ -1060,36 +1065,91 @@ export function extrasOf(from, current) {
   return { changes, uncarried }
 }
 
+/* An entry as the card shows it and as a change can name it: null for one
+ * a change cannot (a legacy item no feed claims). */
+function entryOf(e) {
+  const medium = e.medium ?? null
+  if (e.kind === 'podcast:guid') return { key: e.key, kind: 'feed', id: e.id, medium }
+  if (e.kind === 'podcast:publisher:guid') return { key: e.key, kind: 'artist', id: e.id, medium }
+  if (e.kind === 'podcast:item:guid' && e.feed) return { key: e.key, kind: 'item', feedId: feedIdOf(e.feed), itemId: e.id, medium }
+  return null
+}
+
+/**
+ * The two lists side by side, for the card (Reed, 2026-12-10: "tell me about
+ * the ones that are missing"): `gone` is in `from`'s public tags and not in
+ * `current`, `kept` in both, `added` in `current`'s public tags and not in
+ * `from`, each in its own list's order, as `{ key, kind, id | feedId+itemId,
+ * medium }`. `goneFixed`, `keptFixed`, `addedFixed` count what is there but
+ * cannot be shown or named here (a legacy item, a tag the merge cannot read):
+ * those go back with `from` as they were. Nothing private is read.
+ */
+export function compareLists(from, current) {
+  const fromKeys = new Set(keysOf(from?.tags ?? []))
+  const curKeys = new Set(keysOf(current?.tags ?? []))
+  const out = { gone: [], kept: [], added: [], goneFixed: 0, keptFixed: 0, addedFixed: 0 }
+  const seen = new Set()
+  const walk = (tags, other, there, notThere, fixedThere, fixedNotThere) => {
+    const p = parseTags(tags ?? [])
+    for (const e of p.entries) {
+      if (seen.has(e.key)) continue
+      seen.add(e.key)
+      const row = entryOf(e)
+      const both = other.has(e.key)
+      if (row) (both ? out[there] : out[notThere]).push(row)
+      else out[both ? fixedThere : fixedNotThere]++
+    }
+    for (const f of p.foreign) {
+      if (f.tag?.[0] !== 'i') continue
+      const k = 'tag:' + JSON.stringify(f.tag)
+      if (seen.has(k)) continue
+      seen.add(k)
+      out[other.has(k) ? fixedThere : fixedNotThere]++
+    }
+  }
+  walk(from?.tags, curKeys, 'kept', 'gone', 'keptFixed', 'goneFixed')
+  walk(current?.tags, fromKeys, 'kept', 'added', 'keptFixed', 'addedFixed')
+  return out
+}
+
 /**
  * Put `from` back over the list now on the relays, with the ticked `adds`
- * (changes from `extrasOf`). Resolves (never rejects) to `{ status, … }`:
+ * (changes from `extrasOf`) and without the unticked `removes` (entries of
+ * `from` the current list lacks, which the member chose to leave off).
+ * Resolves (never rejects) to `{ status, … }`:
  *
  *   signed-out      no pubkey
  *   bad-restore     `from` is not this member's signed list, or not older
  *                   than the list now
- *   bad-change      an add that is not one the card offered
+ *   bad-change      an add or a remove that is not one the card offered
  *   degraded        the read cannot be trusted; nothing published
  *   list-changed    the newest list is not `expect`, the one the card showed
  *   restore-private this put back cannot be done here (`putBackPlan`)
- *   would-drop      the event would lack an entry of `from`, or its private part
- *   not-applied     a tick is missing, or something nobody chose is there
+ *   would-drop      the event would lack an entry of `from` the member did not
+ *                   untick, or its private part
+ *   not-applied     a tick is missing, an untick is still there, or something
+ *                   nobody chose is there
  *   future-list     the newest list is dated past FUTURE_SLACK_S ahead
  *   signer-timeout, sign-failed, superseded, not-landed   as syncFavorites
  *   published       landed; the copy is the restored list
  *
  * `deps` as syncFavorites's.
  */
-export async function restoreFavorites({ from, expect, adds = [] } = {}, deps) {
+export async function restoreFavorites({ from, expect, adds = [], removes = [] } = {}, deps) {
   const { pubkey, store } = deps ?? {}
   if (!pubkey) return { status: 'signed-out' }
   const verify = deps.verify ?? verifyEvent
   if (!acceptsEvent(pubkey, from, verify)) return { status: 'bad-restore' }
-  const changes = Array.isArray(adds) ? [...adds] : []
-  for (const c of changes) {
-    if (c?.op !== 'add') return { status: 'bad-change', reason: 'bad-op' }
-    const why = validateChange(c)
-    if (why) return { status: 'bad-change', reason: why }
+  const plus = Array.isArray(adds) ? [...adds] : []
+  const minus = Array.isArray(removes) ? [...removes] : []
+  for (const [list, op] of [[plus, 'add'], [minus, 'remove']]) {
+    for (const c of list) {
+      if (c?.op !== op) return { status: 'bad-change', reason: 'bad-op' }
+      const why = validateChange(c)
+      if (why) return { status: 'bad-change', reason: why }
+    }
   }
+  const changes = [...plus, ...minus]
 
   const L = await readList(pubkey, deps)
   if (!L.trusted) return { status: 'degraded', relays: L.relays }
@@ -1100,11 +1160,15 @@ export async function restoreFavorites({ from, expect, adds = [] } = {}, deps) {
   const how = putBackPlan(from, current)
   if (!how || (changes.length && !how.extras)) return { status: 'restore-private' }
   const offered = new Set(extrasOf(from, current).changes.map(keyOfChange))
-  if (changes.some((c) => !offered.has(keyOfChange(c)))) return { status: 'bad-change', reason: 'not-offered' }
+  if (plus.some((c) => !offered.has(keyOfChange(c)))) return { status: 'bad-change', reason: 'not-offered' }
+  // An untick can only be an entry of `from` that the current list lacks:
+  // the card's Removed rows, never one still on the list.
+  const goneKeys = new Set(compareLists(from, current).gone.map((r) => r.key))
+  if (minus.some((c) => !goneKeys.has(keyOfChange(c)))) return { status: 'bad-change', reason: 'not-offered' }
 
-  // The event: `from` as it was, or `from` with the ticks added by the
-  // merge's own writer (medium runs, ordering, k tags), on a wholly public
-  // list, so the private part is '' on both sides.
+  // The event: `from` as it was, or `from` with the ticks added and the
+  // unticks left off by the merge's own writer (medium runs, ordering, k
+  // tags), on a wholly public list, so the private part is '' on both sides.
   let tags = from.tags
   let content = from.content
   let baselineIfLanded = null
@@ -1120,14 +1184,15 @@ export async function restoreFavorites({ from, expect, adds = [] } = {}, deps) {
     baselineIfLanded = result.baselineIfLanded
   }
 
-  // The pre-sign check: all of `from`, every tick, nothing else, and the
-  // private part byte for byte.
-  const fromKeys = keysOf(from.tags)
-  const want = new Set([...fromKeys, ...changes.map(keyOfChange)])
+  // The pre-sign check: all of `from` but the unticks, every tick, nothing
+  // else, and the private part byte for byte.
+  const unticked = new Set(minus.map(keyOfChange))
+  const fromKeys = keysOf(from.tags).filter((k) => !unticked.has(k))
+  const want = new Set([...fromKeys, ...plus.map(keyOfChange)])
   const got = new Set(keysOf(tags))
   const lost = fromKeys.filter((k) => !got.has(k))
   if (lost.length || content !== from.content) return { status: 'would-drop', dropped: lost.length || 1 }
-  if (changes.some((c) => !got.has(keyOfChange(c))) || [...got].some((k) => !want.has(k))) {
+  if (plus.some((c) => !got.has(keyOfChange(c))) || [...got].some((k) => !want.has(k))) {
     return { status: 'not-applied', missed: changes.length }
   }
 

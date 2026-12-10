@@ -1336,6 +1336,59 @@ await check('extrasOf: items keep their feed, a legacy item no feed claims is co
   ])
   assert.equal(uncarried, 1)
 })
+// The card lists what went missing, ticked to come back (Reed, round 2): an
+// untick leaves that one entry off, and nothing else of the earlier list.
+await check('put back with unticks: the unticked missing entries stay off, every other entry of the earlier list goes back', async () => {
+  const { w, store, before, wiped } = await wipeAndCard()
+  const r = await S.restoreFavorites({ from: before, expect: wiped.id, adds: [addFeed(fid(99))], removes: [removeFeed(fid(3)), removeFeed(fid(4))] }, deps(w, store))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(idsOf(r.event).sort(), [...range(1, 20).filter((n) => n !== 3 && n !== 4), 99].map(fid).sort())
+  assert.equal(copyOf(store).total, 19)
+  const next = await S.syncFavorites(addFeed(fid(50)), deps(w, store))
+  assert.equal(next.status, 'published', 'no card after it')
+})
+await check('put back: an untick can only be an entry that went missing, and never beside a private part', async () => {
+  const { w, store, before, wiped } = await wipeAndCard()
+  const tries = [
+    [removeFeed(fid(1)), 'still on the list now'],
+    [removeFeed(fid(77)), 'never on either list'],
+    [removeFeed(fid(99)), 'on the newer list only'],
+    [addFeed(fid(3)), 'an add passed as an untick'],
+  ]
+  for (const [c, why] of tries) {
+    assert.equal((await S.restoreFavorites({ from: before, expect: wiped.id, removes: [c] }, deps(w, store))).status, 'bad-change', why)
+  }
+  assert.equal(w.relays['wss://a'].published.length, 0)
+  const w2 = twoRelays()
+  const sealedBefore = list([['alt', 'PC 2.0 Favorites'], ...range(1, 10).map((n) => ['i', fid(n)])], 'SEALED-EARLIER', 1000)
+  const thin = feedsList([1], 2000)
+  hold(w2, thin)
+  assert.equal((await S.restoreFavorites({ from: sealedBefore, expect: thin.id, removes: [removeFeed(fid(3))] }, deps(w2, makeStore()))).status, 'restore-private')
+  assert.equal(w2.relays['wss://a'].published.length, 0)
+})
+await check('put back\'s pre-sign check with unticks: one more entry dropped, or an untick kept, signs nothing', async () => {
+  const drops = await brokenWriter(`r.publish.tags = r.publish.tags.filter((t) => t[1] !== '${fid(5)}')`)
+  const keeps = await brokenWriter(`if (!r.publish.tags.some((t) => t[1] === '${fid(3)}')) r.publish.tags = [...r.publish.tags, ['i', '${fid(3)}']]`)
+  for (const [W, want] of [[drops, 'would-drop'], [keeps, 'not-applied']]) {
+    const { w, store, before, wiped } = await wipeAndCard()
+    let signedAny = false
+    const r = await W.restoreFavorites({ from: before, expect: wiped.id, removes: [removeFeed(fid(3))] }, deps(w, store, { sign: async (t) => { signedAny = true; return sign(t) } }))
+    assert.equal(r.status, want)
+    assert.equal(signedAny, false)
+  }
+})
+await check('compareLists: removed, new and still there, in each list\'s order, with what cannot be named counted', () => {
+  const LEGACY = ITEM.replace('1111', '2222')
+  const from = list([['alt', 'PC 2.0 Favorites'], ['i', fid(1)], ['i', fid(2)], ['medium', 'music'], ['i', fid(4), ITEM], ['i', ARTIST], ['i', LEGACY]], '', 1000)
+  // First, so no feed tag before it claims it (a legacy item after a feed is that feed's).
+  const cur = list([['alt', 'PC 2.0 Favorites'], ['i', LEGACY], ['i', fid(99)], ['i', fid(2)]], '', 2000)
+  const c = S.compareLists(from, cur)
+  assert.deepEqual(c.gone.map((e) => e.id ?? e.itemId), [fid(1), ITEM, ARTIST])
+  assert.deepEqual(c.gone[1], { key: c.gone[1].key, kind: 'item', feedId: fid(4), itemId: ITEM, medium: 'music' })
+  assert.deepEqual(c.kept.map((e) => e.id), [fid(2)])
+  assert.deepEqual(c.added.map((e) => e.id), [fid(99)])
+  assert.deepEqual([c.goneFixed, c.keptFixed, c.addedFixed], [0, 1, 0], 'the legacy item is on both, unnamed')
+})
 
 // ---- source scan
 const src = syncSrc.split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n')

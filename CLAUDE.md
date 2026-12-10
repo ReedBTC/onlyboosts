@@ -380,8 +380,9 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   remove leaves it and nothing private goes public before signing; where
   something cannot be counted or opened, nothing is published (`docs/favorites.md`,
   Protecting The List). The card's Put back republishes the earlier signed list as it
-  was plus only the ticked public entries, decrypting nothing; the merging Restore
-  stays on `favorites-restore`. Never loosen one without Reed.
+  was, plus only the ticked public entries and less only the unticked missing ones,
+  decrypting nothing; the merging Restore stays on `favorites-restore`. Never loosen
+  one without Reed.
 
 ## Vocabulary
 
