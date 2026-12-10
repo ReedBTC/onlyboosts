@@ -19,24 +19,24 @@
  */
 import {
   getPublisherPage, searchPublishers, SEARCH_HITS, SEARCH_MIN_CHARS,
-} from '/assets/js/ob-live.js?v=ob-v395'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v395'
+} from '/assets/js/ob-live.js?v=ob-v396'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v396'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls, RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v395'
-import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v395'
+} from '/assets/js/feed-controls.js?v=ob-v396'
+import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v396'
 import {
   LANG_ALL, languageOptions, langControl, langNote, langNoMatchText, langLabelFor,
-} from '/assets/js/feed-lang.js?v=ob-v395'
-import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v395'
+} from '/assets/js/feed-lang.js?v=ob-v396'
+import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v396'
 import {
   COPY, toCard, publisherCardHtml, publisherRankValue,
   SORT_OPTIONS, RANKED_SORTS, PUBLISHER_CARDS_PER_PAGE,
   num, fmtSats, plural,
-} from '/assets/js/publisher-card.js?v=ob-v395'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v395'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v395'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v395'
+} from '/assets/js/publisher-card.js?v=ob-v396'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v396'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v396'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v396'
 
 /* The hash's language / view on an already-hydrated feed — the same two doors
  * every ranked renderer keeps; see the twin maps in shows-feed.js. */

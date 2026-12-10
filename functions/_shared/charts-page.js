@@ -174,14 +174,14 @@ export function routeShell(html, route) {
   // 1. The body's route attributes, which every page-scoped CSS rule reads.
   const bodyTag = /<body data-page="[^"]*" data-view="[^"]*" data-active-feed="[^"]*">/;
   if (!bodyTag.test(html)) throw new Error("body tag not found");
-  html = html.replace(bodyTag, `<body data-page="${esc(page)}" data-view="${esc(view)}"${feed ? ` data-active-feed="${esc(feed)}"` : ""}>`);
+  html = html.replace(bodyTag, () => `<body data-page="${esc(page)}" data-view="${esc(view)}"${feed ? ` data-active-feed="${esc(feed)}"` : ""}>`);
 
   // 2. The page head: the active one shown, its tab underlined.
   const headRe = new RegExp(`<header class="page-head" data-page-head="${page}" hidden>([\\s\\S]*?)</header>`);
   const headM = headRe.exec(html);
   if (!headM) throw new Error(`page head for ${page} not found`);
-  const headBody = headM[1].replace(`data-view="${view}">`, `data-view="${view}" aria-current="page">`);
-  html = html.replace(headM[0], `<header class="page-head" data-page-head="${page}">${headBody}</header>`);
+  const headBody = headM[1].replace(`data-view="${view}">`, () => `data-view="${view}" aria-current="page">`);
+  html = html.replace(headM[0], () => `<header class="page-head" data-page-head="${page}">${headBody}</header>`);
 
   // 3. The panels: the Shows panel ships active; the route's panel takes over.
   const SHOWS_ACTIVE = '<section class="feed-panel is-active" id="panel-shows"';
@@ -197,15 +197,15 @@ export function routeShell(html, route) {
   }
 
   // 4. The words: title, canonical, the Open Graph tags, the preview card.
-  html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(meta.title)} — OnlyBoosts</title>`)
-    .replace(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${SITE}${meta.path}" />`)
-    .replace(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${SITE}${meta.path}" />`)
-    .replace(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${esc(meta.title)} — OnlyBoosts" />`)
-    .replace(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${esc(meta.desc)}" />`)
-    .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${esc(meta.desc)}" />`);
+  html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)} — OnlyBoosts</title>`)
+    .replace(/<link rel="canonical" href="[^"]*" \/>/, () => `<link rel="canonical" href="${SITE}${meta.path}" />`)
+    .replace(/<meta property="og:url" content="[^"]*" \/>/, () => `<meta property="og:url" content="${SITE}${meta.path}" />`)
+    .replace(/<meta property="og:title" content="[^"]*" \/>/, () => `<meta property="og:title" content="${esc(meta.title)} — OnlyBoosts" />`)
+    .replace(/<meta property="og:description" content="[^"]*" \/>/, () => `<meta property="og:description" content="${esc(meta.desc)}" />`)
+    .replace(/<meta name="description" content="[^"]*" \/>/, () => `<meta name="description" content="${esc(meta.desc)}" />`);
   if (meta.card) {
-    html = html.replace(/<meta property="og:image" content="[^"]*" \/>/, `<meta property="og:image" content="${SITE}/assets/og/${meta.card}.png" />`)
-      .replace(/<meta property="og:image:alt" content="[^"]*" \/>/, `<meta property="og:image:alt" content="OnlyBoosts ${esc(meta.title)}" />`);
+    html = html.replace(/<meta property="og:image" content="[^"]*" \/>/, () => `<meta property="og:image" content="${SITE}/assets/og/${meta.card}.png" />`)
+      .replace(/<meta property="og:image:alt" content="[^"]*" \/>/, () => `<meta property="og:image:alt" content="OnlyBoosts ${esc(meta.title)}" />`);
   }
   return html;
 }

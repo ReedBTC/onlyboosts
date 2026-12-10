@@ -188,6 +188,10 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
   `test-head-routes.mjs` enforces both.
 - **CORS allowlists are exact-match `Set` lookups**, never `startsWith`.
 - **`isSafeUrl()` before any user-supplied URL** reaches `href`/`src`.
+- **⚠️ `.replace()` that inserts anything but a constant takes a function**
+  (`() => \`…${esc(x)}\``), never a string: a string expands `` $` `` `$&` `$'`,
+  which `esc()` leaves alone. `/search?q=$&` was a reflected XSS until
+  2026-12-10; `test-discover-home.mjs` pins it.
 - **An unexpected error offers "Report this"** (`reportButton` /
   `reportButtonHtml` in `assets/js/bug-link.js`, `<ReportLink>` in the
   widget); an expected outcome never does (`isReportable`). Reports are

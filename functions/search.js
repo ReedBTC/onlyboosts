@@ -264,9 +264,14 @@ export async function onRequestGet(context) {
       const start = html.indexOf(OPEN);
       const end = html.indexOf(CLOSE);
       if (start !== -1 && end > start) html = html.slice(0, start) + block + html.slice(end + CLOSE.length);
-      html = html.replace("<title>Search — OnlyBoosts</title>", `<title>${esc(q)} — Search — OnlyBoosts</title>`);
+      // ⚠️ A FUNCTION, NEVER A STRING, AS THE REPLACEMENT: a string expands
+      // $` $& $' and $$, and esc() leaves `$` alone, so a query of $& put the
+      // matched markup inside value="…" and closed the attribute (a reflected
+      // XSS on production until 2026-12-10, the Coordinator's review after
+      // the Primal worm). test-discover-home pins it.
+      html = html.replace("<title>Search — OnlyBoosts</title>", () => `<title>${esc(q)} — Search — OnlyBoosts</title>`);
       // The query back in the field, so the page reads as the search it is.
-      html = html.replace('id="nav-search-q" type="search" name="q"', `id="nav-search-q" type="search" name="q" value="${esc(q)}"`);
+      html = html.replace('id="nav-search-q" type="search" name="q"', () => `id="nav-search-q" type="search" name="q" value="${esc(q)}"`);
     } catch (err) {
       console.warn("[search] results not rendered", err);
     }
