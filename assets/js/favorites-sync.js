@@ -41,11 +41,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v392'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v393'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v392'
+} from '/assets/js/favorites-merge.js?v=ob-v393'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -78,12 +78,15 @@ import {
  *      half (`would-drop`), and every change must have happened
  *      (`not-applied`); entries are compared by the merge's own keys. Either
  *      failure signs nothing and leaves the copy where it was.
- *   4. THE DOWNLOAD, NOT A RESTORE. The card offers the version before as a
+ *   4. PUT BACK, AND THE DOWNLOAD. The card offers the version before as a
  *      file (`backupFile`): the bare signed event, the format BoostMeBitch's
- *      Restore From Backup reads. Nothing here publishes an older list; the
- *      one-press restore waits on its own branch (`favorites-restore`, Reed's
- *      call on 2026-12-05 after three review rounds found its private-half
- *      handling opening new holes each time).
+ *      Restore From Backup reads. Since 2026-12-10 it also puts that version
+ *      back from here (`restoreFavorites`): the earlier event as it was, plus
+ *      only the newer list's public entries the member ticks, nothing
+ *      decrypted, and never over a newer list with a private part of its own.
+ *      The 2026-12-05 restore, which merged everything since and opened
+ *      private halves, stays parked on `favorites-restore` (three review
+ *      rounds found its private-half handling opening new holes each time).
  *   5. THE TIMESTAMP. A new list is signed at max(now, newest read + 1), so a
  *      slow clock cannot sign a list the relays would treat as older; past
  *      fifteen minutes ahead of this clock it refuses (`future-list`). */
@@ -801,10 +804,8 @@ export async function syncFavorites(change, deps) {
 
   // Guard 2: nothing is published on top of a list that just lost most of
   // itself until the member has kept it (`deps.keep`, the kept list's event
-  // id, settled in readList). Putting it back is done from the card's
-  // download, through BoostMeBitch's Restore From Backup; the one-press
-  // restore is on its own branch (favorites-restore, Reed's call 2026-12-05
-  // after three review rounds).
+  // id, settled in readList), or put the earlier version back
+  // (`restoreFavorites`, below; the card's Put back).
   if (L.shrunk) return { status: 'shrunk', shrunk: L.shrunk, relays: L.relays }
   // And nothing on top of a list that changed in a way this signer cannot
   // check (a private half that differs from the version before and cannot be
@@ -991,6 +992,175 @@ export async function syncFavorites(change, deps) {
   const down = L.copy?.total != null && total != null && isShrink(L.copy.total, total + removedHere)
   if (!down) saveCopy(store, pubkey, signed, total)
   return { status: 'published', event: signed, relays: sent.relays, mode: mode ?? listMode }
+}
+
+// ---------------------------------------------------------------------------
+// Putting an earlier list back (Reed, 2026-12-10)
+// ---------------------------------------------------------------------------
+
+/* ⚠️ PUT BACK REPUBLISHES ONE EARLIER SIGNED VERSION AS IT WAS, PLUS ONLY THE
+ * ENTRIES THE MEMBER TICKED, AND NOTHING ELSE (Reed, 2026-12-10, after another
+ * app published 2 over his 104 and the card's file had nowhere to go here).
+ * The 2026-12-05 restore merged the earlier list with everything since and
+ * opened private halves to do it; three review rounds kept finding it losing
+ * adds or publishing private entries as public, and it stays parked on
+ * `favorites-restore`. This one decrypts nothing and merges nothing it was not
+ * told to:
+ *
+ *   - the earlier version's tags and `content` go out byte for byte, under a
+ *     new timestamp, when nothing is ticked;
+ *   - a ticked entry can only be one the NEWER list holds in its public tags
+ *     and the earlier one lacks (`extrasOf`), and is offered only when the
+ *     earlier version is wholly public, so a public entry is never added
+ *     beside a private part;
+ *   - it is not offered at all over a newer list with a private part of its
+ *     own, which putting back would drop unseen (`putBackPlan`);
+ *   - the newest list must still be the one the card showed (`expect`);
+ *   - before signing, every entry of the earlier version is there, every
+ *     tick is there, and nothing else is.
+ */
+
+/**
+ * Whether the earlier version `from` can be put back over `current` from
+ * here: null when it cannot (the current list has a private part that is not
+ * `from`'s own bytes), else `{ extras }`, true when entries the current list
+ * holds and `from` lacks may be ticked to keep.
+ */
+export function putBackPlan(from, current) {
+  if (!from || !current) return null
+  if (current.content && current.content !== from.content) return null
+  return { extras: !from.content && statedVisibility(from.tags) !== 'private' }
+}
+
+/**
+ * The entries `current` holds in its public tags that `from` does not, as
+ * the changes that add them back (`changes`), and how many such entries
+ * cannot be carried (`uncarried`: a legacy item no feed claims, a tag the
+ * merge cannot read). In the current list's order.
+ */
+export function extrasOf(from, current) {
+  const have = new Set([...keysOf(from?.tags ?? [])])
+  const p = parseTags(current?.tags ?? [])
+  const changes = []
+  let uncarried = 0
+  for (const e of p.entries) {
+    if (have.has(e.key)) continue
+    have.add(e.key)
+    const medium = e.medium ?? null
+    if (e.kind === 'podcast:guid') changes.push({ op: 'add', kind: 'feed', id: e.id, medium })
+    else if (e.kind === 'podcast:publisher:guid') changes.push({ op: 'add', kind: 'artist', id: e.id, medium })
+    else if (e.kind === 'podcast:item:guid' && e.feed) changes.push({ op: 'add', kind: 'item', feedId: feedIdOf(e.feed), itemId: e.id, medium })
+    else uncarried++
+  }
+  for (const f of p.foreign) {
+    if (f.tag?.[0] !== 'i') continue
+    const k = 'tag:' + JSON.stringify(f.tag)
+    if (!have.has(k)) { have.add(k); uncarried++ }
+  }
+  return { changes, uncarried }
+}
+
+/**
+ * Put `from` back over the list now on the relays, with the ticked `adds`
+ * (changes from `extrasOf`). Resolves (never rejects) to `{ status, … }`:
+ *
+ *   signed-out      no pubkey
+ *   bad-restore     `from` is not this member's signed list, or not older
+ *                   than the list now
+ *   bad-change      an add that is not one the card offered
+ *   degraded        the read cannot be trusted; nothing published
+ *   list-changed    the newest list is not `expect`, the one the card showed
+ *   restore-private this put back cannot be done here (`putBackPlan`)
+ *   would-drop      the event would lack an entry of `from`, or its private part
+ *   not-applied     a tick is missing, or something nobody chose is there
+ *   future-list     the newest list is dated past FUTURE_SLACK_S ahead
+ *   signer-timeout, sign-failed, superseded, not-landed   as syncFavorites
+ *   published       landed; the copy is the restored list
+ *
+ * `deps` as syncFavorites's.
+ */
+export async function restoreFavorites({ from, expect, adds = [] } = {}, deps) {
+  const { pubkey, store } = deps ?? {}
+  if (!pubkey) return { status: 'signed-out' }
+  const verify = deps.verify ?? verifyEvent
+  if (!acceptsEvent(pubkey, from, verify)) return { status: 'bad-restore' }
+  const changes = Array.isArray(adds) ? [...adds] : []
+  for (const c of changes) {
+    if (c?.op !== 'add') return { status: 'bad-change', reason: 'bad-op' }
+    const why = validateChange(c)
+    if (why) return { status: 'bad-change', reason: why }
+  }
+
+  const L = await readList(pubkey, deps)
+  if (!L.trusted) return { status: 'degraded', relays: L.relays }
+  const live = () => !deps.isLive || deps.isLive()
+  const current = L.event
+  if (!current || !expect || current.id !== expect) return { status: 'list-changed' }
+  if (from.id === current.id || from.created_at > current.created_at) return { status: 'bad-restore' }
+  const how = putBackPlan(from, current)
+  if (!how || (changes.length && !how.extras)) return { status: 'restore-private' }
+  const offered = new Set(extrasOf(from, current).changes.map(keyOfChange))
+  if (changes.some((c) => !offered.has(keyOfChange(c)))) return { status: 'bad-change', reason: 'not-offered' }
+
+  // The event: `from` as it was, or `from` with the ticks added by the
+  // merge's own writer (medium runs, ordering, k tags), on a wholly public
+  // list, so the private part is '' on both sides.
+  let tags = from.tags
+  let content = from.content
+  let baselineIfLanded = null
+  if (changes.length) {
+    const read = { tags: from.tags, content: '' }
+    const adopted = adoptLocal(parse(read, []), null)
+    const common = { read, mode: 'public', canReadPrivate: true, userChose: false, readPrivate: [] }
+    const hydrate = plan({ ...common, local: adopted, baseline: EMPTY_BASELINE })
+    const result = plan({ ...common, local: changes.reduce((acc, c) => applyChange(acc, c), adopted), baseline: hydrate.baselineIfLanded })
+    if (!result.publish || result.publish.content !== '') return { status: 'not-applied', missed: changes.length }
+    tags = result.publish.tags
+    content = ''
+    baselineIfLanded = result.baselineIfLanded
+  }
+
+  // The pre-sign check: all of `from`, every tick, nothing else, and the
+  // private part byte for byte.
+  const fromKeys = keysOf(from.tags)
+  const want = new Set([...fromKeys, ...changes.map(keyOfChange)])
+  const got = new Set(keysOf(tags))
+  const lost = fromKeys.filter((k) => !got.has(k))
+  if (lost.length || content !== from.content) return { status: 'would-drop', dropped: lost.length || 1 }
+  if (changes.some((c) => !got.has(keyOfChange(c))) || [...got].some((k) => !want.has(k))) {
+    return { status: 'not-applied', missed: changes.length }
+  }
+
+  // Newer than the list it replaces, so no relay keeps that one instead.
+  const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
+  const createdAt = Math.max(nowS, current.created_at + 1)
+  if (createdAt - nowS > FUTURE_SLACK_S) return { status: 'future-list', at: current.created_at }
+
+  if (!live()) return { status: 'superseded' }
+  const signerMs = deps.signerTimeoutMs ?? SIGNER_TIMEOUT_MS
+  let signed
+  try { signed = await timed(deps.sign({ kind: KIND, tags, content, created_at: createdAt }), signerMs) } catch (e) {
+    return e?.timeout ? { status: 'signer-timeout' } : { status: 'sign-failed', reason: String(e?.message ?? e) }
+  }
+  if (!acceptsEvent(pubkey, signed, verify)) return { status: 'sign-failed', reason: 'signer returned an event this member did not sign' }
+  // The signer signed what it was given, not something else.
+  if (signed.content !== content || JSON.stringify(signed.tags) !== JSON.stringify(tags)) {
+    return { status: 'sign-failed', reason: 'signer changed the list' }
+  }
+  if (!live()) return { status: 'superseded' }
+  deps.onCommit?.()
+
+  const relays = relaySet(deps.publishRelays ?? PUBLISH_RELAYS, L.extra)
+  const sent = await publishEvent(signed, relays, { connect: deps.connect, now: deps.now, timeoutMs: deps.publishTimeoutMs })
+  if (!sent.landed) return { status: 'not-landed', event: signed, relays: sent.relays }
+
+  if (baselineIfLanded) saveBaseline(store, pubkey, baselineIfLanded)
+  // Counted whole when the private part is empty or was opened on this page
+  // already; otherwise the next read counts it.
+  const half = content ? opened.get(pubkey + '\n' + content) : []
+  const total = countOf(signed, half).total
+  saveCopy(store, pubkey, signed, total)
+  return { status: 'published', event: signed, relays: sent.relays, total }
 }
 
 // ---------------------------------------------------------------------------

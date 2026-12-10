@@ -379,7 +379,9 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   is published on a shrunk or uncheckable list, nothing the member did not
   remove leaves it and nothing private goes public before signing; where
   something cannot be counted or opened, nothing is published (`docs/favorites.md`,
-  Protecting The List). Restore is on `favorites-restore`. Never loosen one without Reed.
+  Protecting The List). The card's Put back republishes the earlier signed list as it
+  was plus only the ticked public entries, decrypting nothing; the merging Restore
+  stays on `favorites-restore`. Never loosen one without Reed.
 
 ## Vocabulary
 

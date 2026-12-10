@@ -573,14 +573,17 @@ empty-list guard (its #309) and applesauce's timestamp rule. The header of
 `test-favorites-read.mjs` prove each guard by failing when it is removed, and
 the cases marked `[review]` reproduce what the Coordinator's reviews found.
 
-**These guards only ever refuse; nothing here publishes an older list.** A
-one-press Restore was built the same day and went through three review
-rounds, each finding new holes around private halves and mode switches. On
-the Coordinator's recommendation Reed split it out (2026-12-05): the refusing
-guards ship, and Restore waits on its own branch, `favorites-restore`. Until
-then the card offers the earlier list as a file that BoostMeBitch's Restore
-From Backup reads. **The rule from round 2 stands: where something cannot be
-counted or opened, nothing is published.**
+**These guards only ever refuse; the one way an older list is published is
+the card's Put back (item 7).** A one-press Restore that merged the earlier
+list with everything since was built on 2026-12-05 and went through three
+review rounds, each finding new holes around private halves and mode
+switches. On the Coordinator's recommendation Reed split it out that day: the
+refusing guards shipped, and that Restore waits on its own branch,
+`favorites-restore`. On 2026-12-10 another app published 2 over Reed's 104;
+the card saved him, but its file had nowhere to go on this site, so Put back
+was built narrow enough to leave the private halves alone. **The rule from
+round 2 stands: where something cannot be counted or opened, nothing is
+published.**
 
 1. **The browser's copy.** The newest signed list this browser has read or
    published is kept whole in `localStorage` (`ob-fav-copy:<pubkey>`, with
@@ -614,9 +617,10 @@ counted or opened, nothing is published.**
    published on top of a shrunk or uncheckable list. The member sees a card
    on the first read that finds a shrink and on any press:
    **Missing Follows and Favorites** (or **Follows and Favorites Changed
-   Elsewhere**), with a **Download your list from <date>** button for each
-   file it can offer (item 4), **Keep N** (or **Keep this version**), and Not
-   now. Presses made while the card is up wait and go through after Keep. A
+   Elsewhere**), with **Put back your list of N** where it can (item 7), a
+   **Download your list from <date>** button for each file it can offer
+   (item 4), **Keep N** (or **Keep this version**), and Not now. Presses
+   made while the card is up wait and go through after Keep or Put back. A
    Keep says what it answered (`{ kind: 'shrunk', id, from }` or `{ kind: 'uncheckable', id }`,
    up to six per member in `ob-fav-keeps:<pubkey>`, read fresh and joined
    with this page's own, so another tab's Keep counts and storage that
@@ -685,6 +689,33 @@ counted or opened, nothing is published.**
    store write. Once a cycle has signed it tells the queue (`onCommit`), and
    the queue waits for its publish to finish on publishEvent's own bound. An
    opened private half is remembered per member and ciphertext.
+7. **Put back** (`restoreFavorites`, Reed, 2026-12-10). On the shrink card
+   only, for the first version the card offers (the fullest): **Put back your
+   list of N**, which republishes that signed version as it was under a new
+   timestamp (`max(now, the list now + 1)`), plus the entries of the newer
+   list the member leaves ticked under **Also keep these from the newer
+   list** (all ticked to start; named through `/api/v1/favorites/resolve`).
+   Nothing is decrypted and nothing is merged beyond the ticks:
+   - A tick can only be an entry the newer list holds in its public tags and
+     the earlier one lacks (`extrasOf`), and ticks are offered only when the
+     earlier version is wholly public, so no public entry lands beside a
+     private part. Over an earlier version with a private part, that part
+     goes back byte for byte and the card says how many entries of the newer
+     list cannot come with it.
+   - Over a newer list with a private part of its own (not the earlier
+     version's bytes), Put back is not offered (`putBackPlan`), since it
+     would drop entries nobody here can see; the card offers the download.
+   - The newest list must still be the one the card showed
+     (`list-changed`); the earlier version must verify under the member's
+     key and be older (`bad-restore`); a tick the card did not offer is
+     refused (`bad-change`).
+   - Before signing: every entry of the earlier version is there, every
+     tick is there, nothing else is, and the private part is the earlier
+     one's bytes (`would-drop`, `not-applied`). The signed event must be the
+     one asked for.
+   - Landed, it becomes the copy and the waiting presses go through on it.
+     The card stays open and cannot be dismissed while it runs, and says so
+     differently once the signer is the hold-up.
 
 **The baseline the change builds on.** The cycle's change pass takes the
 hydrate pass's baseline even when the list wants a rewrite (another app's tag
