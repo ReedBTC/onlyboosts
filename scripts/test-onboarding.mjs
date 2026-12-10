@@ -538,4 +538,17 @@ await test('the backup is the plain key, copied; only a locked key makes a file 
   assert.ok(src.includes('Paste your secret key (nsec1…), or your locked key (ncryptsec1…) if you made one.'))
 })
 
+await test("an iPhone gets Open in Clave, through Clave's own link (Reed, 2026-12-10)", async () => {
+  const apps = await import('../login-widget/src/lib/nostrApps.js')
+  const uri = 'nostrconnect://abc123?relay=wss%3A%2F%2Frelay.example&secret=s1&name=OnlyBoosts'
+  assert.equal(apps.claveConnectLink(uri), `https://clave.casa/connect/?uri=${encodeURIComponent(uri)}`)
+  assert.equal(new URL(apps.claveConnectLink(uri)).searchParams.get('uri'), uri, 'Clave reads the request back whole')
+  assert.equal(apps.claveConnectLink('bunker://x'), null)
+  assert.equal(apps.claveConnectLink(''), null)
+  const src = read('login-widget/src/components/LoginScreen.jsx')
+  assert.match(src, /const \[onIos\] = useState\(\(\) => detectPlatform\(\) === 'ios'\)/)
+  assert.ok(src.indexOf("const [onIos]") < src.indexOf('{qrUri && onIos && claveConnectLink(qrUri) && ('), 'declared above its first read')
+  assert.ok(src.includes('Open in Clave'))
+})
+
 console.log(`\n${passed} passed`)
