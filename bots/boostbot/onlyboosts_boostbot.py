@@ -134,6 +134,22 @@ MAX_GUID_CHARS = 256
 MAX_PUBLISH_PER_RUN = 10
 EXIT_CAPPED = 2
 
+# An UNUSUAL-VOLUME ALERT (Reed, 2026-12-10): more than this many notes in the
+# trailing hour and the run exits 3 after finishing normally, so the unit's
+# OnFailure alert opens a GitHub issue. It stops nothing and holds nothing;
+# it only says "look". Normal is quiet: 11 notes from 2026-11-23 to
+# 2026-12-10. Counted from `published_at`, which records written before the
+# alert existed do not carry.
+ALERT_PER_HOUR = 5
+EXIT_UNUSUAL = 3
+
+
+def published_last_hour(published, now):
+    """Notes this bot published in the hour before `now`."""
+    return sum(1 for r in published.values()
+               if isinstance(r, dict) and r.get("event_id")
+               and isinstance(r.get("published_at"), int) and r["published_at"] > now - 3600)
+
 
 def log(msg=""):
     print(msg, flush=True)
@@ -849,7 +865,8 @@ def main():
             save_json(PENDING_FILE, pending)
             own_ids.add(event_id)
             published[ph] = {"event_id": event_id, "settled_at": settled,
-                             "group": info["group"], "decision": decision}
+                             "group": info["group"], "decision": decision,
+                             "published_at": int(time.time())}
             save_json(PUBLISHED_FILE, published)            # per boost: the note is already out
         if info["group"]:
             groups[info["group"]] = ph
@@ -872,6 +889,11 @@ def main():
         log(f"[alert] publish cap: {sent} sent, {capped} held for the next run "
             "(a flood or a bug; look before the next run)")
         return EXIT_CAPPED
+    loud = 0 if dry else published_last_hour(published, int(time.time()))
+    if loud > ALERT_PER_HOUR:
+        log(f"[alert] unusual volume: {loud} notes published in the last hour "
+            f"(alert above {ALERT_PER_HOUR}); nothing was held, look at what is being boosted")
+        return EXIT_UNUSUAL
     return 0
 
 
