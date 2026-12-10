@@ -204,6 +204,16 @@ DESCRIPTORS[_gtx["description"].split()[1]].update(remote_feed_guid=SONG1[0], re
 kind, info = cls(_gtx)
 check(kind == "boost" and info["amount_verified"] and (info["split"] or {}).get("item_guid") == SONG1[1],
       "the song's guids and 1% landed: a claim naming the song")
+_gtx = fountain_tx("c6" * 32, 1000, 10_000, 300.0, "g3f")
+DESCRIPTORS[_gtx["description"].split()[1]].update(remote_feed_guid=SHOW, remote_item_guid=EP)
+kind, info = cls(_gtx)
+check(kind == "boost" and info["amount_verified"] and (info["split"] or {}).get("item_guid") == SONG1[1],
+      "remote_item_guid is the episode itself (BoostMeBuddy): the position names the song")
+_gtx = fountain_tx("c7" * 32, 1000, 1_000_000, 300.0, "g3g")
+DESCRIPTORS[_gtx["description"].split()[1]].update(remote_feed_guid=SHOW, remote_item_guid=EP)
+kind, info = cls(_gtx)
+check(kind == "boost" and info["amount_verified"] and info["split"] is None,
+      "the same paying the show's whole share: still the show's")
 kind, info = cls(fountain_tx("c5" * 32, 1000, 500_000, 300.0, "g3e"))
 check(kind == "boost" and not info["amount_verified"]
       and len([t for t in bot.note_tags(info, "untagged") if t[0] == "i"]) == 4

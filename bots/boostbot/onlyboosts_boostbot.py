@@ -309,7 +309,9 @@ def classify(tx, config, feeds, now, excludes=None):
         return "unrouted", f"{feed['title']!r} does not pay {SHOW_ADDRESS}"
 
     item = feed["items"].get(b["item_guid"]) if b["item_guid"] else None
-    if b["remote_item_guid"]:
+    # BoostMeBuddy sends the episode's own guid as remote_item_guid (LB-back,
+    # 2026-12-09): that names no remote item, so the position decides.
+    if b["remote_item_guid"] and b["remote_item_guid"] != b["item_guid"]:
         split = feedmod.split_for_remote(item, b["remote_feed_guid"], b["remote_item_guid"])
         if split is None:
             split = {"remote_pct": None}
