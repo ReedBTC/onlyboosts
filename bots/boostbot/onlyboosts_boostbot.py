@@ -205,8 +205,18 @@ class FeedPending(Exception):
 
 def resolve_feed(b, config, cache):
     """The feed a boostagram names, fetched and parsed, with `pi_id` and `url`.
-    Podcast Index first (guid, then feed id); the boostagram's own URL only
-    when the index does not know the feed. Cached per run."""
+    Podcast Index by guid, then feed id; None when the index knows neither.
+    Cached per run.
+
+    The URL is always the index's, never the boostagram's (Reed, 2026-12-10,
+    after the Primal worm review). The boostagram's own `feed_url` used to be
+    the fallback, so anyone could host a feed Podcast Index has never seen,
+    give onlyboosts@getalby.com its value block, boost 1 sat and have this bot
+    post their text under its key, and the bot fetched the URL they chose. It
+    was never needed: the one feed that pays the site is in the index (The
+    OnlyBoosts Social Hour, feed 8125803), and all 48 payments from 2026-11-23
+    to 2026-12-10 resolved there. A brand-new feed now waits for the index, as
+    a Fountain descriptor (which carries no URL) always has."""
     pi = None
     try:
         if b["feed_guid"]:
@@ -216,9 +226,9 @@ def resolve_feed(b, config, cache):
     except Exception as e:
         raise FeedPending(f"Podcast Index lookup failed: {e}") from e
     pi = pi if isinstance(pi, dict) and pi.get("url") else None
-    url = (pi or {}).get("url") or b["feed_url"]
-    if not url:
+    if pi is None:
         return None
+    url = pi["url"]
     if url not in cache:
         try:
             cache[url] = feedmod.fetch(url)
@@ -227,8 +237,8 @@ def resolve_feed(b, config, cache):
     got = cache[url]
     if isinstance(got, FeedPending):
         raise got
-    got = dict(got, url=url, pi_id=(pi or {}).get("id"))
-    if not got["guid"] and pi and pi.get("podcastGuid"):
+    got = dict(got, url=url, pi_id=pi.get("id"))
+    if not got["guid"] and pi.get("podcastGuid"):
         got["guid"] = pi["podcastGuid"]
     return got
 
@@ -316,9 +326,10 @@ def classify(tx, config, feeds, now, excludes=None):
     except FeedPending as e:
         return _pending_or_drop(tx, now, str(e))
     if feed is None:
-        # Podcast Index lists a new feed hours after it publishes, and a
-        # Fountain descriptor carries no feed URL to fall back on.
-        return _pending_or_drop(tx, now, f"Podcast Index does not know {b['feed_guid'] or b['feed_id']} yet")
+        # Podcast Index lists a new feed hours after it publishes, and the
+        # boostagram's own URL is never fetched in its place (resolve_feed).
+        return _pending_or_drop(tx, now, "Podcast Index does not know "
+                                f"{b['feed_guid'] or b['feed_id'] or b['feed_url']} yet")
     verdict, why = feed_verdict(b, feed)
     if verdict != "ours":
         return "unrouted", why

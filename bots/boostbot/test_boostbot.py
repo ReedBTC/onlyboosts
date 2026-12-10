@@ -270,8 +270,11 @@ check(gate(feedID=7700001, url="https://serve.example/social.xml/")[0] == "boost
 check(gate(feedID=7700001, url="https://other.test/feed.xml")[0] == "unrouted", "one contradicting signal is decisive")
 check(gate(guid=SHOW, feedID=4242)[0] == "unrouted", "a feed id naming another feed beside the right guid")
 check(gate(podcast="The OnlyBoosts Social Hour")[0] == "unrouted", "a title alone is not a signal")
-check(gate(guid="unknown-to-pi", url="https://serve.example/social.xml")[0] == "unrouted",
-      "a url whose feed carries another guid contradicts")
+# Until 2026-12-10 the bot fetched the boostagram's own url here and found
+# another guid in it; now it never fetches that url and waits for the index.
+_k, _why = gate(guid="unknown-to-pi", url="https://serve.example/social.xml")
+check(_k in ("defer", "unrouted") and "Podcast Index does not know" in _why,
+      f"a guid the index does not know waits for it, whatever url rides along ({_k}: {_why})")
 check(gate(guid="unknown-to-pi")[0] == "defer", "a feed Podcast Index does not list yet is retried, not dropped")
 
 print("coverage")
@@ -587,6 +590,26 @@ bot.DEFERRED.clear()
 rc = bot.main()
 check(rc == 0 and len(sent_notes) == 12, f"the next run publishes the 2 held and exits 0 ({rc}, {len(sent_notes)})")
 check(bot.LAST_SEEN_FILE.read_text() == "2026-11-23T12:00:11Z", "and last_seen moves past them")
+
+print("resolve_feed: never the boostagram's own feed_url (Reed, 2026-12-10)")
+fetched = []
+real_pi, real_fetch = bot._pi_get, bot.feedmod.fetch
+bot.feedmod.fetch = lambda url: fetched.append(url) or {"guid": None, "items": {}, "title": "t"}
+try:
+    bot._pi_get = lambda path, params, config: {"feed": None}
+    b = {"feed_guid": "unknown-guid", "feed_id": None, "feed_url": "https://attacker.example/feed.xml"}
+    check(bot.resolve_feed(b, {}, {}) is None and fetched == [],
+          "a feed the index does not know resolves to None and nothing is fetched")
+    b = {"feed_guid": None, "feed_id": None, "feed_url": "https://attacker.example/feed.xml"}
+    check(bot.resolve_feed(b, {}, {}) is None and fetched == [], "a URL-only boostagram is not fetched")
+    bot._pi_get = lambda path, params, config: {"feed": {"url": "https://real.example/rss", "id": 7,
+                                                          "podcastGuid": "g"}}
+    b = {"feed_guid": "g", "feed_id": None, "feed_url": "https://attacker.example/feed.xml"}
+    got = bot.resolve_feed(b, {}, {})
+    check(fetched == ["https://real.example/rss"] and got["url"] == "https://real.example/rss"
+          and got["pi_id"] == 7 and got["guid"] == "g", "the index's URL is fetched, not the boostagram's")
+finally:
+    bot._pi_get, bot.feedmod.fetch = real_pi, real_fetch
 
 if failures:
     print(f"\n{len(failures)} failure(s)")
