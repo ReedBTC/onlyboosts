@@ -29,6 +29,7 @@ import json
 import re
 
 import requests
+import safe_fetch
 
 # The web client's public api key — anonymous read access, same as LB's sats-log.
 FIRESTORE_PROJECT = "fountain-fm"
@@ -111,7 +112,7 @@ def show_by_feed_url(feed_url):
 def fetch_episode_page(episode_url, session=None):
     """An episode/track page's HTML, or None. Fetched once and handed to both
     parsers below — they read different layers of the same document."""
-    get = (session or requests).get
+    get = (session or safe_fetch).get
     try:
         resp = get(episode_url, headers=PAGE_UA, timeout=TIMEOUT)
         return resp.text if resp.status_code == 200 else None

@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 
 import requests
 
+import safe_fetch
+
 NS = {"podcast": "https://podcastindex.org/namespace/1.0"}
 P = "{https://podcastindex.org/namespace/1.0}"
 
@@ -24,7 +26,7 @@ class FeedUnavailable(Exception):
 
 def fetch(url, timeout=FETCH_TIMEOUT):
     try:
-        with requests.get(url, timeout=timeout, stream=True,
+        with safe_fetch.get(url, timeout=timeout, stream=True,
                           headers={"User-Agent": "onlyboosts-socialhour/1.0 (+https://onlyboosts.social)"}) as r:
             r.raise_for_status()
             body = b""

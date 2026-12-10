@@ -13,6 +13,7 @@ from pathlib import Path
 import bech32
 import requests
 import websocket
+import safe_fetch
 from coincurve import PublicKeyXOnly
 from pynostr.key import PrivateKey
 
@@ -91,7 +92,7 @@ def scrape_fountain_episode(episode_url, timeout=10):
     title  = None
     guests = []
     try:
-        resp = requests.get(episode_url, timeout=timeout)
+        resp = safe_fetch.get(episode_url, timeout=timeout)
         m = re.search(r'<meta property="og:title" content="([^"]+)"', resp.text)
         if m:
             t = m.group(1)

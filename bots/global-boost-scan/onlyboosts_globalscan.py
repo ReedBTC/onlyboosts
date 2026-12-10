@@ -33,7 +33,6 @@ import fcntl
 import hashlib
 import json
 import re
-import requests
 import subprocess
 import sys
 import threading
@@ -51,6 +50,7 @@ import enrich                                                   # noqa: E402
 import excludes                                                 # noqa: E402
 import clients                                                  # noqa: E402
 import dedupe                                                   # noqa: E402
+import safe_fetch                                               # noqa: E402
 import fountain                                                 # noqa: E402
 import export as export_mod                                     # noqa: E402
 import duration_probe                                           # noqa: E402
@@ -808,7 +808,7 @@ def cmd_durations(args):
         return
     print(f"durations: {len(rows)} boosted episode(s) with no usable duration due")
     from urllib.parse import urlsplit
-    session = requests.Session()
+    session = safe_fetch.Session()
     host_last = {}
 
     def polite(url):
@@ -915,7 +915,7 @@ def cmd_fountain_shows(args):
         rows = rows[:args.limit]
     print(f"Fountain show resolution: {len(rows)} unresolved show(s) with a Fountain URL")
 
-    session = requests.Session()
+    session = safe_fetch.Session()
     resolved = aliased = 0
     for i, r in enumerate(rows, 1):
         html = fountain.fetch_episode_page(r["item_url"], session)
