@@ -50,7 +50,7 @@ import { episodeApiToBoosts } from "../assets/js/ob-data.js";
 import { rankLabel } from "../assets/js/rank.js";
 import { headOf, assetGet } from "./_shared/head.js";
 import { searchSortOf, endpointSort, RANKED_SEARCH_SORTS, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
-import { PAGE_HEADERS } from "./_shared/page-headers.js";
+import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
 
 export const EACH = 50;
 const MAX_Q = 120;
@@ -256,7 +256,7 @@ export async function onRequestGet(context) {
     console.error("[search] asset server redirected /search to", shell.headers.get("location"));
     return new Response("Search is temporarily unavailable.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }
-  if (!shell.ok) return shell;
+  if (!shell.ok) return withPageHeaders(shell);
   let html = await shell.text();
 
   if (q.length >= 2) {

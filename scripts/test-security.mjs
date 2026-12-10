@@ -53,6 +53,15 @@ await check('every text/html a Function answers spreads PAGE_HEADERS first', () 
   }
   assert.deepEqual(bad, [])
 })
+await check('a shell that failed to load is passed through wearing them too', async () => {
+  const bad = FUNCS.filter((f) => /if \(!shell\.ok\) return (shell|\{ error: shell \});/.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f))
+  assert.deepEqual(bad, [])
+  const { withPageHeaders } = await import('../functions/_shared/page-headers.js')
+  const r = withPageHeaders(new Response('nope', { status: 500, headers: { 'content-type': 'text/html' } }))
+  assert.equal(r.status, 500)
+  assert.equal(r.headers.get('x-frame-options'), 'DENY')
+  assert.equal(await r.text(), 'nope')
+})
 await check('the four headers, and _headers carries the same four for the static pages', () => {
   assert.equal(PAGE_HEADERS['X-Frame-Options'], 'DENY')
   assert.equal(PAGE_HEADERS['Content-Security-Policy'], "frame-ancestors 'none'")
