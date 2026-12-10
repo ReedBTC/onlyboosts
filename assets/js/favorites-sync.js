@@ -41,11 +41,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v394'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v395'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v394'
+} from '/assets/js/favorites-merge.js?v=ob-v395'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -1021,6 +1021,8 @@ export async function syncFavorites(change, deps) {
  *   - it is not offered at all over a newer list with a private part of its
  *     own, which putting back would drop unseen (`putBackPlan`);
  *   - the newest list must still be the one the card showed (`expect`);
+ *   - a list set to Private on this device is never given an earlier
+ *     version's public entries back (`restore-mode`);
  *   - before signing, every entry of the earlier version but the unticks is
  *     there, every tick is there, and nothing else is.
  */
@@ -1125,6 +1127,8 @@ export function compareLists(from, current) {
  *   degraded        the read cannot be trusted; nothing published
  *   list-changed    the newest list is not `expect`, the one the card showed
  *   restore-private this put back cannot be done here (`putBackPlan`)
+ *   restore-mode    the list is set to Private here and `from` holds public
+ *                   entries, which putting back would make public again
  *   would-drop      the event would lack an entry of `from` the member did not
  *                   untick, or its private part
  *   not-applied     a tick is missing, an untick is still there, or something
@@ -1150,8 +1154,15 @@ export async function restoreFavorites({ from, expect, adds = [], removes = [] }
     }
   }
   const changes = [...plus, ...minus]
+  // A list set to Private on this device never takes public entries back:
+  // an earlier version from before the switch would republish them as
+  // public tags (the Coordinator's predeploy check, 2026-12-10).
+  if (loadMode(store, pubkey) === 'private' && keysOf(from.tags).length) return { status: 'restore-mode' }
 
-  const L = await readList(pubkey, deps)
+  // The re-read is for the list's id and the relays only, so it is given no
+  // decrypt: Put back opens nothing, and on Amber or a bunker every opening
+  // is a prompt (the same check).
+  const L = await readList(pubkey, { ...deps, decrypt: undefined })
   if (!L.trusted) return { status: 'degraded', relays: L.relays }
   const live = () => !deps.isLive || deps.isLive()
   const current = L.event

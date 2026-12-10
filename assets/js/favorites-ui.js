@@ -41,16 +41,16 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v394'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v394'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v394'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v394'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v394'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v394'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v394'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v394'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v395'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v395'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v395'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v395'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v395'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v395'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v395'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v395'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v394'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v395'
 
 const state = {
   pubkey: null,
@@ -706,7 +706,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v394')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v395')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -864,8 +864,14 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
   // PUT BACK: the fullest earlier version, on the shrink card only (an
   // uncheckable list could not be counted, so nothing says which is fuller).
   const back = shrunk && offers[0] ? offers[0] : null
-  const how = back ? putBackPlan(back.event, info.current) : null
-  const built = how ? listCard(info, back, how, offers) : plainCard(kind, info, back, offers)
+  // Not on a list set to Private here when the earlier version holds public
+  // entries: putting it back would make them public again
+  // (favorites-sync.js, `restore-mode`).
+  const modeBars = Boolean(back) && loadMode(window.localStorage, pubkey) === 'private' &&
+    back.event.tags.some((t) => t[0] === 'i')
+  const how = back && !modeBars ? putBackPlan(back.event, info.current) : null
+  const why = !back || how ? null : modeBars ? 'mode' : 'newer-private'
+  const built = how ? listCard(info, back, how, offers) : plainCard(kind, info, why, offers)
   const wrap = document.createElement('div')
   wrap.className = 'ob-fav-ask ob-fav-guard' // the hook class; the look is .ob-fav-ask's
   wrap.setAttribute('role', 'dialog')
@@ -895,7 +901,10 @@ function offerCard(pubkey, kind, info, { pending = null, force = false, then = n
   if (built.rows) wrap.addEventListener('change', () => built.count(wrap))
   document.addEventListener('keydown', card.onKey)
   document.body.appendChild(wrap)
-  wrap.querySelector('[data-do]')?.focus()
+  // Focus starts on the heading, never on an answer: the card can come up on
+  // its own at page load, and an Enter or a Space meant for the page must
+  // not press Put back (the Coordinator's predeploy check, 2026-12-10).
+  wrap.querySelector('#ob-fav-card-title')?.focus()
   if (built.rows) { built.count(wrap); nameRows(wrap, built.rows) }
 }
 
@@ -948,7 +957,7 @@ function listCard(info, back, how, offers) {
     `<button type="button" class="ob-fav-link" data-do="download" data-i="${i}">Download the list from ${fmtWhen(d.event.created_at)}</button>`).join('')
   const html =
     `<div class="ob-fav-ask-card ob-fav-listcard">` +
-      `<h2 id="ob-fav-card-title">Missing Follows and Favorites</h2>` +
+      `<h2 id="ob-fav-card-title" tabindex="-1">Missing Follows and Favorites</h2>` +
       `<p>Your list went from ${info.from} to ${info.to} on ${fmtWhen(info.at)}, possibly in another app. ` +
         `${free ? 'Ticked entries will be on your list.' : 'Put back brings the earlier list back as it was.'}</p>` +
       `<div class="ob-fav-groups">${groups}</div>` +
@@ -991,15 +1000,20 @@ function listCard(info, back, how, offers) {
 }
 
 /* The card without the entries: the uncheckable card, and a shrink this page
- * cannot put back (the list now has a private part of its own, or no earlier
- * version here holds more). */
-function plainCard(kind, info, back, offers) {
+ * cannot put back (the list now has a private part of its own, the list is
+ * set to Private and the earlier version is public, or no earlier version
+ * here holds more). `why` says which of the first two. */
+const PLAIN_WHY = {
+  'newer-private': 'Your newer list has a private part this page can’t carry, so it can’t be put back from here.',
+  mode: 'Your list is set to Private and the earlier version is public, so putting it back here would make those entries public again.',
+}
+function plainCard(kind, info, why, offers) {
   const shrunk = kind === 'shrunk'
   const title = shrunk ? 'Missing Follows and Favorites' : 'Follows and Favorites Changed Elsewhere'
   // A file is offered only when it provably holds more than the list does
   // now (favorites-sync.js#fuller); with none, the card says so.
   const restoreHow = offers.length
-    ? `${back ? 'Your newer list has a private part this page can’t carry, so it can’t be put back from here. ' : ''}To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page. Restoring replaces your list with the file, so anything favorited since that version was saved is not in it.`
+    ? `${why ? PLAIN_WHY[why] + ' ' : ''}To put a list back, download it and open the file with Restore From Backup on BoostMeBitch’s favorites page. Restoring replaces your list with the file, so anything favorited since that version was saved is not in it.`
     : 'No earlier version this page can see is known to hold more than the list does now, so there is nothing to download here.'
   const lead = shrunk
     ? `The list on your relays now holds ${info.to}, down from ${info.from}, saved ${fmtWhen(info.at)}, possibly by another app. Nothing is saved over it until you choose.`
@@ -1014,7 +1028,7 @@ function plainCard(kind, info, back, offers) {
   return {
     html:
       `<div class="ob-fav-ask-card">` +
-        `<h2 id="ob-fav-card-title">${title}</h2>` +
+        `<h2 id="ob-fav-card-title" tabindex="-1">${title}</h2>` +
         `<p>${lead} ${restoreHow}</p>` +
         `<div class="ob-fav-ask-row">` +
           download +
@@ -1105,6 +1119,7 @@ async function nameRows(wrap, rows) {
 const PUTBACK_MESSAGES = {
   'list-changed': 'Your list changed since this card opened, so nothing was put back. Have a look at it again.',
   'restore-private': 'Your newer list has a private part this page can’t carry, so it can’t be put back from here. Download the earlier list instead.',
+  'restore-mode': 'Your list is set to Private, and putting the earlier version back would make its entries public. Download it instead.',
   'bad-restore': 'That earlier list can’t be put back from here. Download it instead.',
   'bad-change': 'Something went wrong preparing this change, so nothing was saved and your list is as it was.',
 }

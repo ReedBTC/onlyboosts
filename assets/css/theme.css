@@ -599,6 +599,7 @@ a.msg-media img {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
 }
 .ob-fav-ask-card h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.ob-fav-ask-card h2:focus { outline: none; }
 .ob-fav-ask-card p { margin: 0 0 1rem; font-size: 0.92rem; line-height: 1.45; }
 .ob-fav-ask-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .ob-fav-ask-btn {

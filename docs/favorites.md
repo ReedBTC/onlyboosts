@@ -716,6 +716,14 @@ published.**
    - Over a newer list with a private part of its own (not the earlier
      version's bytes), Put back is not offered (`putBackPlan`), since it
      would drop entries nobody here can see; the card offers the download.
+   - On a list set to Private on this device, an earlier version holding
+     public entries is not offered and is refused (`restore-mode`): one from
+     before the switch would make them public again. The re-read before
+     signing is given no decrypt, so Put back never asks the signer to open
+     anything (both from the Coordinator's predeploy check, 2026-12-10).
+   - The card's focus starts on its heading, never on an answer: it can come
+     up on its own at page load, and a key meant for the page must not press
+     Put back.
    - The newest list must still be the one the card showed
      (`list-changed`); the earlier version must verify under the member's
      key and be older (`bad-restore`); a tick or an untick the card did not

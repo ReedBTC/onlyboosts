@@ -1377,6 +1377,40 @@ await check('put back\'s pre-sign check with unticks: one more entry dropped, or
     assert.equal(signedAny, false)
   }
 })
+// The Coordinator's predeploy check, 2026-12-10.
+await check('put back: a list set to Private here never takes an earlier version\'s public entries back', async () => {
+  const { w, store, before, wiped } = await wipeAndCard()
+  S.saveMode(store, pk, 'private')
+  let signedAny = false
+  const r = await S.restoreFavorites({ from: before, expect: wiped.id }, deps(w, store, { sign: async (t) => { signedAny = true; return sign(t) } }))
+  assert.equal(r.status, 'restore-mode')
+  assert.equal(signedAny, false)
+  assert.equal(w.relays['wss://a'].published.length, 0)
+  // An earlier version that is all private part goes back on a Private list.
+  const w2 = twoRelays()
+  const store2 = makeStore()
+  S.saveMode(store2, pk, 'private')
+  const sealedOnly = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private']], 'SEALED-EARLIER', 1000)
+  const thin = feedsList([1], 2000)
+  hold(w2, thin)
+  const ok = await S.restoreFavorites({ from: sealedOnly, expect: thin.id }, deps(w2, store2))
+  assert.equal(ok.status, 'published', JSON.stringify(ok).slice(0, 200))
+  assert.equal(ok.event.content, 'SEALED-EARLIER')
+})
+await check('put back opens nothing: the re-read before signing asks the signer to decrypt nothing', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const sealed = 'SEALED-BOTH'
+  const before = list([['alt', 'PC 2.0 Favorites'], ...range(1, 10).map((n) => ['i', fid(n)])], sealed, 1000)
+  const now2 = list([['alt', 'PC 2.0 Favorites'], ['i', fid(1)]], sealed, 2000)
+  hold(w, now2)
+  let asked = 0
+  const r = await S.restoreFavorites({ from: before, expect: now2.id }, deps(w, store, { decrypt: async (c) => { asked++; return decrypt(c) } }))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.equal(r.event.content, sealed)
+  assert.deepEqual(r.event.tags, before.tags)
+  assert.equal(asked, 0, 'no decrypt prompt')
+})
 await check('compareLists: removed, new and still there, in each list\'s order, with what cannot be named counted', () => {
   const LEGACY = ITEM.replace('1111', '2222')
   const from = list([['alt', 'PC 2.0 Favorites'], ['i', fid(1)], ['i', fid(2)], ['medium', 'music'], ['i', fid(4), ITEM], ['i', ARTIST], ['i', LEGACY]], '', 1000)
