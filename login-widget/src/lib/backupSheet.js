@@ -128,9 +128,11 @@ function formatDate(ms) {
 }
 
 /**
- * The sheet's PDF bytes. A locked key (ncryptsec, the default since Reed's
- * call on 2026-11-28) prints with the password caveats; a plain key (nsec)
- * prints with the "anyone holding this" ones. The words are Nostr's own,
+ * The sheet's PDF bytes. A locked key (ncryptsec) prints with the password
+ * caveats; a plain key (nsec) prints with the "anyone holding this" ones.
+ * Since 2026-12-09 the sign-up offers the sheet for a locked key only (Reed:
+ * a plain key in a downloaded file is forgotten in a phone's Downloads); the
+ * plain variant stays because the tests and older callers build it. The words are Nostr's own,
  * on purpose (Reed, same day): the member must know this is a Nostr private
  * key that other apps log in with, not a site password.
  *
@@ -194,7 +196,7 @@ export function buildBackupSheet({ name, code, npub, qr, createdAt = Date.now() 
   ops.push('f')
   const colX = MARGIN + qrSide + 28
   const colW = PAGE_W - MARGIN - colX
-  text(colX, qrTop + 12, locked ? 'Your locked Nostr key (ncryptsec)' : 'Your Nostr secret key (nsec)', 12, 'F2')
+  text(colX, qrTop + 12, locked ? 'Your locked Nostr key' : 'Your Nostr secret key (nsec)', 12, 'F2')
   const codeLines = groupCode(code)
   const codeSize = locked ? 12 : 15
   const codeLead = locked ? 18 : 24
@@ -226,7 +228,7 @@ export function buildBackupSheet({ name, code, npub, qr, createdAt = Date.now() 
   text(MARGIN, top, 'Using It in Other Nostr Apps', 13, 'F2')
   top += 22
   top = para(top, locked
-    ? 'This is a standard Nostr key, so the account works in any Nostr app: Boost Me Bitch, Primal and Fountain, and signer apps such as Amber, Clave and Sidecar, which hold the key and log you in to the rest. An app that accepts a locked key asks for the password; one that wants the plain key (nsec) can be given it from the OnlyBoosts account menu while you are logged in.'
+    ? 'This is a standard Nostr key, so the account works in any Nostr app: Boost Me Bitch, Primal and Fountain, and signer apps such as Amber, Clave and Sidecar, which hold the key and log you in to the rest. An app that accepts a locked key (an ncryptsec) asks for the password; one that wants the plain key (nsec) can be given it from the OnlyBoosts account menu while you are logged in.'
     : 'This is a standard Nostr key, so the account works in any Nostr app: Boost Me Bitch, Primal and Fountain, and signer apps such as Amber, Clave and Sidecar, which hold the key and log you in to the rest.', 10.5, PAGE_W - 2 * MARGIN) + 4
 
   // Why it is private.

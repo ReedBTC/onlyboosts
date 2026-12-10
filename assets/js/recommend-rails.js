@@ -20,7 +20,7 @@
  * ⚠️ IMPORTS ITS SIBLING AS './rail-tile.js?v=…' like every two-sided module;
  * the Function reaches it by relative path and esbuild inlines it. No
  * Date.now(), no locale. */
-import { railListHtml, showTile, albumTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v381'
+import { railListHtml, showTile, albumTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v392'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
@@ -40,12 +40,12 @@ export function becauseVerb(seed, why) {
 export const LOGIN_BTN = '<button type="button" class="ob-cta" data-lb-login-trigger>Log in</button>'
 export const IMPORT_BTN = '<button type="button" class="ob-cta ob-cta--quiet" data-opml-import>Import OPML</button>'
 export const browse = (href, text) => `<a class="ob-cta ob-cta--quiet" href="${href}">${text}</a>`
-export const CARROT_SUB = 'Podcasts and music from your boosts, your follows and your podcast app\'s subscriptions'
+export const CARROT_SUB = 'Podcasts and music from your boosts, your podcast follows and your podcast app\'s subscriptions'
 export const CARROT = {
   'loading': {
     h2: 'Recommended For You',
     h3: 'Loading your follows and favorites…',
-    p: 'Your Nostr follow list and your follows and favorites are being read from the relays. Your rails appear here as they arrive.',
+    p: 'Your Nostr follows and your podcast follows and favorites are being read from the relays. Your rails appear here as they arrive.',
     actions: '',
   },
   'signed-out': {
@@ -56,8 +56,8 @@ export const CARROT = {
   },
   'imported': {
     h2: 'More Recommendations',
-    h3: 'Log in with Nostr to see what your follows boost',
-    p: 'Your imported list lives in this browser. Log in and it is saved to your Nostr follows and favorites, and two more rails appear: the top podcasts and songs from the accounts you follow.',
+    h3: 'Log in with Nostr to see what your Nostr follows boost',
+    p: 'Your imported list lives in this browser. Log in and it is saved to your podcast follows and favorites on Nostr, and two more rails appear: the top podcasts and songs from your Nostr follows.',
     actions: LOGIN_BTN,
   },
   'no-seeds': {

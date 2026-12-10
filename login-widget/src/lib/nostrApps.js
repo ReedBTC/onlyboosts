@@ -39,6 +39,22 @@ export function detectPlatform(nav = (typeof navigator !== 'undefined' ? navigat
   return 'other'
 }
 
+/**
+ * Clave's own link for a Nostr Connect request (2026-12-10, Reed's iPhone
+ * test: "Open in Signer App" opened Primal, never Clave). iOS hands a custom
+ * scheme like nostrconnect:// to ONE app it picks, with no chooser, and
+ * Primal claims that scheme. Clave answers a Universal Link instead,
+ * https://clave.casa/connect/?uri=<the nostrconnect URI>, which its
+ * apple-app-site-association file lists "to replace the Primal-squatted
+ * scheme" (read 2026-12-10, and Shared/DeeplinkRouter.swift in DocNR/clave
+ * at 230229a). Without Clave installed the same address is Clave's web page.
+ */
+export function claveConnectLink(nostrconnectUri) {
+  const u = String(nostrconnectUri || '')
+  if (!u.startsWith('nostrconnect://')) return null
+  return `https://clave.casa/connect/?uri=${encodeURIComponent(u)}`
+}
+
 const icon = (file) => `/assets/apps/${file}`
 
 const AMBER = { name: 'Amber', href: 'https://zapstore.dev/apps/com.greenart7c3.nostrsigner', icon: icon('amber.png'), kind: 'Android app on Zapstore', action: 'Get' }

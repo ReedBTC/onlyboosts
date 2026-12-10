@@ -11,6 +11,62 @@ break**: the https promotion, the share card's type following its image, and
 `og:image` staying on the primary. Everything else — the chain, the wiring, the
 measurements behind each decision, and the `/booster` OG route — is here.
 
+## Thumbnails
+
+*Built 2026-12-09, after Adam (Pod Monster) tried the site as an iPhone
+home-screen app and found the homepage's rails lagging as they scrolled.*
+Measured that day: 60 of the homepage's 128 images came to 31.7 MB, one PNG
+alone 11.9 MB, 20 of them over 300 KB, all drawn about 118px wide.
+
+**A rail tile or carousel slide asks for `/thumb/<kind>?id=<id>&h=<hash>`
+first** (`functions/thumb/[kind].js`, helpers in `assets/js/cover-art.js`):
+a 480px square WebP that Cloudflare Image Transformations makes from the same
+picture. 480 covers a 118px tile at three device pixels per CSS pixel and the
+220px carousel art at two; one size and one format means one transformation
+per picture per month. The chain behind it is unchanged: the picture itself,
+then `art2`, then the glyph. Wired today: every `rail-tile.js` mapper,
+`boosted-rails.js`, the edge-rendered rails in `functions/index.js`, the
+`/show` podroll and the carousel (`hero.js`, its blurred background too).
+Detail-page heroes, list rows and the nav ribbons still load the picture
+itself.
+
+Five rules, each against a failure:
+
+- **⚠️ A SUBJECT, NEVER AN ADDRESS.** `kind` is `podcast`, `episode`,
+  `artist` or `member`; the route reads that subject's pictures from D1 by its
+  key (an episode's own picture, then its show's two) and resizes only the
+  one whose https address hashes to `h` (FNV-1a, `artHash`). A URL on the
+  query string would make onlyboosts.social an open resizer on the site's
+  allowance; the `/booster` share card refused that for the same reason.
+  The hash also means a changed picture gets a new address, never a stale
+  thumbnail. A podroll target the index has no page for passes no subject.
+- **⚠️ EVERY "NO" IS A 404 THE TILE GETS PAST**, cached an hour: no row, no
+  matching picture, a source Cloudflare would not resize (anything that comes
+  back other than `image/webp`), over 1.5 MB, a timeout. That includes the
+  free plan's limit: 5,000 unique transformations a month, after which a new
+  one answers error 9422 and **nothing is charged** (Cloudflare's Images Free
+  plan); cached thumbnails keep serving and new tiles show the picture
+  itself, which is the site as it was before.
+- **⚠️ THE ZONE'S CACHE RULE CARRIES `/thumb/`** (added 2026-12-09 on Reed's
+  go; the rule is now "Cache edge-rendered pages, the read API and artwork
+  thumbnails"). Every Pages Functions request counts against the Workers free
+  plan's 100,000 a day, and the site ran 13,000 to 48,000 a day the week it
+  was built. Uncached, each tile on each view would be one more. Cached a
+  week, a thumbnail runs the Function about once per Cloudflare location per
+  week, a cost set by how many pictures there are, not how many visitors (9
+  locations carried 90% of the traffic that day).
+- **The service worker leaves `/thumb/` to the browser's cache**, as it
+  leaves the third-party pictures the thumbnails replace (cross-origin, never
+  seen). `STATIC_CACHE` is never pruned, and a reader scrolling rails would
+  fill it.
+- **Image Transformations' Sources setting stays "This zone only".** It
+  governs `/cdn-cgi/image/` URLs, which the site does not use; a Function's
+  `fetch()` with `cf.image` is not subject to it. Left closed, nobody can use
+  the zone's `/cdn-cgi/image/` to resize pictures from elsewhere.
+
+`scripts/test-thumbs.mjs` holds all of it, the route run against a
+`node:sqlite` build of the real `schema.sql`.
+
 ## The Chain
 
 Some feeds publish two artwork URLs, RSS `<image><url>` and `<itunes:image>`, and

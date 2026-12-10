@@ -21,6 +21,7 @@ import {
   fetchUserProfile,
 } from '../lib/sessionPersistence.js'
 import ReportLink from './ReportLink.jsx'
+import { detectPlatform, claveConnectLink } from '../lib/nostrApps.js'
 
 // Mobile NIP-46 flows need to survive tab reloads and WebSocket suspensions
 // — user taps a signer app, approves, comes back, but the browser tab was
@@ -103,6 +104,8 @@ const Divider = () => (
 
 export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup, embedded = false }) {
   const isMobile = useIsMobile()
+  // An iPhone gets a second button, Open in Clave (nostrApps.js#claveConnectLink).
+  const [onIos] = useState(() => detectPlatform() === 'ios')
   const [nsecValue, setNsecValue] = useState('')
   const [bunkerValue, setBunkerValue] = useState('')
   const [error, setError] = useState('')
@@ -801,6 +804,17 @@ export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup,
               <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
             </button>
           )}
+          {/* iOS gives nostrconnect:// to one app of its choosing, often
+              Primal; Clave takes the request through its own link. */}
+          {qrUri && onIos && claveConnectLink(qrUri) && (
+            <a
+              href={claveConnectLink(qrUri)}
+              className="w-full py-2.5 px-4 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--brand-tint,rgba(0,175,240,0.12))] border border-[var(--brand,#00aff0)] text-[var(--brand-dd,#0a6fa8)] font-medium transition-colors flex items-center justify-center gap-2"
+              style={{ textDecoration: 'none' }}
+            >
+              Open in Clave
+            </a>
+          )}
           {qrWaiting && qrUri && !qrStuckPrompt && (
             <div className="flex items-center justify-center gap-2 text-xs text-[var(--muted,#5a7488)]">
               <span className="inline-block w-2 h-2 rounded-full bg-[var(--brand,#00aff0)] animate-pulse" />
@@ -896,8 +910,9 @@ export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup,
           {ncHelp && (
             <div id="lb-nc-help" className="space-y-2 rounded-md border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] px-3 py-2 text-[11px] text-[var(--muted,#5a7488)] leading-relaxed">
               <p>
-                Your phone opens whichever signer app claimed the nostrconnect link. Using a
-                different signer? Copy the link under Other options and paste it in.
+                Your phone opens whichever signer app claimed the nostrconnect link. On an
+                iPhone that is often Primal, so Clave has its own button. Using a different
+                signer? Copy the link under Other options and paste it in.
               </p>
               <p>
                 <strong className="text-[var(--ink,#0f2733)]">Amber on Android?</strong> If login gets stuck, tap Open in Signer App again; Amber remembers your approval and reconnects quickly. Still stuck? Use a <strong>bunker URL</strong> instead: in Amber, go to Settings → Connected Apps → Generate bunker URL, then paste it under{' '}

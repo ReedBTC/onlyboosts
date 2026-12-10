@@ -64,6 +64,28 @@
     return false;
   }
 
+  // Where Add to Home Screen is depends on the browser, and on Safari's
+  // version (Adam's test, 2026-12-09: the one line for every iOS browser did
+  // not match his). Every iOS browser is Safari underneath and any of them can
+  // add to the Home Screen since iOS 16.4, but each puts Share somewhere else.
+  // An in-app browser (a link opened inside another app) carries no Safari
+  // token and cannot add at all, so it is sent to Safari. Safari 26 folds
+  // Share under the ••• button in its compact layout and keeps it in the
+  // toolbar in the others, so the line names both. Static literals only (the
+  // SECURITY note below).
+  function iosInstruction() {
+    var ua = navigator.userAgent || '';
+    var share = '<strong>Share</strong> &nbsp;<span aria-hidden="true">⬆︎</span>&nbsp;';
+    var add = '<strong>Add to Home Screen</strong>';
+    if (/CriOS\//.test(ua)) return 'Tap ' + share + ' in the address bar, then ' + add;
+    if (/FxiOS\//.test(ua)) return 'Tap the menu <strong>☰</strong>, then <strong>Share</strong>, then ' + add;
+    if (/EdgiOS\//.test(ua)) return 'Tap the menu <strong>⋯</strong>, then <strong>Share</strong>, then ' + add;
+    var safari = /Version\/(\d+)/.exec(ua);
+    if (!safari || !/Safari\//.test(ua)) return 'Open this page in <strong>Safari</strong>, then tap ' + share + ' and ' + add;
+    if (Number(safari[1]) >= 26) return 'Tap ' + share + ' (under <strong>•••</strong> if you don’t see it), then ' + add;
+    return 'Tap ' + share + ' then ' + add;
+  }
+
   function isDismissed() {
     try {
       var raw = localStorage.getItem(DISMISS_KEY);
@@ -145,7 +167,7 @@
       '<div style="font-weight:600;color:#fff;line-height:1.25;">Install OnlyBoosts</div>' +
       '<div style="font-size:12px;color:rgba(245,238,220,0.75);margin-top:2px;line-height:1.3;">' +
       (iosFlow
-        ? 'Tap <strong>Share</strong> &nbsp;<span aria-hidden="true">⬆︎</span>&nbsp; then <strong>Add to Home Screen</strong>'
+        ? iosInstruction()
         : 'One-tap install — works offline, no app store needed.') +
       '</div>' +
       '</div>';

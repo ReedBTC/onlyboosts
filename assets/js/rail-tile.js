@@ -11,12 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain } from './cover-art.js?v=ob-v381'
-import { rankLabel } from './rank.js?v=ob-v381'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v381'
-import { boosterPageHref } from './booster-link.js?v=ob-v381'
-import { languageName } from './lang-name.js?v=ob-v381'
-import { pacificWeekStart } from './pacific-week.js?v=ob-v381'
+import { coverChain, withThumb } from './cover-art.js?v=ob-v392'
+import { rankLabel } from './rank.js?v=ob-v392'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v392'
+import { boosterPageHref } from './booster-link.js?v=ob-v392'
+import { languageName } from './lang-name.js?v=ob-v392'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v392'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -129,10 +129,12 @@ export function rankTripletHtml(r) {
  */
 /* `external` opens the link in a new tab (the /show podroll's tiles for a
  * show this site has no page for point at BoostMeBitch, 2026-11-07). */
-export function tileHtml({ rank = null, tied = false, href = null, title, sub = '', subHtml = '', subTitle = '', subClass = '', img = null, art2 = null, glyph = '🎙', gold = false, person = false, medium = null, external = false }) {
-  const chain = coverChain(img, art2)
+/* `thumb` is the tile's subject ({ kind, id }, cover-art.js#thumbUrl): its
+ * thumbnail leads the chain, then the picture itself, then art2. */
+export function tileHtml({ rank = null, tied = false, href = null, title, sub = '', subHtml = '', subTitle = '', subClass = '', img = null, art2 = null, thumb = null, glyph = '🎙', gold = false, person = false, medium = null, external = false }) {
+  const chain = withThumb(thumb, coverChain(img, art2))
   const media = chain.length
-    ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])} />`
+    ? `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${attr('data-art3', chain[2])} />`
     : `<span class="rt-glyph" aria-hidden="true">${esc(glyph)}</span>`
   const badge = rank != null
     ? `<span class="rt-rank${gold ? ' rt-rank--gold' : ''}"${tied ? ' data-tied="1"' : ''}>${esc(rankLabel(rank, tied))}</span>`
@@ -180,7 +182,7 @@ export function showTile(r, i) {
     href: showPageHref(r.guid),
     title: r.title,
     ...subOf(r, statsLine({ boosters: r.booster_count ?? r.boosters, sats: r.total_sats ?? r.sats })),
-    img: r.image ?? r.img, art2: r.artwork ?? r.art2, glyph: '🎙',
+    img: r.image ?? r.img, art2: r.artwork ?? r.art2, thumb: { kind: 'podcast', id: r.guid }, glyph: '🎙',
   })
 }
 export function albumTile(r, i) {
@@ -189,7 +191,7 @@ export function albumTile(r, i) {
     href: showPageHref(r.guid),
     title: r.title,
     ...subOf(r, r.author || statsLine({ boosters: r.booster_count ?? r.boosters, sats: r.total_sats ?? r.sats })),
-    img: r.image ?? r.img, art2: r.artwork ?? r.art2, glyph: '🎵',
+    img: r.image ?? r.img, art2: r.artwork ?? r.art2, thumb: { kind: 'podcast', id: r.guid }, glyph: '🎵',
   })
 }
 export function episodeTile(r, i, glyph = '🎙') {
@@ -198,7 +200,7 @@ export function episodeTile(r, i, glyph = '🎙') {
     href: episodePageHref(r.guid, r.title),
     title: r.title,
     ...subOf(r, r.show?.title || statsLine({ boosters: r.boosters, sats: r.sats })),
-    img: r.img || r.show?.img, art2: r.show?.art2, glyph,
+    img: r.img || r.show?.img, art2: r.show?.art2, thumb: { kind: 'episode', id: r.guid }, glyph,
   })
 }
 /** A song row off the weekly chart (functions/_shared/week-charts.js: the
@@ -216,7 +218,12 @@ export function latestTile(r) {
     href: episodePageHref(r.guid, r.title),
     title: r.title,
     sub: r.show?.title || '',
-    img: r.img || r.show?.img, art2: r.show?.art2, glyph: '🎙',
+    // The row comes live from Podcast Index and its episode is rarely in D1,
+    // so its thumbnail is asked of the show, and only when the tile shows
+    // the show's picture (the Coordinator's check, 2026-12-10: every tile
+    // here was a Function call and a 404 before its picture loaded).
+    img: r.img || r.show?.img, art2: r.show?.art2,
+    thumb: r.show?.guid && (!r.img || r.img === r.show?.img) ? { kind: 'podcast', id: r.show.guid } : null, glyph: '🎙',
   })
 }
 
@@ -237,7 +244,7 @@ export function artistTile(r, i) {
     href: publisherPageHref(r.guid),
     title: r.title,
     ...subOf(r, statsLine({ boosters: r.booster_count ?? r.boosters, sats: r.total_sats ?? r.sats })),
-    img: r.image ?? r.img, art2: r.artwork ?? r.art2, glyph: '🎤',
+    img: r.image ?? r.img, art2: r.artwork ?? r.art2, thumb: { kind: 'artist', id: r.guid }, glyph: '🎤',
   })
 }
 
@@ -254,7 +261,7 @@ export function memberTile(m, i, goalHours = 40) {
     title: m.name || (m.npub ? m.npub.slice(0, 12) + '…' : 'Unknown'),
     sub: `${h.toFixed(1)} HPW`,
     subTitle: 'Hours of podcasts boosted this week',
-    img: m.pic, glyph: '👤', gold: h >= goalHours, person: true,
+    img: m.pic, thumb: { kind: 'member', id: m.pk }, glyph: '👤', gold: h >= goalHours, person: true,
   })
 }
 
@@ -264,7 +271,7 @@ export function memberSearchTile(m) {
     href: boosterPageHref(m.npub, m.pk),
     title: m.name || (m.npub ? m.npub.slice(0, 12) + '…' : 'Unknown'),
     sub: statsLine({ boosters: null, sats: m.sats }).replace(/^/, m.boosts != null ? `${Number(m.boosts)} boost${Number(m.boosts) === 1 ? '' : 's'} · ` : ''),
-    img: m.pic, glyph: '👤', person: true,
+    img: m.pic, thumb: { kind: 'member', id: m.pk }, glyph: '👤', person: true,
   })
 }
 

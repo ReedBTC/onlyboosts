@@ -42,14 +42,14 @@
  * what functions/_shared/detail-page.js has always done, so the site now has one
  * date format rather than one for the feeds and another for the detail pages.
  */
-import { showPageHref, episodePageHref, isSyntheticGuid } from './show-link.js?v=ob-v381'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v381'
-import { episodeBoostLink } from './episode-link.js?v=ob-v381'
-import { boosterPageHref, boosterLinkAttrs } from './booster-link.js?v=ob-v381'
-import { coverChain, httpsUrl } from './cover-art.js?v=ob-v381'
-import { htmlEscape, isSafeUrl, renderMessage } from './nostr-text.js?v=ob-v381'
-import { chartRanks, competitionRanks } from './rank.js?v=ob-v381'
-import { splitLineHtml } from './boost-list.js?v=ob-v381'
+import { showPageHref, episodePageHref, isSyntheticGuid } from './show-link.js?v=ob-v392'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v392'
+import { episodeBoostLink } from './episode-link.js?v=ob-v392'
+import { boosterPageHref, boosterLinkAttrs } from './booster-link.js?v=ob-v392'
+import { coverChain, httpsUrl } from './cover-art.js?v=ob-v392'
+import { htmlEscape, isSafeUrl, renderMessage } from './nostr-text.js?v=ob-v392'
+import { chartRanks, competitionRanks } from './rank.js?v=ob-v392'
+import { splitLineHtml } from './boost-list.js?v=ob-v392'
 
 const esc = htmlEscape
 
@@ -82,8 +82,8 @@ export const COPY = {
     // viewNote in feed-note.js; nothing static here to keep in step.
     moreLabel: (n) => `Load ${n} more episode${n === 1 ? '' : 's'}`,
     loadFail: ['Couldn’t load podcast boosts', 'The boosts feed is unavailable right now — please try again later.'],
-    noFollows: ['You’re not following anyone yet', 'Follow some npubs in any Nostr client and the episodes they boost will show up here.'],
-    emptyFollows: ['No episodes from your follows yet', 'Nobody you follow has boosted a podcast episode recently. Switch to Global to see everyone.'],
+    noFollows: ['You’re not following anyone on Nostr yet', 'Follow some people in any Nostr app and the episodes they boost will show up here.'],
+    emptyFollows: ['No episodes from your Nostr follows yet', 'Nobody you follow has boosted a podcast episode recently. Switch to Global to see everyone.'],
     emptyGlobal: ['No boosted episodes yet', 'When someone boosts a podcast episode on Nostr, it’ll show up here.'],
     emptyWindow: ['No episodes in this window', 'Nothing was boosted in this time range — try a wider one.'],
     outOfRange: 'wasn’t boosted in this time range — widen the range, or clear the search.',
@@ -94,7 +94,7 @@ export const COPY = {
     // holds it; there isn't one until somebody boosts it.
     searchNoneAll: 'No episode matches. The index holds only episodes someone has boosted on Nostr.',
     searchNoneRange: 'No episode matches in this time range. Try All.',
-    searchNoneFollows: 'No match among the episodes your follows have boosted. Switch to Global to search everyone.',
+    searchNoneFollows: 'No match among the episodes your Nostr follows have boosted. Switch to Global to search everyone.',
   },
   music: {
     untitled: 'Untitled track',
@@ -112,14 +112,14 @@ export const COPY = {
     sortDateLabel: 'Latest release',
     moreLabel: (n) => `Load ${n} more song${n === 1 ? '' : 's'}`,
     loadFail: ['Couldn’t load music boosts', 'The boosts feed is unavailable right now — please try again later.'],
-    noFollows: ['You’re not following anyone yet', 'Follow some npubs in any Nostr client and the songs they boost will show up here.'],
-    emptyFollows: ['No songs from your follows yet', 'Nobody you follow has boosted a music track recently. Switch to Global to see everyone.'],
+    noFollows: ['You’re not following anyone on Nostr yet', 'Follow some people in any Nostr app and the songs they boost will show up here.'],
+    emptyFollows: ['No songs from your Nostr follows yet', 'Nobody you follow has boosted a music track recently. Switch to Global to see everyone.'],
     emptyGlobal: ['No boosted songs yet', 'When someone boosts a track from a music feed on Nostr, it’ll show up here.'],
     emptyWindow: ['No songs in this window', 'Nothing was boosted in this time range — try a wider one.'],
     outOfRange: 'wasn’t boosted in this time range — widen the range, or clear the search.',
     searchNoneAll: 'No song matches. The index holds only tracks someone has boosted on Nostr.',
     searchNoneRange: 'No song matches in this time range. Try All.',
-    searchNoneFollows: 'No match among the songs your follows have boosted. Switch to Global to search everyone.',
+    searchNoneFollows: 'No match among the songs your Nostr follows have boosted. Switch to Global to search everyone.',
   },
 }
 

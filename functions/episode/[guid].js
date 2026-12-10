@@ -35,6 +35,7 @@ import { COPY as CARD_COPY } from "../../assets/js/episode-card.js";
 import { favoriteButtonHtml } from "../../assets/js/favorite-button.js";
 
 import { headOf } from "../_shared/head.js";
+import { detailNotFound } from "../_shared/not-found.js";
 import { CREDITED, CREDIT_ROW_COLS, CREDIT_ROW_JOINS } from "../_shared/credited.js";
 const SITE_ORIGIN = "https://onlyboosts.social";
 
@@ -77,7 +78,7 @@ export async function onRequestGet(context) {
   let guid = params.guid;
   if (Array.isArray(guid)) guid = guid[0];
   try { guid = decodeURIComponent(guid); } catch { /* keep the raw form */ }
-  if (!guid || guid.length > GUID_MAX) return notFound(guid);
+  if (!guid || guid.length > GUID_MAX) return notFound(context, guid);
 
   const ep = await env.DB.prepare(
     // `description` is the one heavy column on `episodes` and the API endpoints
@@ -104,7 +105,7 @@ export async function onRequestGet(context) {
   // guid, and the page degrades cleanly: no eyebrow link, no boost button, and
   // the community sections work unchanged because they are keyed on the
   // episode.
-  if (!ep || !ep.title) return await noEpisodePage(env, guid);
+  if (!ep || !ep.title) return await noEpisodePage(env, guid, context);
 
   /* ⚠️ THE COMMUNITY CORPUS IS FETCHED HERE NOW, inside the same Promise.all as
    * everything else, because #community-episodes is SERVER-RENDERED. It used to
@@ -433,22 +434,22 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v392" />
   <!-- The hero, the community wall and the boost list are the show page's, so
        this page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v392" />
   <!-- The episode card, for the community-episodes section: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v392" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar. Only this page's community section needs them; /show does not. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v392" />
 </head>
 <body data-episode-guid="${htmlEscape(ep.item_guid)}"${ep.podcast_guid ? ` data-show-guid="${htmlEscape(ep.podcast_guid)}"` : ""}>
 
@@ -548,7 +549,7 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
                 <a href="/#rail-lang-1">Top Podcasts by Language</a>
                 <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
                 <a href="/#rail-recommended">Podcasts Recommended For You</a>
-                <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+                <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -561,7 +562,7 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
-                <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+                <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -633,7 +634,7 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
             <a href="/#rail-lang-1">Top Podcasts by Language</a>
             <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
-            <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+            <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
@@ -661,7 +662,7 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
-            <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+            <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
@@ -820,7 +821,7 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
 
     <div class="footer-col footer-about">
       <h3>OnlyBoosts</h3>
-      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your follows on Nostr.</p>
+      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your Nostr follows.</p>
     </div>
 
     <!-- Same two groups as the nav's Explore menu, in the same order — the
@@ -872,12 +873,12 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
 
 <script type="application/json" id="episode-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v381" defer></script>
-<script src="/assets/js/episode-page.js?v=ob-v381" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v392" defer></script>
+<script src="/assets/js/episode-page.js?v=ob-v392" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v381"></script>
-<script src="/assets/js/sw-register.js?v=ob-v381" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v392"></script>
+<script src="/assets/js/sw-register.js?v=ob-v392" defer></script>
 </body>
 </html>`;
 }
@@ -1220,7 +1221,7 @@ function renderCommunityEpisodes(copy, community) {
  * show's episode drawer, and the drawer is built from the same `episodes` table
  * that just missed, so it is precisely the list this episode is NOT in.
  */
-async function noEpisodePage(env, guid) {
+async function noEpisodePage(env, guid, context) {
   // One indexed lookup through idx_boosts_item, and only on the miss path. The
   // join to `podcasts` is what makes this a redirect rather than a guess: it
   // confirms the show has a title, which is exactly the rule /show/<guid>
@@ -1241,7 +1242,7 @@ async function noEpisodePage(env, guid) {
     console.warn("[episode] show fallback lookup failed", err);
   }
 
-  if (!row?.guid) return notFound(guid);
+  if (!row?.guid) return notFound(context, guid);
 
   return new Response(null, {
     status: 302,
@@ -1254,42 +1255,15 @@ async function noEpisodePage(env, guid) {
   });
 }
 
-function notFound(guid) {
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="noindex" />
-  <title>Episode not found — OnlyBoosts</title>
-  <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v381" />
-</head>
-<body>
-<section class="page-header">
-  <p class="page-eyebrow">404</p>
-  <h1>Episode not found</h1>
-  <p>No indexed episode matches <code>${htmlEscape(truncate(guid || "", 80))}</code>.</p>
-</section>
-<main class="page-main">
-  <div class="page-inner">
-    <div class="soon-card">
-      <p>Some boosts in the index carry an episode identifier that Podcast Index
+// A miss: the site's 404 page with this page's wording (_shared/not-found.js).
+function notFound(context, guid) {
+  return detailNotFound(context, {
+    title: "Episode Not Found",
+    line: `No indexed episode matches <code>${htmlEscape(truncate(guid || "", 80))}</code>.`,
+    card: `<p>Some boosts in the index carry an episode identifier that Podcast Index
          doesn't recognise, so the episode has no title, artwork or air date and
          therefore no page of its own. Those boosts still appear in the feeds.</p>
-      <p><a href="/podcasts/episodes">Browse all episodes →</a></p>
-    </div>
-  </div>
-</main>
-<script src="/assets/js/sw-register.js?v=ob-v381" defer></script>
-</body>
-</html>`;
-  return new Response(html, {
-    status: 404,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
+      <p><a href="/podcasts/episodes">Browse all episodes →</a></p>`,
   });
 }
 

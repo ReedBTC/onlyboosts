@@ -101,7 +101,7 @@ async function newRail(env, key, side) {
   const glyph = side === "music" ? "🎵" : "🎙";
   return rail(railListHtml(rows.map((r, i) => tileHtml({
     rank: i + 1, href: showPageHref(r.guid), title: r.title,
-    img: r.image, art2: r.artwork, glyph,
+    img: r.image, art2: r.artwork, thumb: { kind: "podcast", id: r.guid }, glyph,
   })), { empty: side === "music" ? "No album had its first boost in the last 90 days." : "No podcast had its first boost in the last 90 days." }),
     rows[0] && showSlide(key, rows[0], { medium: side, line: whyNew(rows[0]) }));
 }
@@ -362,7 +362,7 @@ export const RAILS = {
       rank: r.rank, tied: !!r.tied, href: showPageHref(r.guid), title: r.title,
       sub: climb != null ? `▲ ${climb} · now #${r.rank}` : "New entry",
       subTitle: climb != null ? "Places climbed since the 7 days before, and its place now" : "Not in the top 100 of the 7 days before",
-      img: r.image, art2: r.artwork, glyph: "🎙",
+      img: r.image, art2: r.artwork, thumb: { kind: "podcast", id: r.guid }, glyph: "🎙",
     })), { empty: "Nothing has moved in the last week." }),
       top && showSlide("movers", top.r, {
         medium: "podcast",
@@ -381,7 +381,7 @@ export const RAILS = {
       rank: i + 1, href: Number(r.linked) ? showPageHref(r.guid) : null, title: r.title,
       sub: onN(r),
       subTitle: "How many shows list it on their podroll",
-      img: r.image, art2: r.artwork, glyph: (r.medium === "music" ? "🎵" : "🎙"), medium: r.medium,
+      img: r.image, art2: r.artwork, thumb: Number(r.linked) ? { kind: "podcast", id: r.guid } : null, glyph: (r.medium === "music" ? "🎵" : "🎙"), medium: r.medium,
     })), { empty: "No podroll in the index yet." }),
       rows[0] && showSlide("podroll", rows[0], {
         href: Number(rows[0].linked) ? showPageHref(rows[0].guid) : null,

@@ -14,7 +14,7 @@
  *
  * ⚠️ IMPORTS ITS SIBLING AS './rail-tile.js?v=…' like every two-sided module.
  * No Date.now(), no locale. */
-import { tileHtml, railListHtml, kSats } from './rail-tile.js?v=ob-v381'
+import { tileHtml, railListHtml, kSats } from './rail-tile.js?v=ob-v392'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const isMusic = (r) => String(r?.medium || 'podcast') === 'music'
@@ -27,7 +27,7 @@ export function boostedShowTile(r, i) {
     href: `/show/${encodeURIComponent(r.guid)}`,
     title: r.title || 'Untitled show',
     sub: line(r),
-    img: r.img, art2: r.art2, glyph: isMusic(r) ? '💿' : '🎙',
+    img: r.img, art2: r.art2, thumb: { kind: 'podcast', id: r.guid }, glyph: isMusic(r) ? '💿' : '🎙',
   })
 }
 
@@ -39,7 +39,7 @@ export function boostedEpisodeTile(r, i) {
     href: `/episode/${encodeURIComponent(r.guid)}`,
     title,
     sub: line(r),
-    img: r.img || r.show?.img, art2: r.show?.art2, glyph: isMusic(r.show) ? '🎵' : '🎙',
+    img: r.img || r.show?.img, art2: r.show?.art2, thumb: { kind: 'episode', id: r.guid }, glyph: isMusic(r.show) ? '🎵' : '🎙',
   })
 }
 

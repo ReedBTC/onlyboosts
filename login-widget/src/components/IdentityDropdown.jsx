@@ -491,6 +491,15 @@ function SettingsRows({ signedOut }) {
   // null while loading / when the controller is not on this page.
   const [fav, setFav] = useState(null)
   const [favBusy, setFavBusy] = useState(false)
+  // The side being saved, shown at once (Adam's test, 2026-12-09: the switch
+  // sat unchanged for about ten seconds and then flipped). NOT optimistic:
+  // the filled side stays the list's real state until the save lands, since
+  // showing Private before the encrypted list is out would tell the member
+  // their list is hidden while anyone can still read it. `favSlow` changes
+  // the caption after a few seconds, so a wait that cannot be hurried does
+  // not read as hung.
+  const [favPending, setFavPending] = useState(null)
+  const [favSlow, setFavSlow] = useState(false)
   const api = typeof window !== 'undefined' ? window.OBFavorites : null
 
   useEffect(() => {
@@ -516,10 +525,16 @@ function SettingsRows({ signedOut }) {
   async function pickMode(mode) {
     if (!api || favBusy || fav?.mode === mode) return
     setFavBusy(true)
+    setFavPending(mode)
+    setFavSlow(false)
+    const slowTimer = setTimeout(() => setFavSlow(true), 4000)
     try {
       const r = await api.setMode(mode)
       if (r?.status === 'published' || r?.status === 'unchanged') setFav({ mode, source: 'setting' })
     } finally {
+      clearTimeout(slowTimer)
+      setFavPending(null)
+      setFavSlow(false)
       setFavBusy(false)
     }
   }
@@ -532,12 +547,17 @@ function SettingsRows({ signedOut }) {
       disabled={favBusy || !api}
       onClick={() => pickMode(mode)}
       className={
-        'flex-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ' +
+        'flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ' +
         (fav?.mode === mode
           ? 'bg-[var(--brand-dd,#0a6fa8)] text-white'
-          : 'bg-transparent text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)]')
+          : favPending === mode
+            ? 'bg-[var(--modal-inset,#e6f1f9)] text-[var(--brand-dd,#0a6fa8)]'
+            : 'bg-transparent text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)]')
       }
     >
+      {favPending === mode && (
+        <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--brand-dd,#0a6fa8)] animate-pulse" aria-hidden="true" />
+      )}
       {label}
     </button>
   )
@@ -577,8 +597,12 @@ function SettingsRows({ signedOut }) {
               {seg('private', 'Private')}
             </div>
           </div>
-          <p className="text-[11px] text-[var(--muted,#5a7488)] leading-snug">
-            {fav === null
+          <p className="text-[11px] text-[var(--muted,#5a7488)] leading-snug" aria-live="polite">
+            {favPending
+              ? (favSlow
+                  ? 'Still saving. This can take up to ten seconds.'
+                  : favPending === 'private' ? 'Making your list private…' : 'Making your list public…')
+              : fav === null
               ? 'Checking…'
               : fav.mode === 'private'
                 ? 'Encrypted so only you can read the list.'

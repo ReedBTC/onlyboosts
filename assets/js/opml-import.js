@@ -15,7 +15,7 @@
 import {
   OPML_MAX_BYTES, OPML_LOOKUP_PER_RUN, OPML_FILE_ACCEPT,
   parseOpml, planOpmlImport, opmlLinkVerdict, opmlLinkName, sortOpmlAnswers,
-} from '/assets/js/opml.js?v=ob-v381'
+} from '/assets/js/opml.js?v=ob-v392'
 
 const RESOLVE_URL = '/api/v1/feeds/resolve'
 const LINK_URL = '/api/v1/opml/link'
@@ -194,7 +194,7 @@ export function openOpmlPanel(ctx) {
     card.querySelector('[data-go]')?.addEventListener('click', async () => {
       const picked = [...card.querySelectorAll('[data-add]:checked')].map((el) => sorted.add[Number(el.dataset.add)].row)
       if (!picked.length) return
-      viewBusy(ctx.signedIn ? 'Saving to your list… your signer will ask you to sign one update.' : 'Saving in this browser…')
+      viewBusy(!ctx.signedIn ? 'Saving in this browser…' : ctx.signerMayAsk ? 'Saving to your list… your signer will ask you to sign one update.' : 'Saving to your list…')
       let r
       try { r = await ctx.addRows(picked) } catch (err) { console.warn('[opml] add', err); r = { status: 'error', added: 0 } }
       viewDone(r, picked.length)

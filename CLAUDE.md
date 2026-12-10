@@ -38,7 +38,7 @@ finds the paragraph that used to explain any name.
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
-| Creating a Nostr account, its password-locked backup, Drive, log in with a backup | `docs/onboarding.md` |
+| Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
 
 ## Pages
 
@@ -114,9 +114,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-three test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-five test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-three before a merge.
+all forty-five before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -139,7 +139,9 @@ static assets are stale-while-revalidate. **⚠️ A live endpoint belongs under
 endpoint needs one more step**: `isUncacheableMoneyRequest` holds `/api/value`,
 `/api/lnurl`, `/api/boostbox` and `/api/keysend`, never cached, because an
 offline answer pays a stale split, a paid invoice or the wrong node. Ask of any
-new endpoint whether an offline answer is worse than none.
+new endpoint whether an offline answer is worse than none. **`/thumb/` (artwork
+thumbnails) bypasses the worker**, and the zone's cache rule must keep carrying
+it, or each tile is a Functions request (`docs/show-artwork.md`, Thumbnails).
 
 ## ⚠️ The Rendering Rule: The Server Renders The Facts, JavaScript Adds The Verbs
 
@@ -174,7 +176,9 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 - **Link pages without `.html`.**
 - **⚠️ `404.html` is what makes a missing path answer 404**; without it Pages
   answers every unmatched path 200 with the homepage, and a missing module
-  reports as a MIME error.
+  reports as a MIME error. It is also the four detail pages' miss
+  (`_shared/not-found.js` swaps in their wording); a valid npub with no
+  boosts is a page, not a miss (`docs/detail-pages.md`).
 - **Pages Functions bound every upstream fetch**: timeout, byte cap, streamed
   read (`functions/api/data/[[path]].js` is the shape).
 - **⚠️ Every Function that exports `onRequestGet` also exports
@@ -385,7 +389,8 @@ never a count), "Sats" (never qualified inline). **"Supporter" is removed from
 every user-visible string.** The qualifier is a short label at the numbers
 (`Nostr Stats:`, `Nostr Boosts:`, `Nostr Boost Stats`), never a paragraph;
 `og:description` keeps the full sentence. A superlative names the index. User-facing
-copy avoids Nostr jargon.
+copy avoids Nostr jargon. **Bare "Follow" is podcasts (kind 10333); people are
+"Nostr Follows" (kind 3)**, everywhere (`docs/site-structure.md`).
 
 ## Bot Conventions
 

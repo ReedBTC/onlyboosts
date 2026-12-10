@@ -45,10 +45,10 @@
  * All three are now en-US in UTC, which is what episode-card.js and
  * functions/_shared/detail-page.js already do. The site has one date format.
  */
-import { showPageHref, episodePageHref } from './show-link.js?v=ob-v381'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v381'
-import { coverChain } from './cover-art.js?v=ob-v381'
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v381'
+import { showPageHref, episodePageHref } from './show-link.js?v=ob-v392'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v392'
+import { coverChain } from './cover-art.js?v=ob-v392'
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v392'
 
 const esc = htmlEscape
 
@@ -79,7 +79,7 @@ export const COPY = {
     sortTitle: 'Sort shows',
     // The line above the search box is composed live from the view — see
     // viewNote in feed-note.js; nothing static here to keep in step.
-    noFollows: ['You’re not following anyone yet', 'Follow some npubs in any Nostr client and the shows they boost will show up here.'],
+    noFollows: ['You’re not following anyone on Nostr yet', 'Follow some people in any Nostr app and the shows they boost will show up here.'],
     moreLabel: (n) => `Load ${n} more show${n === 1 ? '' : 's'}`,
     // No total to count against: the endpoint pages rather than reporting how
     // many shows the range holds, so this states what is on screen and nothing
@@ -115,7 +115,7 @@ export const COPY = {
     rangeLabel: 'Filter by when the album was boosted',
     rangeTitle: (days) => (days ? `Albums boosted in the last ${days} days` : 'All time'),
     sortTitle: 'Sort albums',
-    noFollows: ['You’re not following anyone yet', 'Follow some npubs in any Nostr client and the albums they boost will show up here.'],
+    noFollows: ['You’re not following anyone on Nostr yet', 'Follow some people in any Nostr app and the albums they boost will show up here.'],
     moreLabel: (n) => `Load ${n} more album${n === 1 ? '' : 's'}`,
     countLine: (shown) => `Showing ${shown}`,
     searchPlaceholder: 'Search albums…',

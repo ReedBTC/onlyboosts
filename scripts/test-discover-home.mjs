@@ -169,8 +169,11 @@ console.log('\nThe tile is two-sided:')
     const h = tile.showTile({ guid: 'g-1', title: 'A <Show>', booster_count: 7, total_sats: 38849, image: 'http://a/x.jpg', artwork: 'https://a/y.jpg', rank: 2, tied: true }, 0)
     assert.ok(h.includes('href="/show/g-1"'))
     assert.ok(h.includes('>T2<'), 'the tie marker')
-    assert.ok(h.includes('src="https://a/x.jpg"'), 'http promoted to https')
-    assert.ok(h.includes('data-art2="https://a/y.jpg"'))
+    // Since 2026-12-09 the thumbnail leads (test-thumbs.mjs), then the
+    // picture, promoted to https, then art2.
+    assert.ok(/src="\/thumb\/podcast\?id=g-1&amp;h=[0-9a-f]{8}"/.test(h), 'the thumbnail first')
+    assert.ok(h.includes('data-art2="https://a/x.jpg"'), 'http promoted to https')
+    assert.ok(h.includes('data-art3="https://a/y.jpg"'))
     assert.ok(h.includes('A &lt;Show&gt;'))
     assert.ok(h.includes('38.8k sats · 7 boosters'))
   })
@@ -461,7 +464,7 @@ console.log('\nThe featured carousel:')
     assert.ok(h.includes('data-guid="g-1"') && h.includes('data-noun="show"') && h.includes('data-title="A &lt;Show&gt;"'), 'the show card\'s attributes for its boost handler')
     assert.ok(h.includes('class="ob-boost-pill hero-boost" data-hero-boost hidden'), 'the pill ships hidden')
     assert.ok(h.includes('>Open the show</a>') && h.includes('href="/show/g-1"'))
-    assert.ok(h.includes('class="hero-bg"') && h.includes('src="https://a/x.jpg"') && h.includes('data-art2="https://a/y.jpg"'))
+    assert.ok(h.includes('class="hero-bg"') && /src="\/thumb\/podcast\?id=g-1&amp;h=[0-9a-f]{8}"/.test(h) && h.includes('data-art2="https://a/x.jpg"') && h.includes('data-art3="https://a/y.jpg"'), 'thumbnail, picture, art2 (2026-12-09)')
     assert.ok(h.includes('fetchpriority="high"') && !h.includes('loading="lazy"'), 'the first slide loads eagerly')
     assert.ok(heroMod.slideHtml(s, 1, 3).includes('loading="lazy"'), 'later slides lazily')
     assert.ok(h.includes('aria-label="1 of 3: #1 Podcast Last Week"'))
@@ -918,7 +921,7 @@ console.log('\nThe nav bar: four ribbons (Charts became one 2026-11-21), then Bo
   check("the Podcasts ribbon's Discover column is the rails not already in its lists, plus the personal ones", () => {
     const pod = links.slice(links.indexOf('data-ribbon="podcasts"'), links.indexOf('data-ribbon="music"'))
     const disc = pod.slice(pod.indexOf('<h4>Discover</h4>'), pod.indexOf('nav-ribbon-feat'))
-    for (const t of ['Top Episodes This Year', 'New and Noteworthy', 'Podcast Movers', 'Podcasters Recommend', 'Top Podcasts by Language', 'Latest From Podcasts You Follow', 'Podcasts Recommended For You', 'Top Podcasts From Your Follows']) assert.ok(disc.includes(`>${t}</a>`), t)
+    for (const t of ['Top Episodes This Year', 'New and Noteworthy', 'Podcast Movers', 'Podcasters Recommend', 'Top Podcasts by Language', 'Latest From Podcasts You Follow', 'Podcasts Recommended For You', 'Top Podcasts From Your Nostr Follows']) assert.ok(disc.includes(`>${t}</a>`), t)
     assert.ok(!disc.includes('Shows Chart') && !disc.includes('Top Podcasts This Week'))
   })
   check('the #40HPW ribbon lists #40HPW and the largest boosts, and its Discover is the three Reed named (Top Members still among them)', () => {
@@ -1244,6 +1247,29 @@ console.log('\nThe shell kept its address book:')
     assert.ok(!index.includes('FEED BAR CONTROLLER'))
   })
 }
+
+console.log('\nThe iPhone rails (2026-12-10):')
+check('a rail row is drawn only near the screen, and the search groups that do not scroll opt out', () => {
+  const css = read('assets/css/discover.css')
+  assert.match(css, /\.rail-list \{ content-visibility: auto; contain-intrinsic-height: auto 190px; \}/)
+  assert.match(css, /\.rail-list--wrap \{[^}]*content-visibility: visible;/)
+  assert.ok(!css.includes('-webkit-touch-callout'), 'the snapping trial is gone')
+})
+check('the lab switches and the test page are gone', () => {
+  assert.ok(!read('assets/js/discover.js').includes('LAB'), 'discover.js')
+  assert.ok(!read('assets/js/nav-widget-boot.js').includes('lab='), 'nav-widget-boot.js')
+  assert.throws(() => read('rail-lab.html'), 'rail-lab.html')
+})
+
+console.log('\nThe Nostr Follows rails:')
+check('an account following nobody on Nostr sees no Nostr Follows rails (Reed, 2026-12-10)', () => {
+  const disc = read('assets/js/discover.js')
+  assert.ok(disc.includes("else if (res.status === 'empty') continue"), 'the empty list leaves both rails concealed')
+  assert.ok(!disc.includes("lockedCardNote(s, 'You’re not following anyone on Nostr yet'"), 'no call to action without an action')
+  const at = disc.indexOf("else if (res.status === 'empty') continue")
+  const from = disc.lastIndexOf('for (const k of PERSONAL) conceal(railOf(sections, k))', at)
+  assert.ok(from > 0 && at - from < 900, 'the rails were concealed just above, in the same pass')
+})
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
 process.exit(failed ? 1 : 0)

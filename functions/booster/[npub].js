@@ -19,8 +19,18 @@
 // boosters the collector could not resolve a kind-0 for on any of the five
 // profile relays: the median has one boost, eleven have five or more, and the
 // heaviest has 374 boosts and 97,300 sats. So the header falls back to the npub
-// and everything below it is unaffected. A pubkey with no boosts at all has
-// nothing to render and 404s.
+// and everything below it is unaffected.
+//
+// ⚠️ A VALID NPUB WITH NO BOOSTS GETS A PAGE TOO, since 2026-12-09 (Reed's go,
+// after Adam's test). It used to 404, on the grounds that a page of zeroes is
+// not a page. Two things changed that: the page has held the member's
+// Favorites, Latest and Recommended since 2026-11-08, which a member who has
+// followed podcasts but never boosted does have; and the account menu's name
+// row and the homepage's "Your full list" both link here, so every account
+// made on OnlyBoosts landed on a 404 for its own page. So the page renders
+// with the header, the Favorites drawer and a "No boosts yet" section, no stat
+// tiles and no boosted rails, and is noindex. Only an address that is not a
+// pubkey still 404s.
 //
 // ⚠️ NOT SPLIT ON MEDIUM, which every rollup on the feeds is: what one person
 // listens to ACROSS podcasts and music is one history, and splitting it would
@@ -50,6 +60,7 @@ import { feedRanks, renderStatTiles, chartCacheOf } from "../_shared/feed-rank.j
 import { boostedShowRailsHtml, boostedEpisodeRailsHtml } from "../../assets/js/boosted-rails.js";
 
 import { headOf } from "../_shared/head.js";
+import { detailNotFound } from "../_shared/not-found.js";
 import { npubEncode } from "../../assets/js/mention-search.js";
 const SITE_ORIGIN = "https://onlyboosts.social";
 const OG_FALLBACK = `${SITE_ORIGIN}/assets/og/onlyboosts.png`; // the generic preview card (assets/brand/og_card.html)
@@ -90,10 +101,10 @@ export async function onRequestGet(context) {
   let raw = params.npub;
   if (Array.isArray(raw)) raw = raw[0];
   try { raw = decodeURIComponent(raw); } catch { /* keep the raw form */ }
-  if (!raw || raw.length > NPUB_MAX) return notFound(raw);
+  if (!raw || raw.length > NPUB_MAX) return notFound(context, raw);
 
   const hex = toHexPubkey(raw);
-  if (!hex) return notFound(raw);
+  if (!hex) return notFound(context, raw);
 
   // ⚠️ THE ADDRESS IS THE NPUB (Reed's call, 2026-11-08: "no one really uses
   // hex"). A hex form still resolves, since it is in the wild (the homepage's
@@ -173,11 +184,26 @@ export async function onRequestGet(context) {
     ).bind(hex, BOOSTS_SHOWN).all(),
   ]);
 
-  // The qualifying rule, and the whole of it. A pubkey nobody has a boost for
-  // has no page — not even if a profile row exists, which it can: `profiles`
-  // holds anyone the collector resolved, and a page of zeroes about a stranger
-  // is not a page.
-  if (!totals || !Number(totals.boosts)) return notFound(raw);
+  // No boosts: the page without its figures (see the note at the top). The
+  // rank lookups and the mention lookups have nothing to read, so they are
+  // skipped; the header's Primal backfill still names an account the
+  // collector has no profile for.
+  if (!totals || !Number(totals.boosts)) {
+    return new Response(renderBoosterPage({
+      hex,
+      npub: raw.startsWith("npub") ? raw : null,
+      prof: prof || null,
+      totals: totals || {},
+      boosts: [],
+      names: new Map(),
+      bioProfiles: await lookupMentionProfiles(env, [prof?.about || ""]),
+      ranks: null,
+      noBoosts: true,
+    }), {
+      status: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
+    });
+  }
 
   const boostRows = boosts.results || [];
   // Two lookups against the same table and deliberately not one. The boost list
@@ -256,7 +282,7 @@ function toHexPubkey(s) {
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
-function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles, ranks, shows = [], episodes = [] }) {
+function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles, ranks, shows = [], episodes = [], noBoosts = false }) {
   const realName = prof?.display_name || prof?.name || null;
   const label = realName || shortId(npub, hex);
   const pageUrl = `${SITE_ORIGIN}/booster/${encodeURIComponent(npub || hex)}`;
@@ -284,11 +310,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   // page around it, into a Nostr client's preview card or a group chat where
   // nothing qualifies it. A bare "has sent 97,300 sats" reads as this person's
   // whole giving. Don't trim it.
-  const ogDesc =
-    `${label} has sent ${num(satsTotal)} sats across ${num(boostTotal)} ` +
-    `boost${boostTotal === 1 ? "" : "s"} to ${num(showTotal)} ` +
-    `show${showTotal === 1 ? "" : "s"} on Nostr. Counts cover only boosts ` +
-    `published to Nostr; most boosting is keysend and never appears.`;
+  const ogDesc = noBoosts
+    ? `${label} on OnlyBoosts. No boosts published to Nostr yet.`
+    : `${label} has sent ${num(satsTotal)} sats across ${num(boostTotal)} ` +
+      `boost${boostTotal === 1 ? "" : "s"} to ${num(showTotal)} ` +
+      `show${showTotal === 1 ? "" : "s"} on Nostr. Counts cover only boosts ` +
+      `published to Nostr; most boosting is keysend and never appears.`;
 
   const ld = {
     "@context": "https://schema.org",
@@ -341,6 +368,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 
   <title>${htmlEscape(ogTitle)}</title>
   <meta name="description" content="${htmlEscape(ogDesc)}" />
+  ${noBoosts ? `<meta name="robots" content="noindex" />` : ""}
   <link rel="canonical" href="${htmlEscape(pageUrl)}" />
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
 
@@ -389,25 +417,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v392" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v392" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v392" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v392" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v392" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -507,7 +535,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
                 <a href="/#rail-lang-1">Top Podcasts by Language</a>
                 <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
                 <a href="/#rail-recommended">Podcasts Recommended For You</a>
-                <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+                <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -520,7 +548,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
-                <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+                <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -592,7 +620,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
             <a href="/#rail-lang-1">Top Podcasts by Language</a>
             <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
-            <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+            <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
@@ -620,7 +648,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
-            <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+            <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
@@ -740,11 +768,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
     <span class="show-back-arrow" aria-hidden="true">←</span><span data-back-label>All Boosts</span>
   </a>
 
-  ${renderHeader({ hex, npub, prof, label, realName, pic, banner, stats, ranks, totals, bioProfiles })}
+  ${renderHeader({ hex, npub, prof, label, realName, pic, banner, stats, ranks, totals, bioProfiles, noBoosts })}
 
   ${renderFavorites()}
   ${renderBoosted(shows, episodes)}
 
+  ${noBoosts ? renderNoBoosts() : ""}
   ${renderBoosts(boosts, names, {
     // "Boosts Sent" rather than "Recent Boosts", for the same reason as on
     // /show: with a range and an order over this person's whole history the
@@ -787,7 +816,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 
     <div class="footer-col footer-about">
       <h3>OnlyBoosts</h3>
-      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your follows on Nostr.</p>
+      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your Nostr follows.</p>
     </div>
 
     <!-- Same two groups as the nav's Explore menu, in the same order — the
@@ -837,12 +866,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v381" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v381" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v392" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v392" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v381"></script>
-<script src="/assets/js/sw-register.js?v=ob-v381" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v392"></script>
+<script src="/assets/js/sw-register.js?v=ob-v392" defer></script>
 </body>
 </html>`;
 }
@@ -858,7 +887,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 // the 1,948 stored profiles: about 53.9%, lud16 64.7%, website 18.8%,
 // banner 42.5%, lud06 4.4%. A header built as a form with empty rows would be
 // mostly empty rows; every one of these prints or is absent.
-function renderHeader({ hex, npub, prof, label, realName, pic, banner, stats, ranks, totals, bioProfiles }) {
+function renderHeader({ hex, npub, prof, label, realName, pic, banner, stats, ranks, totals, bioProfiles, noBoosts = false }) {
   const nip05 = String(prof?.nip05 || "").trim();
   const about = String(prof?.about || "").trim();
   const website = isSafeUrl(prof?.website) ? prof.website : null;
@@ -932,7 +961,7 @@ function renderHeader({ hex, npub, prof, label, realName, pic, banner, stats, ra
         </div>
       </div>
     </div>
-    <h2 class="show-stats-title">
+    ${noBoosts ? "" : `<h2 class="show-stats-title">
       <a href="/about#keysend">Nostr Boost</a> Stats
     </h2>
     ${renderStatTiles(stats, ranks, {
@@ -948,7 +977,7 @@ function renderHeader({ hex, npub, prof, label, realName, pic, banner, stats, ra
          in a member's formula is shows boosted, not boosters. */
       chartHref: "/members",
       chartBreadth: "shows boosted",
-    })}
+    })}`}
   </header>`;
 }
 
@@ -1097,50 +1126,28 @@ function renderFavorites() {
 }
 
 
-// A pubkey with no boosts. A real 404 rather than a page of zeroes: `profiles`
-// holds anyone the collector has resolved a kind-0 for, which is not the same
-// set as "people who have boosted", so a stranger's npub resolves here and has
-// nothing to show.
-//
-// ⚠️ NO REDIRECT, unlike /episode/<guid>'s miss path. That page can send a
-// reader to the episode's SHOW because a boost record names one; a pubkey that
-// has boosted nothing has no related page anywhere on this site to offer.
-function notFound(raw) {
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="noindex" />
-  <title>Booster not found — OnlyBoosts</title>
-  <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v381" />
-</head>
-<body>
-<section class="page-header">
-  <p class="page-eyebrow">404</p>
-  <h1>Booster not found</h1>
-  <p>No indexed boosts match <code>${htmlEscape(truncate(raw || "", 80))}</code>.</p>
-</section>
-<main class="page-main">
-  <div class="page-inner">
-    <div class="soon-card">
-      <p>This page exists for people who have published a boost to Nostr. An
-         npub that has never boosted, or one this index has not seen, has
-         nothing to show here.</p>
-      <p><a href="/members">Browse all boosts →</a></p>
+/* #boosts for a member with none (2026-12-09). The frozen id is kept, so a
+   link to #boosts lands here, but none of the list's hooks are: no state, no
+   controls, nothing for boost-section.js to mount. */
+function renderNoBoosts() {
+  return `<section class="show-section" id="boosts">
+    <div class="show-section-head">
+      <h2>Boosts Sent</h2>
+      <p class="show-section-sub">No boosts yet. When this account publishes a boost to Nostr, from OnlyBoosts or any other app, it will show here.</p>
     </div>
-  </div>
-</main>
-<script src="/assets/js/sw-register.js?v=ob-v381" defer></script>
-</body>
-</html>`;
-  return new Response(html, {
-    status: 404,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
+  </section>`;
+}
+
+// An address that is not a pubkey at all. A valid npub always has a page
+// (see the note at the top); this is the one miss left. The site's 404 page
+// with this page's wording (_shared/not-found.js).
+function notFound(context, raw) {
+  return detailNotFound(context, {
+    title: "Booster Not Found",
+    line: `<code>${htmlEscape(truncate(raw || "", 80))}</code> is not an npub.`,
+    card: `<p>A member's page is at /booster/ followed by their npub, the public
+         address that begins npub1.</p>
+      <p><a href="/members">Browse the members →</a></p>`,
   });
 }
 

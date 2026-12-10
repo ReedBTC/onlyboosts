@@ -71,6 +71,26 @@ export function reportButton(message, where = '') {
   return b
 }
 
+/* "Try again" beside a load that failed (Adam's test, 2026-12-09). The
+ * homepage and the feeds said "Reload to try again", and an app opened from
+ * the home screen has no reload button and no pull-to-refresh, so the
+ * sentence was a dead end. The button reloads the page; nav.js's delegated
+ * `[data-ob-retry]` listener does it, on every page. `cls` lets a card that
+ * already styles buttons (the homepage's locked card, `.ob-cta`) wear its
+ * own; the default is the quiet inline link beside "Report this". */
+export const RETRY_LABEL = 'Try again'
+export function retryButtonHtml(cls = 'ob-retry') {
+  return `<button type="button" class="${esc(cls)}" data-ob-retry>${RETRY_LABEL}</button>`
+}
+export function retryButton(cls = 'ob-retry') {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = cls
+  b.setAttribute('data-ob-retry', '')
+  b.textContent = RETRY_LABEL
+  return b
+}
+
 /* ⚠️ A REPORT IS PUBLIC: it is a note on relay.mynostr.app and an issue on
  * the public ReedBTC/onlyboosts repository. So what is captured is scrubbed
  * of every secret shape this site handles before it reaches the form, and

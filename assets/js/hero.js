@@ -26,11 +26,11 @@
  * episode or song), which read the show off the slide's own data attributes
  * exactly as they read a card's. Those attribute names are their contract.
  */
-import { coverChain } from './cover-art.js?v=ob-v381'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v381'
-import { boosterPageHref } from './booster-link.js?v=ob-v381'
-import { episodeBoostLink } from './episode-link.js?v=ob-v381'
-import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v381'
+import { coverChain, withThumb } from './cover-art.js?v=ob-v392'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v392'
+import { boosterPageHref } from './booster-link.js?v=ob-v392'
+import { episodeBoostLink } from './episode-link.js?v=ob-v392'
+import { statsLine, rankTripletHtml, weekRailEyebrow } from './rail-tile.js?v=ob-v392'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -144,16 +144,28 @@ function boostAttrs(b, kind) {
   return attr('data-guid', b.guid) + attr('data-feed-url', b.feed) + attr('data-title', b.title) + ` data-noun="${esc(b.noun)}"`
 }
 
+/* The slide's subject for its thumbnail (cover-art.js#thumbUrl). Only a
+ * slide with a page of its own has one: a podroll target the index has no
+ * page for has no row to look its picture up in. */
+function slideSubject(s) {
+  if (!s.href) return null
+  if (s.kind === 'show' || s.kind === 'album') return { kind: 'podcast', id: s.guid }
+  if (s.kind === 'episode' || s.kind === 'song') return { kind: 'episode', id: s.guid }
+  if (s.kind === 'artist') return { kind: 'artist', id: s.guid }
+  if (s.kind === 'member') return { kind: 'member', id: s.pk }
+  return null
+}
+
 /** One slide. `i` is its place (the first slide's images load eagerly: it is
  *  the page's largest paint); `n` the count, for the accessible label. */
 export function slideHtml(s, i = 0, n = 1) {
-  const chain = coverChain(s.img, s.art2)
+  const chain = withThumb(slideSubject(s), coverChain(s.img, s.art2))
   const eager = i === 0
   const art = chain.length
-    ? `<img class="hero-art" alt="" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${eager ? ' fetchpriority="high"' : ' loading="lazy"'} />`
+    ? `<img class="hero-art" alt="" decoding="async" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${attr('data-art3', chain[2])}${eager ? ' fetchpriority="high"' : ' loading="lazy"'} />`
     : `<span class="hero-art hero-art--none" aria-hidden="true">${esc(s.glyph || '🎙')}</span>`
   const bg = chain.length
-    ? `<img class="hero-bg" alt="" aria-hidden="true" referrerpolicy="no-referrer" src="${esc(chain[0])}"${eager ? '' : ' loading="lazy"'} />`
+    ? `<img class="hero-bg" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer" src="${esc(chain[0])}"${attr('data-art2', chain[1])}${eager ? '' : ' loading="lazy"'} />`
     : ''
   const title = s.href
     ? `<a href="${esc(s.href)}">${esc(s.title || 'Untitled')}</a>`

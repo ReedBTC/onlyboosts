@@ -51,6 +51,7 @@ import { CREDITED, CREDIT_ROW_COLS, CREDIT_ROW_JOINS } from "../_shared/credited
 // The two drawers open on the chart formula over their own rows (2026-09-03).
 import { chartRanks, rankLabel } from "../../assets/js/rank.js";
 import { favoriteButtonHtml } from "../../assets/js/favorite-button.js";
+import { detailNotFound } from "../_shared/not-found.js";
 
 const SITE_ORIGIN = "https://onlyboosts.social";
 const OG_FALLBACK = `${SITE_ORIGIN}/assets/og/onlyboosts.png`; // the generic preview card (assets/brand/og_card.html)
@@ -91,7 +92,7 @@ export async function onRequestGet(context) {
   let guid = params.guid;
   if (Array.isArray(guid)) guid = guid[0];
   try { guid = decodeURIComponent(guid); } catch { /* keep the raw form */ }
-  if (!guid || guid.length > GUID_MAX) return notFound(guid);
+  if (!guid || guid.length > GUID_MAX) return notFound(context, guid);
 
   const [pub, albums, totals, community, supporters, boosts] = await Promise.all([
     env.DB.prepare(
@@ -204,8 +205,8 @@ export async function onRequestGet(context) {
   // endpoint's `title IS NOT NULL` — a page with no name, no art and no
   // description is not a page. And no boosts means no figures to be a page
   // about, same as /booster.
-  if (!pub || !pub.title) return notFound(guid);
-  if (!totals || !Number(totals.boosts)) return notFound(guid);
+  if (!pub || !pub.title) return notFound(context, guid);
+  if (!totals || !Number(totals.boosts)) return notFound(context, guid);
 
   const boostRows = boosts.results || [];
   // The second batch, needing the first's results — the booster page's shape.
@@ -349,16 +350,16 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v392" />
   <!-- The boost note card and its reaction bar, for #boosts — the same
        .note-card every other detail page's list paints. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v381" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v392" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v392" />
 </head>
 <body data-artist-guid="${htmlEscape(pub.publisher_guid)}">
 
@@ -458,7 +459,7 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
                 <a href="/#rail-lang-1">Top Podcasts by Language</a>
                 <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
                 <a href="/#rail-recommended">Podcasts Recommended For You</a>
-                <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+                <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -471,7 +472,7 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
-                <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+                <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
             </details>
@@ -543,7 +544,7 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
             <a href="/#rail-lang-1">Top Podcasts by Language</a>
             <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
             <a href="/#rail-recommended">Podcasts Recommended For You</a>
-            <a href="/#rail-follows">Top Podcasts From Your Follows</a>
+            <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
@@ -571,7 +572,7 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
-            <a href="/#rail-follows-songs">Top Songs From Your Follows</a>
+            <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
           <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
@@ -724,7 +725,7 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
 
     <div class="footer-col footer-about">
       <h3>OnlyBoosts</h3>
-      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your follows on Nostr.</p>
+      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your Nostr follows.</p>
     </div>
 
     <!-- Same two groups as the nav's Explore menu, in the same order — the
@@ -774,12 +775,12 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v381" defer></script>
-<script src="/assets/js/artist-page.js?v=ob-v381" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v392" defer></script>
+<script src="/assets/js/artist-page.js?v=ob-v392" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v381"></script>
-<script src="/assets/js/sw-register.js?v=ob-v381" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v392"></script>
+<script src="/assets/js/sw-register.js?v=ob-v392" defer></script>
 </body>
 </html>`;
 }
@@ -960,41 +961,13 @@ function renderCommunityArtists(rows) {
 
 // A guid with no titled publisher behind it. A real 404: the one bare row and
 // every unknown guid have nothing to render.
-function notFound(guid) {
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="noindex" />
-  <title>Artist not found — OnlyBoosts</title>
-  <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v381" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v381" />
-</head>
-<body>
-<section class="page-header">
-  <p class="page-eyebrow">404</p>
-  <h1>Artist not found</h1>
-  <p>No indexed artist matches <code>${htmlEscape(truncate(String(guid || ""), 80))}</code>.</p>
-</section>
-<main class="page-main">
-  <div class="page-inner">
-    <div class="soon-card">
-      <p>This page exists for artists whose albums carry at least one Nostr
+function notFound(context, guid) {
+  return detailNotFound(context, {
+    title: "Artist Not Found",
+    line: `No indexed artist matches <code>${htmlEscape(truncate(String(guid || ""), 80))}</code>.`,
+    card: `<p>This page exists for artists whose albums carry at least one Nostr
          boost, linked through the feed's own <code>podcast:publisher</code>
          tag. An artist nobody has boosted has nothing to show here.</p>
-      <p><a href="/music/artists">Browse all artists →</a></p>
-    </div>
-  </div>
-</main>
-<script src="/assets/js/sw-register.js?v=ob-v381" defer></script>
-</body>
-</html>`;
-  return new Response(html, {
-    status: 404,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
+      <p><a href="/music/artists">Browse all artists →</a></p>`,
   });
 }

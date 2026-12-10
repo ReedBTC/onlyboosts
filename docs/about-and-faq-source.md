@@ -434,9 +434,9 @@ indexed Nostr boost; nothing about a visitor is stored.
   absent. `POST /api/v1/follows/latest`. The homepage shows ten; the
   member's own page (`/booster/<npub>#latest`) shows twenty and View more
   asks for more, to 100.
-- **Top Podcasts From Your Follows** and **Top Songs From Your Follows**
+- **Top Podcasts From Your Nostr Follows** and **Top Songs From Your Nostr Follows**
   (2026-10-30): the Shows chart and the Songs chart over the boosts of the
-  member's kind-3 contacts (the Follows scope); the member's own boosts count.
+  member's kind-3 contacts (the Nostr Follows scope); the member's own boosts count.
 - **New and Noteworthy Podcasts / Music**: two rails, one per side of the
   medium split (2026-10-30); debuts are `first_boost_ts` within 90 days and
   >= 2 boosters. The podcast rail adds comebacks (2026-10-30): boosted within

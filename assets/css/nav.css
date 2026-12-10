@@ -626,4 +626,14 @@ body.nav-explore-open { overflow: hidden; }
 @media (max-width: 420px) {
   .nav-logo { width: 34px; height: 34px; }
   .nav-site-name { font-size: 1.1rem; }
+  /* ⚠️ THE TOP ROW NEEDS 395px AS IT WAS, and an iPhone is 375 to 393 wide:
+     Log in dropped to a second row on every current iPhone while a 412px
+     Android fit (Reed, 2026-12-10). Measured in Chromium at those widths:
+     this spacing fits 390 and 393 with 15px to spare; the smaller name below
+     fits 375. A 360px phone still wraps, as before. The Log in button's own
+     size is LoginButton's and is not touched here (see the placeholder). */
+  .nav-inner { column-gap: 0.35rem; padding-left: 0.75rem; padding-right: 0.75rem; }
+}
+@media (max-width: 380px) {
+  .nav-site-name { font-size: 1rem; }
 }
