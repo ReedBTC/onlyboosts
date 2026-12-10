@@ -15,12 +15,12 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v388'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting } from '/assets/js/episode-card-actions.js?v=ob-v388'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v388'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v388'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v388'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v388'
+import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v389'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting } from '/assets/js/episode-card-actions.js?v=ob-v389'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v389'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v389'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v389'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v389'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document

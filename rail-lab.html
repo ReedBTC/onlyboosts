@@ -24,8 +24,8 @@
   " />
   <title>Rail Test</title>
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v388" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v388" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v389" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v389" />
   <style>
     body { margin: 0; background: var(--bg, #f4fafd); color: var(--text, #0f2733); font-family: system-ui, sans-serif; }
     .lab-intro { max-width: 60rem; margin: 0 auto; padding: 1.2rem 1rem 0; font-size: 0.95rem; line-height: 1.45; }
@@ -60,7 +60,7 @@
     <section class="rail lab-bare" data-lab="4"><div class="rail-head"><h2>4. Pictures only</h2></div><p class="lab-note">Bare thumbnails in a plain row, nothing else.</p><div class="rail-track" data-track></div></section>
   </main>
   <script type="module">
-    import { railListHtml, showTile } from '/assets/js/rail-tile.js?v=ob-v388'
+    import { railListHtml, showTile } from '/assets/js/rail-tile.js?v=ob-v389'
     const res = await fetch('/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=20')
     const rows = (await res.json()).podcasts || []
     const rail = railListHtml(rows.map((r, i) => showTile(r, i)))
