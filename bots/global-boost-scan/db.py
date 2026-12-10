@@ -23,6 +23,76 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 import excludes as excludes_mod
 from classify import MAX_BOOST_SATS
 
+
+# ── the ingest guard ──────────────────────────────────────────────────────────
+# Everything stored here is somebody else's text: a signed note, a feed, a
+# kind 0. D1 refuses a statement over 100 KB, a NUL or a lone surrogate can
+# fail a bind or a batch, and `d1_sync` retries a failed batch on every tick
+# forever, so one hostile row would stall every push behind it (the
+# Coordinator's review after the Primal worm, 2026-12-10). So the text is
+# made safe where it is written, with caps measured against what real data
+# needed on the day: the longest boost message stored was 7,941 bytes, an
+# item guid 429, an episode description 9,456, a profile picture 12,927 (a
+# data: URI), a profile `about` 1,963.
+BOOST_MESSAGE_MAX = 16_384
+KEY_MAX = 1_024              # a guid or url longer than this is not one
+FEED_DESCRIPTION_MAX = 32_768
+FEED_TEXT_MAX = 4_096
+PROFILE_IMAGE_MAX = 16_384   # picture, banner: data: URIs are real
+PROFILE_FIELD_MAX = 4_096
+FUTURE_SLACK = 3_600         # a note dated later than this is read again later
+
+_URLISH = ("url", "image", "artwork", "picture", "banner", "website")
+
+
+def clean_text(v, max_bytes, truncate=True):
+    """A string fit to store, or None. Not a string → None. NULs removed, lone
+    surrogates (which json.loads makes of "\\ud800" and sqlite3 cannot bind)
+    replaced, and the UTF-8 cut to `max_bytes` at a character boundary; with
+    `truncate=False` an over-long value is None instead, for a URL, which cut
+    short is a broken link rather than a shorter one."""
+    if not isinstance(v, str):
+        return None
+    b = v.replace("\x00", "").encode("utf-8", "replace")
+    if len(b) > max_bytes:
+        if not truncate:
+            return None
+        b = b[:max_bytes]
+    return b.decode("utf-8", "ignore")
+
+
+def _clean_fields(row, caps):
+    """`clean_text` over every string field of a metadata row; `caps` maps a
+    field to its cap, the rest take FEED_TEXT_MAX. Non-string values pass."""
+    out = dict(row)
+    for k, v in row.items():
+        if isinstance(v, str):
+            out[k] = clean_text(v, caps.get(k, FEED_TEXT_MAX),
+                                truncate=not k.endswith(_URLISH))
+    return out
+
+
+def _boost_fit(b, now):
+    """The boost as it may be stored, or None to drop it. A note is signed by
+    whoever wrote it, so a verified one can still carry a megabyte message, a
+    NUL, a guid no feed has, or a date in 2100 that would top every "latest"
+    list for 75 years."""
+    ts = b.get("created_at")
+    if type(ts) is not int or ts <= 0 or ts > now + FUTURE_SLACK:
+        return None
+    for key in ("podcast_guid", "item_guid"):
+        v = b.get(key)
+        if v is not None and (not isinstance(v, str) or "\x00" in v
+                              or len(v.encode("utf-8", "replace")) > KEY_MAX):
+            return None
+    sats = b.get("sats")
+    return {**b,
+            "sats": sats if type(sats) is int and sats >= 0 else None,
+            "message": clean_text(b.get("message"), BOOST_MESSAGE_MAX),
+            "item_url": clean_text(b.get("item_url"), KEY_MAX, truncate=False),
+            "show_url": clean_text(b.get("show_url"), KEY_MAX, truncate=False),
+            "client": clean_text(b.get("client"), FEED_TEXT_MAX)}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS boosts (
     event_id        TEXT PRIMARY KEY,
@@ -704,7 +774,15 @@ def connect(db_path, check_same_thread=True, apply_exclusions=True):
 # ── boosts ────────────────────────────────────────────────────────────────────
 def upsert_boosts(conn, boosts):
     """Insert classified boost dicts, ignoring ones already stored (immutable).
-    Returns the count of NEW rows."""
+    Returns the count of NEW rows. A row `_boost_fit` refuses is dropped and
+    counted in a warning; the rest are stored cleaned."""
+    now = int(time.time())
+    fit = [_boost_fit(b, now) for b in boosts]
+    refused = [b.get("event_id") for b, f in zip(boosts, fit) if f is None]
+    if refused:
+        print(f"  [warn] ingest: refused {len(refused)} boost(s) with an invalid date or "
+              f"guid: {', '.join(str(e)[:12] for e in refused[:5])}")
+    boosts = [f for f in fit if f is not None]
     before = conn.total_changes
     conn.executemany(
         """INSERT OR IGNORE INTO boosts
@@ -761,6 +839,7 @@ def upsert_show(conn, show, discovered_via="boost"):
     content changed."""
     now = int(time.time())
     show = {"language": None, "description": None, "newest_item_ts": None, **show}
+    show = _clean_fields(show, {"description": FEED_DESCRIPTION_MAX, "podcast_guid": KEY_MAX})
     # `language` and `description` are defaulted ahead of the spread so a builder
     # that predates the column writes NULL instead of failing the bind and taking
     # the whole cycle down; every current builder supplies them explicitly.
@@ -880,7 +959,8 @@ def upsert_episode(conn, ep):
     due again on the very next tick.
     """
     now = int(time.time())
-    ep = dict(ep)
+    ep = _clean_fields(ep, {"description": FEED_DESCRIPTION_MAX,
+                            "item_guid": KEY_MAX, "podcast_guid": KEY_MAX})
     # ⚠️ AN EPISODE IS FILED UNDER OUR GUID FOR ITS SHOW, NOT PODCAST INDEX'S.
     # A show pinned to a moved feed (resolve_guids `feeds`, Radio Detox
     # 2026-11-27) is read through a PI entry that carries ANOTHER guid, and
@@ -1043,6 +1123,8 @@ def upsert_profile(conn, pubkey, prof):
     than what we stored would be due on every 5-minute tick forever, and the
     guard above would have bought a hot loop."""
     now = int(time.time())
+    prof = _clean_fields(prof, {**{k: PROFILE_FIELD_MAX for k in prof},
+                                "picture": PROFILE_IMAGE_MAX, "banner": PROFILE_IMAGE_MAX})
     conn.execute(
         """INSERT INTO profiles (pubkey, name, display_name, picture, nip05,
                                  about, lud16, lud06, website, banner,
@@ -1347,6 +1429,7 @@ def replace_podroll(conn, source_guid, items):
     rewrites as a unit, so this deletes every row for the source before inserting
     — a dropped recommendation has to actually disappear."""
     now = int(time.time())
+    items = [_clean_fields(it, {"target_guid": KEY_MAX}) for it in items]
     conn.execute("DELETE FROM podroll WHERE source_guid=?", (source_guid,))
     conn.executemany(
         """INSERT INTO podroll (source_guid, position, target_guid, target_url,
@@ -1360,7 +1443,7 @@ def replace_podroll(conn, source_guid, items):
 def record_feed_move(conn, podcast_guid, moved_to):
     """The podroll sweep saw this show's feed permanently redirect to `moved_to`."""
     conn.execute("UPDATE shows SET feed_moved_to=? WHERE podcast_guid=?",
-                 (moved_to, podcast_guid))
+                 (clean_text(moved_to, KEY_MAX, truncate=False), podcast_guid))
 
 
 def feed_moved_to(conn, podcast_guid):
@@ -1450,6 +1533,8 @@ def set_show_publisher(conn, podcast_guid, pub_guid, pub_url):
     unconditional one would re-project every show on every daily sweep.
     Clearing (both None) is a real answer — a link removed from the feed comes
     off the show. Returns whether anything moved."""
+    pub_guid = clean_text(pub_guid, KEY_MAX, truncate=False)
+    pub_url = clean_text(pub_url, KEY_MAX, truncate=False)
     row = conn.execute(
         "SELECT publisher_guid, publisher_feed_url FROM shows WHERE podcast_guid=?",
         (podcast_guid,)).fetchone()
@@ -1501,7 +1586,9 @@ def upsert_publisher(conn, pub):
              feed_url=excluded.feed_url, title=excluded.title,
              image=excluded.image, artwork=excluded.artwork,
              description=excluded.description, updated_at=excluded.updated_at""",
-        {"description": None, **pub, "updated_at": int(time.time())})
+        {"description": None,
+         **_clean_fields(pub, {"description": FEED_DESCRIPTION_MAX, "publisher_guid": KEY_MAX}),
+         "updated_at": int(time.time())})
 
 
 def mark_publisher_checked(conn, publisher_guid, status):
@@ -1515,6 +1602,7 @@ def replace_publisher_albums(conn, publisher_guid, items):
     """Swap in a publisher's whole album list — ordered, replaced wholesale, the
     replace_podroll rule: a dropped album has to actually disappear."""
     now = int(time.time())
+    items = [_clean_fields(it, {"album_guid": KEY_MAX}) for it in items]
     conn.execute("DELETE FROM publisher_albums WHERE publisher_guid=?",
                  (publisher_guid,))
     conn.executemany(

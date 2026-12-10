@@ -1379,16 +1379,18 @@ Two bindings, and it refuses to run without either: `BOOSTBOT_NSEC` (secret) and
 it answers 503 and the feature is simply off.
 
 **⚠️ THE TEXT IT SIGNS IS CLEANED AND BOUNDED (2026-12-10, the Coordinator's
-review after the Primal worm).** Before validation, `cleanNoteText` gives a
-script-running scheme (`javascript:`, `data:`, `vbscript:` and the rest) a space
-before its colon and removes bidi, zero-width and control characters, the way
-the boost bot's `clean_text` does; the widget publishes whatever comes back
-signed, so a real boost is never refused for them. Then `checkFreeText` reads
-the note against the builders' own lines: the message at 300 bytes inside
-`💬 "…"`, the show line at 600, the song line at 400, nothing outside the
-builders' shapes, no hidden character in a tag. Only `onRequestPost` does
-either; the ingest endpoint's reuse of the validator checks a signed note,
-which cleaning would break.
+review after the Primal worm).** `fitFreeText` reads the note as sent against
+the builders' own lines: the message at 300 bytes inside `💬 "…"` (measured
+before cleaning can lengthen it) or the note is refused; the show and song
+lines are a feed's titles, so a line break inside one is folded into a space
+and a title past 600 (song 400) bytes is clipped, never refused (the predeploy
+check: a title is not the booster's to shorten). Then `cleanNoteText` gives a
+script-running scheme (`javascript:`, `data:`, `vbscript:` and the rest) a
+space before its colon and removes bidi, zero-width and control characters,
+the way the boost bot's `clean_text` does, and hidden characters in tags are
+stripped, as the collector does. The widget publishes whatever comes back
+signed. Only `onRequestPost` does any of this; the ingest endpoint's reuse of
+the validator checks a signed note, which changing would break.
 
 **⚠️ IT CANNOT VERIFY THAT ANYTHING WAS PAID, AND NO CHEAP VERSION OF IT CAN.**
 Proof-of-payment was designed and rejected on 2026-08-19: a preimage proves only

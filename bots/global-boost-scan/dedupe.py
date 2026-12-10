@@ -72,6 +72,19 @@ run on the day: 13 relay notes, 6,185 sats, all one payment on inspection
 (8 chadf-boostbot beside BoostMeBitch, 2 beside MSP 2.0, 3 libre-relay-bot
 beside Boostr_Bot). `test_dedupe_credits.py`.
 
+THE MIRROR, THE RELAY NOTE ON THE SONG (2026-12-10, Reed's report: Rollz
+McGuyver's 500-sat Fountain boost and Boostr_Bot's 510-sat restatement during
+"It's Christmastime Again!" on The Heycitizen Experience). Boostr_Bot tags
+both the song and the episode, and the index files it under the song; the
+donor's app tagged the episode alone, so its note sits there with no credit.
+The relay note's OWN host credit is then where its partner sits
+(`_own_credit_candidates`), read in tier 0 and the ordinary tiers alike;
+tier 0 there also needs corroboration (`_mirror_corroborated`), since a
+credit we derived, not the partner's own tags, is what puts the two
+together. Full-history dry run on the day: 15 relay notes marked (9
+Boostr_Bot beside Fountain, 4 MSP 2.0 beside BoostMeBitch, 2 chadf-boostbot
+re-pointed with them); 5 MSP 2.0 song boosts refused.
+
 ONE-TO-ONE HAS ONE EXCEPTION, AND IT IS ON THE RELAY SIDE (2026-08-30).
 chadf-boostbot signs one kind-9735 receipt and one note PER KEYSEND LEG, so a
 multi-leg boost is two or three bot notes, identical except for the quoted
@@ -471,7 +484,8 @@ def _sender_match(conn, b, sender, claimed):
     """Tier 0 (see the module docstring): the non-relay note SIGNED BY the
     donor the relay note names, on the same episode and show, within
     ±APP_WINDOW, nearest first; "the same episode" may be the partner's host
-    credit (`_host_credit_candidates`). Sats deliberately not in the key.
+    credit (`_host_credit_candidates`), or `b`'s own host credit the partner's
+    row (`_own_credit_candidates`). Sats deliberately not in the key.
     Returns (partner, "sender", gap) or None."""
     ph = ",".join("?" * len(RELAY_PUBLISHERS))
     egb = db.effective_guid("b")
@@ -490,6 +504,11 @@ def _sender_match(conn, b, sender, claimed):
         if o["event_id"] not in seen and o["booster_pubkey"] == sender
         and o["client_id"] not in RELAY_PUBLISHERS
         and (loc["item_guid"] or "") == (b["item_guid"] or "")]
+    seen = {o["event_id"] for o in cands}
+    cands += [o for o, _ in _own_credit_candidates(conn, b, APP_WINDOW)
+              if o["event_id"] not in seen and o["booster_pubkey"] == sender
+              and o["client_id"] not in RELAY_PUBLISHERS
+              and _mirror_corroborated(conn, b, o)]
     best = None
     for o in cands:
         if o["event_id"] in claimed or _overstates(b, o):
@@ -653,6 +672,47 @@ def _host_credit_candidates(conn, b, window):
     return [(o, {"item_guid": o["host_item"]}) for o in rows]
 
 
+def _own_credit_candidates(conn, b, window):
+    """Notes sitting on relay note `b`'s OWN host credit: the mirror of
+    `_host_credit_candidates`. A bot that tags the song is filed under the
+    song, and the donor's app that tagged the episode alone is filed under the
+    episode, so the two meet only where `b`'s `role='host'` credit row puts
+    the payment. Same show guid, the episode compared with the credit's as
+    `_episode_compatible` does. Returns [(row, location)], location `b`
+    itself, since the episode was compared here against the credit's."""
+    out = []
+    egb = db.effective_guid("b")
+    for c in conn.execute(
+            """SELECT podcast_guid, item_guid FROM boost_credits
+               WHERE event_id = ? AND role = 'host'""", (b["event_id"],)):
+        rows = conn.execute(
+            f"""SELECT * FROM boosts b
+                WHERE COALESCE({egb},'') = ? AND b.created_at BETWEEN ? AND ?
+                  AND b.excluded = 0 AND b.dup_of IS NULL AND b.event_id != ?
+                  AND b.sats IS NOT NULL""",
+            [c["podcast_guid"] or "", b["created_at"] - window,
+             b["created_at"] + window, b["event_id"]]).fetchall()
+        out += [(o, b) for o in rows
+                if _episode_compatible(o, {"item_guid": c["item_guid"]})]
+    return out
+
+
+def _mirror_corroborated(conn, b, o):
+    """Tier 0 through `b`'s own credit needs more than the signature. The
+    partner never named the song, so the only thing placing the two notes on
+    one episode is a credit WE derived, and one donor's song boosts and
+    episode boosts sit side by side during a live show. Measured on the day
+    (full history, 19 tier-0 pairs through the mirror): MSP 2.0 restates
+    ChadF's per-song boosts on Homegrown Hits (200 sats on three songs in 13
+    minutes) and tier 0 paired them with his unrelated 333-sat BoostMeBitch
+    boosts 349-540s away, which carry their own chadf-boostbot copy. All five
+    of those had app agreement only, amounts apart; every true pair shared the
+    message, or agreed on the amount within seconds. So: message evidence, or
+    any evidence and `_sats_close`."""
+    tier = _evidence(conn, b, o)
+    return tier in ("msg", "msg+app") or (tier is not None and _sats_close(b, o))
+
+
 def _keeper(members):
     """Which note of a cluster is the record. The donor's own note always;
     among bot notes alone, the one carrying the most of the payment (an
@@ -724,6 +784,9 @@ def find_duplicates(conn, since=None):
         cands = [(o, o) for o in cands]
         seen = {o["event_id"] for o, _ in cands}
         cands += [(o, loc) for o, loc in _host_credit_candidates(conn, b, MSG_WINDOW)
+                  if o["event_id"] not in seen]
+        seen |= {o["event_id"] for o, _ in cands}
+        cands += [(o, loc) for o, loc in _own_credit_candidates(conn, b, MSG_WINDOW)
                   if o["event_id"] not in seen]
         for o, loc in cands:
             if o["event_id"] in absorbed or not _episode_compatible(b, loc) or not _sats_close(b, o):

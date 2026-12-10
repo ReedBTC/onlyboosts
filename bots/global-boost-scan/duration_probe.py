@@ -30,7 +30,7 @@ host, and record a network failure as "not tried", never as "no duration".
 
 import struct
 
-import requests
+import safe_fetch
 
 PROBE_BYTES = 65536          # one read's window
 PROBE_MAX_FETCHES = 3        # ID3 tags with embedded art can exceed one window
@@ -145,7 +145,7 @@ def _fetch_range(url, start, session=None):
     (2^30-1) and valid MPEG frames, so without this check the CBR fallback
     computes a confident 18-hour "duration" for an endless stream. The icy-*/
     ice-* headers are what mark a streaming server, whatever the status code."""
-    get = (session or requests).get
+    get = (session or safe_fetch).get
     try:
         resp = get(url, headers={**PROBE_UA,
                                  "Range": f"bytes={start}-{start + PROBE_BYTES - 1}"},

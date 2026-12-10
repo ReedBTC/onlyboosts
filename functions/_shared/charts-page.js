@@ -43,7 +43,7 @@ import { readParams, globalPodcasts } from "../api/v1/podcasts.js";
 import { cardsFromPodcasts, renderShowCardPage, SHOW_CARDS_PER_PAGE } from "./show-cards.js";
 import { COPY } from "../../assets/js/show-card.js";
 import { assetGet } from "./head.js";
-import { PAGE_HEADERS } from "./page-headers.js";
+import { PAGE_HEADERS, withPageHeaders } from "./page-headers.js";
 
 const SITE = "https://onlyboosts.social";
 
@@ -110,7 +110,7 @@ export async function fetchShell(context) {
     console.error("[shell] asset server redirected /charts to", shell.headers.get("location"));
     return { error: new Response("The page is temporarily unavailable.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }) };
   }
-  if (!shell.ok) return { error: shell };
+  if (!shell.ok) return { error: withPageHeaders(shell) };
   return { html: await shell.text() };
 }
 

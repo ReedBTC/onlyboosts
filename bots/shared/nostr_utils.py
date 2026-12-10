@@ -13,6 +13,8 @@ from pathlib import Path
 import bech32
 import requests
 import websocket
+import safe_fetch
+from coincurve import PublicKeyXOnly
 from pynostr.key import PrivateKey
 
 # Metadata lookups (kind 0, kind 3, kind 10002).
@@ -90,7 +92,7 @@ def scrape_fountain_episode(episode_url, timeout=10):
     title  = None
     guests = []
     try:
-        resp = requests.get(episode_url, timeout=timeout)
+        resp = safe_fetch.get(episode_url, timeout=timeout)
         m = re.search(r'<meta property="og:title" content="([^"]+)"', resp.text)
         if m:
             t = m.group(1)
@@ -168,6 +170,73 @@ def record_published_leaderboard(leaderboard_name, event_id_hex, author_hex):
         writer.writerow([date_str, leaderboard_name, f"nostr:{nevent}"])
 
 
+# ── event verification ────────────────────────────────────────────────────────
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_HEX128 = re.compile(r"[0-9a-f]{128}")
+
+
+def verify_raw_event(raw):
+    """True iff `raw` (a relay EVENT dict) is well formed, its `id` is the hash
+    of its serialization, and its Schnorr signature checks against `pubkey`.
+    Malformed events → False.
+
+    Every event `query_relay` returns passes through this (2026-12-10, the
+    Coordinator's review after the Primal worm): a relay is not a trusted
+    party, and anything in a booster's kind 10002 is a relay the outbox pass
+    reads, so whoever runs one could serve a boost under any pubkey, ours
+    included. Until then nothing in the boost collector checked.
+
+    The id is compared, not just recomputed. pynostr's `Event.verify()`, which
+    this used to wrap, recomputes the id and checks the signature over that,
+    never looking at the id the event CLAIMS; a genuine note replayed under
+    any number of invented ids passed, and the boost index keys its rows by
+    `event_id`. Measured on the day over all 45,781 stored boosts: every one
+    verifies, 3.4s in total (~70µs each)."""
+    try:
+        if not isinstance(raw, dict):
+            return False
+        eid, pk, sig = raw.get("id"), raw.get("pubkey"), raw.get("sig")
+        ts, kind, tags, content = (raw.get("created_at"), raw.get("kind"),
+                                   raw.get("tags"), raw.get("content"))
+        if not (isinstance(eid, str) and _HEX64.fullmatch(eid)
+                and isinstance(pk, str) and _HEX64.fullmatch(pk)
+                and isinstance(sig, str) and _HEX128.fullmatch(sig)):
+            return False
+        # bool is an int subclass; 1e999 and NaN parse to floats and fail here.
+        if type(ts) is not int or type(kind) is not int or not isinstance(content, str):
+            return False
+        if not isinstance(tags, list) or not all(
+                isinstance(t, list) and all(isinstance(x, str) for x in t) for t in tags):
+            return False
+        ser = json.dumps([0, pk, ts, kind, tags, content],
+                         separators=(",", ":"), ensure_ascii=False)
+        if hashlib.sha256(ser.encode("utf-8")).hexdigest() != eid:
+            return False
+        return PublicKeyXOnly(bytes.fromhex(pk)).verify(bytes.fromhex(sig), bytes.fromhex(eid))
+    except Exception:
+        return False
+
+
+def matches_filter(ev, filt):
+    """The event answers this filter's `ids`, `authors` and `kinds`. A verified
+    event of another kind or author is still somebody's genuine event, but read
+    as the answer to a kind-0 query it would be parsed as a profile it is not.
+    Tag and time constraints are not checked: an event outside them is
+    harmless to every caller, and a relay's off-by-one `until` is no attack."""
+    if not isinstance(ev, dict) or not isinstance(filt, dict):
+        return False
+    for key, field in (("ids", "id"), ("authors", "pubkey"), ("kinds", "kind")):
+        want = filt.get(key)
+        if want is not None and ev.get(field) not in want:
+            return False
+    return True
+
+
+def accept_event(ev, filters):
+    """What a relay may hand a caller: a verified event answering one of `filters`."""
+    return verify_raw_event(ev) and any(matches_filter(ev, f) for f in filters)
+
+
 def get_lud16(hex_pubkey, relays=None):
     """Query relays for a kind 0 profile and return the lud16 if present."""
     if relays is None:
@@ -176,15 +245,20 @@ def get_lud16(hex_pubkey, relays=None):
         try:
             ws     = websocket.create_connection(relay, timeout=10)
             sub_id = "lud16_" + hex_pubkey[:8]
-            ws.send(json.dumps(["REQ", sub_id, {"kinds": [0], "authors": [hex_pubkey], "limit": 1}]))
+            filt   = {"kinds": [0], "authors": [hex_pubkey], "limit": 1}
+            ws.send(json.dumps(["REQ", sub_id, filt]))
             while True:
                 msg    = ws.recv()
                 parsed = json.loads(msg)
                 if parsed[0] == "EVENT" and len(parsed) >= 3:
+                    if not accept_event(parsed[2], [filt]):
+                        continue
                     content = json.loads(parsed[2].get("content", "{}"))
+                    if not isinstance(content, dict):
+                        continue
                     lud16   = content.get("lud16", "")
                     ws.close()
-                    return lud16 if lud16 else None
+                    return lud16 if lud16 and isinstance(lud16, str) else None
                 elif parsed[0] == "EOSE":
                     ws.close()
                     break
@@ -205,11 +279,16 @@ def get_follow_list(author_hex, relays=None):
         try:
             ws     = websocket.create_connection(relay, timeout=10)
             sub_id = "follows_" + author_hex[:8]
-            ws.send(json.dumps(["REQ", sub_id, {"kinds": [3], "authors": [author_hex], "limit": 1}]))
+            filt   = {"kinds": [3], "authors": [author_hex], "limit": 1}
+            ws.send(json.dumps(["REQ", sub_id, filt]))
             while True:
                 msg    = ws.recv()
                 parsed = json.loads(msg)
                 if parsed[0] == "EVENT" and len(parsed) >= 3:
+                    # follow_all republishes these tags under our key: a forged
+                    # kind 3 would have us sign somebody else's follow list.
+                    if not accept_event(parsed[2], [filt]):
+                        continue
                     event = parsed[2]
                     if best is None or event.get("created_at", 0) > best.get("created_at", 0):
                         best = event
@@ -229,7 +308,8 @@ def follow_all(target_npubs, nsec, relays=None, dry_run=False):
     Fetches the most recent kind-3 across relays, appends a p-tag for each target
     npub not already followed, and republishes (or writes a dry-run preview).
     The author's own pubkey is skipped. Malformed npubs are skipped with a warning.
-    Returns True if a kind-3 update was published/previewed, False if no-op."""
+    Returns True if a kind-3 update was published/previewed, False if no-op.
+    Refuses, False, when no current kind-3 could be read from any relay."""
     if not target_npubs:
         return False
 
@@ -248,7 +328,16 @@ def follow_all(target_npubs, nsec, relays=None, dry_run=False):
     if not target_hexes:
         return False
 
-    follows, content, _, tags = get_follow_list(author_hex, relays)
+    follows, content, read_at, tags = get_follow_list(author_hex, relays)
+    if not read_at:
+        # ⚠️ NO LIST READ, NO LIST PUBLISHED (Reed, 2026-12-10). A kind 3 is
+        # replaced whole, so publishing on an empty read (relays down, or every
+        # answer refused by the signature check) would replace the account's
+        # follows with the new targets alone. Nothing calls this today; an
+        # account that truly has no kind 3 yet needs its first list made by hand.
+        print("  [follow] could not read the current kind-3 from any relay; "
+              "refusing to publish a list that would replace it")
+        return False
     follow_set = set(follows)
 
     # Dedupe target_hexes preserving order, then filter to only new additions.
@@ -321,11 +410,13 @@ def get_outbox_relays(hex_pubkey, bootstrap_relays=None):
         try:
             ws = websocket.WebSocket()
             ws.connect(relay, timeout=8)
-            ws.send(json.dumps(["REQ", "outbox",
-                {"kinds": [10002], "authors": [hex_pubkey], "limit": 5}]))
+            filt = {"kinds": [10002], "authors": [hex_pubkey], "limit": 5}
+            ws.send(json.dumps(["REQ", "outbox", filt]))
             while True:
                 msg = json.loads(ws.recv())
                 if msg[0] == "EVENT":
+                    if len(msg) < 3 or not accept_event(msg[2], [filt]):
+                        continue
                     ev = msg[2]
                     if best is None or ev.get("created_at", 0) > best.get("created_at", 0):
                         best = ev
@@ -414,6 +505,19 @@ def write_dry_run_event(note_text, nsec, prefix, extra_tags=None, reply_to_event
     path.write_text(json.dumps(event, indent=2, ensure_ascii=False))
     return path, event_id
 
+# The backstop behind a bot's own per-run cap (OB Boostbot: 10): however a
+# caller loops, one process signs and sends at most this many events, and the
+# next attempt RAISES rather than returning None, so the run dies loudly and
+# its unit's OnFailure alert fires. Attempts count, accepted or not: a loop
+# re-sending a rejected event is the same bug. 2026-12-10, after the Primal worm.
+MAX_PUBLISH_PER_PROCESS = 20
+_publish_attempts = 0
+
+
+class PublishCapExceeded(RuntimeError):
+    """This process has already tried to publish MAX_PUBLISH_PER_PROCESS events."""
+
+
 def publish_to_nostr(note_text, nsec, reply_to_event_id=None, relays=None, extra_tags=None, kind=1, created_at=None):
     """Sign and broadcast a Nostr event. Returns the event_id on success, None on failure.
     kind defaults to 1 (text note); pass kind=3 for a contact list, etc.
@@ -424,7 +528,15 @@ def publish_to_nostr(note_text, nsec, reply_to_event_id=None, relays=None, extra
     kind 10002 outbox is fetched and used. If no 10002 is found, kind-1 falls back
     to NOSTR_RELAYS with a warning; replaceable / non-kind-1 events refuse to publish
     rather than scatter copies across a hardcoded set their author hasn't opted into.
-    Pass `relays=` explicitly to override entirely."""
+    Pass `relays=` explicitly to override entirely.
+
+    Raises PublishCapExceeded past MAX_PUBLISH_PER_PROCESS attempts; every
+    other failure returns None."""
+    global _publish_attempts
+    if _publish_attempts >= MAX_PUBLISH_PER_PROCESS:
+        raise PublishCapExceeded(f"{_publish_attempts} publish attempts in one process "
+                                 f"(MAX_PUBLISH_PER_PROCESS) — refusing to sign another")
+    _publish_attempts += 1
     try:
         pk         = PrivateKey.from_nsec(nsec)
         pubkey     = pk.public_key.hex()

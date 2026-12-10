@@ -14,6 +14,7 @@ import re
 import time
 
 import requests
+import safe_fetch
 
 from collector_common import query_relay
 
@@ -459,7 +460,7 @@ def parse_feed_episodes(xml):
 def fetch_feed(url, session=None):
     """Feed body as text, or None on any failure. Never raises — a dead feed is
     an ordinary outcome here (51 of the 432 unenriched episodes sit behind one)."""
-    get = (session or requests).get
+    get = (session or safe_fetch).get
     try:
         resp = get(url, headers=FEED_UA, timeout=FEED_TIMEOUT, stream=True)
         try:
@@ -488,7 +489,7 @@ def resolve_episodes_from_feeds(pending, log=print):
     One fetch per feed however many episodes we're chasing in it — the whole
     point of batching the fallback after the PI loop rather than per-episode."""
     resolved = {}
-    session = requests.Session()
+    session = safe_fetch.Session()
     for i, (feed_url, wanted) in enumerate(pending.items(), 1):
         xml = fetch_feed(feed_url, session)
         if xml is None:
@@ -534,16 +535,25 @@ def _profile_from_content(content):
     payload. Collapsing them would force every consumer to re-derive which it
     got by sniffing the string shape, which is exactly the branch we'd be
     hiding rather than removing."""
+    def text(key):
+        # A kind 0 is whatever its author wrote: a field may be a list or a
+        # number, which sqlite3 cannot bind. Only a string is a value; its
+        # size and NULs are db.upsert_profile's to settle.
+        v = content.get(key)
+        return v if isinstance(v, str) else None
+
+    if not isinstance(content, dict):
+        content = {}
     return {
-        "name":         content.get("name"),
-        "display_name": content.get("display_name") or content.get("displayName"),
-        "picture":      content.get("picture"),
-        "nip05":        content.get("nip05"),
-        "about":        content.get("about"),
-        "lud16":        content.get("lud16"),
-        "lud06":        content.get("lud06"),
-        "website":      content.get("website"),
-        "banner":       content.get("banner"),
+        "name":         text("name"),
+        "display_name": text("display_name") or text("displayName"),
+        "picture":      text("picture"),
+        "nip05":        text("nip05"),
+        "about":        text("about"),
+        "lud16":        text("lud16"),
+        "lud06":        text("lud06"),
+        "website":      text("website"),
+        "banner":       text("banner"),
     }
 
 
@@ -574,15 +584,21 @@ def resolve_profiles(pubkey_hexes, relays, batch_size=100, log=print):
         filt = {"kinds": [0], "authors": batch}
         for relay in relays:
             for ev in query_relay(relay, filt, max_wall_seconds=30):
-                pk = ev.get("pubkey")
-                ca = ev.get("created_at", 0)
-                if not pk:
-                    continue
+                # query_relay hands back only verified kind 0s by these authors
+                # (collector_common.accept_event), so pubkey and created_at are
+                # a hex key and an int here.
+                pk = ev["pubkey"]
+                ca = ev["created_at"]
                 if pk not in newest or ca > newest[pk][0]:
                     try:
                         content = json.loads(ev.get("content") or "{}")
                     except Exception:
                         content = {}
+                    if not isinstance(content, dict):
+                        # A kind 0 whose content is a list, a string or a
+                        # number used to raise in _profile_from_content and,
+                        # under `set -e`, halt the whole run. It is no profile.
+                        continue
                     newest[pk] = (ca, {**_profile_from_content(content),
                                        "event_at": ca})
         log(f"    profiles: batch {bi}/{len(batches)} — {len(newest)} resolved so far")

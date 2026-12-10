@@ -68,7 +68,7 @@ import { heroHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } f
 import { headOf, assetGet } from "./_shared/head.js";
 import { PUBLISHERS } from "./api/v1/_common.js";
 import { CREDITED } from "./_shared/credited.js";
-import { PAGE_HEADERS } from "./_shared/page-headers.js";
+import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
 
 const TILES = 10;
 
@@ -475,7 +475,7 @@ export async function onRequestGet(context) {
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
     });
   }
-  if (!shell.ok) return shell;
+  if (!shell.ok) return withPageHeaders(shell);
 
   let html = await shell.text();
   const keys = Object.keys(RAILS);

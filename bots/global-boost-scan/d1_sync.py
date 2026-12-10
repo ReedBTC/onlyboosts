@@ -20,6 +20,7 @@ metadata (the `meta_synced_at` watermark) — see build_meta_drift_sql.
 
 import argparse
 import hashlib
+import math
 import sys
 import time
 from pathlib import Path
@@ -35,12 +36,39 @@ CREDENTIALS = "/home/reed/.config/nostr-bots/credentials.env"
 
 
 def q(v):
-    """SQLite string literal (double single-quotes; NULL for None)."""
+    """SQLite literal: a string with single quotes doubled, a number, or NULL
+    for None. A bool is 1/0 (str(True) is an identifier to SQLite), inf and
+    NaN are NULL (no literal spells them), and a string loses its NULs and
+    lone surrogates: any of those failed the batch, and a failed batch is
+    retried on every tick forever (2026-12-10)."""
     if v is None:
         return "NULL"
-    if isinstance(v, (int, float)):
+    if isinstance(v, bool):
+        return "1" if v else "0"
+    if isinstance(v, int):
         return str(v)
-    return "'" + str(v).replace("'", "''") + "'"
+    if isinstance(v, float):
+        return repr(v) if math.isfinite(v) else "NULL"
+    v = str(v).replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+    return "'" + v.replace("'", "''") + "'"
+
+
+# D1 refuses a statement over 100 KB, and a refused statement fails its batch,
+# which is retried on every tick forever. db.py's ingest guard keeps every row
+# well under it; this is the net behind that guard, not the guard.
+D1_STATEMENT_MAX = 100_000
+
+
+def _fit(stmts):
+    """`stmts` less any one D1 would refuse for size, each skipped loudly."""
+    out = []
+    for st in stmts:
+        n = len(st.encode("utf-8", "replace"))
+        if n > D1_STATEMENT_MAX - 1_000:
+            print(f"[error] D1: skipped a {n:,}-byte statement (over the 100 KB limit): {st[:120]!r}")
+            continue
+        out.append(st)
+    return out
 
 
 # ── projection builders (return list of SQL statements) ───────────────────────
@@ -607,6 +635,7 @@ def push_credits(conn, cf):
     stmts, synced, pairs = build_credits_sql(conn, db.reproject_queue(conn))
     if len(stmts) == len(CREDITS_DDL):
         return None
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), 100):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + 100]))
         if not ok:
@@ -655,7 +684,7 @@ def push_aliases(conn, cf):
     digest = hashlib.sha256(repr(pairs).encode()).hexdigest()
     if db.get_meta(conn, ALIASES_DIGEST) == digest:
         return None
-    ok, detail = _d1_exec(*cf, "\n".join(build_aliases_sql(pairs)))
+    ok, detail = _d1_exec(*cf, "\n".join(_fit(build_aliases_sql(pairs))))
     if not ok:
         return f"[warn] podcast_aliases not pushed: {detail}"
     db.set_meta(conn, ALIASES_DIGEST, digest)
@@ -884,6 +913,7 @@ def cmd_remote(args):
     stmts = build_full_sql(conn)
     BATCH = 100
     sent = 0
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), BATCH):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
         if not ok:
@@ -960,6 +990,7 @@ def cmd_remote_delta(args):
         return
 
     BATCH = 100
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), BATCH):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
         if not ok:
@@ -1000,6 +1031,7 @@ def cmd_remote_podroll(args):
     conn = db.connect(DB_PATH)
     stmts = build_podroll_sql(conn)
     BATCH = 100
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), BATCH):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
         if not ok:
@@ -1022,6 +1054,7 @@ def cmd_remote_publishers(args):
     conn = db.connect(DB_PATH)
     stmts = build_publishers_sql(conn)
     BATCH = 100
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), BATCH):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
         if not ok:
@@ -1043,6 +1076,7 @@ def cmd_remote_similar(args):
     conn = db.connect(DB_PATH)
     stmts = build_similar_sql(conn)
     BATCH = 20   # 20 statements × SIMILAR_PER_STMT rows = 1,000 rows per request
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), BATCH):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
         if not ok:
@@ -1082,6 +1116,7 @@ def cmd_remote_clients(args):
              for r in rows]
     print(f"pushing attribution for {len(stmts)} boost(s)...")
     BATCH = 100
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), BATCH):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
         if not ok:
@@ -1140,6 +1175,7 @@ def cmd_rebuild_fts(args):
                          f"{q(r['publisher_guid'])},{q(r['title'])});")
 
     BATCH = 100
+    stmts = _fit(stmts)
     for i in range(0, len(stmts), BATCH):
         ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
         if not ok:

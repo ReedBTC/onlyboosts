@@ -16,10 +16,10 @@
  * page to be complete and legible; it adds the interactive half and every
  * function degrades to what the server rendered.
  */
-import { copyNpub, copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v398'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v398'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v398'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v398'
+import { copyNpub, copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v400'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v400'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v400'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v400'
 
 // ── copy-npub ────────────────────────────────────────────────────────
 /* Delegated rather than per-element: the community wall can hold 500 cards, and
@@ -40,7 +40,7 @@ export function initCopyNpub() {
  * is 156KB of thread machinery it has no other use for. The handler is generic
  * and scoped to the button's own <section>, so the same one still serves the two
  * podroll grids on /show. The three detail pages import it from here unchanged. */
-export { initShowMore } from "./supporter-wall.js?v=ob-v398";
+export { initShowMore } from "./supporter-wall.js?v=ob-v400";
 
 // ── share ────────────────────────────────────────────────────────────
 /* The canonical URL, not location.href: the hash spy below rewrites the hash as
@@ -183,7 +183,7 @@ export function initHashRouting(aliases = {}) {
 // ── The hash follows the scroll ──────────────────────────────────────
 // In hash-spy.js since 2026-12-05 (/charts runs it too); re-exported here so
 // the detail pages import it from this module as before.
-export { initHashSpy } from "./hash-spy.js?v=ob-v398";
+export { initHashSpy } from "./hash-spy.js?v=ob-v400";
 
 // ── Artwork fallback ─────────────────────────────────────────────────
 //

@@ -11,7 +11,7 @@
  * Run: node scripts/test-sign-boost.mjs
  */
 import assert from 'node:assert/strict'
-import { validateBoostTemplate, validateDonationTemplate, validateTemplate, secretKeyFrom, overRateLimit, onRequestPost, cleanNoteText, checkFreeText, MAX_MESSAGE_BYTES as ORACLE_MESSAGE_BYTES } from '../functions/api/sign-boost.js'
+import { validateBoostTemplate, validateDonationTemplate, validateTemplate, secretKeyFrom, overRateLimit, onRequestPost, cleanNoteText, fitFreeText, MAX_MESSAGE_BYTES as ORACLE_MESSAGE_BYTES } from '../functions/api/sign-boost.js'
 import { verifyEvent, getPublicKey, nip19 } from '../functions/_shared/nostr-sign.js'
 import { buildExternalNoteTemplate, buildDonationNoteTemplate, donationHeadline, sanitizeSenderName, MAX_SENDER_NAME_CHARS, resolveNoteFigure, FULL_CREDIT_NUM, FULL_CREDIT_DEN } from '../login-widget/src/lib/externalBoostagram.js'
 import { SITE_SIGN_MAX_SATS } from '../login-widget/src/lib/siteSign.js'
@@ -905,12 +905,12 @@ await ok('every note the shipped builders write passes the grammar', () => {
     realTemplate({ receipt: { id, pubkey: pk, relays: ['wss://relay.example'] } }),
     realTemplate({ bmbUrl: '', episodeTitle: '' }),
   ]
-  for (const t of variants) checkFreeText(t.content, 'boost', t.tags.filter((x) => x[0] === 'r').map((x) => x[1]))
+  for (const t of variants) assert.equal(fitFreeText(t.content, 'boost', t.tags.filter((x) => x[0] === 'r').map((x) => x[1])), t.content, 'a real note is signed as built')
   for (const t of [
     buildDonationNoteTemplate({ paidSats: 500, message: 'thanks' }),
     buildDonationNoteTemplate({ paidSats: 500, message: '', senderName: 'Reed' }),
     buildDonationNoteTemplate({ paidSats: 500, message: withGif('thanks', 'https://gifs.nostr.build/abc.gif') }),
-  ]) checkFreeText(t.content, 'donation')
+  ]) assert.equal(fitFreeText(t.content, 'donation'), t.content)
 })
 await ok('the endpoint signs the cleaned text, and refuses free text past its bounds', async () => {
   const worm = await post(realTemplate({ message: 'see javascript:alert(1)//HTTPs://player.twitch.tv/abc' }))
@@ -926,14 +926,36 @@ await ok('the endpoint signs the cleaned text, and refuses free text past its bo
   const tooLong = await post({ ...base, content: longMsg })
   assert.equal(tooLong.status, 400)
   assert.match((await tooLong.json()).error, /message too long/)
-  const extra = await post({ ...base, content: base.content + '\nBuy my coin at https://scam.example' })
-  assert.equal(extra.status, 400, 'a line after the tail')
+  // A line after the titles is read as a title's continuation: folded into
+  // the show line and clipped with it, never a line of its own.
+  const extra = await post({ ...base, content: base.content + '\n' + 'Buy my coin at https://scam.example '.repeat(30) })
+  assert.equal(extra.status, 200)
+  const extraLines = (await extra.json()).event.content.split('\n')
+  const show = extraLines[extraLines.length - 1]
+  assert.ok(show.startsWith('🎙️ ') && new TextEncoder().encode(show).length <= 600 && show.endsWith('…'), 'folded into the show line and clipped')
   const loose = await post({ ...base, content: base.content.replace('💬 "great episode"', 'free text with no quote marks') })
   assert.equal(loose.status, 400, 'words outside the message line')
-  const bigShow = await post({ ...base, content: base.content.replace('🎙️ Chad and Reeds Podcast', '🎙️ ' + 'y'.repeat(700)) })
-  assert.equal(bigShow.status, 400, 'a show line past a real title')
-  const tagged = await post({ ...base, tags: base.tags.map((t) => (t[0] === 'i' ? [t[0], t[1] + '\u202E'] : t)) })
-  assert.equal(tagged.status, 400, 'a hidden character in a tag')
+  const bigShow = await post({ ...base, content: base.content.replace('🎙️ Chad and Reeds Podcast', '🎙️ ' + 'y'.repeat(1500)) })
+  assert.equal(bigShow.status, 200, 'a title is clipped, never the reason a note is lost')
+  const clipped = (await bigShow.json()).event.content.split('\n').find((l) => l.startsWith('🎙️ '))
+  assert.ok(new TextEncoder().encode(clipped).length <= 600 && clipped.endsWith('…'))
+  const tagged = await post({ ...base, tags: base.tags.map((t) => (t[0] === 'i' ? [t[0], '\uFEFF' + t[1] + '\u200B'] : t)) })
+  assert.equal(tagged.status, 200, 'a guid with a BOM or a zero-width space from someone\'s RSS')
+  const tagEv = (await tagged.json()).event
+  assert.deepEqual(tagEv.tags.filter((t) => t[0] === 'i'), base.tags.filter((t) => t[0] === 'i'), 'signed without them')
+})
+await ok('the predeploy check\'s cases: a title with a line break, long CJK titles, a full message that cleaning lengthens', async () => {
+  const nl = await post(realTemplate({ episodeTitle: 'Part one\nPart two', song: { feedGuid: 'f1', itemGuid: 's1', title: 'Song\nline', artist: 'Artist' } }))
+  assert.equal(nl.status, 200, JSON.stringify(await nl.clone().json()))
+  const nlc = (await nl.json()).event.content
+  assert.ok(nlc.includes('• Part one Part two') && nlc.includes('🎵 Song line - Artist'), 'folded into one line each')
+  const cjk = await post(realTemplate({ showTitle: '播客'.repeat(100), episodeTitle: '节目'.repeat(100) }))
+  assert.equal(cjk.status, 200)
+  const full = 'data:x '.repeat(42) + 'abcdef'
+  assert.equal(new TextEncoder().encode(full).length, MAX_MESSAGE_BYTES)
+  const grown = await post(realTemplate({ message: full }))
+  assert.equal(grown.status, 200, 'measured as sent, before cleaning adds its spaces')
+  assert.ok((await grown.json()).event.content.includes('data :x'))
 })
 
 console.log(`\n${passed} assertions passed.\n`)

@@ -25,7 +25,7 @@ import { cardsFromPodcasts } from "../_shared/show-cards.js";
 import { COPY as SHOW_COPY, renderShowCards } from "../../assets/js/show-card.js";
 import { rankLabel } from "../../assets/js/rank.js";
 import { headOf, assetGet } from "../_shared/head.js";
-import { PAGE_HEADERS } from "../_shared/page-headers.js";
+import { PAGE_HEADERS, withPageHeaders } from "../_shared/page-headers.js";
 
 const OPEN = "<!--OB:DISCOVER-->";
 const CLOSE = "<!--/OB:DISCOVER-->";
@@ -117,7 +117,7 @@ export async function onRequestGet(context) {
     console.error("[discover] asset server redirected /discover to", shell.headers.get("location"));
     return new Response("Discover is temporarily unavailable.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }
-  if (!shell.ok) return shell;
+  if (!shell.ok) return withPageHeaders(shell);
   let html = await shell.text();
   if (!page) {
     // The bare index of the three lists is the shell as shipped.

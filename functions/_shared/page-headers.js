@@ -23,3 +23,12 @@ export const PAGE_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 });
+
+/** An asset-server response passed through as it came (a shell that failed
+ *  to load answers with the asset server's own error page), wearing the four.
+ *  `return shell` alone left that page frameable (the predeploy check). */
+export function withPageHeaders(response) {
+  const out = new Response(response.body, response);
+  for (const [k, v] of Object.entries(PAGE_HEADERS)) out.headers.set(k, v);
+  return out;
+}

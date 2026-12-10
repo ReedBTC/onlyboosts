@@ -43,7 +43,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
-import requests
+import safe_fetch
 
 from enrich import _tag, clean_html
 from podroll import (HOST_DELAY, HOST_WORKERS, RETRY_429,
@@ -154,7 +154,7 @@ def probe_publishers(rows, log=print):
 
     def run_host(host):
         out = []
-        with requests.Session() as session:
+        with safe_fetch.Session() as session:
             for i, row in enumerate(by_host[host]):
                 if i:
                     time.sleep(HOST_DELAY)

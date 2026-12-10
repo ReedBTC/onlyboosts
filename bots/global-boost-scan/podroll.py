@@ -33,7 +33,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
-import requests
+import safe_fetch
 
 CAP_BYTES = 2_000_000      # per-feed read ceiling (validated: no podroll past it)
 HOST_DELAY = 0.7           # pause between two requests to the SAME host
@@ -238,7 +238,7 @@ def probe_feeds(rows, log=print):
 
     def run_host(host):
         out = []
-        with requests.Session() as session:
+        with safe_fetch.Session() as session:
             for i, row in enumerate(by_host[host]):
                 if i:
                     time.sleep(HOST_DELAY)
