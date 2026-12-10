@@ -11,12 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain, withThumb } from './cover-art.js?v=ob-v391'
-import { rankLabel } from './rank.js?v=ob-v391'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v391'
-import { boosterPageHref } from './booster-link.js?v=ob-v391'
-import { languageName } from './lang-name.js?v=ob-v391'
-import { pacificWeekStart } from './pacific-week.js?v=ob-v391'
+import { coverChain, withThumb } from './cover-art.js?v=ob-v392'
+import { rankLabel } from './rank.js?v=ob-v392'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v392'
+import { boosterPageHref } from './booster-link.js?v=ob-v392'
+import { languageName } from './lang-name.js?v=ob-v392'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v392'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -218,7 +218,12 @@ export function latestTile(r) {
     href: episodePageHref(r.guid, r.title),
     title: r.title,
     sub: r.show?.title || '',
-    img: r.img || r.show?.img, art2: r.show?.art2, thumb: { kind: 'episode', id: r.guid }, glyph: '🎙',
+    // The row comes live from Podcast Index and its episode is rarely in D1,
+    // so its thumbnail is asked of the show, and only when the tile shows
+    // the show's picture (the Coordinator's check, 2026-12-10: every tile
+    // here was a Function call and a 404 before its picture loaded).
+    img: r.img || r.show?.img, art2: r.show?.art2,
+    thumb: r.show?.guid && (!r.img || r.img === r.show?.img) ? { kind: 'podcast', id: r.show.guid } : null, glyph: '🎙',
   })
 }
 

@@ -11,8 +11,8 @@
  * that's sitting in localStorage. Reading it directly means the Follows tabs
  * can resolve on a cold load without paying for the bundle.
  */
-import { SimplePool, verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v391'
-import { STATIC_RELAYS } from '/assets/js/boosts-thread.js?v=ob-v391'
+import { SimplePool, verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v392'
+import { STATIC_RELAYS } from '/assets/js/boosts-thread.js?v=ob-v392'
 
 // Written by the login widget (login-widget/src/lib/sessionPersistence.js).
 // If that key ever changes there, this breaks silently — the Follows tabs
@@ -117,6 +117,7 @@ async function fetchContactList(pubkey) {
   let newest = null
   let answered = 0
   let settled = 0
+  let primaryAnswered = false   // STATIC_RELAYS[0], Ditto: see the return below
   const take = (ev) => {
     if (ev?.kind !== 3 || ev.pubkey !== pubkey) return
     if (newest && ev.created_at <= newest.created_at) return
@@ -131,7 +132,7 @@ async function fetchContactList(pubkey) {
       const settle = () => { if (++settled === relays.length) { clearTimeout(timer); resolve(true) } }
       for (const url of relays) {
         let done = false
-        const finish = (eose) => { if (done) return; done = true; if (eose) answered++; settle() }
+        const finish = (eose) => { if (done) return; done = true; if (eose) { answered++; if (url === relays[0]) primaryAnswered = true } settle() }
         pool.ensureRelay(url, { connectionTimeout: FETCH_TIMEOUT_MS }).then((relay) => {
           relay.subscribe([filter], {
             eoseTimeout: FETCH_TIMEOUT_MS * 10,
@@ -142,7 +143,15 @@ async function fetchContactList(pubkey) {
         }).catch(() => finish(false))
       }
     })
-    return { event: newest, listless: !newest && all && answered >= 2 }
+    // ⚠️ "NO LIST" NEEDS THE FIRST RELAY'S OWN ANSWER (the Coordinator's
+    // pre-merge check, 2026-12-10). Ditto, first in STATIC_RELAYS, held 80
+    // of the 81 lists the set found (measured 2026-12-09), so with Ditto
+    // down two empty answers from the others said nothing, and an account
+    // that follows people read as following nobody, its rails and menu
+    // links hidden. Not "every relay answered": Mostr has errored on every
+    // read measured (2026-12-10, twice), and that rule would send every new
+    // account back to "the relays did not answer".
+    return { event: newest, listless: !newest && all && answered >= 2 && primaryAnswered }
   } finally {
     try { pool.close(relays) } catch {}
   }

@@ -209,6 +209,13 @@ await check('one answer is not enough to say there is no list', async () => {
   assert.equal((await resolveFollows()).status, 'unavailable')
 })
 
+await check('the first relay (Ditto) failing means no "empty": the others alone cannot say there is no list (2026-12-10)', async () => {
+  plan('fail', 'empty', 'empty', 'empty')
+  assert.equal((await resolveFollows()).status, 'unavailable')
+  plan('hang', 'empty', 'empty', 'empty')
+  assert.equal((await resolveFollows()).status, 'unavailable')
+})
+
 await check('a list on one relay is read', async () => {
   plan('empty', 'list', 'empty', 'hang')
   const r = await resolveFollows()

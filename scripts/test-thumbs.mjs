@@ -85,7 +85,10 @@ await check('every mapper names its subject', () => {
   want(albumTile({ guid: 'ag', title: 'A', image: ART }, 0), 'podcast', 'ag')
   want(episodeTile({ guid: 'eg', title: 'E', img: ART }, 0), 'episode', 'eg')
   want(episodeTile({ guid: 'eg', title: 'E', show: { img: ART } }, 0), 'episode', 'eg')
-  want(latestTile({ guid: 'lg', title: 'L', img: ART }), 'episode', 'lg')
+  // Latest rows come from Podcast Index: the show is the subject, and only for the show's picture.
+  want(latestTile({ guid: 'lg', title: 'L', show: { guid: 'sg', img: ART } }), 'podcast', 'sg')
+  want(latestTile({ guid: 'lg', title: 'L', img: ART, show: { guid: 'sg', img: ART } }), 'podcast', 'sg')
+  assert.equal(srcOf(latestTile({ guid: 'lg', title: 'L', img: 'https://pi.example/ep.jpg', show: { guid: 'sg', img: ART } })), 'https://pi.example/ep.jpg', 'its own picture: no thumbnail')
   want(artistTile({ guid: 'rg', title: 'R', image: ART }, 0), 'artist', 'rg')
   want(memberTile({ pk: PK, name: 'M', pic: ART, seconds: 3600 }, 0), 'member', PK)
   want(memberSearchTile({ pk: PK, name: 'M', pic: ART }), 'member', PK)
