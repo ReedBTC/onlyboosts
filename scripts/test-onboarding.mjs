@@ -411,7 +411,8 @@ await test("every page's CSP admits Google's sign-in script, and the card frames
   const pages = ['404.html', 'about.html', 'charts.html', 'charts-year.html', 'discover.html', 'index.html', 'search.html', 'stats.html',
     'functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js', 'functions/hpw/[[path]].js', 'functions/artist/[guid].js']
   for (const p of pages) {
-    assert.ok(read(p).includes("script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;"), p)
+    // The inline scripts by hash since 2026-12-10 (test-security.mjs holds the hashes).
+    assert.match(read(p), /script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ 'unsafe-eval' 'wasm-unsafe-eval' https:\/\/static\.cloudflareinsights\.com https:\/\/accounts\.google\.com;/, p)
   }
   assert.ok(!read('functions/_shared/card-frame.js').includes('accounts.google.com'))
 })

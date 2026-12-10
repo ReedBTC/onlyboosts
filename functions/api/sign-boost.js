@@ -155,6 +155,101 @@ const GIF_IMETA_DIM_RE = /^dim [1-9][0-9]{0,4}x[1-9][0-9]{0,4}$/
 // better vehicles for harassment than a standalone post nobody follows, and
 // neither is a regression to refuse, because a boost note never has one.
 
+// ── The text this key signs (the Coordinator's review after the Primal worm,
+// 2026-12-10) ─────────────────────────────────────────────────────────────────
+//
+// This endpoint signs, under the bot's npub, text a caller chose, with no
+// payment proof (deliberately: see the header). On 2026-12-09 a note token
+// like `javascript:…//HTTPs://player.twitch.tv/…` passed primal.net's
+// unanchored embed regex and became an iframe's src; the script stole keys and
+// wallet strings and reposted itself. So before anything is validated the text
+// is CLEANED, in place, the same way OB-back's boost bot cleans its notes
+// (bots/…/onlyboosts_boostbot.py#clean_text): nothing a reader would miss is
+// lost, and the widget publishes whatever comes back signed.
+//
+//   - control characters (all but the line break) become a space;
+//   - invisible characters go: bidi controls, zero-width space and joiners
+//     (a zero-width JOINER between two non-ASCII characters stays, or emoji
+//     families fall apart), soft hyphen, word joiner, BOM, the tag block;
+//   - a script-running scheme (`javascript:`, `vbscript:`, `data:`, `file:`,
+//     `blob:`, `filesystem:`, `view-source:`, `jar:`) gets a space before its
+//     colon, so no URL parser reads it as a scheme. After the invisibles go,
+//     so `java\u200bscript:` is caught.
+//
+// And the FREE TEXT is bounded by the note's own grammar (`checkFreeText`):
+// the message at the widget's 300 bytes, the show and song lines at what a
+// real title needs, every other line one of the builder's fixed shapes. The
+// 2,000-character ceiling alone left room for a page of anyone's words.
+const CONTROL_RE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u2028\u2029]/g
+const INVISIBLE_RE = /[\u00AD\u061C\u180E\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu
+const RUNNING_SCHEME_RE = /(^|[^a-z0-9+.\-])((?:java|vb)script|data|file|blob|filesystem|view-source|jar)\s*:/gi
+const HIDDEN_RE = new RegExp(`${CONTROL_RE.source}|${INVISIBLE_RE.source}`, 'u')
+const nonAscii = (c) => typeof c === 'string' && c.length > 0 && c.charCodeAt(0) > 0x7f
+
+export function cleanNoteText(text) {
+  return String(text ?? '')
+    .replace(CONTROL_RE, ' ')
+    .replace(/\u200D/g, (m, i, str) => (nonAscii(str[i - 1]) && nonAscii(str[i + 1]) ? m : ''))
+    .replace(INVISIBLE_RE, '')
+    .replace(RUNNING_SCHEME_RE, (m, pre, name) => `${pre}${name} :`)
+}
+
+// ⚠️ RESTATED FROM `MAX_MESSAGE_BYTES` IN login-widget/src/lib/externalBoostagram.js;
+// test-sign-boost holds the two together.
+export const MAX_MESSAGE_BYTES = 300
+const MAX_FROM_LINE_BYTES = 200     // "👤 From " and 40 characters
+const MAX_SHOW_LINE_BYTES = 600     // "🎙️ show • episode", both third-party titles
+const MAX_SONG_LINE_BYTES = 400     // "🎵 song - artist"
+const utf8Len = (s) => new TextEncoder().encode(s).length
+const VOICE_LINE_RE = /^https:\/\/blossom\.primal\.net\/[0-9a-f]{64}\.mp3$/
+const GIF_LINE_RE = /^https:\/\/gifs\.nostr\.build\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}\.(?:gif|webp)$/
+const QUOTE_LINE_RE = /^nostr:nevent1[02-9ac-hj-np-z]+$/
+
+/**
+ * The note read line by line against the builder's grammar
+ * (buildExternalNoteTemplate / buildDonationNoteTemplate): the fixed head
+ * (banner, headline, splits, From), the message with its GIF and voice lines,
+ * then the fixed tail. Throws when a line is not one of those or a free-text
+ * part is over its bound. `family` is 'boost' or 'donation'; `links` the
+ * note's `r` values (the one link line a boost may carry).
+ */
+export function checkFreeText(content, family, links = []) {
+  const lines = String(content).split('\n')
+  let i = 0
+  if ((family === 'donation' ? DONATION_BANNERS : BOOST_BANNERS).includes(lines[0])) i++
+  i++ // the headline, checked by the family's validator
+  if (/^⚠️ \d{1,3} of \d{1,3} splits paid$/.test(lines[i] ?? '')) i++
+  if ((lines[i] ?? '').startsWith('👤 From ')) {
+    if (utf8Len(lines[i]) > MAX_FROM_LINE_BYTES) throw new Error('sender name too long')
+    i++
+  }
+  let j = lines.length - 1
+  if (family === 'donation') {
+    if (lines[j] !== DONATION_URL) throw new Error('not a donation note')
+    j--
+  } else {
+    if (QUOTE_LINE_RE.test(lines[j] ?? '')) j--
+    if (/^https?:\/\/\S+$/.test(lines[j] ?? '') && links.includes(lines[j])) j--
+    if ((lines[j] ?? '').startsWith('🎵 ')) {
+      if (utf8Len(lines[j]) > MAX_SONG_LINE_BYTES) throw new Error('song line too long')
+      j--
+    }
+    if (!(lines[j] ?? '').startsWith('🎙️ ')) throw new Error('not a boost note')
+    if (utf8Len(lines[j]) > MAX_SHOW_LINE_BYTES) throw new Error('show line too long')
+    j--
+  }
+  if (lines[j] !== '') throw new Error(family === 'donation' ? 'not a donation note' : 'not a boost note')
+  j--
+  if (j >= i && VOICE_LINE_RE.test(lines[j])) j--
+  if (j >= i && GIF_LINE_RE.test(lines[j])) j--
+  if (j < i) return
+  // What is left is the message, as the builder writes it: 💬 "…", its own
+  // line breaks included, at most 300 bytes inside the quotation marks.
+  const msg = lines.slice(i, j + 1).join('\n')
+  if (!msg.startsWith('💬 "') || !msg.endsWith('"') || msg.length < 5) throw new Error('unexpected text in the note')
+  if (utf8Len(msg) - utf8Len('💬 ""') > MAX_MESSAGE_BYTES) throw new Error('message too long')
+}
+
 const MAX_TAGS = 24
 const MAX_TAG_ITEMS = 4
 const MAX_TAG_ITEM_LEN = 512
@@ -509,7 +604,15 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json() } catch { return bad('invalid JSON') }
 
   let template
-  try { template = validateTemplate(body, { sitePubkey: getPublicKey(sk) }) } catch (e) {
+  try {
+    // Cleaned first, so every check below reads the text that will be signed.
+    if (body && typeof body === 'object' && typeof body.content === 'string') body = { ...body, content: cleanNoteText(body.content) }
+    template = validateTemplate(body, { sitePubkey: getPublicKey(sk) })
+    const donation = DONATION_BANNERS.some((b) => template.content.startsWith(b))
+    checkFreeText(template.content, donation ? 'donation' : 'boost', template.tags.filter((t) => t[0] === 'r').map((t) => t[1]))
+    // The builder writes no tag with a hidden character in it; refused, not cleaned.
+    if (template.tags.some((t) => t.some((v) => HIDDEN_RE.test(v)))) throw new Error('unsupported tag text')
+  } catch (e) {
     return bad(e instanceof Error ? e.message : 'invalid template')
   }
 

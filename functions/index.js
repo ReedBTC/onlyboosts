@@ -68,6 +68,7 @@ import { heroHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } f
 import { headOf, assetGet } from "./_shared/head.js";
 import { PUBLISHERS } from "./api/v1/_common.js";
 import { CREDITED } from "./_shared/credited.js";
+import { PAGE_HEADERS } from "./_shared/page-headers.js";
 
 const TILES = 10;
 
@@ -497,6 +498,7 @@ export async function onRequestGet(context) {
   return new Response(html, {
     status: 200,
     headers: {
+      ...PAGE_HEADERS,
       "Content-Type": "text/html; charset=utf-8",
       // Two minutes is the collector's tick; honored at the edge since the
       // zone Cache Rule of 2026-09-07, so it is how stale a copy can be.

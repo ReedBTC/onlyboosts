@@ -114,9 +114,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-five test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-six test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-five before a merge.
+all forty-six before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -168,7 +168,13 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 
 - **CSP meta tag on every page, one shared policy.** `img-src` allows `data:` and
   `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon and
-  Google's sign-in script (the Drive backup, `docs/onboarding.md`).
+  Google's sign-in script (the Drive backup, `docs/onboarding.md`). **⚠️ No
+  `'unsafe-inline'` for scripts** (2026-12-10): each inline `<script>` is allowed
+  by its hash, which `stamp-assets.js` writes into every copy; edit one, run it.
+  No inline event-handler attributes (`onclick=`), ever.
+- **⚠️ `_headers` never reaches a Function's response.** Every Function that
+  answers `text/html` spreads `PAGE_HEADERS` (`functions/_shared/page-headers.js`:
+  `frame-ancestors 'none'`, DENY, nosniff); `test-security.mjs` holds both.
 - **Shared nav/footer are generated**: edit `partials/nav.html` /
   `partials/footer.html`, run `sync-partials.js`; never edit the copies between
   the markers. A new edge-rendered page needs an `EDGE_PAGES` entry. The nav

@@ -20,10 +20,11 @@
 // as a replacement pattern.
 import { assetGet } from "./head.js";
 import { htmlEscape } from "../../assets/js/nostr-text.js";
+import { PAGE_HEADERS } from "./page-headers.js";
 
 export async function detailNotFound(context, { title, line, card }) {
   const { request, env } = context;
-  const headers = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" };
+  const headers = { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" };
   let shell = null;
   try {
     const r = await env.ASSETS.fetch(assetGet(request, "/404"));
@@ -46,10 +47,10 @@ export async function detailNotFound(context, { title, line, card }) {
   <meta name="robots" content="noindex" />
   <title>${htmlEscape(title)} — OnlyBoosts</title>
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v397" />
 </head>
 <body>
 <section class="page-header">
@@ -65,7 +66,7 @@ export async function detailNotFound(context, { title, line, card }) {
     </div>
   </div>
 </main>
-<script src="/assets/js/sw-register.js?v=ob-v396" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v397" defer></script>
 </body>
 </html>`, { status: 404, headers });
 }

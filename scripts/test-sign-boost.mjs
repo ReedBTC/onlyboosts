@@ -11,13 +11,15 @@
  * Run: node scripts/test-sign-boost.mjs
  */
 import assert from 'node:assert/strict'
-import { validateBoostTemplate, validateDonationTemplate, validateTemplate, secretKeyFrom, overRateLimit, onRequestPost } from '../functions/api/sign-boost.js'
+import { validateBoostTemplate, validateDonationTemplate, validateTemplate, secretKeyFrom, overRateLimit, onRequestPost, cleanNoteText, checkFreeText, MAX_MESSAGE_BYTES as ORACLE_MESSAGE_BYTES } from '../functions/api/sign-boost.js'
 import { verifyEvent, getPublicKey, nip19 } from '../functions/_shared/nostr-sign.js'
 import { buildExternalNoteTemplate, buildDonationNoteTemplate, donationHeadline, sanitizeSenderName, MAX_SENDER_NAME_CHARS, resolveNoteFigure, FULL_CREDIT_NUM, FULL_CREDIT_DEN } from '../login-widget/src/lib/externalBoostagram.js'
 import { SITE_SIGN_MAX_SATS } from '../login-widget/src/lib/siteSign.js'
 import { BOOST_BANNER_URL, DONATION_BANNER_URL, DONATION_URL } from '../login-widget/src/lib/externalBoostagram.js'
 import { buildLnurlComment } from '../login-widget/src/lib/externalBoostagram.js'
 import { GIF_URL_RE, isGifUrl, withGif, splitGif, pickedGif, sliceWholeUrls } from '../login-widget/src/lib/gif.js'
+import { withVoice } from '../login-widget/src/lib/voiceMessage.js'
+import { MAX_MESSAGE_BYTES } from '../login-widget/src/lib/externalBoostagram.js'
 import { readFileSync, existsSync } from 'node:fs'
 
 let passed = 0
@@ -862,6 +864,76 @@ await ok('a cut that lands outside any link is still a plain cut', () => {
   assert.equal(sliceWholeUrls('hello world', 5), 'hello')
   assert.equal(sliceWholeUrls(`${GIF.url} and more`, GIF.url.length + 4), `${GIF.url} and`)
   assert.equal(sliceWholeUrls('hello', 0), '')
+})
+
+// The Coordinator's review after the Primal worm, 2026-12-10: the text this
+// key signs is cleaned of script-running schemes and invisible characters,
+// and its free text is bounded by the note's own grammar.
+console.log('\nThe text the bot key signs:')
+await ok('cleanNoteText: a script-running scheme loses its colon, however it is spelled', () => {
+  assert.equal(cleanNoteText('javascript:alert(1)//HTTPs://player.twitch.tv/abc'), 'javascript :alert(1)//HTTPs://player.twitch.tv/abc')
+  assert.equal(cleanNoteText('x JaVaScRiPt:go'), 'x JaVaScRiPt :go')
+  assert.equal(cleanNoteText('java\u200bscript:go'), 'javascript :go', 'a zero-width split is joined, then caught')
+  assert.equal(cleanNoteText('"data:text/html,<b>"'), '"data :text/html,<b>"')
+  assert.equal(cleanNoteText('vbscript :x'), 'vbscript :x')
+  assert.equal(cleanNoteText('java\tscript:x'), 'java script:x', 'a tab is a space, which no URL parser reads as a scheme')
+})
+await ok('cleanNoteText: links, nostr: and lightning:, line breaks and emoji are left alone', () => {
+  const keep = 'https://a.example/x:y?z=1 nostr:npub1abc lightning:lnbc1 metadata:fine\nline two 👨\u200d👩\u200d👧 ok'
+  assert.equal(cleanNoteText(keep), keep)
+})
+await ok('cleanNoteText: bidi overrides, zero-width spaces, soft hyphens, BOM, tag characters and controls go', () => {
+  assert.equal(cleanNoteText('a\u202Eb\u2066c\u200Bd\u00ADe\uFEFFf\u{E0041}g'), 'abcdefg')
+  assert.equal(cleanNoteText('a\u0000b\u0007c\u2028d'), 'a b c d')
+  assert.equal(cleanNoteText('a\u200Db'), 'ab', 'a joiner between two ASCII letters is no emoji')
+})
+await ok('the oracle restates the widget\'s message cap', () => assert.equal(ORACLE_MESSAGE_BYTES, MAX_MESSAGE_BYTES))
+await ok('every note the shipped builders write passes the grammar', () => {
+  const pk = getPublicKey(SK)
+  const id = 'a'.repeat(64)
+  const voice = 'https://blossom.primal.net/' + 'b'.repeat(64) + '.mp3'
+  const full = 'x'.repeat(MAX_MESSAGE_BYTES)
+  const variants = [
+    realTemplate(),
+    realTemplate({ message: '' }),
+    realTemplate({ message: full }),
+    realTemplate({ message: 'one\n\ntwo, with a blank line' }),
+    realTemplate({ message: withGif('look', 'https://gifs.nostr.build/abc.gif') }),
+    realTemplate({ message: withVoice(withGif('look', 'https://gifs.nostr.build/abc.gif'), voice) }),
+    realTemplate({ senderName: 'Reed', legsPaid: 3, legsTotal: 3 }),
+    realTemplate({ song: { feedGuid: 'f1', itemGuid: 's1', title: 'A Song', artist: 'An Artist' } }),
+    realTemplate({ receipt: { id, pubkey: pk, relays: ['wss://relay.example'] } }),
+    realTemplate({ bmbUrl: '', episodeTitle: '' }),
+  ]
+  for (const t of variants) checkFreeText(t.content, 'boost', t.tags.filter((x) => x[0] === 'r').map((x) => x[1]))
+  for (const t of [
+    buildDonationNoteTemplate({ paidSats: 500, message: 'thanks' }),
+    buildDonationNoteTemplate({ paidSats: 500, message: '', senderName: 'Reed' }),
+    buildDonationNoteTemplate({ paidSats: 500, message: withGif('thanks', 'https://gifs.nostr.build/abc.gif') }),
+  ]) checkFreeText(t.content, 'donation')
+})
+await ok('the endpoint signs the cleaned text, and refuses free text past its bounds', async () => {
+  const worm = await post(realTemplate({ message: 'see javascript:alert(1)//HTTPs://player.twitch.tv/abc' }))
+  assert.equal(worm.status, 200)
+  const signed = (await worm.json()).event
+  assert.ok(signed.content.includes('javascript :alert(1)'))
+  assert.ok(!/javascript:/i.test(signed.content))
+  assert.equal(verifyEvent(signed), true)
+  const base = realTemplate()
+  const lines = base.content.split('\n')
+  const at = lines.findIndex((l) => l.startsWith('💬 '))
+  const longMsg = [...lines.slice(0, at), `💬 "${'x'.repeat(MAX_MESSAGE_BYTES + 1)}"`, ...lines.slice(at + 1)].join('\n')
+  const tooLong = await post({ ...base, content: longMsg })
+  assert.equal(tooLong.status, 400)
+  assert.match((await tooLong.json()).error, /message too long/)
+  const extra = await post({ ...base, content: base.content + '\nBuy my coin at https://scam.example' })
+  assert.equal(extra.status, 400, 'a line after the tail')
+  const loose = await post({ ...base, content: base.content.replace('💬 "great episode"', 'free text with no quote marks') })
+  assert.equal(loose.status, 400, 'words outside the message line')
+  const bigShow = await post({ ...base, content: base.content.replace('🎙️ Chad and Reeds Podcast', '🎙️ ' + 'y'.repeat(700)) })
+  assert.equal(bigShow.status, 400, 'a show line past a real title')
+  const tagged = await post({ ...base, tags: base.tags.map((t) => (t[0] === 'i' ? [t[0], t[1] + '\u202E'] : t)) })
+  assert.equal(tagged.status, 400, 'a hidden character in a tag')
 })
 
 console.log(`\n${passed} assertions passed.\n`)

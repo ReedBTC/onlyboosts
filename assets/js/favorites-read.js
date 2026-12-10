@@ -32,7 +32,7 @@
  * `connect` and `verify` are injectable so the test can script relays that
  * hang, refuse, forge and disagree; production takes the defaults.
  */
-import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v396'
+import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v397'
 
 /* Re-exported for the writer, which checks the browser's own copy of the
  * list with it (favorites-sync.js#loadCopy) and has no bundle import of its own. */

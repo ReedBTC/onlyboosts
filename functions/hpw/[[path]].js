@@ -41,6 +41,7 @@ import {
 import { boardHtml, weekLabel, weekSpan, hours, COPY } from "../../assets/js/hpw-board.js";
 import { htmlEscape } from "../../assets/js/nostr-text.js";
 import { cardHtml, CARD_W, CARD_H } from "../_shared/card-frame.js";
+import { PAGE_HEADERS } from "../_shared/page-headers.js";
 export { CARD_W, CARD_H };
 
 export const SITE_ORIGIN = "https://onlyboosts.social";
@@ -113,6 +114,7 @@ export async function onRequestHead(ctx) {
    bot also cache-busts every URL it loads; this is the frame's own word. */
 function page(html, maxAge, { noindex = false, card = false } = {}) {
   const headers = {
+    ...PAGE_HEADERS,
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": card ? "no-store" : `public, max-age=${maxAge}`,
   };
@@ -140,7 +142,7 @@ function unavailable() {
     lead: "The index did not answer. Try again in a moment.",
     body: `<div class="soon-card"><p><a href="/charts#hpw">Back to the #40HPW boards</a></p></div>`,
     noindex: true,
-  }), { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }), { status: 503, headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
 function notFound() {
@@ -151,7 +153,7 @@ function notFound() {
     lead: "The boards are addressed by a week's Monday, as /hpw/YYYY-MM-DD, or as /hpw/high-scores.",
     body: `<div class="soon-card"><p><a href="/charts#hpw">The #40HPW boards on the Charts page</a></p></div>`,
     noindex: true,
-  }), { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+  }), { status: 404, headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
 }
 
 // ── the page ─────────────────────────────────────────────────────────────────
@@ -262,7 +264,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v396" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v397" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -300,8 +302,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v396" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v397" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -332,7 +334,7 @@ function shell({ title, eyebrow, h1, lead, body, canonical = null, og = null, sc
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'unsafe-eval' 'wasm-unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -377,16 +379,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v397" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v397" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v397" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -782,10 +784,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v396" defer></script>
+<script src="/assets/js/nav.js?v=ob-v397" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v396"></script>
-<script src="/assets/js/sw-register.js?v=ob-v396" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v397"></script>
+<script src="/assets/js/sw-register.js?v=ob-v397" defer></script>
 </body>
 </html>`;
 }

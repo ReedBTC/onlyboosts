@@ -167,6 +167,59 @@ for (const file of targets) {
   console.log(`  ${CHECK ? '✗' : '✓'} ${path.relative(ROOT, file)}`);
 }
 
+// ── The script policy: every inline script by its hash ─────────────────────
+//
+// ⚠️ NO PAGE ALLOWS 'unsafe-inline' FOR SCRIPTS (the Coordinator's review after
+// the Primal worm, 2026-12-10: with it, one injected attribute or tag runs as
+// the site, which is what /search?q=$& was until that day). The site's own
+// inline scripts are each allowed by the SHA-256 of their exact text instead:
+// the theme replay in the nav partial, the old-hash forward in index.html and
+// charts.html, the charts controller, /about's strip, the share-card frame's
+// ready flag. This step reads every bare <script>…</script> in the pages and
+// the Functions, and writes the hashes into the `script-src` of every
+// Content-Security-Policy meta tag, in place of 'unsafe-inline' or of the
+// hashes written last time. So editing an inline script needs nothing more
+// than the usual run of this script; --check fails until it has run.
+//
+// An inline script in a Function is hashed as written, so it may hold no
+// backslash and no ${…}: the template literal would change its text.
+const crypto = require('crypto');
+const INLINE_SCRIPT_RE = /<script>([\s\S]*?)<\/script>/g;
+const hashes = new Set();
+for (const file of targets) {
+  const src = fs.readFileSync(file, 'utf8');
+  for (const m of src.matchAll(INLINE_SCRIPT_RE)) {
+    const rel = path.relative(ROOT, file);
+    if (rel.startsWith('functions') && /\\|\$\{/.test(m[1])) {
+      console.error(`  ✗ ${rel}: an inline script holds a backslash or \${…}; its hash would not match what is served`);
+      process.exit(1);
+    }
+    hashes.add(`'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+  }
+}
+const HASH_TOKENS = [...hashes].sort().join(' ');
+const SCRIPT_SRC_RE = /(script-src 'self')((?: '(?:unsafe-inline|sha256-[A-Za-z0-9+/=]+)')+)/g;
+const staleCsp = [];
+for (const file of targets) {
+  const src = fs.readFileSync(file, 'utf8');
+  if (!src.includes('http-equiv="Content-Security-Policy"')) continue;
+  const rel = path.relative(ROOT, file);
+  let seen = 0;
+  const next = src.replace(SCRIPT_SRC_RE, (whole, head) => { seen++; return `${head} ${HASH_TOKENS}`; });
+  if (!seen) { staleCsp.push(`${rel}  (no script-src 'self' to write the hashes into)`); continue; }
+  if (/'unsafe-inline'[^;]*;/.test((next.match(/script-src [^;]*;/g) || []).join(' '))) staleCsp.push(`${rel}  ('unsafe-inline' in script-src)`);
+  if (next === src) continue;
+  staleCsp.push(`${rel}  (script hashes out of date)`);
+  if (!CHECK) { fs.writeFileSync(file, next); console.log(`  ✓ ${rel} (script hashes)`); }
+}
+
+if (CHECK && staleCsp.length) {
+  console.error(`\n  ✗ the script policy is out of date in ${staleCsp.length} file(s):`);
+  for (const s of staleCsp) console.error(`      ${s}`);
+  console.error('\n  Run: node scripts/stamp-assets.js');
+  process.exit(1);
+}
+
 if (CHECK) {
   if (stale.length) {
     console.error(`\n  ✗ ${stale.length} asset reference(s) not stamped at ${VERSION}:`);

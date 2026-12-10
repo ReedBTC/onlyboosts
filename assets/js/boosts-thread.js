@@ -15,12 +15,12 @@
  * already-fetched profile data, and so the same DOM nodes get reused across
  * mutating repaints.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v396'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v397'
 // Primal profile lookup lives in its own module so /show pages can use it
 // without importing this one. See primal-profiles.js.
-import { fetchProfilesFromPrimal } from '/assets/js/primal-profiles.js?v=ob-v396'
-import { isImageUrl, linkLabel } from '/assets/js/nostr-text.js?v=ob-v396'
-import { isAudioUrl, voiceClipHtml } from '/assets/js/voice-clip.js?v=ob-v396'
+import { fetchProfilesFromPrimal } from '/assets/js/primal-profiles.js?v=ob-v397'
+import { isImageUrl, linkLabel } from '/assets/js/nostr-text.js?v=ob-v397'
+import { isAudioUrl, voiceClipHtml } from '/assets/js/voice-clip.js?v=ob-v397'
 /* ⚠️ THE TWO NIP-52 KINDS, INLINED, AND THAT IS THE WHOLE OF WHAT IS LEFT OF
  * THE CALENDAR PATH. This module used to import four things from
  * calendar-events.js and render a rich card for a calendar event quoted inside
@@ -352,7 +352,7 @@ function buildEmbedNoteEl(seg) {
   const profile = profileCache.get(ev.pubkey)
 
   const img = document.createElement('img')
-  img.src = profile?.picture || '/assets/avatar-fallback.svg'
+  img.src = isSafeUrl(profile?.picture) ? profile.picture : '/assets/avatar-fallback.svg'
   img.alt = ''
   img.referrerPolicy = 'no-referrer'
   img.onerror = () => { img.src = '/assets/avatar-fallback.svg' }
@@ -425,7 +425,7 @@ export function renderNoteCard(ev, { isRoot = false } = {}) {
   authorRow.className = 'note-author'
 
   const img = document.createElement('img')
-  img.src = profile?.picture || '/assets/avatar-fallback.svg'
+  img.src = isSafeUrl(profile?.picture) ? profile.picture : '/assets/avatar-fallback.svg'
   img.alt = ''
   img.referrerPolicy = 'no-referrer'
   img.onerror = () => { img.src = '/assets/avatar-fallback.svg' }

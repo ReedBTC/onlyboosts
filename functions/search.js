@@ -50,6 +50,7 @@ import { episodeApiToBoosts } from "../assets/js/ob-data.js";
 import { rankLabel } from "../assets/js/rank.js";
 import { headOf, assetGet } from "./_shared/head.js";
 import { searchSortOf, endpointSort, RANKED_SEARCH_SORTS, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
+import { PAGE_HEADERS } from "./_shared/page-headers.js";
 
 export const EACH = 50;
 const MAX_Q = 120;
@@ -279,7 +280,7 @@ export async function onRequestGet(context) {
 
   return new Response(html, {
     status: 200,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": q ? "public, max-age=60" : "public, max-age=300" },
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": q ? "public, max-age=60" : "public, max-age=300" },
   });
 }
 
