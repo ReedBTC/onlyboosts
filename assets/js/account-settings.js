@@ -34,9 +34,9 @@
  * settings on this device only, silently. Reads happen on login, which is
  * also when the widget is guaranteed to be here.
  */
-import { readNewestEvent, readWriteRelays, relaySet } from '/assets/js/favorites-read.js?v=ob-v400'
-import { publishEvent, widgetDeps, loadMode, saveMode, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v400'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v400'
+import { readNewestEvent, readWriteRelays, relaySet } from '/assets/js/favorites-read.js?v=ob-v401'
+import { publishEvent, widgetDeps, loadMode, saveMode, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v401'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v401'
 
 export const SETTINGS_KIND = 30078
 export const SETTINGS_D_TAG = 'onlyboosts:settings'
@@ -129,16 +129,23 @@ export function applySettings(remote, { store, pubkey, doc = document }) {
  * widgetDeps plus `store`, and the injectable `connect`/`verify`/`now`/
  * `readRelays`. Resolves to the parsed settings, or null (none, unreadable,
  * no NIP-44, degraded read — all the same answer: nothing to apply).
+ *
+ * `deps.decryptSettings(event)`, when there, opens the event itself: the
+ * widget's `decryptOwnSettings`, which checks the event is this member's own
+ * settings and its plaintext a settings object (login-widget/src/lib/siteApi.js,
+ * 2026-12-10). Without it, `deps.decrypt(content)`.
  */
 export async function pullSettings(deps) {
   const { pubkey } = deps
-  if (!pubkey || typeof deps.decrypt !== 'function') return null
+  if (!pubkey || (typeof deps.decryptSettings !== 'function' && typeof deps.decrypt !== 'function')) return null
   let extra = []
   try { extra = await readWriteRelays(pubkey, readOpts(deps)) } catch {}
   const r = await readNewestEvent(pubkey, SETTINGS_KIND, { ...readOpts(deps), extraRelays: extra, dTag: SETTINGS_D_TAG })
   if (!r.event || !r.event.content) return null
   try {
-    const text = await deps.decrypt(r.event.content)
+    const text = typeof deps.decryptSettings === 'function'
+      ? await deps.decryptSettings(r.event)
+      : await deps.decrypt(r.event.content)
     return typeof text === 'string' ? parseSettings(text) : null
   } catch {
     return null
@@ -190,7 +197,9 @@ async function widgetOrNull() {
   const L = typeof window !== 'undefined' ? window.LBLogin : null
   if (!L?.getUser?.()?.pubkey) return null
   const deps = await widgetDeps(L)
-  return deps.pubkey ? { ...deps, store: window.localStorage } : null
+  // The settings open through their own gate, never the favorites list's.
+  const decryptSettings = deps.canDecrypt && typeof L.decryptOwnSettings === 'function' ? (ev) => L.decryptOwnSettings(ev) : null
+  return deps.pubkey ? { ...deps, decryptSettings, store: window.localStorage } : null
 }
 
 /** A setting changed on this device: stamp it, and push it shortly if signed in. */

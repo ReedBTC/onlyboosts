@@ -2038,7 +2038,15 @@ Anything else answers `{ status: 'cancelled' }`, which the zap window reads as
 nothing sent. Boosts never come here: the boost modal is the widget's own. The
 same change took `getNDK` off the global (its signer holds a created account's
 key), limited `signEvent` to the kinds the site signs, and asks a remote signer
-per kind (`login-widget/src/lib/siteApi.js`). It limits the damage of script
-that should never have run; the script policy is the wall
+per kind (`login-widget/src/lib/siteApi.js`). The Coordinator's predeploy check
+added four: the account settings' one kind 30078 (sole tag `d`
+`onlyboosts:settings`) is signed and opened through its own gate
+(`decryptOwnSettings`), since refusing it had silently stopped settings
+following the account; `getUser` and the page's `onChange` hand out a frozen
+`{ pubkey, npub, profile }`, never the NDKUser whose `.ndk` reaches the signer;
+the wallet gate (`ensureWalletForPay`) is module-private; and a zap's invoice
+must ask for exactly the zap's millisats before either wallet path, the raw
+WebLN one included (`boost-actions.js#bolt11Msats`). It limits the damage of
+script that should never have run; the script policy is the wall
 (`scripts/test-security.mjs`).
 

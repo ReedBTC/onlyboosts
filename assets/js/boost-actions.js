@@ -19,10 +19,10 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v400'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v400'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v400'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v400'
+} from '/assets/js/boosts-thread.js?v=ob-v401'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v401'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v401'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v401'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {
@@ -816,6 +816,24 @@ function buildZapModal(targetEvent, recipientProfile) {
   return backdrop
 }
 
+/* A bolt11's amount in millisats, or null (no amount, not mainnet, not
+ * whole millisats). The widget's boostagram.js#bolt11AmountMsats, restated:
+ * the site cannot import from login-widget/src. */
+export function bolt11Msats(invoice) {
+  const m = /^lnbc(\d+)([munp])?1/.exec(String(invoice || '').toLowerCase())
+  if (!m) return null
+  const value = Number(m[1])
+  if (!Number.isSafeInteger(value) || value <= 0) return null
+  switch (m[2]) {
+    case 'm': return value * 1e8
+    case 'u': return value * 1e5
+    case 'n': return value * 100
+    case 'p': return value % 10 === 0 ? value / 10 : null
+    case undefined: return value * 1e11
+    default: return null
+  }
+}
+
 // Defence against a hostile lud16 returning a non-bolt11 string we'd
 // otherwise concatenate into the lightning: href verbatim. BOLT11 HRP
 // is `lnbc` (mainnet), `lntb` (testnet), `lnbcrt` (regtest), `lnsb`
@@ -926,6 +944,11 @@ async function performZap({
   if (invJson.status === 'ERROR') throw new Error(invJson.reason || 'Invoice error')
   const invoice = invJson.pr
   if (!invoice) throw new Error('No invoice returned')
+  // ⚠️ THE INVOICE MUST ASK FOR EXACTLY THE ZAP (the Coordinator's predeploy
+  // check, 2026-12-10). The recipient's server writes it; an amount we did
+  // not ask for is refused before either wallet path, the raw WebLN one
+  // included, which pays with no question of the widget's.
+  if (bolt11Msats(invoice) !== msats) throw new Error('The invoice asks for a different amount than this zap. Nothing was sent.')
   const verify = (typeof invJson.verify === 'string' && invJson.verify.startsWith('https://'))
     ? invJson.verify
     : null

@@ -25,7 +25,7 @@ import { getNDK, resetNDK, connectAndWait, signWithTimeout } from './lib/ndk.js'
 import * as wallet from './lib/wallet.js'
 import * as starter from './lib/starterWallet.js'
 import { bolt11PaymentHash, bolt11AmountMsats, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
-import { checkSiteSignTemplate, isOwnListPlaintext, payLabel, plainEvent } from './lib/siteApi.js'
+import { checkSiteSignTemplate, isOwnListPlaintext, isOwnSettingsPlaintext, isOwnSettingsEvent, payLabel, plainEvent, publicUser } from './lib/siteApi.js'
 import {
   readAccountKey, accountMeta, isBackedUp, forgetAccountKey,
   unpublishedFor, clearUnpublished,
@@ -780,6 +780,45 @@ function IdentityHost() {
 
 let mounted = false
 
+/**
+ * ⚠️ MODULE-PRIVATE (the predeploy check): on the global it handed out a
+ * wallet whose payInvoice paid without the question.
+ *
+ * Shared login + wallet gating for the pay methods. Restores an
+ * at-rest wallet, and on failure throws the same coded errors both
+ * callers translate: NO_WALLET (opens connect modal), WALLET_UNRESPONSIVE
+ * (remembered wallet whose unlock stalled — retryable, do NOT reconnect).
+ * Returns the active wallet adapter on success.
+ */
+async function ensureWalletForPay(invoice) {
+  if (typeof invoice !== 'string' || !invoice) throw new Error('Missing invoice')
+  if (!currentUser || currentUser === undefined) {
+    api.requestLogin()
+    throw new Error('Sign in with Nostr first')
+  }
+  if (isStubUser(currentUser)) throw new Error('Session still restoring — try again in a moment')
+  await wallet.ensureReady(currentUser).catch(() => {})
+  if (!wallet.isReady()) {
+    // Same ambiguity as handleWalletGateFailure: a remembered wallet
+    // whose unlock stalled is not "no wallet" — throw a retryable
+    // error for the caller's UI instead of opening the connect modal
+    // over a checkout that already has a wallet.
+    const status = wallet.getStatus()
+    if (status.remembered) {
+      const err = new Error(status.rememberedKind === 'nwc'
+        ? 'Couldn\'t unlock your saved wallet connection. Try again.'
+        : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then try again.')
+      err.code = 'WALLET_UNRESPONSIVE'
+      throw err
+    }
+    api.openWalletConnect()
+    const err = new Error('Connect a Lightning wallet to pay')
+    err.code = 'NO_WALLET'
+    throw err
+  }
+  return wallet.getActiveWallet()
+}
+
 const api = {
   /**
    * Mount the React surfaces into their slots. Idempotent — safe to
@@ -874,7 +913,8 @@ const api = {
   },
 
   /** Currently logged-in NDKUser, or null. */
-  getUser() { return currentUser || null },
+  // A frozen copy, never the NDKUser: its `.ndk` reaches the signer (lib/siteApi.js).
+  getUser() { return publicUser(currentUser) },
 
   /**
    * True once the session is a real signer-backed user, not the stub the
@@ -886,8 +926,11 @@ const api = {
 
   /** Subscribe to login/logout. Returns an unsubscribe fn. */
   onChange(fn) {
-    listeners.add(fn)
-    return () => listeners.delete(fn)
+    // The page's listener hears the frozen copy; the widget's own listeners
+    // (added directly to `listeners`) keep the real object isStubUser reads.
+    const heard = (u) => fn(publicUser(u))
+    listeners.add(heard)
+    return () => listeners.delete(heard)
   },
 
   // ⚠️ NO `getNDK` HERE, EVER AGAIN (lib/siteApi.js): its signer holds a
@@ -943,6 +986,19 @@ const api = {
     if (!ndk.signer) throw new Error('No signer available')
     const text = await ndk.signer.decrypt(ndk.getUser({ pubkey: currentUser.pubkey }), String(ciphertext), 'nip44')
     if (!isOwnListPlaintext(text)) throw new Error('Not a list this page can open')
+    return text
+  },
+
+  /** The account settings event (assets/js/account-settings.js), opened only
+   *  when it is this member's own kind 30078 under the settings `d` and its
+   *  plaintext is a settings object. The wallet backup never opens here. */
+  async decryptOwnSettings(event) {
+    if (!currentUser || isStubUser(currentUser)) throw new Error('Not signed in')
+    if (!isOwnSettingsEvent(event, currentUser.pubkey)) throw new Error('Not the settings event')
+    const ndk = getNDK()
+    if (!ndk.signer) throw new Error('No signer available')
+    const text = await ndk.signer.decrypt(ndk.getUser({ pubkey: currentUser.pubkey }), event.content, 'nip44')
+    if (!isOwnSettingsPlaintext(text)) throw new Error('Not settings this page can open')
     return text
   },
 
@@ -1300,41 +1356,6 @@ const api = {
   // ⚠️ NO BARE `payInvoice` (lib/siteApi.js): it paid any invoice with no
   // prompt. The one pay method the page has is payInvoiceVerified, which asks.
 
-  /**
-   * Shared login + wallet gating for the pay methods. Restores an
-   * at-rest wallet, and on failure throws the same coded errors both
-   * callers translate: NO_WALLET (opens connect modal), WALLET_UNRESPONSIVE
-   * (remembered wallet whose unlock stalled — retryable, do NOT reconnect).
-   * Returns the active wallet adapter on success.
-   */
-  async _ensureWalletForPay(invoice) {
-    if (typeof invoice !== 'string' || !invoice) throw new Error('Missing invoice')
-    if (!currentUser || currentUser === undefined) {
-      this.requestLogin()
-      throw new Error('Sign in with Nostr first')
-    }
-    if (isStubUser(currentUser)) throw new Error('Session still restoring — try again in a moment')
-    await wallet.ensureReady(currentUser).catch(() => {})
-    if (!wallet.isReady()) {
-      // Same ambiguity as handleWalletGateFailure: a remembered wallet
-      // whose unlock stalled is not "no wallet" — throw a retryable
-      // error for the caller's UI instead of opening the connect modal
-      // over a checkout that already has a wallet.
-      const status = wallet.getStatus()
-      if (status.remembered) {
-        const err = new Error(status.rememberedKind === 'nwc'
-          ? 'Couldn\'t unlock your saved wallet connection. Try again.'
-          : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then try again.')
-        err.code = 'WALLET_UNRESPONSIVE'
-        throw err
-      }
-      this.openWalletConnect()
-      const err = new Error('Connect a Lightning wallet to pay')
-      err.code = 'NO_WALLET'
-      throw err
-    }
-    return wallet.getActiveWallet()
-  },
 
   /**
    * Settlement-verified pay. The safe primitive for one-shot payments
@@ -1372,7 +1393,7 @@ const api = {
   async payInvoiceVerified(invoice, opts = {}) {
     const msats = bolt11AmountMsats(invoice)
     if (!Number.isFinite(msats) || msats <= 0) throw new Error('This invoice names no amount')
-    const active = await this._ensureWalletForPay(invoice)
+    const active = await ensureWalletForPay(invoice)
     const sats = Math.ceil(msats / 1000)
     if (!await askPayConfirm({ sats, label: payLabel(opts?.label) })) {
       return { status: 'cancelled', preimage: null, kind: active.kind }

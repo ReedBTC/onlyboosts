@@ -13,9 +13,11 @@
  *   - encryption to the member's own key, and a decrypt that returns only a
  *     favorites-shaped plaintext (`isOwnListPlaintext`), so the wallet
  *     backup, which is encrypted to the same key, never comes out through it;
- *   - signing for the kinds the site's own code signs (`SITE_SIGN_KINDS`)
- *     and nothing else: no profile, no follow list, no relay list, no app
- *     data under this member's name;
+ *   - signing for the kinds the site's own code signs (`SITE_SIGN_KINDS`,
+ *     and the account settings' one 30078) and nothing else: no profile, no
+ *     follow list, no relay list, no other app data under this member's name;
+ *   - the member as a frozen copy (`publicUser`), never the NDKUser that
+ *     reaches the signer;
  *   - a payment only after a confirmation the widget draws itself, with the
  *     amount read from the invoice (Reed: "asking every time might not be
  *     bad here").
@@ -46,10 +48,60 @@ export function signerPerms() {
   return ['get_public_key', ...SIGNER_PERM_KINDS.map((k) => `sign_event:${k}`)]
 }
 
+/** The account settings (assets/js/account-settings.js, since 2026-09-08):
+ *  theme and the favorites Public/Private choice, NIP-44 to self, in a kind
+ *  30078 under this one `d`. The wallet backup is 30078 too, under its own
+ *  `d`, so the global signs a 30078 only when its sole tag is this one (the
+ *  Coordinator's predeploy check: the first cut refused it outright and
+ *  silently stopped settings following the account between devices). */
+export const SETTINGS_KIND = 30078
+export const SETTINGS_D_TAG = 'onlyboosts:settings'
+const isSettingsTags = (tags) => Array.isArray(tags) && tags.length === 1 &&
+  Array.isArray(tags[0]) && tags[0].length === 2 && tags[0][0] === 'd' && tags[0][1] === SETTINGS_D_TAG
+
 /** Throws unless the global may sign this template. */
 export function checkSiteSignTemplate(template) {
   if (!template || typeof template !== 'object') throw new Error('Bad event template')
+  if (template.kind === SETTINGS_KIND && isSettingsTags(template.tags)) return
   if (!SITE_SIGN_KINDS.includes(template.kind)) throw new Error(`This site does not sign kind ${template.kind}`)
+}
+
+/** The settings plaintext: a JSON object holding only `theme`,
+ *  `favoritesMode` and `updatedAt`, each a string or a number. The wallet
+ *  backup's plaintext (a connection string, or words) never passes. */
+export function isOwnSettingsPlaintext(text) {
+  if (typeof text !== 'string') return false
+  let p
+  try { p = JSON.parse(text) } catch { return false }
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false
+  return Object.entries(p).every(([k, v]) => ['theme', 'favoritesMode', 'updatedAt'].includes(k) &&
+    (typeof v === 'string' ? v.length <= 32 : Number.isFinite(v)))
+}
+
+/** The settings event the page asks to open: this member's own kind 30078
+ *  under the settings `d`. */
+export function isOwnSettingsEvent(ev, pubkey) {
+  return !!ev && typeof ev === 'object' && ev.kind === SETTINGS_KIND && ev.pubkey === pubkey &&
+    typeof ev.content === 'string' && ev.content.length > 0 &&
+    Array.isArray(ev.tags) && ev.tags.some((t) => Array.isArray(t) && t[0] === 'd' && t[1] === SETTINGS_D_TAG)
+}
+
+/** The signed-in member as the page sees them: the pubkey, the npub and the
+ *  profile's display fields, frozen. Never the NDKUser itself, whose `.ndk`
+ *  reaches the signer and with it a created or pasted account's key (the
+ *  predeploy check). Only the public `getUser` and `onChange` hand this out;
+ *  the widget's own listeners keep the real object, which `isStubUser`
+ *  reads. */
+export function publicUser(u) {
+  if (!u || typeof u.pubkey !== 'string') return null
+  const p = u.profile && typeof u.profile === 'object' ? u.profile : {}
+  const profile = {}
+  for (const k of ['name', 'displayName', 'display_name', 'image', 'picture', 'nip05', 'lud16']) {
+    if (typeof p[k] === 'string') profile[k] = p[k]
+  }
+  let npub = null
+  try { npub = typeof u.npub === 'string' ? u.npub : null } catch {}
+  return Object.freeze({ pubkey: u.pubkey, npub, profile: Object.freeze(profile) })
 }
 
 /** A favorites list's private half: a JSON array of string arrays (the

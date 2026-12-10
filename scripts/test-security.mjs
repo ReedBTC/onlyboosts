@@ -186,6 +186,10 @@ await check('no bare payInvoice; payInvoiceVerified asks the widget\'s own quest
 await check('the global signs only the site\'s own kinds', () => {
   assert.deepEqual([...SA.SITE_SIGN_KINDS], [1, 6, 7, 16, 9734, 10333])
   for (const k of [0, 3, 5, 10002, 30078, 24242, 13194, 23194, 22242]) assert.throws(() => SA.checkSiteSignTemplate({ kind: k }), new RegExp(`kind ${k}`))
+  // The account settings' one 30078, and only under its sole d tag
+  // (test-account-settings runs push and pull through these gates).
+  SA.checkSiteSignTemplate({ kind: 30078, tags: [['d', 'onlyboosts:settings']] })
+  assert.throws(() => SA.checkSiteSignTemplate({ kind: 30078, tags: [['d', 'onlyboosts:settings'], ['p', 'x']] }), /kind 30078/)
   for (const k of SA.SITE_SIGN_KINDS) SA.checkSiteSignTemplate({ kind: k })
   const sign = apiSrc.slice(apiSrc.indexOf('async signEvent('), apiSrc.indexOf('async publishEvent('))
   assert.ok(sign.indexOf('checkSiteSignTemplate(template)') > 0 && sign.indexOf('checkSiteSignTemplate(template)') < sign.indexOf('signWithTimeout'), 'checked before anything is signed')
@@ -201,6 +205,37 @@ await check('the decrypt the page gets opens a favorites list and nothing else',
   assert.equal(SA.isOwnListPlaintext('[["i","podcast:guid:x"],["medium","music"]]'), true)
   for (const other of ['{"nwc":"nostr+walletconnect://x?secret=y"}', 'nostr+walletconnect://x?secret=y', '"text"', '[["i",1]]', '[{"a":1}]', 'not json']) assert.equal(SA.isOwnListPlaintext(other), false, other)
   assert.match(apiSrc, /if \(!isOwnListPlaintext\(text\)\) throw/)
+})
+await check('the member is handed out as a frozen copy, never the NDKUser that reaches the signer', () => {
+  assert.match(apiSrc, /getUser\(\) \{ return publicUser\(currentUser\) \}/)
+  assert.match(apiSrc, /const heard = \(u\) => fn\(publicUser\(u\)\)/)
+  const ndkUser = { pubkey: 'a'.repeat(64), npub: 'npub1x', profile: { name: 'Reed', image: 'https://x/p.png', nip05: 'r@x', secret: { k: 1 } }, ndk: { signer: { privateKey: 'nsec' } } }
+  const u = SA.publicUser(ndkUser)
+  assert.deepEqual(Object.keys(u).sort(), ['npub', 'profile', 'pubkey'])
+  assert.deepEqual(u.profile, { name: 'Reed', image: 'https://x/p.png', nip05: 'r@x' })
+  assert.ok(Object.isFrozen(u) && Object.isFrozen(u.profile))
+  assert.equal(SA.publicUser(null), null)
+})
+await check('the wallet gate is module-private: nothing on the global returns a wallet that pays without the question', () => {
+  assert.ok(!/^\s*async _ensureWalletForPay\(/m.test(apiSrc) && !/_ensureWalletForPay/.test(bundle), 'source and bundle')
+  assert.match(widgetSrc, /^async function ensureWalletForPay\(invoice\) \{/m)
+})
+await check('the settings open through their own gate: this member\'s settings event and a settings-shaped plaintext', () => {
+  assert.match(apiSrc, /if \(!isOwnSettingsEvent\(event, currentUser\.pubkey\)\) throw/)
+  assert.match(apiSrc, /if \(!isOwnSettingsPlaintext\(text\)\) throw/)
+})
+await check('a zap\'s invoice must ask for exactly the zap, before either wallet path', () => {
+  const ba = read('assets/js/boost-actions.js')
+  const at = ba.indexOf('if (bolt11Msats(invoice) !== msats) throw')
+  assert.ok(at > 0, 'the check')
+  assert.ok(at < ba.indexOf('window.LBLogin.payInvoiceVerified(invoice') && at < ba.indexOf('window.webln.sendPayment(invoice)'), 'before both paths')
+  // The function itself, restated from the widget: same units, same refusals.
+  const body = ba.slice(ba.indexOf('export function bolt11Msats(invoice) {'), ba.indexOf('// Defence against a hostile lud16'))
+  const fn = new Function(`${body.replace('export ', '')}; return bolt11Msats`)()
+  assert.equal(fn('lnbc2500u1pvjluez'), 250_000_000)
+  assert.equal(fn('lnbc10n1x'), 1000)
+  assert.equal(fn('lnbc1pvjluez'), null, 'no amount')
+  assert.equal(fn('lntb10u1x'), null, 'not mainnet')
 })
 await check('the site\'s code uses the narrow methods and handles a cancelled zap', () => {
   const site = walk(join(ROOT, 'assets', 'js')).map((f) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n')).join('\n')
