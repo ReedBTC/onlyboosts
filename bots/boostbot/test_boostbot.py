@@ -588,7 +588,8 @@ check(bot.LAST_SEEN_FILE.read_text() == "2026-11-23T12:00:08Z",
 check(_json.loads(bot.PENDING_FILE.read_text()) == {}, "nothing is left half-sent")
 bot.DEFERRED.clear()
 rc = bot.main()
-check(rc == 0 and len(sent_notes) == 12, f"the next run publishes the 2 held and exits 0 ({rc}, {len(sent_notes)})")
+check(rc == bot.EXIT_UNUSUAL and len(sent_notes) == 12,
+      f"the next run publishes the 2 held, and 12 in the hour is unusual: exit 3 ({rc}, {len(sent_notes)})")
 check(bot.LAST_SEEN_FILE.read_text() == "2026-11-23T12:00:11Z", "and last_seen moves past them")
 
 print("resolve_feed: never the boostagram's own feed_url (Reed, 2026-12-10)")
@@ -627,6 +628,14 @@ try:
           and _sent == [[["p", "cd" * 32], ["p", "ab" * 32]]], "a read list is extended, never replaced")
 finally:
     nostr_utils.publish_to_nostr, nostr_utils.get_follow_list = _pub, _gfl
+
+print("unusual volume: more than ALERT_PER_HOUR notes in the trailing hour")
+_now = 1_796_900_000
+_recs = lambda ages: {f"p{i}": {"event_id": "e", "published_at": _now - a} for i, a in enumerate(ages)}
+check(bot.published_last_hour(_recs([10] * 5), _now) == 5, "five in the hour count five")
+check(bot.published_last_hour(_recs([10] * 5 + [3601, 7200]), _now) == 5, "older than an hour do not count")
+check(bot.published_last_hour({"a": {"covered": "x", "published_at": _now}, "b": {"event_id": "e"}}, _now) == 0,
+      "a covered record and one from before the alert do not count")
 
 if failures:
     print(f"\n{len(failures)} failure(s)")
