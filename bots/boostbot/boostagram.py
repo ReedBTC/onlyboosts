@@ -26,6 +26,8 @@ from datetime import datetime
 
 import requests
 
+import safe_fetch
+
 DESCRIPTOR_TIMEOUT = 10
 MAX_HEADER_CHARS = 16 * 1024
 
@@ -136,7 +138,7 @@ def fetch_descriptor(url, timeout=DESCRIPTOR_TIMEOUT):
     carries no header, and then only the headers are read."""
     for method in ("HEAD", "GET"):
         try:
-            r = requests.request(method, url, timeout=timeout, allow_redirects=True, stream=True,
+            r = safe_fetch.request(method, url, timeout=timeout, allow_redirects=True, stream=True,
                                  headers={"User-Agent": "onlyboosts-socialhour/1.0 (+https://onlyboosts.social)"})
             raw = r.headers.get("x-rss-payment")
             r.close()

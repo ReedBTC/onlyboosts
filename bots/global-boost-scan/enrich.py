@@ -14,6 +14,7 @@ import re
 import time
 
 import requests
+import safe_fetch
 
 from collector_common import query_relay
 
@@ -459,7 +460,7 @@ def parse_feed_episodes(xml):
 def fetch_feed(url, session=None):
     """Feed body as text, or None on any failure. Never raises — a dead feed is
     an ordinary outcome here (51 of the 432 unenriched episodes sit behind one)."""
-    get = (session or requests).get
+    get = (session or safe_fetch).get
     try:
         resp = get(url, headers=FEED_UA, timeout=FEED_TIMEOUT, stream=True)
         try:
@@ -488,7 +489,7 @@ def resolve_episodes_from_feeds(pending, log=print):
     One fetch per feed however many episodes we're chasing in it — the whole
     point of batching the fallback after the PI loop rather than per-episode."""
     resolved = {}
-    session = requests.Session()
+    session = safe_fetch.Session()
     for i, (feed_url, wanted) in enumerate(pending.items(), 1):
         xml = fetch_feed(feed_url, session)
         if xml is None:

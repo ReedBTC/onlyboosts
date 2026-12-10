@@ -94,11 +94,14 @@ other_kind = signed(kind=7)
 msgs = [["EVENT", "cf", good], ["EVENT", "cf", forged], ["EVENT", "cf", other_kind],
         ["EVENT", "cf", "junk"], ["EOSE", "cf"]]
 real = collector_common.websocket.create_connection
+real_sock = collector_common.safe_fetch.relay_socket
 collector_common.websocket.create_connection = lambda *a, **k: FakeWS(list(msgs))
+collector_common.safe_fetch.relay_socket = lambda *a, **k: None
 try:
     got = collector_common.query_relay("wss://fake", {"kinds": [1]})
 finally:
     collector_common.websocket.create_connection = real
+    collector_common.safe_fetch.relay_socket = real_sock
 check([e["id"] for e in got] == [good["id"]], "only the verified, asked-for event comes back")
 
 
