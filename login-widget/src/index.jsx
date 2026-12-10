@@ -14,6 +14,7 @@ import ToastHost from './components/ToastHost.jsx'
 import BoostProgressBanner from './components/BoostProgressBanner.jsx'
 import BugReportModal from './components/BugReportModal.jsx'
 import OnboardingModal from './components/OnboardingModal.jsx'
+import PayConfirmModal from './components/PayConfirmModal.jsx'
 import {
   loadSession, restoreSession, clearSession,
   saveProfile, loadCachedProfile, clearProfile,
@@ -23,7 +24,8 @@ import { markStubUser, isStubUser } from './lib/stubUser.js'
 import { getNDK, resetNDK, connectAndWait, signWithTimeout } from './lib/ndk.js'
 import * as wallet from './lib/wallet.js'
 import * as starter from './lib/starterWallet.js'
-import { bolt11PaymentHash, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
+import { bolt11PaymentHash, bolt11AmountMsats, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
+import { checkSiteSignTemplate, isOwnListPlaintext, isOwnSettingsPlaintext, isOwnSettingsEvent, payLabel, plainEvent, publicUser } from './lib/siteApi.js'
 import {
   readAccountKey, accountMeta, isBackedUp, forgetAccountKey,
   unpublishedFor, clearUnpublished,
@@ -697,6 +699,42 @@ function BugReportHost() {
     document.body,
   )
 }
+// ── Payment confirmation host (lib/siteApi.js) ────────────────────────────────
+// A payment the page asks for through the global waits on this: the widget
+// draws the question itself, and only a press on its own button answers yes.
+const payConfirmListeners = new Set()
+let payConfirmState = null   // { sats, label, resolve } while asking
+function setPayConfirmState(v) {
+  payConfirmState = v || null
+  for (const fn of payConfirmListeners) {
+    try { fn(payConfirmState) } catch {}
+  }
+}
+/** Resolves true on the widget's own Zap button, false on anything else. One
+ *  question at a time: a second ask while one is open is answered no. */
+function askPayConfirm({ sats, label }) {
+  if (payConfirmState) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    setPayConfirmState({
+      sats, label,
+      resolve: (yes) => { setPayConfirmState(null); resolve(yes === true) },
+    })
+  })
+}
+function PayConfirmHost() {
+  const [state, setLocalState] = useState(payConfirmState)
+  useEffect(() => {
+    const fn = (v) => setLocalState(v)
+    payConfirmListeners.add(fn)
+    return () => { payConfirmListeners.delete(fn) }
+  }, [])
+  if (!state) return null
+  return createPortal(
+    <div className="lb-w"><PayConfirmModal sats={state.sats} label={state.label} onConfirm={() => state.resolve(true)} onCancel={() => state.resolve(false)} /></div>,
+    document.body,
+  )
+}
+
 /* A "Report this" link inside the widget (components/ReportLink.jsx) asks
    for the form by event, so no component imports this file. */
 try {
@@ -741,6 +779,45 @@ function IdentityHost() {
 
 
 let mounted = false
+
+/**
+ * ⚠️ MODULE-PRIVATE (the predeploy check): on the global it handed out a
+ * wallet whose payInvoice paid without the question.
+ *
+ * Shared login + wallet gating for the pay methods. Restores an
+ * at-rest wallet, and on failure throws the same coded errors both
+ * callers translate: NO_WALLET (opens connect modal), WALLET_UNRESPONSIVE
+ * (remembered wallet whose unlock stalled — retryable, do NOT reconnect).
+ * Returns the active wallet adapter on success.
+ */
+async function ensureWalletForPay(invoice) {
+  if (typeof invoice !== 'string' || !invoice) throw new Error('Missing invoice')
+  if (!currentUser || currentUser === undefined) {
+    api.requestLogin()
+    throw new Error('Sign in with Nostr first')
+  }
+  if (isStubUser(currentUser)) throw new Error('Session still restoring — try again in a moment')
+  await wallet.ensureReady(currentUser).catch(() => {})
+  if (!wallet.isReady()) {
+    // Same ambiguity as handleWalletGateFailure: a remembered wallet
+    // whose unlock stalled is not "no wallet" — throw a retryable
+    // error for the caller's UI instead of opening the connect modal
+    // over a checkout that already has a wallet.
+    const status = wallet.getStatus()
+    if (status.remembered) {
+      const err = new Error(status.rememberedKind === 'nwc'
+        ? 'Couldn\'t unlock your saved wallet connection. Try again.'
+        : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then try again.')
+      err.code = 'WALLET_UNRESPONSIVE'
+      throw err
+    }
+    api.openWalletConnect()
+    const err = new Error('Connect a Lightning wallet to pay')
+    err.code = 'NO_WALLET'
+    throw err
+  }
+  return wallet.getActiveWallet()
+}
 
 const api = {
   /**
@@ -788,6 +865,7 @@ const api = {
     createRoot(makeHost('lb-starter-wallet-host')).render(<StarterWalletHost />)
     createRoot(makeHost('lb-onboarding-host')).render(<OnboardingHost />)
     createRoot(makeHost('lb-bug-report-host')).render(<BugReportHost />)
+    createRoot(makeHost('lb-pay-confirm-host')).render(<PayConfirmHost />)
     createRoot(makeHost('lb-toast-host')).render(<ToastHost />)
     createRoot(makeHost('lb-boost-progress-host')).render(<BoostProgressBanner />)
 
@@ -835,7 +913,8 @@ const api = {
   },
 
   /** Currently logged-in NDKUser, or null. */
-  getUser() { return currentUser || null },
+  // A frozen copy, never the NDKUser: its `.ndk` reaches the signer (lib/siteApi.js).
+  getUser() { return publicUser(currentUser) },
 
   /**
    * True once the session is a real signer-backed user, not the stub the
@@ -847,12 +926,81 @@ const api = {
 
   /** Subscribe to login/logout. Returns an unsubscribe fn. */
   onChange(fn) {
-    listeners.add(fn)
-    return () => listeners.delete(fn)
+    // The page's listener hears the frozen copy; the widget's own listeners
+    // (added directly to `listeners`) keep the real object isStubUser reads.
+    const heard = (u) => fn(publicUser(u))
+    listeners.add(heard)
+    return () => listeners.delete(heard)
   },
 
-  /** The shared NDK instance. */
-  getNDK() { return getNDK() },
+  // ⚠️ NO `getNDK` HERE, EVER AGAIN (lib/siteApi.js): its signer holds a
+  // created or pasted account's private key. The page gets these instead.
+
+  /** Events matching `filter`, as plain objects with the first relay each was
+   *  seen on. `relays` adds relays to ask beside the pool's own; `timeoutMs`
+   *  bounds the wait. Public data, so no limit on what is asked. */
+  async fetchEvents(filter, opts = {}) {
+    if (!filter || typeof filter !== 'object') throw new Error('Bad filter')
+    const ndk = getNDK()
+    const extra = Array.isArray(opts.relays) ? opts.relays.filter((u) => typeof u === 'string' && /^wss:\/\//i.test(u)) : []
+    let relayUrls = null
+    if (extra.length) {
+      const set = new Set(extra)
+      for (const url of ndk?.pool?.relays?.keys() || []) if (typeof url === 'string' && /^wss:\/\//i.test(url)) set.add(url)
+      relayUrls = [...set]
+    }
+    const read = ndk.fetchEvents(filter, relayUrls ? { relayUrls } : undefined)
+    const ms = Number(opts.timeoutMs)
+    const found = Number.isFinite(ms) && ms > 0
+      ? await Promise.race([read, new Promise((_, rej) => setTimeout(() => rej(new Error('lookup timed out')), Math.min(ms, 60000)))])
+      : await read
+    return [...(found || [])].map(plainEvent)
+  },
+
+  /** Whether the member's signer can encrypt to themselves with NIP-44. */
+  async nip44SelfAvailable() {
+    if (!currentUser || isStubUser(currentUser)) return false
+    const signer = getNDK().signer
+    if (!signer || typeof signer.encrypt !== 'function') return false
+    if (typeof signer.encryptionEnabled !== 'function') return true
+    try {
+      const list = await signer.encryptionEnabled('nip44')
+      return Array.isArray(list) ? list.includes('nip44') : true
+    } catch { return false }
+  },
+
+  /** NIP-44 to the member's own key (the favorites list's private half). */
+  async encryptForSelf(text) {
+    if (!currentUser || isStubUser(currentUser)) throw new Error('Not signed in')
+    const ndk = getNDK()
+    if (!ndk.signer) throw new Error('No signer available')
+    return ndk.signer.encrypt(ndk.getUser({ pubkey: currentUser.pubkey }), String(text), 'nip44')
+  },
+
+  /** A private half the member encrypted to themselves, opened ONLY if it is
+   *  a list of tags (a favorites list). The wallet backup is encrypted to the
+   *  same key and never comes out through here. */
+  async decryptOwnList(ciphertext) {
+    if (!currentUser || isStubUser(currentUser)) throw new Error('Not signed in')
+    const ndk = getNDK()
+    if (!ndk.signer) throw new Error('No signer available')
+    const text = await ndk.signer.decrypt(ndk.getUser({ pubkey: currentUser.pubkey }), String(ciphertext), 'nip44')
+    if (!isOwnListPlaintext(text)) throw new Error('Not a list this page can open')
+    return text
+  },
+
+  /** The account settings event (assets/js/account-settings.js), opened only
+   *  when it is this member's own kind 30078 under the settings `d` and its
+   *  plaintext is a settings object. The wallet backup never opens here. */
+  async decryptOwnSettings(event) {
+    if (!currentUser || isStubUser(currentUser)) throw new Error('Not signed in')
+    if (!isOwnSettingsEvent(event, currentUser.pubkey)) throw new Error('Not the settings event')
+    const ndk = getNDK()
+    if (!ndk.signer) throw new Error('No signer available')
+    const text = await ndk.signer.decrypt(ndk.getUser({ pubkey: currentUser.pubkey }), event.content, 'nip44')
+    if (!isOwnSettingsPlaintext(text)) throw new Error('Not settings this page can open')
+    return text
+  },
 
   /**
    * Open the standalone login modal. No-op if already logged in.
@@ -1205,58 +1353,9 @@ const api = {
    *  Returns unsubscribe. */
   onNwcChange(fn) { return wallet.onChange(fn) },
 
-  /**
-   * Pay a bolt11 invoice with the user's connected wallet (NWC or
-   * WebLN), the same facade the boost flow uses. Attempts an at-rest
-   * wallet restore first; if no wallet is connectable, opens the
-   * wallet-connect modal and throws a `NO_WALLET` error so the caller
-   * can prompt and retry. Returns `{ preimage, kind }` — preimage may
-   * be null on backends that don't surface it.
-   *
-   * The merch checkout (Gamma/NIP-99) is the first external consumer;
-   * boosts pay through payAllLegs internally rather than this method.
-   */
-  async payInvoice(invoice) {
-    const active = await this._ensureWalletForPay(invoice)
-    const res = await active.payInvoice({ invoice })
-    return { preimage: res?.preimage || null, kind: active.kind }
-  },
+  // ⚠️ NO BARE `payInvoice` (lib/siteApi.js): it paid any invoice with no
+  // prompt. The one pay method the page has is payInvoiceVerified, which asks.
 
-  /**
-   * Shared login + wallet gating for the pay methods. Restores an
-   * at-rest wallet, and on failure throws the same coded errors both
-   * callers translate: NO_WALLET (opens connect modal), WALLET_UNRESPONSIVE
-   * (remembered wallet whose unlock stalled — retryable, do NOT reconnect).
-   * Returns the active wallet adapter on success.
-   */
-  async _ensureWalletForPay(invoice) {
-    if (typeof invoice !== 'string' || !invoice) throw new Error('Missing invoice')
-    if (!currentUser || currentUser === undefined) {
-      this.requestLogin()
-      throw new Error('Sign in with Nostr first')
-    }
-    if (isStubUser(currentUser)) throw new Error('Session still restoring — try again in a moment')
-    await wallet.ensureReady(currentUser).catch(() => {})
-    if (!wallet.isReady()) {
-      // Same ambiguity as handleWalletGateFailure: a remembered wallet
-      // whose unlock stalled is not "no wallet" — throw a retryable
-      // error for the caller's UI instead of opening the connect modal
-      // over a checkout that already has a wallet.
-      const status = wallet.getStatus()
-      if (status.remembered) {
-        const err = new Error(status.rememberedKind === 'nwc'
-          ? 'Couldn\'t unlock your saved wallet connection. Try again.'
-          : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then try again.')
-        err.code = 'WALLET_UNRESPONSIVE'
-        throw err
-      }
-      this.openWalletConnect()
-      const err = new Error('Connect a Lightning wallet to pay')
-      err.code = 'NO_WALLET'
-      throw err
-    }
-    return wallet.getActiveWallet()
-  },
 
   /**
    * Settlement-verified pay. The safe primitive for one-shot payments
@@ -1278,13 +1377,27 @@ const api = {
    * NO_WALLET / WALLET_UNRESPONSIVE still throw (the caller handles the
    * wallet-connect prompt); only genuine pay-time outcomes are returned.
    *
+   * ⚠️ IT ASKS FIRST, EVERY TIME (Reed, 2026-12-10; lib/siteApi.js). Once the
+   * wallet is ready, the widget shows "Zap N sats?" with N read from the
+   * invoice, and pays only on its own button. Anything else answers
+   * `{ status: 'cancelled' }`: nothing was sent. An invoice with no amount is
+   * refused; a zap always names one.
+   *
    * @param {string} invoice  bolt11 to pay
-   * @param {{verify?: string}} [opts]  LUD-21 verify URL for this invoice,
+   * @param {{verify?: string, label?: string}} [opts]  `label` is the name the
+   *        confirmation shows beside the amount (display only).
+   *        `verify` is the LUD-21 verify URL for this invoice,
    *        if the LNURL endpoint provided one — used to confirm settlement
    *        after an ambiguous pay attempt.
    */
   async payInvoiceVerified(invoice, opts = {}) {
-    const active = await this._ensureWalletForPay(invoice)
+    const msats = bolt11AmountMsats(invoice)
+    if (!Number.isFinite(msats) || msats <= 0) throw new Error('This invoice names no amount')
+    const active = await ensureWalletForPay(invoice)
+    const sats = Math.ceil(msats / 1000)
+    if (!await askPayConfirm({ sats, label: payLabel(opts?.label) })) {
+      return { status: 'cancelled', preimage: null, kind: active.kind }
+    }
     const verify = opts?.verify || null
     const paymentHash = bolt11PaymentHash(invoice)
 
@@ -1319,6 +1432,8 @@ const api = {
    * Throws if no user is logged in.
    */
   async signEvent(template) {
+    // The kinds the site's own code signs, and no other (lib/siteApi.js).
+    checkSiteSignTemplate(template)
     if (!currentUser || currentUser === undefined) throw new Error('Not signed in')
     if (isStubUser(currentUser)) throw new Error('Session still restoring')
     if (!await ensureSignerVerified()) throw new Error('Signer account mismatch')

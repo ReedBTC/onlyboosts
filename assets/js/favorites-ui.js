@@ -41,16 +41,16 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v399'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v399'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v399'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v399'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v399'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v399'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v399'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v399'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v401'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v401'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v401'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v401'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v401'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v401'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v401'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v401'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v399'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v401'
 
 const state = {
   pubkey: null,
@@ -398,14 +398,14 @@ const MESSAGES = {
  * (a NIP-46 reconnect takes seconds), and a stub cannot sign or decrypt: the
  * click used to proceed anyway, read without the private half and fail or
  * misreport. So the click waits for the real session, up to SIGNER_WAIT_MS.
- * `isSessionReady` is the widget's own answer; an older bundle without it
- * falls back to the presence of a signer. */
+ * `isSessionReady` is the widget's own answer. (The fallback that read the
+ * NDK signer went with `getNDK`'s removal from the global, 2026-12-10; the
+ * page and the widget are stamped together, so no older bundle meets it.) */
 const SIGNER_WAIT_MS = 20_000
 function sessionReady() {
   const w = window.LBLogin
   if (!w) return false
-  if (typeof w.isSessionReady === 'function') return w.isSessionReady()
-  return !!w.getUser?.()?.pubkey && !!w.getNDK?.()?.signer
+  return typeof w.isSessionReady === 'function' && w.isSessionReady() === true
 }
 async function waitForSession() {
   const started = Date.now()
@@ -706,7 +706,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v399')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v401')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({

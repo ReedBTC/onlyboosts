@@ -2026,3 +2026,27 @@ through the one normalizer, so the wallet sees one shape whichever answered.
 `value-block.js` in the browser still carries a DOMParser reader of the same
 block with no caller; the edge does the read now. `scripts/test-value.mjs`
 holds the rule, confirmed red on five mutations.
+
+### The Page Pays Only Through The Widget's Own Question
+
+**⚠️ `window.LBLogin` PAYS NOTHING WITHOUT ASKING (Reed, 2026-12-10: "asking
+every time might not be bad here").** Any script on this origin can call the
+global, so it no longer carries a bare `payInvoice`; `payInvoiceVerified`, the
+zap button's path, shows the widget's own "Zap N sats?" (`PayConfirmModal`, focus
+on Cancel) with N read from the invoice, and pays only on its own button.
+Anything else answers `{ status: 'cancelled' }`, which the zap window reads as
+nothing sent. Boosts never come here: the boost modal is the widget's own. The
+same change took `getNDK` off the global (its signer holds a created account's
+key), limited `signEvent` to the kinds the site signs, and asks a remote signer
+per kind (`login-widget/src/lib/siteApi.js`). The Coordinator's predeploy check
+added four: the account settings' one kind 30078 (sole tag `d`
+`onlyboosts:settings`) is signed and opened through its own gate
+(`decryptOwnSettings`), since refusing it had silently stopped settings
+following the account; `getUser` and the page's `onChange` hand out a frozen
+`{ pubkey, npub, profile }`, never the NDKUser whose `.ndk` reaches the signer;
+the wallet gate (`ensureWalletForPay`) is module-private; and a zap's invoice
+must ask for exactly the zap's millisats before either wallet path, the raw
+WebLN one included (`boost-actions.js#bolt11Msats`). It limits the damage of
+script that should never have run; the script policy is the wall
+(`scripts/test-security.mjs`).
+

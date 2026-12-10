@@ -172,5 +172,49 @@ await check('the controller wires it: restore on login, push on the theme toggle
   assert.doesNotMatch(src.split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n'), /nip04/i)
 })
 
+// The Coordinator's predeploy check, 2026-12-10: the widget-lockdown branch
+// refused kind 30078 outright and opened only favorites-shaped plaintext, and
+// both errors were swallowed, so settings silently stopped following the
+// account. This runs push and pull through the widget's own gates
+// (login-widget/src/lib/siteApi.js) wrapped around the codec, as the widget's
+// signEvent and decryptOwnSettings do, rather than through stubs.
+const SA = await import('../login-widget/src/lib/siteApi.js')
+const gated = (over = {}) => ({
+  sign: async (t) => { SA.checkSiteSignTemplate(t); return sign(t) },
+  decrypt: null,
+  decryptSettings: async (ev) => {
+    if (!SA.isOwnSettingsEvent(ev, pk)) throw new Error('Not the settings event')
+    const text = await decrypt(ev.content)
+    if (!SA.isOwnSettingsPlaintext(text)) throw new Error('Not settings this page can open')
+    return text
+  },
+  ...over,
+})
+await check('through the widget\'s real gates: settings push, and pull back on another device', async () => {
+  const w = world(); const store = makeStore()
+  store.setItem('ob-theme', 'dark'); store.setItem('ob-fav-mode:' + pk, 'private'); store.setItem('ob-settings-ts:' + pk, '777')
+  const r = await A.pushSettings(deps(w, store, gated()))
+  assert.equal(r?.landed, true, 'the settings 30078 passes checkSiteSignTemplate')
+  const pulled = await A.pullSettings(deps(w, makeStore(), gated()))
+  assert.deepEqual(pulled, { theme: 'dark', favoritesMode: 'private', updatedAt: 777 }, 'and decryptOwnSettings opens it')
+})
+await check('the gates still refuse the wallet backup\'s 30078 and anything but settings', async () => {
+  assert.throws(() => SA.checkSiteSignTemplate({ kind: 30078, tags: [['d', 'boostmebitch:nwc']], content: 'x' }), /kind 30078/)
+  assert.throws(() => SA.checkSiteSignTemplate({ kind: 30078, tags: [['d', 'onlyboosts:settings'], ['d', 'other']], content: 'x' }), /kind 30078/)
+  assert.throws(() => SA.checkSiteSignTemplate({ kind: 30078, tags: [], content: 'x' }), /kind 30078/)
+  assert.equal(SA.isOwnSettingsPlaintext('nostr+walletconnect://abc?secret=def'), false)
+  assert.equal(SA.isOwnSettingsPlaintext('{"nwc":"nostr+walletconnect://abc"}'), false)
+  assert.equal(SA.isOwnSettingsPlaintext('["i","x"]'), false)
+  assert.equal(SA.isOwnSettingsPlaintext('{"theme":"dark","favoritesMode":"public","updatedAt":5}'), true)
+  const backup = finalizeEvent({ kind: 30078, created_at: 1, tags: [['d', 'boostmebitch:nwc']], content: await encrypt('{"theme":"dark"}') }, sk)
+  assert.equal(SA.isOwnSettingsEvent(backup, pk), false, 'another d')
+  const theirs = finalizeEvent({ kind: 30078, created_at: 1, tags: [['d', 'onlyboosts:settings']], content: 'T:x' }, generateSecretKey())
+  assert.equal(SA.isOwnSettingsEvent(theirs, pk), false, 'another author')
+})
+await check('the page wiring hands pullSettings the settings gate, never the favorites decrypt', () => {
+  assert.match(src, /const decryptSettings = deps\.canDecrypt && typeof L\.decryptOwnSettings === 'function' \? \(ev\) => L\.decryptOwnSettings\(ev\) : null/)
+  assert.match(src, /typeof deps\.decryptSettings === 'function'\s*\n\s*\? await deps\.decryptSettings\(r\.event\)/)
+})
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')
 process.exit(failures ? 1 : 0)

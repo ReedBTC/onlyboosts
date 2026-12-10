@@ -297,6 +297,10 @@ The rules a change elsewhere would break:
   by the bot, with no npub; only the Private Boost checkbox suppresses the note.
   **`boostAnonymously` and `noteRoute` are two derivations and neither may absorb
   the other**; `sender_id` never rides without the profile behind it.
+- **⚠️ `window.LBLogin` HANDS OUT NO KEY AND PAYS NOTHING WITHOUT ASKING**: no
+  `getNDK`, no bare `payInvoice`; `payInvoiceVerified` (zaps) shows the widget's
+  own confirmation; `signEvent` signs only `SITE_SIGN_KINDS`
+  (`login-widget/src/lib/siteApi.js`, `docs/money-paths.md`).
 - **⚠️ THE ORACLE'S CAP AND THE MODAL'S ARE THE SAME NUMBER** (5,000,000 sats).
   `test-sign-boost.mjs` enforces it, fed by the shipped note builder.
 - **The boostagram message cap is 300 bytes of UTF-8 on the expanded message.**
