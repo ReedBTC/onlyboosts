@@ -12,7 +12,10 @@
  *   - the service worker keeps exactly its own five caches and reads only
  *     those;
  *   - a profile picture that is not http(s) never reaches an <img>;
- *   - the two unused libraries stay deleted.
+ *   - the two unused libraries stay deleted;
+ *   - the widget's global hands out no NDK instance, pays nothing without
+ *     its own question, signs only the site's kinds, asks a remote signer per
+ *     kind, and opens only a favorites list with the member's key.
  *
  * The signing endpoint's half (cleaned text, the free-text bounds) is in
  * test-sign-boost.mjs; the search page's in test-discover-home.mjs.
@@ -146,6 +149,58 @@ await check('the client-side avatar fills check the picture too', () => {
 await check('marked and DOMPurify stay deleted (unused since the 2026-08-23 strip)', () => {
   assert.ok(!existsSync(join(ROOT, 'assets/widgets/marked.esm.js')))
   assert.ok(!existsSync(join(ROOT, 'assets/widgets/dompurify.esm.js')))
+})
+
+console.log('\nThe widget\'s global (window.LBLogin):')
+const SA = await import('../login-widget/src/lib/siteApi.js')
+const widgetSrc = read('login-widget/src/index.jsx')
+const apiSrc = widgetSrc.slice(widgetSrc.indexOf('const api = {'), widgetSrc.indexOf("if (typeof window !== 'undefined') {", widgetSrc.indexOf('const api = {')))
+const bundle = read('assets/widgets/login-widget.js')
+await check('no getNDK on the global, in the source or the built bundle (its signer holds a created account\'s key)', () => {
+  assert.ok(apiSrc.length > 1000, 'found the api object')
+  assert.ok(!/^\s*getNDK\s*\(/m.test(apiSrc), 'source')
+  assert.ok(!/[,{]getNDK\(\)\{|getNDK:/.test(bundle), 'bundle: rebuild the widget')
+})
+await check('no bare payInvoice; payInvoiceVerified asks the widget\'s own question before paying', () => {
+  assert.ok(!/^\s*async payInvoice\(/m.test(apiSrc))
+  const pay = apiSrc.slice(apiSrc.indexOf('async payInvoiceVerified('), apiSrc.indexOf('async signEvent('))
+  const ask = pay.indexOf('await askPayConfirm(')
+  const send = pay.indexOf('active.payInvoice(')
+  assert.ok(ask > 0 && send > ask, 'the question comes before the payment')
+  assert.match(pay, /bolt11AmountMsats\(invoice\)/, 'the amount shown is the invoice\'s')
+  assert.match(pay, /return \{ status: 'cancelled'/)
+  assert.match(widgetSrc, /createRoot\(makeHost\('lb-pay-confirm-host'\)\)\.render\(<PayConfirmHost \/>\)/)
+  assert.ok(bundle.includes('lb-pay-confirm-host'), 'bundle: rebuild the widget')
+  const modal = read('login-widget/src/components/PayConfirmModal.jsx')
+  assert.match(modal, /ref=\{cancelRef\}/, 'focus starts on Cancel')
+})
+await check('the global signs only the site\'s own kinds', () => {
+  assert.deepEqual([...SA.SITE_SIGN_KINDS], [1, 6, 7, 16, 9734, 10333])
+  for (const k of [0, 3, 5, 10002, 30078, 24242, 13194, 23194, 22242]) assert.throws(() => SA.checkSiteSignTemplate({ kind: k }), new RegExp(`kind ${k}`))
+  for (const k of SA.SITE_SIGN_KINDS) SA.checkSiteSignTemplate({ kind: k })
+  const sign = apiSrc.slice(apiSrc.indexOf('async signEvent('), apiSrc.indexOf('async publishEvent('))
+  assert.ok(sign.indexOf('checkSiteSignTemplate(template)') > 0 && sign.indexOf('checkSiteSignTemplate(template)') < sign.indexOf('signWithTimeout'), 'checked before anything is signed')
+})
+await check('a remote signer is asked per kind, never for a blanket sign_event', () => {
+  const perms = SA.signerPerms()
+  assert.ok(!perms.includes('sign_event'))
+  assert.deepEqual(perms.filter((p) => p.startsWith('sign_event:')).map((p) => Number(p.split(':')[1])), [...SA.SIGNER_PERM_KINDS])
+  assert.match(read('login-widget/src/components/LoginScreen.jsx'), /const NC_PERMS = signerPerms\(\)/)
+})
+await check('the decrypt the page gets opens a favorites list and nothing else', () => {
+  assert.equal(SA.isOwnListPlaintext('[]'), true)
+  assert.equal(SA.isOwnListPlaintext('[["i","podcast:guid:x"],["medium","music"]]'), true)
+  for (const other of ['{"nwc":"nostr+walletconnect://x?secret=y"}', 'nostr+walletconnect://x?secret=y', '"text"', '[["i",1]]', '[{"a":1}]', 'not json']) assert.equal(SA.isOwnListPlaintext(other), false, other)
+  assert.match(apiSrc, /if \(!isOwnListPlaintext\(text\)\) throw/)
+})
+await check('the site\'s code uses the narrow methods and handles a cancelled zap', () => {
+  const site = walk(join(ROOT, 'assets', 'js')).map((f) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n')).join('\n')
+  assert.ok(!/\.getNDK\b/.test(site), 'no getNDK call left')
+  assert.ok(!/LBLogin\??\.payInvoice\(/.test(site), 'no bare payInvoice call')
+  const ba = read('assets/js/boost-actions.js')
+  assert.match(ba, /if \(res\?\.status === 'cancelled'\) return \{ paid: false, cancelled: true, invoice \}/)
+  assert.match(ba, /if \(result\.cancelled\) \{/)
+  assert.match(read('assets/js/favorites-sync.js'), /LBLogin\.decryptOwnList\(content\)/)
 })
 
 console.log(`\n${failed ? `${failed} FAILED, ` : ''}${passed} passed`)

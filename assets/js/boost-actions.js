@@ -19,10 +19,10 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v397'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v397'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v397'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v397'
+} from '/assets/js/boosts-thread.js?v=ob-v398'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v398'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v398'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v398'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {
@@ -66,8 +66,9 @@ async function hydrateUserLikes() {
   if (likesHydrated && lastUserPubkey === user.pubkey) return
   likedIds.clear()
   try {
-    const ndk = window.LBLogin.getNDK()
-    const events = await ndk.fetchEvents({
+    // Plain events from the widget's read method; the NDK instance is no
+    // longer on the global (login-widget/src/lib/siteApi.js, 2026-12-10).
+    const events = await window.LBLogin.fetchEvents({
       kinds: [7], authors: [user.pubkey], limit: 500,
     })
     for (const ev of events) {
@@ -96,8 +97,7 @@ async function hydrateUserReposts() {
   if (repostsHydrated && lastUserPubkey === user.pubkey) return
   repostedIds.clear()
   try {
-    const ndk = window.LBLogin.getNDK()
-    const events = await ndk.fetchEvents({
+    const events = await window.LBLogin.fetchEvents({
       kinds: [6], authors: [user.pubkey], limit: 500,
     })
     for (const ev of events) {
@@ -514,7 +514,6 @@ async function handleRepost(ev, btn) {
 
     if (!full && ev.id) {
       try {
-        const ndk = window.LBLogin.getNDK()
         // One event by id. Bounded, because this runs on a click and a repost
         // that hangs is worse than one that degrades.
         /* ⚠️ ASKED OF THE RELAYS THAT HOLD BOOST NOTES, NOT NDK'S OWN POOL
@@ -522,24 +521,19 @@ async function handleRepost(ev, btn) {
          * reads (ndk.js), and Fountain's boost notes are mostly not on it:
          * Reed's repost of a Fountain boost published with nothing attached
          * because the pool could not find the note, while relay.fountain.fm
-         * and relay.primal.net both held it. `relayUrls` replaces NDK's own
-         * choice of relays for this one lookup; the pool's sockets are added
-         * so the user's own relays are still asked. */
-        const lookup = new Set(REPOST_LOOKUP_RELAYS)
-        for (const url of ndk?.pool?.relays?.keys() || []) {
-          if (typeof url === 'string' && /^wss:\/\//i.test(url)) lookup.add(url)
-        }
-        const found = await promiseWithTimeout(
-          ndk.fetchEvent({ ids: [ev.id] }, { relayUrls: [...lookup] }),
-          6000,
+         * and relay.primal.net both held it. `relays` replaces NDK's own
+         * choice of relays for this one lookup; the widget adds the pool's
+         * sockets so the user's own relays are still asked. */
+        const [found] = await promiseWithTimeout(
+          window.LBLogin.fetchEvents({ ids: [ev.id] }, { relays: REPOST_LOOKUP_RELAYS, timeoutMs: 6000 }),
+          6500,
           'lookup timed out',
         )
         if (found?.sig) {
           full = found
-          // NDK records which relays answered. The first is as good a hint as
-          // any and is a fact rather than an assumption.
-          const from = found.onRelays?.[0]?.url || found.relay?.url || ''
-          if (typeof from === 'string' && from.startsWith('wss://')) relayHint = from
+          // The relay that answered first, as the widget recorded it: as good
+          // a hint as any, and a fact rather than an assumption.
+          if (typeof found.relay === 'string' && found.relay.startsWith('wss://')) relayHint = found.relay
         }
       } catch (e) {
         // A failed lookup must not block the repost — a bare kind-6 is still a
@@ -688,7 +682,7 @@ function buildZapModal(targetEvent, recipientProfile) {
   const recRow = document.createElement('div')
   recRow.className = 'zap-recipient'
   const pic = document.createElement('img')
-  pic.src = recipientProfile.picture || '/assets/avatar-fallback.svg'
+  pic.src = /^https?:\/\//i.test(recipientProfile.picture || '') ? recipientProfile.picture : '/assets/avatar-fallback.svg'
   pic.alt = ''
   pic.referrerPolicy = 'no-referrer'
   pic.onerror = () => { pic.src = '/assets/avatar-fallback.svg' }
@@ -783,12 +777,19 @@ function buildZapModal(targetEvent, recipientProfile) {
       const result = await performZap({
         recipientLud16: recipientProfile.lud16,
         recipientPubkey: targetEvent.pubkey,
+        recipientName: recipientProfile.name || recipientProfile.lud16 || '',
         targetEvent,
         amountSats: sats,
         message: mentions.expand() || '',
         onStatus: (msg) => { status.textContent = msg },
       })
-      if (result.paid) {
+      if (result.cancelled) {
+        // Nothing left the wallet: the member said no on the widget's own
+        // question. The form stays as it was, ready for another go.
+        status.classList.remove('is-error')
+        status.textContent = 'Zap cancelled. Nothing was sent.'
+        submit.disabled = false
+      } else if (result.paid) {
         status.classList.remove('is-error')
         status.textContent = '✅ Zap sent!'
         submit.style.display = 'none'
@@ -862,7 +863,7 @@ function buildInvoiceBlock(invoice) {
 }
 
 async function performZap({
-  recipientLud16, recipientPubkey, targetEvent, amountSats, message, onStatus,
+  recipientLud16, recipientPubkey, recipientName, targetEvent, amountSats, message, onStatus,
 }) {
   // 1. Resolve LNURL pay endpoint from lud16 (Lightning Address). The
   // address comes from an arbitrary Nostr profile, so treat every part
@@ -949,7 +950,9 @@ async function performZap({
   if ((walletStatus?.connected || walletStatus?.remembered) && window.LBLogin?.payInvoiceVerified) {
     try {
       onStatus?.('Paying…')
-      const res = await window.LBLogin.payInvoiceVerified(invoice, { verify })
+      // The widget asks "Zap N sats?" itself before paying (2026-12-10).
+      const res = await window.LBLogin.payInvoiceVerified(invoice, { verify, label: recipientName })
+      if (res?.status === 'cancelled') return { paid: false, cancelled: true, invoice }
       if (res?.status === 'paid') {
         return { paid: true, method: res.kind || walletStatus.kind || 'wallet', invoice }
       }

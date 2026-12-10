@@ -22,6 +22,7 @@ import {
 } from '../lib/sessionPersistence.js'
 import ReportLink from './ReportLink.jsx'
 import { detectPlatform, claveConnectLink } from '../lib/nostrApps.js'
+import { signerPerms } from '../lib/siteApi.js'
 
 // Mobile NIP-46 flows need to survive tab reloads and WebSocket suspensions
 // — user taps a signer app, approves, comes back, but the browser tab was
@@ -437,7 +438,13 @@ export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup,
       // where a connect appears to hang. Naming both scopes up front lets
       // the signer approve them on one screen. A signer that ignores `perms`
       // is left exactly where it was, so this cannot regress the handshake.
-      const NC_PERMS = ['get_public_key', 'sign_event']
+      //
+      // ⚠️ ONE SCOPE PER KIND, NEVER A BLANKET `sign_event` (2026-12-10, the
+      // Coordinator's review after the Primal worm): a signer that honours
+      // `perms` then signs this site's kinds without asking and asks about
+      // anything else, a profile or a follow list included. lib/siteApi.js
+      // holds the list beside the global's own.
+      const NC_PERMS = signerPerms()
 
       // Reuse the saved secret + URI if we published one recently.
       let clientSecretKey

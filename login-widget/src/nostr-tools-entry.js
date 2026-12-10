@@ -12,9 +12,9 @@
 // NOTE on gift-wrap: nip59.createWrap() builds the outer kind-1059 with
 // its own ephemeral key, so merch.js uses it directly. The inner seal
 // (kind 13) is NOT built here — it must be signed by the user's real
-// signer (NIP-07/NIP-46/throwaway), which we only reach through
-// LBLogin.getNDK().signer.encrypt() at runtime. getEventHash is exported
-// so merch.js can compute the rumor id without a private key.
+// signer (NIP-07/NIP-46/throwaway). That was LB's merch path, reached
+// through LBLogin.getNDK(), which OnlyBoosts took off the global on
+// 2026-12-10 (lib/siteApi.js). getEventHash stays exported.
 
 export { SimplePool } from 'nostr-tools/pool'
 export { verifyEvent, getEventHash } from 'nostr-tools/pure'

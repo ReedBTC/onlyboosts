@@ -7,8 +7,9 @@
  *
  *   favorites-read.js    the read, and whether it can be believed
  *   favorites-merge.js   `plan`: the spec's reference merge, unchanged
- *   the widget           the signer (`LBLogin.signEvent`) and NIP-44 through
- *                        `LBLogin.getNDK().signer`; never NIP-04
+ *   the widget           the signer (`LBLogin.signEvent`) and NIP-44 to self
+ *                        through `LBLogin.encryptForSelf` / `decryptOwnList`;
+ *                        never NIP-04
  *   localStorage         the baseline, per pubkey per half, and the member's
  *                        Public/Private choice
  *
@@ -41,11 +42,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v397'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v398'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v397'
+} from '/assets/js/favorites-merge.js?v=ob-v398'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -497,24 +498,17 @@ export async function widgetDeps(LBLogin) {
   const user = LBLogin?.getUser?.()
   const pubkey = user?.pubkey ?? null
   if (!pubkey) return { pubkey: null }
-  const ndk = LBLogin.getNDK?.()
-  const signer = ndk?.signer ?? null
-  const me = ndk?.getUser?.({ pubkey }) ?? null
+  // The widget's narrow methods (login-widget/src/lib/siteApi.js): NIP-44 to
+  // the member's own key, and a decrypt that opens only a list of tags. The
+  // NDK instance is no longer on the global (2026-12-10).
   let nip44 = false
-  try {
-    if (signer && typeof signer.encrypt === 'function') {
-      if (typeof signer.encryptionEnabled === 'function') {
-        const list = await signer.encryptionEnabled('nip44')
-        nip44 = Array.isArray(list) ? list.includes('nip44') : true
-      } else nip44 = true
-    }
-  } catch { nip44 = false }
+  try { nip44 = (await LBLogin.nip44SelfAvailable?.()) === true } catch { nip44 = false }
   return {
     pubkey,
     sign: (template) => LBLogin.signEvent(template),
     canDecrypt: nip44,
-    decrypt: nip44 ? (content) => signer.decrypt(me, content, 'nip44') : null,
-    encrypt: nip44 ? (text) => signer.encrypt(me, text, 'nip44') : null,
+    decrypt: nip44 ? (content) => LBLogin.decryptOwnList(content) : null,
+    encrypt: nip44 ? (text) => LBLogin.encryptForSelf(text) : null,
   }
 }
 

@@ -507,7 +507,11 @@ check('a repost looks up its note on the relays that hold boost notes', () => {
   // out with nothing attached. The lookup names its relays; Fountain's first.
   const src = readFileSync(new URL('../assets/js/boost-actions.js', import.meta.url), 'utf8')
   assert.match(src, /const REPOST_LOOKUP_RELAYS = \[\s*'wss:\/\/relay\.fountain\.fm',/)
-  assert.match(src, /ndk\.fetchEvent\(\{ ids: \[ev\.id\] \}, \{ relayUrls: \[\.\.\.lookup\] \}\)/)
+  // Through the widget's read method since 2026-12-10 (no NDK on the global);
+  // the widget adds the pool's own relays to the ones named here.
+  assert.match(src, /window\.LBLogin\.fetchEvents\(\{ ids: \[ev\.id\] \}, \{ relays: REPOST_LOOKUP_RELAYS, timeoutMs: 6000 \}\)/)
+  const widget = readFileSync(new URL('../login-widget/src/index.jsx', import.meta.url), 'utf8')
+  assert.match(widget, /for \(const url of ndk\?\.pool\?\.relays\?\.keys\(\) \|\| \[\]\) if \(typeof url === 'string' && \/\^wss:\\\/\\\/\/i\.test\(url\)\) set\.add\(url\)/)
 })
 
 check('the Boosts page and the episode drawer apply the same strip', () => {
