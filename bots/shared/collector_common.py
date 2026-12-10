@@ -30,11 +30,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import websocket
-from pynostr.event import Event
 
 import sys as _sys
 _sys.path.insert(0, str(Path(__file__).resolve().parent))
-from nostr_utils import NOSTR_RELAYS, get_outbox_relays  # noqa: E402
+from nostr_utils import (NOSTR_RELAYS, get_outbox_relays,  # noqa: E402,F401
+                         verify_raw_event, matches_filter, accept_event)
 
 
 DEFAULT_RELAY_TIMEOUT = 15
@@ -89,6 +89,7 @@ def query_relay(relay, filt, timeout=DEFAULT_RELAY_TIMEOUT,
     tick, 90s of a 2-minute cycle spent on one dead relay."""
     filters = filt if isinstance(filt, list) else [filt]
     got = []
+    refused = 0
     deadline = time.monotonic() + max_wall_seconds
     try:
         try:
@@ -120,9 +121,15 @@ def query_relay(relay, filt, timeout=DEFAULT_RELAY_TIMEOUT,
             if not isinstance(msg, list) or not msg:
                 continue
             if msg[0] == "EVENT" and len(msg) >= 3:
-                got.append(msg[2])
+                if accept_event(msg[2], filters):
+                    got.append(msg[2])
+                else:
+                    refused += 1
             elif msg[0] == "EOSE":
                 break
+        if refused:
+            print(f"    [warn] {relay}: refused {refused} event(s): bad id or signature, "
+                  f"or not what was asked for")
         if len(got) >= max_events:
             print(f"    [warn] {relay}: hit max_events cap ({max_events}) — filter may be too broad")
         elif time.monotonic() >= deadline:
@@ -244,24 +251,6 @@ def fetch_events_multi(relays, filter_templates, author_hexes,
 
 
 # ── signature verification ────────────────────────────────────────────────────
-def verify_raw_event(raw):
-    """True iff `raw` (a relay EVENT dict) has a valid id + schnorr signature.
-    Backed by pynostr.Event.verify() (coincurve). Malformed events → False."""
-    try:
-        ev = Event(
-            content=raw.get("content", "") or "",
-            pubkey=raw["pubkey"],
-            created_at=raw["created_at"],
-            kind=raw["kind"],
-            tags=raw.get("tags", []) or [],
-        )
-        ev.id = raw["id"]
-        ev.sig = raw["sig"]
-        return bool(ev.verify())
-    except Exception:
-        return False
-
-
 # ── addressable-event helpers (coordinate dedup + NIP-09 deletions) ───────────
 def dtag_of(ev):
     for t in ev.get("tags", []):
