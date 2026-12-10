@@ -322,6 +322,34 @@ console.log('\nThe search page:')
       }
     } finally { console.warn = warn }
   })
+  // The Coordinator's review after the Primal worm, 2026-12-10: a string
+  // replacement expands $` $& $' and $$, so a query of $& closed value="…"
+  // and the next words became attributes of the nav's search box.
+  await checkAsync('a query is written back as text: $` $& $\' and $$ expand to nothing', async () => {
+    const warn = console.warn; console.warn = () => {}
+    const error = console.error; console.error = () => {}
+    const escQ = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+    try {
+      for (const q of ['$` autofocus onfocus=alert(1) x', '$&zz onfocus=alert(1)', "$'zz", '$$ and $1', '"><script>alert(1)</script>']) {
+        const r = await searchGet({ request: new Request('https://ob.invalid/search?q=' + encodeURIComponent(q)), env: { ASSETS, DB: dead } })
+        const html = await r.text()
+        const field = html.match(/<input id="nav-search-q" type="search" name="q" value="([^"]*)" placeholder=/)
+        assert.ok(field, `${q}: the search box is intact`)
+        assert.equal(field[1], escQ(q), `${q}: the value is the query, escaped, and nothing else`)
+        assert.equal(html.split('id="nav-search-q"').length, 2, `${q}: the box appears once`)
+        assert.ok(html.includes(`<title>${escQ(q)} — Search — OnlyBoosts</title>`), `${q}: the title`)
+        // Inside a tag, outside a quoted value: an attribute the query made.
+        assert.ok(!/<[^>]*\s(onfocus|autofocus)[\s=>]/.test(html.replace(/="[^"]*"/g, '=""')), `${q}: no attribute escapes`)
+        assert.ok(!html.includes('<script>alert(1)'), `${q}: no tag escapes`)
+      }
+    } finally { console.warn = warn; console.error = error }
+  })
+  check('no edge-rendered page gives .replace() a string carrying ${…}: the replacement is a function', () => {
+    for (const f of ['functions/search.js', 'functions/discover/[key].js', 'functions/_shared/year-page.js', 'functions/_shared/charts-page.js']) {
+      const bad = read(f).split('\n').filter((l) => /\.replace\([^)]*?,\s*`[^`]*\$\{/.test(l) && !/,\s*\(\)\s*=>\s*`/.test(l))
+      assert.deepEqual(bad, [], f)
+    }
+  })
   check('search-page.js mounts the charts page\'s own sort menu, from the shared list', () => {
     const src = read('assets/js/search-page.js')
     assert.match(src, /import \{ sortControl \} from '\/assets\/js\/feed-controls\.js\?v=/)

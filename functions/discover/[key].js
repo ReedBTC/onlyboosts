@@ -132,16 +132,16 @@ export async function onRequestGet(context) {
   }
   // The head is the list's even when its rows fail (2026-11-27): a preview
   // fetcher keeps the first title and card it gets.
-  html = html.replace("<title>Discover — OnlyBoosts</title>", `<title>${esc(page.title)} — OnlyBoosts</title>`)
-    .replace(`<link rel="canonical" href="${SITE}/discover" />`, `<link rel="canonical" href="${SITE}/discover/${esc(key)}" />`)
-    .replace(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${SITE}/discover/${esc(key)}" />`)
-    .replace(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${esc(page.title)} — OnlyBoosts" />`)
-    .replace(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${esc(page.og)}" />`);
+  html = html.replace("<title>Discover — OnlyBoosts</title>", () => `<title>${esc(page.title)} — OnlyBoosts</title>`)
+    .replace(`<link rel="canonical" href="${SITE}/discover" />`, () => `<link rel="canonical" href="${SITE}/discover/${esc(key)}" />`)
+    .replace(/<meta property="og:url" content="[^"]*" \/>/, () => `<meta property="og:url" content="${SITE}/discover/${esc(key)}" />`)
+    .replace(/<meta property="og:title" content="[^"]*" \/>/, () => `<meta property="og:title" content="${esc(page.title)} — OnlyBoosts" />`)
+    .replace(/<meta property="og:description" content="[^"]*" \/>/, () => `<meta property="og:description" content="${esc(page.og)}" />`);
   // A list with a preview card of its own (assets/og/<card>.png); the rest keep
   // the generic card the shell carries.
   if (page.card) {
-    html = html.replace(/<meta property="og:image" content="[^"]*" \/>/, `<meta property="og:image" content="${SITE}/assets/og/${page.card}.png" />`)
-      .replace(/<meta property="og:image:alt" content="[^"]*" \/>/, `<meta property="og:image:alt" content="OnlyBoosts ${esc(page.title)}" />`);
+    html = html.replace(/<meta property="og:image" content="[^"]*" \/>/, () => `<meta property="og:image" content="${SITE}/assets/og/${page.card}.png" />`)
+      .replace(/<meta property="og:image:alt" content="[^"]*" \/>/, () => `<meta property="og:image:alt" content="OnlyBoosts ${esc(page.title)}" />`);
   }
   return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
 }
