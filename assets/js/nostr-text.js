@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v396";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v399";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -299,14 +299,16 @@ export function renderBioText(text, profiles) {
 
     const prof = profiles?.get(pk) || null;
     const label = prof?.name ? "@" + prof.name : "@" + s.id.slice(0, 14) + "…";
-    const missing = [prof?.name ? null : "name", prof?.picture ? null : "pic"].filter(Boolean).join(" ");
+    // A picture is a third party's URL: http(s) only, like every src here.
+    const pic = isSafeUrl(prof?.picture) ? prof.picture : null;
+    const missing = [prof?.name ? null : "name", pic ? null : "pic"].filter(Boolean).join(" ");
     // The identifier exactly as it appeared, never re-encoded — the decode above
     // exists only to look a name up. booster-page.js#fillMention reaches the two
     // inner spans by class, so the wrapper being an <a> costs it nothing.
     out += `<a class="bs-mention" href="https://njump.me/${htmlEscape(s.id)}" target="_blank" rel="noopener noreferrer"` +
       (missing ? ` data-pk="${htmlEscape(pk)}" data-missing="${htmlEscape(missing)}"` : "") + `>` +
-      (prof?.picture
-        ? `<img class="bs-mention-pic" src="${htmlEscape(prof.picture)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+      (pic
+        ? `<img class="bs-mention-pic" src="${htmlEscape(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
         : `<span class="bs-mention-pic is-blank" aria-hidden="true"></span>`) +
       `<span class="bs-mention-name">${htmlEscape(label)}</span></a>`;
   }

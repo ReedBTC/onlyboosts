@@ -62,6 +62,7 @@ import { boostedShowRailsHtml, boostedEpisodeRailsHtml } from "../../assets/js/b
 import { headOf } from "../_shared/head.js";
 import { detailNotFound } from "../_shared/not-found.js";
 import { npubEncode } from "../../assets/js/mention-search.js";
+import { PAGE_HEADERS } from "../_shared/page-headers.js";
 const SITE_ORIGIN = "https://onlyboosts.social";
 const OG_FALLBACK = `${SITE_ORIGIN}/assets/og/onlyboosts.png`; // the generic preview card (assets/brand/og_card.html)
 
@@ -201,7 +202,7 @@ export async function onRequestGet(context) {
       noBoosts: true,
     }), {
       status: 200,
-      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
+      headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
     });
   }
 
@@ -245,6 +246,7 @@ export async function onRequestGet(context) {
   return new Response(html, {
     status: 200,
     headers: {
+      ...PAGE_HEADERS,
       "Content-Type": "text/html; charset=utf-8",
       // ⚠️ SHORTER THAN THE OTHER TWO PAGES' 300s, and the reason is upstream.
       // Profiles used to be fetched once and never re-read; since 2026-08-13
@@ -355,7 +357,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'unsafe-eval' 'wasm-unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -417,25 +419,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v399" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v399" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v399" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v399" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v396" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v399" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -866,12 +868,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v396" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v396" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v399" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v399" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v396"></script>
-<script src="/assets/js/sw-register.js?v=ob-v396" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v399"></script>
+<script src="/assets/js/sw-register.js?v=ob-v399" defer></script>
 </body>
 </html>`;
 }

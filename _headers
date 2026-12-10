@@ -1,6 +1,12 @@
+# The four every page carries. ⚠️ THIS FILE DOES NOT REACH A FUNCTION'S
+# RESPONSE: the pages a Function renders spread the same four from
+# functions/_shared/page-headers.js. Change them together; test-security
+# holds the two copies equal.
 /*
   Content-Security-Policy: frame-ancestors 'none'
   X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
 
 # Service worker must never be cached by intermediaries. The browser's
 # own SW update check honors this so version bumps in sw.js actually

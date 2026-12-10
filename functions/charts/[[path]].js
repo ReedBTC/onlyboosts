@@ -33,6 +33,7 @@ import { chartCacheOf } from "../_shared/feed-rank.js";
 import { cardHtml } from "../_shared/card-frame.js";
 import { renderShellPage, resolveRoute } from "../_shared/charts-page.js";
 import { renderYearPage, isChartYear } from "../_shared/year-page.js";
+import { PAGE_HEADERS } from "../_shared/page-headers.js";
 
 const ROWS = 10;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -122,6 +123,7 @@ function page(html, maxAge) { // eslint-disable-line no-unused-vars
   return new Response(html, {
     status: 200,
     headers: {
+      ...PAGE_HEADERS,
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
       // The card is the thing the bot photographs, never a page to index.
@@ -164,9 +166,9 @@ function unavailable() {
    the stepper's .hpw-nav grammar, the members board is .hpw-* rows in a
    .cb-board shell. Written here so scripts/stamp-assets.js sees an href it
    can restamp. */
-const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v396" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v396" />`;
+const CARD_LINKS = `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v399" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v399" />`;
 
 /* The rows sized to the frame. ⚠️ MEASURED BY THE BOT, 2026-09-03: the weekly
    cards' list box is 296.9 → 829 (the column head costs 27.4px), ceiling

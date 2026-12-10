@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+/**
+ * The site's half of the Coordinator's security review after the Primal worm
+ * (2026-12-09: a note token ran script on primal.net, took keys and wallet
+ * strings, and reposted itself). Each check is a guard a later change could
+ * quietly undo:
+ *
+ *   - every page a Function renders carries the anti-framing and nosniff
+ *     headers, which Pages' `_headers` never adds to a Function's response;
+ *   - no page's script policy allows 'unsafe-inline', and the hashes it
+ *     allows instead are exactly the site's own inline scripts;
+ *   - the service worker keeps exactly its own five caches and reads only
+ *     those;
+ *   - a profile picture that is not http(s) never reaches an <img>;
+ *   - the two unused libraries stay deleted.
+ *
+ * The signing endpoint's half (cleaned text, the free-text bounds) is in
+ * test-sign-boost.mjs; the search page's in test-discover-home.mjs.
+ */
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { join, relative } from 'node:path'
+
+const ROOT = new URL('..', import.meta.url).pathname
+const read = (p) => readFileSync(join(ROOT, p), 'utf8')
+let passed = 0
+let failed = 0
+async function check(name, fn) {
+  try { await fn(); passed++; console.log(`  ✓ ${name}`) } catch (e) { failed++; console.log(`  ✗ ${name}\n      ${e.message.split('\n').join('\n      ')}`) }
+}
+function walk(dir, out = []) {
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n)
+    if (statSync(p).isDirectory()) { if (n !== 'node_modules') walk(p, out) } else if (p.endsWith('.js')) out.push(p)
+  }
+  return out
+}
+const FUNCS = walk(join(ROOT, 'functions'))
+const PAGES = readdirSync(ROOT).filter((n) => n.endsWith('.html'))
+
+console.log('\nPage headers:')
+const { PAGE_HEADERS } = await import('../functions/_shared/page-headers.js')
+await check('every text/html a Function answers spreads PAGE_HEADERS first', () => {
+  const bad = []
+  for (const f of FUNCS) {
+    const rel = relative(ROOT, f)
+    if (rel.endsWith('page-headers.js')) continue
+    const code = readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n')
+    const html = (code.match(/"Content-Type": (body \? )?"text\/html/g) || []).length
+    const spread = (code.match(/\.\.\.PAGE_HEADERS, "Content-Type": (body \? )?"text\/html|\.\.\.PAGE_HEADERS,\s*\n\s*"Content-Type": "text\/html/g) || []).length
+    if (html !== spread) bad.push(`${rel}: ${html} text/html, ${spread} with PAGE_HEADERS`)
+  }
+  assert.deepEqual(bad, [])
+})
+await check('a shell that failed to load is passed through wearing them too', async () => {
+  const bad = FUNCS.filter((f) => /if \(!shell\.ok\) return (shell|\{ error: shell \});/.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f))
+  assert.deepEqual(bad, [])
+  const { withPageHeaders } = await import('../functions/_shared/page-headers.js')
+  const r = withPageHeaders(new Response('nope', { status: 500, headers: { 'content-type': 'text/html' } }))
+  assert.equal(r.status, 500)
+  assert.equal(r.headers.get('x-frame-options'), 'DENY')
+  assert.equal(await r.text(), 'nope')
+})
+await check('the four headers, and _headers carries the same four for the static pages', () => {
+  assert.equal(PAGE_HEADERS['X-Frame-Options'], 'DENY')
+  assert.equal(PAGE_HEADERS['Content-Security-Policy'], "frame-ancestors 'none'")
+  assert.equal(PAGE_HEADERS['X-Content-Type-Options'], 'nosniff')
+  const block = read('_headers').split(/\n(?=\S)/).find((b) => b.startsWith('/*\n'))
+  for (const [k, v] of Object.entries(PAGE_HEADERS)) assert.ok(block.includes(`  ${k}: ${v}`), `_headers lacks ${k}: ${v}`)
+})
+await check('a rendered page answers with them (search, and the detail pages\' miss)', async () => {
+  const { onRequestGet } = await import('../functions/search.js')
+  const shell = read('search.html')
+  const ASSETS = { fetch: async () => new Response(shell, { headers: { 'content-type': 'text/html' } }) }
+  const r = await onRequestGet({ request: new Request('https://ob.invalid/search'), env: { ASSETS, DB: null } })
+  assert.equal(r.headers.get('x-frame-options'), 'DENY')
+  assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'none'")
+  const nf = await import('../functions/_shared/not-found.js')
+  const fn = Object.values(nf).find((v) => typeof v === 'function')
+  assert.ok(fn, 'not-found.js exports its responder')
+})
+
+console.log('\nThe script policy:')
+const inline = new Set()
+for (const f of [...PAGES.map((p) => join(ROOT, p)), ...FUNCS]) {
+  for (const m of readFileSync(f, 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) inline.add(`'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`)
+}
+const policies = []
+for (const f of [...PAGES.map((p) => join(ROOT, p)), ...FUNCS]) {
+  const s = readFileSync(f, 'utf8')
+  for (const m of s.matchAll(/http-equiv="Content-Security-Policy" content="([^"]*)"/g)) policies.push([relative(ROOT, f), m[1]])
+}
+await check('every page shell and every Function page has the policy', () => {
+  assert.ok(policies.length >= 14, `found ${policies.length}`)
+  for (const p of PAGES) assert.ok(policies.some(([f]) => f === p), `${p} has no policy`)
+})
+await check("no script-src allows 'unsafe-inline'; each allows exactly the site's inline scripts by hash", () => {
+  assert.ok(inline.size >= 4, `${inline.size} inline scripts`)
+  for (const [f, pol] of policies) {
+    const src = (pol.match(/script-src ([^;]*);/) || [])[1] || ''
+    assert.ok(!src.includes("'unsafe-inline'"), `${f}: 'unsafe-inline'`)
+    const got = new Set(src.split(/\s+/).filter((t) => t.startsWith("'sha256-")))
+    assert.deepEqual([...got].sort(), [...inline].sort(), `${f}: the hashes are stale (run scripts/stamp-assets.js)`)
+  }
+})
+await check("the page policies are one policy: object-src 'none', base-uri 'self', the widget's eval and wasm", () => {
+  const pages = policies.filter(([f]) => !f.endsWith('card-frame.js'))
+  const norm = (p) => p.replace(/\s+/g, ' ').trim()
+  assert.equal(new Set(pages.map(([, p]) => norm(p))).size, 1, 'every page carries the same policy')
+  const p = norm(pages[0][1])
+  for (const want of ["object-src 'none'", "base-uri 'self'", "'unsafe-eval'", "'wasm-unsafe-eval'", "form-action 'self'"]) assert.ok(p.includes(want), want)
+})
+await check('no inline event-handler attribute anywhere a policy without unsafe-inline would block', () => {
+  const files = [...PAGES.map((p) => join(ROOT, p)), ...FUNCS, ...walk(join(ROOT, 'assets', 'js'))]
+  const bad = files.filter((f) => /\son(click|error|load|change|input|submit|focus|blur|key\w+|mouse\w+)=["'\\]/.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f))
+  assert.deepEqual(bad, [])
+})
+
+console.log('\nThe service worker:')
+const sw = read('sw.js')
+await check('activation deletes every cache but its own five, by exact name', () => {
+  assert.match(sw, /const OWN_CACHES = \[STATIC_CACHE, HTML_CACHE, WIDGET_CACHE, SNAPSHOT_CACHE, API_CACHE\];/)
+  assert.match(sw, /\.filter\(\(k\) => !OWN_CACHES\.includes\(k\)\)/)
+  assert.ok(!/startsWith\(VERSION\)/.test(sw), 'no prefix match')
+})
+await check('every lookup names its cache; nothing reads across all of them', () => {
+  const code = sw.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
+  assert.ok(!/caches\.match\(/.test(code), 'caches.match reads every cache, a planted one included')
+})
+await check('no Clear-Site-Data storage answer anywhere (it would erase created accounts\' keys)', () => {
+  const files = [...FUNCS, join(ROOT, '_headers')]
+  for (const f of files) assert.ok(!/Clear-Site-Data[^\n]*storage/i.test(readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n')), relative(ROOT, f))
+})
+
+console.log('\nPictures and leftovers:')
+await check('a mention whose picture is not http(s) renders the blank dot, never an <img>', async () => {
+  const { renderBioText } = await import('../assets/js/nostr-text.js')
+  const pk = 'a'.repeat(64)
+  const { nip19 } = await import('../functions/_shared/nostr-sign.js')
+  const npub = nip19.npubEncode(pk)
+  for (const picture of ['javascript:alert(1)', 'data:image/svg+xml,<svg onload=alert(1)>', 'ftp://x/p.png']) {
+    const html = renderBioText(`hi nostr:${npub}`, new Map([[pk, { name: 'x', picture }]]))
+    assert.ok(!html.includes('<img'), picture)
+    assert.ok(html.includes('is-blank'), picture)
+  }
+  const ok = renderBioText(`hi nostr:${npub}`, new Map([[pk, { name: 'x', picture: 'https://a.example/p.png' }]]))
+  assert.ok(ok.includes('<img class="bs-mention-pic" src="https://a.example/p.png"'))
+})
+await check('the client-side avatar fills check the picture too', () => {
+  assert.match(read('assets/js/booster-page.js'), /if \(blank && isSafeUrl\(prof\.picture\)\)/)
+  assert.equal((read('assets/js/detail-page.js').match(/missing\.includes\('pic'\) && isSafeUrl\(prof\.picture\)/g) || []).length, 2)
+  assert.equal((read('assets/js/boosts-thread.js').match(/img\.src = isSafeUrl\(profile\?\.picture\)/g) || []).length, 2)
+})
+await check('marked and DOMPurify stay deleted (unused since the 2026-08-23 strip)', () => {
+  assert.ok(!existsSync(join(ROOT, 'assets/widgets/marked.esm.js')))
+  assert.ok(!existsSync(join(ROOT, 'assets/widgets/dompurify.esm.js')))
+})
+
+console.log(`\n${failed ? `${failed} FAILED, ` : ''}${passed} passed`)
+process.exit(failed ? 1 : 0)

@@ -43,6 +43,7 @@ import { readParams, globalPodcasts } from "../api/v1/podcasts.js";
 import { cardsFromPodcasts, renderShowCardPage, SHOW_CARDS_PER_PAGE } from "./show-cards.js";
 import { COPY } from "../../assets/js/show-card.js";
 import { assetGet } from "./head.js";
+import { PAGE_HEADERS, withPageHeaders } from "./page-headers.js";
 
 const SITE = "https://onlyboosts.social";
 
@@ -109,7 +110,7 @@ export async function fetchShell(context) {
     console.error("[shell] asset server redirected /charts to", shell.headers.get("location"));
     return { error: new Response("The page is temporarily unavailable.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }) };
   }
-  if (!shell.ok) return { error: shell };
+  if (!shell.ok) return { error: withPageHeaders(shell) };
   return { html: await shell.text() };
 }
 
@@ -136,6 +137,7 @@ export async function renderShellPage(context, route) {
   return new Response(html, {
     status: 200,
     headers: {
+      ...PAGE_HEADERS,
       "Content-Type": "text/html; charset=utf-8",
       // Two minutes is the collector's tick (2026-09-06), honored at the
       // edge since the zone Cache Rule of 2026-09-07.
@@ -156,7 +158,7 @@ export async function notFoundPage(context) {
   } catch { /* the plain answer below */ }
   return new Response(body || "Not found", {
     status: 404,
-    headers: { "Content-Type": body ? "text/html; charset=utf-8" : "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300" },
+    headers: { ...PAGE_HEADERS, "Content-Type": body ? "text/html; charset=utf-8" : "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300" },
   });
 }
 

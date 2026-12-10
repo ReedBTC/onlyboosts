@@ -23,6 +23,7 @@ import { yearBoards, YEARS, TOP_N } from "./year-charts.js";
 import { boardHtml, weekRowHtml, memberChartRowHtml, memberFaceName } from "../../assets/js/chart-board.js";
 import { clientLabel } from "../../assets/js/client-label.js";
 import { assetGet } from "./head.js";
+import { PAGE_HEADERS, withPageHeaders } from "./page-headers.js";
 
 const OPEN = "<!--OB:YEAR-->";
 const CLOSE = "<!--/OB:YEAR-->";
@@ -398,7 +399,7 @@ export async function renderYearPage({ request, env, waitUntil }, year) {
   if (hit) return hit;
 
   const shell = await env.ASSETS.fetch(assetGet(request, "/charts-year"));
-  if (!shell.ok) return shell;
+  if (!shell.ok) return withPageHeaders(shell);
   let html = await shell.text();
   let cacheable = false;
   try {
@@ -430,7 +431,7 @@ export async function renderYearPage({ request, env, waitUntil }, year) {
   }
   const resp = new Response(html, {
     status: 200,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": cacheable ? `public, max-age=${CACHE_SECS}` : "no-store" },
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": cacheable ? `public, max-age=${CACHE_SECS}` : "no-store" },
   });
   if (cacheable) {
     const put = cache.put(key, resp.clone()).catch(() => {});

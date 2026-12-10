@@ -601,12 +601,22 @@
 // (`<pubkey>@<host>:<port>`) is paid to its pubkey rather than refused by the
 // wallet — a 2,200-sat leg to a .onion address failed three times on
 // 2026-09-04 with `encoding/hex: invalid byte: '@'`. Widget only.
-const VERSION = 'ob-v396';
+const VERSION = 'ob-v399';
 const STATIC_CACHE = `${VERSION}-static`;
 const HTML_CACHE = `${VERSION}-html`;
 const WIDGET_CACHE = `${VERSION}-widgets`;
 const SNAPSHOT_CACHE = `${VERSION}-snapshot`;
 const API_CACHE = `${VERSION}-api`;
+// ⚠️ THE WORKER'S CACHES ARE EXACTLY THESE FIVE, and every lookup names one.
+// Activation deletes every other cache by exact name, never by prefix, and
+// the offline fallbacks read their own cache, never `caches.match` across
+// all of them: a script that once ran on this origin could otherwise plant a
+// cache named for a future version, or any name, and have its pages served
+// offline after the next deploy (the Coordinator's review after the Primal
+// worm, 2026-12-10). Never answer with Clear-Site-Data "storage": it would
+// erase the keys of accounts created here.
+const OWN_CACHES = [STATIC_CACHE, HTML_CACHE, WIDGET_CACHE, SNAPSHOT_CACHE, API_CACHE];
+const matchIn = (name, request) => caches.open(name).then((cache) => cache.match(request));
 
 // What we precache on SW install. Widget bundle deliberately excluded —
 // it's only needed when a user clicks Boost, not on every visit. Lazy
@@ -637,26 +647,26 @@ const PRECACHE_URLS = [
   // opaque `onlyboosts_banner.png`, the og:image until 2026-11-27.
   '/assets/onlyboosts_banner_clear.png',
   '/assets/avatar-fallback.svg',
-  '/assets/css/theme.css?v=ob-v396',
-  '/assets/css/page.css?v=ob-v396',
-  '/assets/css/nav.css?v=ob-v396',
-  '/assets/css/footer.css?v=ob-v396',
-  '/assets/css/boosts-thread.css?v=ob-v396',
-  '/assets/css/boost-actions.css?v=ob-v396',
+  '/assets/css/theme.css?v=ob-v399',
+  '/assets/css/page.css?v=ob-v399',
+  '/assets/css/nav.css?v=ob-v399',
+  '/assets/css/footer.css?v=ob-v399',
+  '/assets/css/boosts-thread.css?v=ob-v399',
+  '/assets/css/boost-actions.css?v=ob-v399',
   // The episode card and its drawer. Precached alongside the others because the
   // homepage's feeds are painted in it and it used to be inline in index.html,
   // which IS precached — leaving it out would trade an inline block for a
   // network round trip on the one page this list exists to make fast.
-  '/assets/css/feed-cards.css?v=ob-v396',
-  '/assets/js/boosts-thread.js?v=ob-v396',
+  '/assets/css/feed-cards.css?v=ob-v399',
+  '/assets/js/boosts-thread.js?v=ob-v399',
   // A static import of boosts-thread.js, so precaching that without this one
   // leaves a returning visitor fetching half the graph from the network.
-  '/assets/js/primal-profiles.js?v=ob-v396',
-  '/assets/js/boost-actions.js?v=ob-v396',
-  '/assets/js/nav.js?v=ob-v396',
-  '/assets/js/nav-widget-boot.js?v=ob-v396',
-  '/assets/js/widget-loader.js?v=ob-v396',
-  '/assets/js/sw-register.js?v=ob-v396',
+  '/assets/js/primal-profiles.js?v=ob-v399',
+  '/assets/js/boost-actions.js?v=ob-v399',
+  '/assets/js/nav.js?v=ob-v399',
+  '/assets/js/nav-widget-boot.js?v=ob-v399',
+  '/assets/js/widget-loader.js?v=ob-v399',
+  '/assets/js/sw-register.js?v=ob-v399',
 ];
 
 self.addEventListener('install', (event) => {
@@ -681,7 +691,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => !k.startsWith(VERSION))
+          .filter((k) => !OWN_CACHES.includes(k))
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
@@ -795,7 +805,7 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() =>
-          caches.match(request).then((cached) => cached || caches.match('/index.html'))
+          matchIn(HTML_CACHE, request).then((cached) => cached || matchIn(STATIC_CACHE, '/index.html'))
         )
     );
     return;
@@ -815,7 +825,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(request).then((cached) => cached || Response.error()))
+        .catch(() => matchIn(API_CACHE, request).then((cached) => cached || Response.error()))
     );
     return;
   }
