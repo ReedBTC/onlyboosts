@@ -307,7 +307,8 @@ def follow_all(target_npubs, nsec, relays=None, dry_run=False):
     Fetches the most recent kind-3 across relays, appends a p-tag for each target
     npub not already followed, and republishes (or writes a dry-run preview).
     The author's own pubkey is skipped. Malformed npubs are skipped with a warning.
-    Returns True if a kind-3 update was published/previewed, False if no-op."""
+    Returns True if a kind-3 update was published/previewed, False if no-op.
+    Refuses, False, when no current kind-3 could be read from any relay."""
     if not target_npubs:
         return False
 
@@ -326,7 +327,16 @@ def follow_all(target_npubs, nsec, relays=None, dry_run=False):
     if not target_hexes:
         return False
 
-    follows, content, _, tags = get_follow_list(author_hex, relays)
+    follows, content, read_at, tags = get_follow_list(author_hex, relays)
+    if not read_at:
+        # ⚠️ NO LIST READ, NO LIST PUBLISHED (Reed, 2026-12-10). A kind 3 is
+        # replaced whole, so publishing on an empty read (relays down, or every
+        # answer refused by the signature check) would replace the account's
+        # follows with the new targets alone. Nothing calls this today; an
+        # account that truly has no kind 3 yet needs its first list made by hand.
+        print("  [follow] could not read the current kind-3 from any relay; "
+              "refusing to publish a list that would replace it")
+        return False
     follow_set = set(follows)
 
     # Dedupe target_hexes preserving order, then filter to only new additions.
@@ -494,6 +504,19 @@ def write_dry_run_event(note_text, nsec, prefix, extra_tags=None, reply_to_event
     path.write_text(json.dumps(event, indent=2, ensure_ascii=False))
     return path, event_id
 
+# The backstop behind a bot's own per-run cap (OB Boostbot: 10): however a
+# caller loops, one process signs and sends at most this many events, and the
+# next attempt RAISES rather than returning None, so the run dies loudly and
+# its unit's OnFailure alert fires. Attempts count, accepted or not: a loop
+# re-sending a rejected event is the same bug. 2026-12-10, after the Primal worm.
+MAX_PUBLISH_PER_PROCESS = 20
+_publish_attempts = 0
+
+
+class PublishCapExceeded(RuntimeError):
+    """This process has already tried to publish MAX_PUBLISH_PER_PROCESS events."""
+
+
 def publish_to_nostr(note_text, nsec, reply_to_event_id=None, relays=None, extra_tags=None, kind=1, created_at=None):
     """Sign and broadcast a Nostr event. Returns the event_id on success, None on failure.
     kind defaults to 1 (text note); pass kind=3 for a contact list, etc.
@@ -504,7 +527,15 @@ def publish_to_nostr(note_text, nsec, reply_to_event_id=None, relays=None, extra
     kind 10002 outbox is fetched and used. If no 10002 is found, kind-1 falls back
     to NOSTR_RELAYS with a warning; replaceable / non-kind-1 events refuse to publish
     rather than scatter copies across a hardcoded set their author hasn't opted into.
-    Pass `relays=` explicitly to override entirely."""
+    Pass `relays=` explicitly to override entirely.
+
+    Raises PublishCapExceeded past MAX_PUBLISH_PER_PROCESS attempts; every
+    other failure returns None."""
+    global _publish_attempts
+    if _publish_attempts >= MAX_PUBLISH_PER_PROCESS:
+        raise PublishCapExceeded(f"{_publish_attempts} publish attempts in one process "
+                                 f"(MAX_PUBLISH_PER_PROCESS) — refusing to sign another")
+    _publish_attempts += 1
     try:
         pk         = PrivateKey.from_nsec(nsec)
         pubkey     = pk.public_key.hex()
