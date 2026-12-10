@@ -116,6 +116,23 @@ PI_BASE = "https://api.podcastindex.org/api/1.0"
 BOOST_BANNER_URL = "https://onlyboosts.social/assets/note-banner-boost-2026-12.png"
 MAX_MESSAGE_BYTES = 300
 MAX_SENDER_NAME_CHARS = 40
+# Every other boostagram- or feed-derived string in the note: what a stranger
+# can type (an app name, a sender name, a message) or host (a feed and its
+# titles) is capped and cleaned like the message (clean_text).
+MAX_APP_NAME_CHARS = 40
+MAX_TITLE_CHARS = 160
+MAX_ARTIST_CHARS = 80
+MAX_GUID_CHARS = 256
+
+# ⚠️ A PER-RUN PUBLISH CAP (2026-12-10, after the Primal worm: a note token
+# ran script on primal.net and reposted itself under its victims' keys). A
+# bug or a flood of 1-sat boosts must not post a stream of notes under OB
+# Boostbot's key. Past the cap the rest are held exactly as a `hold` decision
+# is (not published, not recorded, last_seen stopped before them), the run
+# exits 2 once its state is saved, and the unit's OnFailure alert fires.
+# nostr_utils.MAX_PUBLISH_PER_PROCESS is the backstop behind it.
+MAX_PUBLISH_PER_RUN = 10
+EXIT_CAPPED = 2
 
 
 def log(msg=""):
@@ -414,6 +431,69 @@ def excluded_why(info, b, excludes):
 
 
 # ── the note: OB Boostbot's shape ────────────────────────────────────────────
+# Invisible and direction-changing characters: bidi embeddings, overrides and
+# isolates and the marks (a title that renders reversed), zero-width spaces
+# and joiners, the word joiner and invisible operators, the BOM, the soft
+# hyphen and the Mongolian vowel separator (each hides a word inside another:
+# "java\u00adscript:"), and the Unicode tag block (text no one sees, "ASCII
+# smuggling"). ZWJ is kept between two non-ASCII characters, where it joins
+# an emoji sequence (👨\u200d👩\u200d👧) and can hide no ASCII word.
+_INVISIBLE = re.compile("[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064"
+                        "\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+# A URL scheme: letters, then `:`, then something other than a space or a
+# colon ("javascript:alert(1)", "data:text/html,…", "file:///"). "Note: hi"
+# and "3:45" are not one: a space follows, or it starts with a digit.
+_SCHEME = re.compile(r"(?<![A-Za-z0-9+.\-])([A-Za-z][A-Za-z0-9+.\-]*):(?=[^\s:])")
+LIVE_SCHEMES = frozenset({"http", "https", "nostr", "lightning"})
+
+
+def _keep_zwj(m):
+    s, i = m.string, m.start()
+    if m.group() == "\u200d" and 0 < i < len(s) - 1 and ord(s[i - 1]) > 0x7f and ord(s[i + 1]) > 0x7f:
+        return m.group()
+    return ""
+
+
+def _defuse_scheme(m):
+    """Any scheme but the four is written `name :rest`. A space before the
+    colon ends the scheme for every URL parser and linkifier, and unlike a
+    fullwidth colon it survives a client that NFKC-normalises before it
+    linkifies; the text stays readable."""
+    return m.group(0) if m.group(1).lower() in LIVE_SCHEMES else m.group(1) + " :"
+
+
+def clean_text(s, max_chars=None, max_bytes=None, multiline=False):
+    """A stranger's string, fit for the note: control, bidi and zero-width
+    characters out, any scheme but http, https, nostr and lightning defused,
+    then capped. One line unless `multiline` (the message keeps its line
+    breaks; everything else is folded onto one line)."""
+    s = (s or "").replace("\r\n", "\n").replace("\r", "\n").replace("\u2028", "\n").replace("\u2029", "\n")
+    s = _INVISIBLE.sub(_keep_zwj, s)
+    s = _CONTROL.sub(" ", s)
+    if multiline:
+        s = "\n".join(" ".join(line.split()) for line in s.split("\n"))
+        s = re.sub(r"\n{3,}", "\n\n", s).strip()
+    else:
+        s = " ".join(s.split())
+    s = _SCHEME.sub(_defuse_scheme, s)
+    if max_chars is not None:
+        s = s[:max_chars].strip()
+    if max_bytes is not None:
+        s = _clip_bytes(s, max_bytes).strip()
+    return s
+
+
+def clean_guid(g):
+    """A guid for an `i` tag. It is a key, so nothing is defused, but nothing
+    invisible, no whitespace and no control character rides in it either
+    (the episode guid is the boostagram's own, whether or not the feed lists
+    it). None when nothing is left."""
+    g = _CONTROL.sub("", _INVISIBLE.sub("", g or ""))
+    g = "".join(g.split())[:MAX_GUID_CHARS]
+    return g or None
+
+
 def _clip_bytes(s, limit):
     out, n = [], 0
     for ch in s:
@@ -427,8 +507,7 @@ def _clip_bytes(s, limit):
 def _sender_line(info):
     if info["sender_npub"]:
         return f"nostr:{info['sender_npub']}"
-    name = re.sub(r"[\x00-\x1f\x7f  ]+", " ", info["sender_name"] or "").replace("\U0001F4F1", "")
-    name = " ".join(name.split())[:MAX_SENDER_NAME_CHARS].strip()
+    name = clean_text((info["sender_name"] or "").replace("\U0001F4F1", ""), MAX_SENDER_NAME_CHARS)
     return name or None
 
 
@@ -479,27 +558,30 @@ def note_text(info, decision=None):
     """The site's bot note (buildExternalNoteTemplate), with the app the donor
     used in the via line where the site writes onlyboosts.social."""
     lines = [BOOST_BANNER_URL]
-    via = f" 📱 via {info['app_name']}" if info["app_name"] else ""
+    app = clean_text(info["app_name"], MAX_APP_NAME_CHARS) or None
+    via = f" 📱 via {app}" if app else ""
     if info["amount_verified"]:
         lines.append(f"⚡Just boosted {info['total_sats']:,} sats{via}")
     elif info["our_sats"] >= MIN_UNVERIFIED_SATS:
         lines.append(f"⚡Just boosted {info['our_sats']:,} sats{via}")
     else:
         # No figure to print: "Just boosted via X" without one reads as a typo.
-        lines.append(f"⚡Boosted via {info['app_name']}" if info["app_name"] else "⚡Boosted")
+        lines.append(f"⚡Boosted via {app}" if app else "⚡Boosted")
     sender = _sender_line(info)
     if sender:
         lines.append(f"👤 From {sender}")
-    if info["message"]:
-        lines.append(f'💬 "{_clip_bytes(info["message"], MAX_MESSAGE_BYTES)}"')
+    message = clean_text(info["message"], max_bytes=MAX_MESSAGE_BYTES, multiline=True)
+    if message:
+        lines.append(f'💬 "{message}"')
     lines.append("")
-    show = info["feed_title"] or "a podcast"
-    lines.append(f"🎙️ {show} • {info['episode_title']}" if info["episode_title"] else f"🎙️ {show}")
+    show = clean_text(info["feed_title"], MAX_TITLE_CHARS) or "a podcast"
+    episode = clean_text(info["episode_title"], MAX_TITLE_CHARS)
+    lines.append(f"🎙️ {show} • {episode}" if episode else f"🎙️ {show}")
     song = song_of(info, decision)
-    title = song and (song.get("title") or info.get("song_title"))
+    title = song and clean_text(song.get("title") or info.get("song_title"), MAX_TITLE_CHARS)
     if title:
-        artist = f" - {info['song_artist']}" if not song.get("title") and info.get("song_artist") else ""
-        lines.append(f"🎵 {title}{artist}")
+        artist = "" if song.get("title") else clean_text(info.get("song_artist"), MAX_ARTIST_CHARS)
+        lines.append(f"🎵 {title} - {artist}" if artist else f"🎵 {title}")
     return "\n".join(lines)
 
 
@@ -508,15 +590,17 @@ def note_tags(info, decision):
     if decision == "claim":
         tags += [["t", "boost"], ["t", "podcast"], ["t", "boostagram"], ["t", "value4value"]]
     tags.append(["client", "onlyboosts.social"])
-    tags += [["i", f"podcast:guid:{info['feed_guid']}"], ["k", "podcast:guid"]]
-    if info["episode_guid"]:
-        tags += [["i", f"podcast:item:guid:{info['episode_guid']}"], ["k", "podcast:item:guid"]]
+    tags += [["i", f"podcast:guid:{clean_guid(info['feed_guid'])}"], ["k", "podcast:guid"]]
+    episode = clean_guid(info["episode_guid"])
+    if episode:
+        tags += [["i", f"podcast:item:guid:{episode}"], ["k", "podcast:item:guid"]]
     # ⚠️ THE SONG'S PAIR GOES LAST, WITH NO `k`, AND THERE ARE NEVER MORE THAN
     # TWO ITEMS: split_credit places a note naming exactly two items, filing
     # it under the last pair (the song) with the host's share as a credit row.
     song = song_of(info, decision)
     if song:
-        tags += [["i", f"podcast:guid:{song['feed_guid']}"], ["i", f"podcast:item:guid:{song['item_guid']}"]]
+        tags += [["i", f"podcast:guid:{clean_guid(song['feed_guid'])}"],
+                 ["i", f"podcast:item:guid:{clean_guid(song['item_guid'])}"]]
     if decision == "claim":
         tags.append(["amount", str(int(info["total_sats"]) * 1000)])
     # No `p` and no `P`: the site's oracle refuses a mention tag on the bot
@@ -659,9 +743,12 @@ def main():
         return out
 
     consumed, newest, blocked = set(), last_seen, False
+    sent, capped = 0, 0
+    held_from = None          # settledAt of the first boost this run did not finish
     for tx, kind, info in classified:
         settled = tx.get("settledAt") or ""
         if kind == "defer":
+            held_from = held_from or settled
             blocked = True
             continue
         if kind != "boost":
@@ -689,6 +776,7 @@ def main():
             decision, why = after_last_look(decision, why, ok, vwhy, info, now)
         log(f"[{decision}] {ph[:12]}... {info['feed_title']!r} — {why} (amount: {info['amount_why']})")
         if decision == "hold":
+            held_from = held_from or settled
             blocked = True
             continue
         if args.songs_since:
@@ -716,6 +804,13 @@ def main():
                 newest = settled
             continue
 
+        if not dry and sent >= MAX_PUBLISH_PER_RUN:
+            # Held as a `hold` is: next run reads it again (MAX_PUBLISH_PER_RUN).
+            log(f"  [hold] {ph[:12]}... publish cap of {MAX_PUBLISH_PER_RUN} reached this run")
+            capped += 1
+            held_from = held_from or settled
+            blocked = True
+            continue
         if ph in pending:
             # Signed and sent before, accepted by no relay we heard from: send the
             # identical event (same text, tags and created_at, so the same id).
@@ -732,9 +827,11 @@ def main():
         else:
             pending[ph] = {"text": text, "tags": tags, "created_at": created_at}
             save_json(PENDING_FILE, pending)                # before the send, not after
+            sent += 1
             event_id = publish_to_nostr(text, nsec, extra_tags=tags, created_at=created_at)
             if not event_id:
                 log(f"  [error] no relay accepted {ph[:12]}...; the same event is re-sent next run")
+                held_from = held_from or settled
                 blocked = True
                 continue
             pending.pop(ph, None)
@@ -748,11 +845,22 @@ def main():
         if not blocked:
             newest = settled
 
+    if held_from and newest and newest >= held_from:
+        # settledAt has one-second precision and the next run reads only what
+        # is AFTER last_seen, so last_seen stops strictly before the first
+        # boost left unfinished. What it re-reads in that second is in
+        # state_published.json and filtered out, or unrouted and unrouted again.
+        newest = max((t.get("settledAt") or "" for t, _, _ in classified
+                      if (t.get("settledAt") or "") < held_from), default=last_seen)
     if not dry:
         save_json(DEFERRED_FILE, {k: v for k, v in DEFERRED.items() if k not in published})
         if newest and newest != last_seen:
             LAST_SEEN_FILE.write_text(newest)
             log(f"last_seen → {newest}")
+    if capped:
+        log(f"[alert] publish cap: {sent} sent, {capped} held for the next run "
+            "(a flood or a bug; look before the next run)")
+        return EXIT_CAPPED
     return 0
 
 

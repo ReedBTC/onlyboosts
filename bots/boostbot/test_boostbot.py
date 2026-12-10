@@ -468,6 +468,126 @@ _tiny = dict(info, amount_verified=False, our_sats=1, app_name="BoostMeBitch")
 check(bot.note_text(_tiny).split("\n")[1] == "⚡Boosted via BoostMeBitch", "no figure: Boosted via the app")
 check(bot.note_text(dict(_tiny, app_name=None)).split("\n")[1] == "⚡Boosted", "no figure and no app: Boosted")
 
+print("a stranger's string is cleaned before it reaches the note")
+ct = bot.clean_text
+check(ct("Good\u202eevil\u2066x\u2069") == "Goodevilx", "bidi overrides and isolates are stripped")
+check(ct("a\u200bb\u200cc\ufeffd\u2060e\u00adf") == "abcdef", "zero-width characters, BOM and soft hyphen are stripped")
+check(ct("a\x00b\x07c\x1bd\x85e") == "a b c d e", "C0 and C1 controls become spaces")
+check(ct("tag\U000e0041\U000e0042 text") == "tag text", "the Unicode tag block is stripped")
+check(ct("\U0001F468\u200d\U0001F469\u200d\U0001F467") == "\U0001F468\u200d\U0001F469\u200d\U0001F467",
+      "ZWJ inside an emoji sequence is kept")
+for raw, want in (("javascript:alert(1)", "javascript :alert(1)"),
+                  ("JaVaScRiPt:alert(1)", "JaVaScRiPt :alert(1)"),
+                  ("java\u200bscript:alert(1)", "javascript :alert(1)"),
+                  ("java\u00adscript:alert(1)", "javascript :alert(1)"),
+                  ("java\tscript:alert(1)", "java script :alert(1)"),
+                  ("data:text/html,<script>x</script>", "data :text/html,<script>x</script>"),
+                  ("vbscript:msgbox", "vbscript :msgbox"),
+                  ("file:///etc/passwd", "file :///etc/passwd"),
+                  ("see [x](javascript:alert(1))", "see [x](javascript :alert(1))")):
+    check(ct(raw) == want, f"scheme defused: {raw!r} -> {ct(raw)!r}")
+check(ct("java\nscript:alert(1)", multiline=True) == "java\nscript :alert(1)",
+      "a scheme split across lines is defused too")
+for keep in ("https://example.test/a?b=c", "HTTP://EXAMPLE.TEST", "nostr:npub1abc", "lightning:lnbc10n1x",
+             "Note: great show at 3:45", "ratio 1:2", "ends with a colon:"):
+    check(ct(keep) == keep, f"left alone: {keep!r}")
+check(ct("line one\r\nline two\u2028three", multiline=True) == "line one\nline two\nthree",
+      "the message keeps its line breaks")
+check(ct("line one\nline two") == "line one line two", "every other field is one line")
+check(bot.clean_guid("ep\u202e-1\n\x00 2") == "ep-12", "a guid loses invisible, control and whitespace")
+check(bot.clean_guid("\u200b") is None, "a guid with nothing left is None")
+
+evil = dict(info, amount_verified=True, total_sats=1000,
+            app_name="Evil\u202eApp javascript:alert(1) " + "A" * 200,
+            sender_npub=None, sender_name="JaVaScRiPt:alert(document.cookie)\u200b",
+            message="hi\x00 data:text/html,<b>x</b> " + "\U0001F600" * 200,
+            feed_title="Show\u2066 vbscript:x " + "T" * 500,
+            episode_title="Ep\u200d file:///etc/passwd " + "E" * 500,
+            episode_guid="ep-guid\u202e\n")
+text = bot.note_text(evil, "claim")
+low = text.lower()
+check(not any(f"{sc}:" in low for sc in ("javascript", "data", "vbscript", "file")),
+      "no live javascript:, data:, vbscript: or file: anywhere in the note")
+check(not bot._INVISIBLE.search(text) and not bot._CONTROL.search(text.replace("\n", "")),
+      "no bidi, zero-width or control character anywhere in the note")
+lines = text.split("\n")
+via = lines[1].split(" via ", 1)[1]
+check(len(via) <= bot.MAX_APP_NAME_CHARS, f"the app name is capped ({len(via)} chars)")
+sender = lines[2][len("👤 From "):]
+check(len(sender) <= bot.MAX_SENDER_NAME_CHARS and sender.startswith("JaVaScRiPt :"),
+      "the sender name is capped and defused")
+msg = lines[3][len('💬 "'):-1]
+check(len(msg.encode()) <= bot.MAX_MESSAGE_BYTES, f"the message is capped ({len(msg.encode())} bytes)")
+show_line = [ln for ln in lines if ln.startswith("🎙️ ")][0]
+show_part, ep_part = show_line[len("🎙️ "):].split(" • ")
+check(len(show_part) <= bot.MAX_TITLE_CHARS and len(ep_part) <= bot.MAX_TITLE_CHARS,
+      "the feed and episode titles are capped")
+song_line = [ln for ln in lines if ln.startswith("🎵 ")]
+check(song_line == ["🎵 Space Oddity"], "the song's title still reads")
+evil_song = dict(evil, song_title="Song javascript:x\u202e", song_artist="Art\u200bist data:y " + "B" * 200,
+                 split=dict(evil["split"], title=None))
+sl = [ln for ln in bot.note_text(evil_song, "claim").split("\n") if ln.startswith("🎵 ")][0]
+check(sl.startswith("🎵 Song javascript :x - Artist data :y") and len(sl) < 2 + bot.MAX_TITLE_CHARS + 3 + bot.MAX_ARTIST_CHARS + 2,
+      f"a Podcast Index song title and artist are cleaned and capped too ({sl[:50]!r})")
+tg = bot.note_tags(evil, "claim")
+check(["i", f"podcast:item:guid:ep-guid"] in tg, "the episode guid in the tag is cleaned")
+
+print("the publish backstop")
+nostr_utils._publish_attempts = nostr_utils.MAX_PUBLISH_PER_PROCESS
+try:
+    publish_with([["OK", "ID", True, ""]])
+    check(False, "past the backstop publish_to_nostr raises")
+except nostr_utils.PublishCapExceeded:
+    check(True, "past the backstop publish_to_nostr raises, not returns None")
+nostr_utils._publish_attempts = 0
+
+print("a per-run publish cap: the rest are held for the next run")
+import tempfile
+from pathlib import Path
+
+tmp = Path(tempfile.mkdtemp())
+for attr in ("PUBLISHED_FILE", "PENDING_FILE", "DEFERRED_FILE", "LAST_SEEN_FILE", "SONGS_FILE", "LOCK_FILE"):
+    setattr(bot, attr, tmp / getattr(bot, attr).name)
+bot.DRY_RUN_DIR = tmp / "dry-run"
+_key = PrivateKey()
+bot.BOT_PUBKEY = _key.public_key.hex()
+bot.load_config = lambda path: {bot.NSEC_FIELD: _key.bech32()}
+bot.DRY_RUN = False
+coverage.fetch_indexed = lambda since, guids, **k: []
+coverage.verify_before_claim = lambda *a, **k: (True, "no note on the relays")
+sent_notes = []
+
+
+def fake_publish(text, nsec, extra_tags=None, created_at=None, **k):
+    sent_notes.append(text)
+    return f"{len(sent_notes):064x}"
+
+
+bot.publish_to_nostr = fake_publish
+txs = []
+for n in range(12):
+    tx = fountain_tx(f"{n + 1:064x}", 1000, 1_000_000, 100.0, f"cap-{n}")
+    # The 11th settles in the same second as the 10th, the last one sent.
+    tx["settledAt"] = f"2026-11-23T12:00:{min(n, 9) if n == 10 else n:02d}Z"
+    txs.append(tx)
+fixture = tmp / "txs.json"
+fixture.write_text(_json.dumps(txs))
+sys.argv = ["onlyboosts_boostbot.py", "--live", "--fixture", str(fixture)]
+bot.DEFERRED.clear()
+rc = bot.main()
+published = _json.loads(bot.PUBLISHED_FILE.read_text())
+check(rc == bot.EXIT_CAPPED, f"the capped run exits {bot.EXIT_CAPPED} so the OnFailure alert fires (got {rc})")
+check(len(sent_notes) == bot.MAX_PUBLISH_PER_RUN == 10, f"10 of 12 published ({len(sent_notes)})")
+check(len(published) == 10 and f"{11:064x}" not in published and f"{12:064x}" not in published,
+      "the 2 held boosts are not recorded as published")
+check(bot.LAST_SEEN_FILE.read_text() == "2026-11-23T12:00:08Z",
+      "last_seen stops strictly before the held boosts, though one shares the last sent one's second")
+check(_json.loads(bot.PENDING_FILE.read_text()) == {}, "nothing is left half-sent")
+bot.DEFERRED.clear()
+rc = bot.main()
+check(rc == 0 and len(sent_notes) == 12, f"the next run publishes the 2 held and exits 0 ({rc}, {len(sent_notes)})")
+check(bot.LAST_SEEN_FILE.read_text() == "2026-11-23T12:00:11Z", "and last_seen moves past them")
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)
