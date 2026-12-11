@@ -363,13 +363,17 @@ console.log('\nThe search page:')
       { podcastGuid: 'g-5', title: 'Bitcoin Radio' },
     ]
     let down = false
-    globalThis.fetch = async (url) => {
+    globalThis.fetch = async (url, init = {}) => {
       const u = String(url)
       asked.push(u)
       if (down) return new Response('', { status: 429 })
+      // The batch lookup says which feeds take boosts: g-1 does, g-5 does not;
+      // the rest it does not answer, so they stay unknown.
+      if (u.endsWith('/podcasts/batch/byguid') && init.method === 'POST') {
+        const all = [{ podcastGuid: 'g-1', title: 'Bitcoin <Show>', valueBlock: '{"destinations":[{}]}' }, { podcastGuid: 'g-5', title: 'Bitcoin Radio', valueBlock: null }]
+        return new Response(JSON.stringify({ feeds: all.filter((f) => JSON.parse(init.body).includes(f.podcastGuid)) }))
+      }
       if (u.includes('/search/music/byterm')) return new Response(JSON.stringify({ feeds: [FEEDS[3], { podcastGuid: 'g-3', title: 'Bitcoin Songs' }] }))
-      // The value lane: g-1 takes boosts; g-5, absent here, does not.
-      if (u.includes('/search/byterm') && u.includes('val=any')) return new Response(JSON.stringify({ feeds: [FEEDS[0]] }))
       if (u.includes('/search/byterm')) return new Response(JSON.stringify({ feeds: FEEDS }))
       return new Response('', { status: 404 })
     }
@@ -390,8 +394,9 @@ console.log('\nThe search page:')
       assert.ok(/data-fav="show" data-fav-id="podcast:guid:g-1"/.test(section) && /data-rr data-guid="g-1"/.test(section), 'Follow and Boost on a Podcast Index row')
       assert.ok(section.includes('<details class="ep-drawer cs-drawer search-drawer" open>'), 'the same drawer as our groups')
       assert.ok(!/data-guid="g-4"/.test(section) && /data-fav-id="podcast:guid:g-4"/.test(section), 'a feed Podcast Index says has no value block gets Follow and no Boost')
-      assert.ok(!/data-guid="g-5"/.test(section) && /data-fav-id="podcast:guid:g-5"/.test(section), 'a byterm row the value lane leaves out takes no Boost')
-      assert.ok(/data-guid="g-3"/.test(section), 'a music-lane row the value lane leaves out is only unknown, and keeps Boost')
+      assert.ok(!/data-guid="g-5"/.test(section) && /data-fav-id="podcast:guid:g-5"/.test(section), 'a row the batch says has no value block takes no Boost')
+      assert.ok(/data-guid="g-1"/.test(section) && /data-guid="g-3"/.test(section), 'a row with a value block, and a row nobody answered for, keep Boost')
+      assert.equal(asked.filter((u) => u.endsWith('/podcasts/batch/byguid')).length, 1, 'one batch call names the value blocks')
       assert.ok(!section.includes('javascript:'), 'an unsafe artwork URL reaches the page')
 
       down = true

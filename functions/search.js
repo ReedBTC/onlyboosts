@@ -39,7 +39,7 @@ import { showRowHtml, episodeRowHtml, artistRowHtml, memberRowHtml } from "../as
 import { headOf, assetGet } from "./_shared/head.js";
 import { searchSortOf, endpointSort, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
-import { piCreds, piHeaders, piGet, showFromPi, excludedGuids } from "./_shared/podcast-index.js";
+import { piCreds, piHeaders, piGet, showFromPi, excludedGuids, piShowsByGuid } from "./_shared/podcast-index.js";
 
 export const EACH = 50;
 const MAX_Q = 120;
@@ -203,20 +203,11 @@ export async function searchPodcastIndex(env, q) {
   const headers = await piHeaders(creds.key, creds.secret, "OnlyBoosts-Search/1.0");
   const opts = { timeoutMs: 4000, cacheTtl: 3600, maxBytes: 2 * 1024 * 1024 };
   const enc = encodeURIComponent(q);
-  // The third lane is byterm again with `val=any`: only the feeds with a
-  // value block, which a search record does not otherwise say. Filtering
-  // keeps Podcast Index's order, so every boostable feed in byterm's first
-  // PI_EACH is in this lane's first PI_EACH, and a byterm row missing from it
-  // takes no boosts. A music-lane row missing from it is only unknown.
-  const [term, music, valued] = await Promise.all([
+  const [term, music] = await Promise.all([
     piGet(`/search/byterm?q=${enc}&max=${PI_EACH}`, headers, opts),
     piGet(`/search/music/byterm?q=${enc}&max=${PI_MUSIC_EACH}`, headers, opts),
-    piGet(`/search/byterm?q=${enc}&max=${PI_EACH}&val=any`, headers, opts),
   ]);
   if (!term && !music) return { ok: false, rows: [] };
-  const withValue = Array.isArray(valued?.feeds)
-    ? new Set(valued.feeds.map((f) => (typeof f?.podcastGuid === "string" ? f.podcastGuid.trim() : "")).filter(Boolean))
-    : null;
   const rows = [];
   // An excluded show is off every surface, this list included.
   const seen = new Set(await excludedGuids(env));
@@ -228,15 +219,26 @@ export async function searchPodcastIndex(env, q) {
       const row = showFromPi(f, g);
       if (!row) continue;
       seen.add(g);
-      const hasValue = row.has_value !== null ? row.has_value
-        : !withValue ? null
-        : withValue.has(g) ? true
-        : musicLane ? null : false;
-      rows.push({ ...row, medium: musicLane ? "music" : row.medium, has_value: hasValue });
+      rows.push({ ...row, medium: musicLane ? "music" : row.medium });
     }
   };
   take(term?.feeds, false);
   take(music?.feeds, true);
+  // ⚠️ WHETHER A ROW TAKES BOOSTS. A search record does not say (measured on
+  // preview, 2026-12-11: every row came back without `value`, and byterm's
+  // `val=any` did not narrow the answer), so the rows are named once more
+  // through the batch lookup, whose `valueBlock` does: a string or null, per
+  // Boost Me Bitch's measurement. Batches of 25, cached a day per show, so a
+  // repeat search asks nothing. A row the batch does not answer keeps
+  // `has_value` null and its Boost button, which finds out on click.
+  const unknown = rows.filter((r) => typeof r.has_value !== "boolean").map((r) => r.podcast_guid);
+  if (unknown.length) {
+    const named = await piShowsByGuid(env, unknown, { ua: "OnlyBoosts-Search/1.0", maxSingles: 0, timeoutMs: 3000 });
+    for (const r of rows) {
+      const n = named.get(r.podcast_guid);
+      if (typeof r.has_value !== "boolean" && typeof n?.has_value === "boolean") r.has_value = n.has_value;
+    }
+  }
   return { ok: true, rows };
 }
 
