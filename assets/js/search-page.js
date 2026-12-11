@@ -14,12 +14,12 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v406'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v406'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v406'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v406'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v406'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v406'
+import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v407'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v407'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v407'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v407'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v407'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v407'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document
@@ -36,19 +36,65 @@ if (main.querySelector?.('[data-episode-card], [data-show-card], [data-rr-boost]
  * onBoostClick. Revealed together and resolved on click, as the community
  * drawer's rows are: probing fifty rows' value blocks on load would be fifty
  * lookups, and a row with none says so in a toast. */
-const rowBoosts = main.querySelectorAll?.('[data-rr-boost]') || []
-for (const b of rowBoosts) b.hidden = false
-if (rowBoosts.length) {
-  main.addEventListener('click', (e) => {
-    const btn = e.target.closest?.('[data-rr-boost]')
-    if (!btn) return
-    e.preventDefault()
-    const row = btn.closest('[data-rr]')
-    if (!row) return
-    if (btn.dataset.rrBoost === 'episode') onBoostClick(row, btn)
-    else onShowBoost(row, btn)
-  })
+function revealRowBoosts(root) {
+  for (const b of root.querySelectorAll?.('[data-rr-boost]') || []) b.hidden = false
 }
+revealRowBoosts(main)
+// Delegated, and attached whatever the page holds now: the Podcast Index
+// rows arrive later, in place (below).
+main.addEventListener?.('click', (e) => {
+  const btn = e.target.closest?.('[data-rr-boost]')
+  if (!btn) return
+  e.preventDefault()
+  const row = btn.closest('[data-rr]')
+  if (!row) return
+  if (btn.dataset.rrBoost === 'episode') onBoostClick(row, btn)
+  else onShowBoost(row, btn)
+})
+
+/* "Search Podcast Index", in place (Reed, 2026-12-11). The button is a link to
+ * `&pi=1`, and following it reloaded the page: up to the top, back down past
+ * the results, and every drawer the reader had folded open again. So the
+ * answer is asked of /api/search-pi, the same section the page renders, and
+ * put where the button was; nothing above it moves. The address takes `&pi=1`
+ * (replaceState) so a reload, a re-sort or a shared link keeps the answer. If
+ * the fetch itself fails, the link is followed after all. The Favorite and
+ * Follow buttons in the new rows are painted by favorites-ui.js's observer. */
+main.addEventListener?.('click', async (e) => {
+  const go = e.target.closest?.('.search-pi-go')
+  if (!go || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  const section = go.closest('#podcast-index')
+  if (!section) return
+  e.preventDefault()
+  if (go.getAttribute('aria-busy') === 'true') return
+  const target = new URL(go.href, location.href)
+  const label = go.lastChild
+  const was = label?.textContent
+  go.setAttribute('aria-busy', 'true')
+  if (label) label.textContent = 'Searching Podcast Index…'
+  try {
+    const api = new URL('/api/search-pi', location.href)
+    for (const k of ['q', 'sort']) { const v = target.searchParams.get(k); if (v) api.searchParams.set(k, v) }
+    const resp = await fetch(api, { headers: { Accept: 'application/json' } })
+    const data = resp.ok ? await resp.json() : null
+    if (typeof data?.html !== 'string' || !data.html) throw new Error('no section')
+    const tpl = document.createElement('template')
+    tpl.innerHTML = data.html
+    const fresh = tpl.content.firstElementChild
+    if (!fresh) throw new Error('empty section')
+    section.replaceWith(fresh)
+    revealRowBoosts(fresh)
+    const here = new URL(location.href)
+    here.searchParams.set('pi', '1')
+    here.hash = ''
+    history.replaceState(history.state, '', here)
+  } catch {
+    location.assign(target.href)
+  } finally {
+    go.removeAttribute('aria-busy')
+    if (label && was) label.textContent = was
+  }
+})
 
 /* The results page's sort (Reed's ask, 2026-12-06): the charts page's own
  * menu in the slot the Function leaves under the lead. A pick is a new page

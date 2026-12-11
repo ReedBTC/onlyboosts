@@ -380,7 +380,7 @@ console.log('\nThe search page:')
     const env = { ASSETS, DB: dead, PODCAST_INDEX_KEY: 'k', PODCAST_INDEX_SECRET: 's' }
     try {
       const plain = await (await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin'), env })).text()
-      assert.ok(/<section class="search-pi" id="podcast-index"><a class="btn btn-boost search-pi-go" rel="nofollow" href="\/search\?q=bitcoin&amp;pi=1#podcast-index"><svg[\s\S]*?<\/svg>Search all of Podcast Index<\/a><\/section>/.test(plain), 'the offer is the button alone')
+      assert.ok(/<section class="search-pi" id="podcast-index"><a class="btn btn-boost search-pi-go" rel="nofollow" href="\/search\?q=bitcoin&amp;pi=1#podcast-index"><svg[\s\S]*?<\/svg>Search Podcast Index<\/a><\/section>/.test(plain), 'the offer is the button alone')
       assert.equal(asked.length, 0, 'Podcast Index asked without the reader asking')
 
       const r = await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin&pi=1'), env })
@@ -404,7 +404,21 @@ console.log('\nThe search page:')
       assert.equal(failed.headers.get('Cache-Control'), 'no-store', 'a Podcast Index failure is cached')
       assert.ok((await failed.text()).includes('Podcast Index didn’t answer'))
 
+      // In place (Reed, 2026-12-11): the button's answer comes from
+      // /api/search-pi, the same section, and the page swaps it in.
+      const { onRequestGet: piApi } = await import('../functions/api/search-pi.js')
+      const apiDown = await piApi({ request: new Request('https://ob.invalid/api/search-pi?q=bitcoin'), env })
+      assert.equal(apiDown.headers.get('Cache-Control'), 'no-store', 'the endpoint keeps no failure')
+      assert.ok((await apiDown.json()).html.includes('Try Podcast Index again'), 'the failure section, with its retry button')
       down = false
+      const apiOk = await piApi({ request: new Request('https://ob.invalid/api/search-pi?q=bitcoin'), env })
+      assert.equal(apiOk.headers.get('Cache-Control'), 'public, max-age=60')
+      const okHtml = (await apiOk.json()).html
+      assert.ok(okHtml.startsWith('<section class="search-group" id="podcast-index">') && okHtml.includes('href="/show/g-1" rel="nofollow"'), 'the same section the page renders')
+      assert.equal((await (await piApi({ request: new Request('https://ob.invalid/api/search-pi?q=b'), env })).json()).html, '', 'a one-letter query asks nothing')
+      const sp = read('assets/js/search-page.js')
+      assert.ok(sp.includes("new URL('/api/search-pi', location.href)") && sp.includes('section.replaceWith(fresh)') && /history\.replaceState\(/.test(sp) && sp.includes("closest?.('.search-pi-go')"),
+        'search-page.js loads the section in place rather than following the link')
       asked.length = 0
       const npub = 'npub1nmd7u4f5ewsjn6wp4zd9pc4jnadtmluanfhm2g0xryrdga7e7xxq0as4ck'
       const key = await (await searchGet({ request: new Request(`https://ob.invalid/search?q=${npub}&pi=1`), env })).text()

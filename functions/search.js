@@ -42,7 +42,7 @@ import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
 import { piCreds, piHeaders, piGet, showFromPi, excludedGuids, piShowsByGuid } from "./_shared/podcast-index.js";
 
 export const EACH = 50;
-const MAX_Q = 120;
+export const MAX_Q = 120;
 const OPEN = "<!--OB:SEARCH-->";
 const CLOSE = "<!--/OB:SEARCH-->";
 
@@ -249,7 +249,11 @@ function piHref(q, sort) {
 
 /* The deeper search, offered as one button under our results (Reed,
    2026-12-11: no paragraph beside it, which read as an error message; it is
-   a way to dig further, so it looks like a primary action). */
+   a way to dig further, so it looks like a primary action). The button is a
+   real link to `&pi=1`, which is what a reader without JavaScript follows;
+   with it, search-page.js loads the answer in place through /api/search-pi
+   (the same function below), so the page does not reload and the drawers
+   the reader folded stay folded. */
 const GLASS = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>`;
 const goButton = (q, sort, label) =>
   `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort))}">${GLASS}${esc(label)}</a>`;
@@ -263,7 +267,7 @@ const piShowOf = (r) => ({
 /** The section under the results: the button, or Podcast Index's answer. */
 export function podcastIndexHtml(q, pi, { asked = false, sort } = {}) {
   if (!asked) {
-    return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search all of Podcast Index")}</section>`;
+    return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search Podcast Index")}</section>`;
   }
   if (!pi?.ok) {
     return `<section class="search-pi" id="podcast-index">

@@ -384,9 +384,12 @@ the same first 8 unknown shows every request, which is why Adam's rows never
 filled in.
 
 **Search is ours first.** `/search` searches D1 as before; under the results
-one button reads "Search all of Podcast Index" (a deeper search, presented as
-a primary action, never as an error note; Reed, 2026-12-11), and `&pi=1` adds
-a "From Podcast Index" drawer of the same rows our results use
+one button reads "Search Podcast Index" (a deeper search, presented as a
+primary action, never as an error note; Reed, 2026-12-11). It is a link to
+`&pi=1`, and with JavaScript the answer loads in place instead, from
+`/api/search-pi` (the same section the page renders), so nothing above it
+moves and folded drawers stay folded. The answer is a "From Podcast Index"
+drawer of the same rows our results use
 (`result-row.js`), with Follow, and Boost unless Podcast Index says the feed
 has no value block: `/search/byterm` and `/search/music/byterm` side by side
 (the first has no medium parameter), shows and albums only, since Podcast

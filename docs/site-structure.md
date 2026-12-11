@@ -390,10 +390,11 @@ was picked from is in the session memory; direction A won, with the sans.
   group is ASKED under the sort through its endpoint's own key
   (`count`/`recent` on the episode side), so the hits can change, not only
   their order; the order is shown, the rank is not. Members stay by sats.
-  **Under the results, one button: "Search all of Podcast Index"**
-  (`&pi=1`, the deeper search, never the default; docs/detail-pages.md,
-  Pages From Podcast Index), whose answer is the same rows in a drawer of its
-  own. `noindex`. Enter in the nav field goes there (Reed's call: a typed
+  **Under the results, one button: "Search Podcast Index"** (the deeper
+  search, never the default; docs/detail-pages.md, Pages From Podcast Index),
+  whose answer is the same rows in a drawer of its own, loaded in place from
+  `/api/search-pi` (a link to `&pi=1` without JavaScript; Reed, 2026-12-11:
+  the reload scrolled away and reopened the drawers he had folded). `noindex`. Enter in the nav field goes there (Reed's call: a typed
   query deserves every hit, not the first); an arrow-key pick still goes to
   its row. `_shared/search-all.js` is the typeahead's alone now.
 - **The foot of the page is ONE STRIP INTO THE BOOST FEED** (`.rail-cta`,

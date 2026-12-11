@@ -51,10 +51,10 @@ export async function detailNotFound(context, { title, line, card, status = 404,
   <meta name="robots" content="noindex" />
   <title>${htmlEscape(title)} — OnlyBoosts</title>
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v406" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v406" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v406" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v406" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v407" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v407" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v407" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v407" />
 </head>
 <body>
 <section class="page-header">
@@ -70,7 +70,7 @@ export async function detailNotFound(context, { title, line, card, status = 404,
     </div>
   </div>
 </main>
-<script src="/assets/js/sw-register.js?v=ob-v406" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v407" defer></script>
 </body>
 </html>`, { status, headers });
 }
