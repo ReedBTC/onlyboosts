@@ -1,58 +1,45 @@
 // GET /search?q= — THE FULL RESULTS PAGE behind the nav bar's search.
 //
 // Reed's call, 2026-10-17: Enter on the search field is a page of every hit,
-// not a jump to the first row. And on 2026-10-18: A LIST, LIKE THE CHARTS
-// PAGE, not rails of tiles. The sideways tile rail is the homepage's shape;
-// anything deeper (a search, the full charts, research) is a list. So every
-// hit here is the charts page's own card, rendered at the edge by the same
-// two-sided module the feed renders it with in the browser:
+// not a jump to the first row. And on 2026-10-18: a LIST, not rails of tiles.
 //
-//   shows and albums      show-card.js, through the podcasts endpoint's q= path
-//   episodes and songs    episode-card.js, through the episodes endpoint's q=
-//                         path with its boost notes (the homepage's lazy
-//                         drawer variant)
-//   artists               publisher-card.js, through the publishers endpoint
-//   members               supporter-wall.js, the Members tab's own wall, from
-//                         /api/v1/members?q=
+// ⚠️ A RESULT IS A ROW, NOT A CHART CARD, SINCE 2026-12-11 (Reed, after the
+// Podcast Index list shipped beside the cards: "this is actually a lot
+// cleaner"). A search is for finding the thing, so a hit is
+// assets/js/result-row.js's row (artwork, name, one line, Follow or Favorite,
+// Boost) and wears no rank, no figures and no link to the whole chart; a rank
+// like "T35" means nothing out of the chart it came from. Each group is a
+// drawer, open, so a reader after a show can fold the episodes away. Until
+// that date every hit was the charts page's own card with its chart rank.
 //
-// ⚠️ A HIT CARRIES ITS CHART RANK. The three ranked endpoints' q= paths
-// answer each row's position in the UNFILTERED all-time chart (RANK() over
-// the whole corpus, never ROW_NUMBER() over the hits; see docs/feeds.md),
-// so a card here shows the same number it shows on the charts page. The
-// members wall prints no rank anywhere, and does not start here.
+//   shows and albums      the podcasts endpoint's q= path
+//   episodes and songs    the episodes endpoint's q= path
+//   artists               the publishers endpoint's q= path
+//   members               /api/v1/members?q=
 //
 // ⚠️ THE PAGE IS STILL search.html. This fetches the static shell through
 // env.ASSETS, fills the one marker pair, puts the query back into the nav's
 // field and the <title>, and serves it. noindex: a hit has its own address.
-// assets/js/search-page.js attaches the cards' verbs (drawers, boost pills,
-// the wall's show-more), the same modules the charts page uses.
+// assets/js/search-page.js attaches the verbs.
 //
 // ⚠️ THE SORT IS THE URL'S (`?sort=`, Reed's ask 2026-12-06; the default,
-// chart rank, is elided). One control for the page, from assets/js/search-sort.js:
-// every group is asked for the same ordering under its endpoint's own name for
-// it, and a card's rank is its place by that figure in the whole index, as on
-// the charts page. "Recently boosted" wears no rank. Members keep their order.
+// chart rank, is elided). One control for the page, from
+// assets/js/search-sort.js: every group is asked for the same ordering under
+// its endpoint's own name for it. The order is the chart's; the number is not
+// shown. Members keep their order.
 //
 // What it costs: five ranked queries (each the endpoint's own q= path, each
 // capped at EACH rows) and one member search, cached 60s. No query runs
-// nothing.
+// nothing. Podcast Index is asked only on `&pi=1` (below).
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
 import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
 import { readParams as publisherParams, globalPublishers } from "./api/v1/publishers.js";
 import { onRequestGet as membersGet } from "./api/v1/members.js";
-import { cardsFromPodcasts } from "./_shared/show-cards.js";
-import { itemsFromBoosts } from "./_shared/episode-cards.js";
-import { COPY as SHOW_COPY, renderShowCards } from "../assets/js/show-card.js";
-import { COPY as EPISODE_COPY, renderEpisodeCards, HOME_CARD_PARTS } from "../assets/js/episode-card.js";
-import { COPY as PUBLISHER_COPY, toCard as toPublisherCard, publisherCardHtml } from "../assets/js/publisher-card.js";
-import { renderSupporters } from "../assets/js/supporter-wall.js";
-import { episodeApiToBoosts } from "../assets/js/ob-data.js";
-import { rankLabel } from "../assets/js/rank.js";
+import { showRowHtml, episodeRowHtml, artistRowHtml, memberRowHtml } from "../assets/js/result-row.js";
 import { headOf, assetGet } from "./_shared/head.js";
-import { searchSortOf, endpointSort, RANKED_SEARCH_SORTS, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
+import { searchSortOf, endpointSort, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
 import { piCreds, piHeaders, piGet, showFromPi, excludedGuids } from "./_shared/podcast-index.js";
-import { isSafeUrl } from "../assets/js/nostr-text.js";
 
 export const EACH = 50;
 const MAX_Q = 120;
@@ -63,67 +50,19 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-/* The rank label a hit wears: the server's standing on the unfiltered chart,
-   with its corpus-true tie flag. A row with no rank (the endpoint could not
-   place it) wears none rather than a made-up one. */
-const labelOf = (r) => (Number.isFinite(r?.rank) ? rankLabel(r.rank, r.tied === true) : null);
-
-/* One group: the charts page's list box under a rail heading. `href` is the
-   charts view the group's cards come from, so a reader can step from the hits
-   to the whole chart. */
-function group(id, label, href, count, body) {
+/* One group: a drawer, open, its summary the heading and the count. The
+   show pages' drawer (.ep-drawer, show-page.css), so the caret, the Show/Hide
+   hint and the fold are the ones a reader has met on /show. */
+function group(id, label, count, rows) {
   if (!count) return "";
-  return `<section class="rail search-group" id="${id}" aria-labelledby="rail-${id}">
-    <div class="rail-head"><h2 id="rail-${id}"><a href="${esc(href)}">${esc(label)}</a> <small>${count}</small></h2><a class="rail-more" href="${esc(href)}">The whole chart →</a></div>
-    <div class="pcast-list">${body}</div>
+  return `<section class="search-group" id="${id}">
+    <details class="ep-drawer cs-drawer search-drawer" open>
+      <summary>${esc(label)} <small class="search-count">${count}</small><span class="drawer-hint" aria-hidden="true"></span></summary>
+      <ul class="ep-list cs-list">${rows}</ul>
+    </details>
   </section>`;
 }
 
-/* /api/v1/episodes records (with include=boosts) → ranked card items, the
-   chain the old homepage ran: the endpoint's grouped shape back to flat boost
-   records, then the same build the browser does, then the endpoint's order
-   restored (buildEpisodes sorts by recency on its way through). */
-function episodeItems(records, label = labelOf) {
-  const { boosts, totals } = episodeApiToBoosts(records);
-  const built = itemsFromBoosts(boosts, { sort: "chart" });
-  const byGuid = new Map(built.items.map((it) => [it.guid, it]));
-  const items = [];
-  const ranks = new Map();
-  for (const r of records) {
-    const it = byGuid.get(r.guid);
-    if (!it) continue;
-    it.totals = totals.get(r.guid) || null;
-    ranks.set(r.guid, label(r));
-    items.push(it);
-  }
-  return { items, profiles: built.profiles, rankOf: (it) => ranks.get(it.guid) ?? null };
-}
-
-function episodeGroup(id, label, href, records, copy, rankLabelOf = labelOf) {
-  const { items, profiles, rankOf } = episodeItems(records, rankLabelOf);
-  return group(id, label, href, items.length, renderEpisodeCards(items, { copy, profiles, parts: HOME_CARD_PARTS, rankOf }));
-}
-
-function showGroup(id, label, href, records, copy, rankLabelOf = labelOf) {
-  const cards = cardsFromPodcasts(records);
-  return group(id, label, href, cards.length, renderShowCards(cards, { copy, rankOf: (s) => rankLabelOf(s) }));
-}
-
-/* The Members tab's wall, in the shape renderSupporters reads (D1 column
-   names, the adapter members-board.js#wallRows keeps for the same reason). */
-function wallRows(members) {
-  return members.map((m) => ({
-    booster_pubkey: m.pk, booster_npub: m.npub, display_name: m.name, name: null,
-    picture: m.pic, sats: m.sats, boosts: m.boosts, shows: m.shows,
-  }));
-}
-
-/**
- * The whole results block. Every argument is the records its endpoint
- * answers (`shows`/`albums` from /api/v1/podcasts?q=, `episodes`/`songs` from
- * /api/v1/episodes?q=&include=boosts, `artists` from /api/v1/publishers?q=,
- * `members` from /api/v1/members?q=).
- */
 /* A pasted key (an npub, a `nostr:npub…`, a 64-hex pubkey) is a member
    lookup, not a search (Reed's ask, 2026-10-22): the FTS tables cannot
    match one, so only the member endpoint is asked, and a miss says what it
@@ -135,27 +74,26 @@ export function pubkeyQuery(q) {
   return NPUB.test(s) || HEX64.test(s) ? s : null;
 }
 
-/* A group's chart, opened on the page's sort (the chart's own key for it,
-   the default elided as the charts page's URLs elide it). */
-export function chartHref(path, groupKey, sort) {
-  const k = endpointSort(groupKey, sort);
-  return k === DEFAULT_SEARCH_SORT ? path : `${path}?sort=${k}`;
-}
-
-/* The lead under the heading: what the order is and what the number on each
-   card means under it. */
-const FIGURE = { sats: "sats", boosts: "boosts", boosters: "boosters" };
+/* The lead under the heading: how many, and in what order when it is not
+   the default. */
+const ORDER = { sats: "most sats first", boosts: "most boosts first", boosters: "most boosters first", latest: "most recently boosted first" };
 function leadHtml(total, sort) {
   if (!total) return "Nothing matched. Try fewer or different words; the search matches titles, artist names and member names.";
-  const hits = `${total} hit${total === 1 ? "" : "s"}`;
-  if (sort === "latest") return `${hits}, most recently boosted first.`;
-  if (FIGURE[sort]) return `${hits}, most ${FIGURE[sort]} first. Each card carries the rank it holds by ${FIGURE[sort]} among every show, album, episode, song or artist in the index, all time, so a hit here reads exactly as it does on the charts page sorted the same way.`;
-  return `${hits}. Each card carries the <a href="/about#charts">OnlyBoosts Charts</a> rank it holds among every show, album, episode, song or artist in the index, all time, so a hit here reads exactly as it does on the charts page.`;
+  const n = `${total} result${total === 1 ? "" : "s"}`;
+  return ORDER[sort] ? `${n}, ${ORDER[sort]}.` : `${n}.`;
 }
 
+/* /api/v1/podcasts' record → the row's show. */
+const showOf = (r) => ({ guid: r.guid, title: r.title, img: r.img, art2: r.art2, feed: r.feed, medium: r.medium, author: r.author });
+
+/**
+ * The whole results block. Every argument is the records its endpoint
+ * answers (`shows`/`albums` from /api/v1/podcasts?q=, `episodes`/`songs` from
+ * /api/v1/episodes?q=, `artists` from /api/v1/publishers?q=, `members` from
+ * /api/v1/members?q=).
+ */
 export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs = [], artists = [], members = [] }, { sort: askedSort } = {}) {
   const sort = searchSortOf(askedSort);
-  const rankLabelOf = RANKED_SEARCH_SORTS.has(sort) ? labelOf : () => null;
   const key = pubkeyQuery(q);
   if (key) {
     const short = key.length > 20 ? key.slice(0, 12) + "…" + key.slice(-6) : key;
@@ -163,28 +101,17 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
       ? `This account is in the index. A member here is any account with at least one boost published to Nostr; the page linked below carries every boost indexed under it.`
       : `<strong>${esc(short)}</strong> is not in the index: no boost published to Nostr under this account has been indexed yet. A member here is any account with at least one indexed boost, so the account may exist on Nostr and still have no page.`;
     return `<h1>Results for <q>${esc(short)}</q></h1><p class="search-lead">${lead}</p>` +
-      (members.length ? renderSupporters(wallRows(members), {
-        heading: "Members", id: "members", sectionClass: "rail search-group search-wall", metric: "sats",
-        sub: "The account the key names.",
-      }) : "");
+      group("members", "Members", members.length, members.map(memberRowHtml).join(""));
   }
   const groups = [
-    showGroup("shows", "Shows", chartHref("/podcasts/shows", "shows", sort), shows, SHOW_COPY.other, rankLabelOf),
-    showGroup("albums", "Albums", chartHref("/music/albums", "albums", sort), albums, SHOW_COPY.music, rankLabelOf),
-    episodeGroup("episodes", "Episodes", chartHref("/podcasts/episodes", "episodes", sort), episodes, EPISODE_COPY.other, rankLabelOf),
-    episodeGroup("songs", "Songs", chartHref("/music/songs", "songs", sort), songs, EPISODE_COPY.music, rankLabelOf),
-    group("artists", "Artists", chartHref("/music/artists", "artists", sort), artists.length,
-      artists.map(toPublisherCard).map((p) => publisherCardHtml(p, { rank: rankLabelOf(p), copy: PUBLISHER_COPY })).join("")),
-    members.length
-      ? renderSupporters(wallRows(members), {
-          heading: "Members", id: "members", sectionClass: "rail search-group search-wall", metric: "sats",
-          sub: `${members.length} member${members.length === 1 ? "" : "s"} whose name matched, by sats.`,
-        })
-      : "",
+    group("shows", "Shows", shows.length, shows.map((r) => showRowHtml(showOf(r))).join("")),
+    group("albums", "Albums", albums.length, albums.map((r) => showRowHtml(showOf(r))).join("")),
+    group("episodes", "Episodes", episodes.length, episodes.map(episodeRowHtml).join("")),
+    group("songs", "Songs", songs.length, songs.map(episodeRowHtml).join("")),
+    group("artists", "Artists", artists.length, artists.map(artistRowHtml).join("")),
+    group("members", "Members", members.length, members.map(memberRowHtml).join("")),
   ];
   const total = shows.length + albums.length + episodes.length + songs.length + artists.length + members.length;
-  // The menu itself is a verb, mounted here by search-page.js; the order it
-  // names is already the page's.
   const head = `<h1>Results for <q>${esc(q)}</q></h1>
     <p class="search-lead">${leadHtml(total, sort)}</p>` +
     (total ? `<div class="search-sort" data-search-sort="${esc(sort)}"></div>` : "");
@@ -219,7 +146,8 @@ function podcastsQ(env, q, side, sort) {
   return globalPodcasts(env, p).then((r) => r.podcasts || []);
 }
 function episodesQ(env, q, side, sort) {
-  const u = new URL(`https://ob.invalid/api/v1/episodes?${side}&sort=${endpointSort("episodes", sort)}&range=all&include=boosts&limit=${EACH}`);
+  // No include=boosts since 2026-12-11: a result row carries no boost notes.
+  const u = new URL(`https://ob.invalid/api/v1/episodes?${side}&sort=${endpointSort("episodes", sort)}&range=all&limit=${EACH}`);
   u.searchParams.set("q", q);
   const p = episodeParams(u);
   if (p.error) return Promise.resolve([]);
@@ -304,49 +232,36 @@ function piHref(q, sort) {
   return `/search?q=${encodeURIComponent(q)}${s === DEFAULT_SEARCH_SORT ? "" : `&sort=${s}`}&pi=1#podcast-index`;
 }
 
-function piRow(r) {
-  const music = r.medium === "music";
-  const art = isSafeUrl(r.image) ? r.image : null;
-  const meta = [r.author, music ? "Album" : "Podcast"].filter(Boolean).join(" · ");
-  return `<li class="ep-row">
-      ${art
-        ? `<img class="ep-art" src="${esc(art)}" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
-        : `<span class="ep-art ep-art--blank" aria-hidden="true">${music ? "💿" : "🎙"}</span>`}
-      <div class="ep-main">
-        <p class="ep-title"><a class="ep-title-link" rel="nofollow" href="/show/${esc(encodeURIComponent(r.podcast_guid))}">${esc(r.title)}</a></p>
-        <p class="ep-meta">${esc(meta)}</p>
-      </div>
-    </li>`;
-}
+/* The deeper search, offered as one button under our results (Reed,
+   2026-12-11: no paragraph beside it, which read as an error message; it is
+   a way to dig further, so it looks like a primary action). */
+const GLASS = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>`;
+const goButton = (q, sort, label) =>
+  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort))}">${GLASS}${esc(label)}</a>`;
 
-/** The section under the results: the offer, or Podcast Index's answer. */
+/* A Podcast Index row → the row's show. */
+const piShowOf = (r) => ({
+  guid: r.podcast_guid, title: r.title, img: r.image, art2: r.artwork, feed: r.feed_url,
+  medium: r.medium, author: r.author, hasValue: r.has_value,
+});
+
+/** The section under the results: the button, or Podcast Index's answer. */
 export function podcastIndexHtml(q, pi, { asked = false, sort } = {}) {
-  const head = `<div class="rail-head"><h2 id="rail-podcast-index">From Podcast Index${asked && pi?.ok && pi.rows.length ? ` <small>${pi.rows.length}</small>` : ""}</h2></div>`;
   if (!asked) {
-    return `<section class="search-pi" id="podcast-index">
-    <div class="search-pi-offer">
-      <p>Not finding it? This search covers what has been boosted on Nostr. Podcast Index lists nearly every podcast and album, boosted or not.</p>
-      <a class="btn btn-quiet" rel="nofollow" href="${esc(piHref(q, sort))}">Search all of Podcast Index</a>
-    </div>
-  </section>`;
+    return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search all of Podcast Index")}</section>`;
   }
   if (!pi?.ok) {
-    return `<section class="search-pi" id="podcast-index" aria-labelledby="rail-podcast-index">${head}
-    <div class="search-pi-offer">
-      <p>Podcast Index didn’t answer just now.</p>
-      <a class="btn btn-quiet" rel="nofollow" href="${esc(piHref(q, sort))}">Try again</a>
-    </div>
+    return `<section class="search-pi" id="podcast-index">
+    <p class="search-lead">Podcast Index didn’t answer just now.</p>
+    ${goButton(q, sort, "Try Podcast Index again")}
   </section>`;
   }
   if (!pi.rows.length) {
-    return `<section class="search-pi" id="podcast-index" aria-labelledby="rail-podcast-index">${head}
-    <p class="search-lead">Podcast Index has no show or album matching <q>${esc(q)}</q> either.</p>
+    return `<section class="search-pi" id="podcast-index">
+    <p class="search-lead">Podcast Index has no show or album named like <q>${esc(q)}</q> either.</p>
   </section>`;
   }
-  return `<section class="search-pi" id="podcast-index" aria-labelledby="rail-podcast-index">${head}
-    <p class="search-lead">Shows and albums whose names match, in Podcast Index’s order. Podcast Index searches names, not single episodes.</p>
-    <ul class="ep-list">${pi.rows.map(piRow).join("")}</ul>
-  </section>`;
+  return group("podcast-index", "From Podcast Index", pi.rows.length, pi.rows.map((r) => showRowHtml(piShowOf(r), { pi: true })).join(""));
 }
 
 export async function onRequestGet(context) {

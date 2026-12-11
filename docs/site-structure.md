@@ -375,24 +375,27 @@ was picked from is in the session memory; direction A won, with the sans.
 - **`/search?q=` is the results page, AND IT IS A LIST, NOT RAILS**
   (`search.html` + `functions/search.js` + `assets/js/search-page.js`).
   Reed's rule, 2026-10-18: the sideways tile rail is the HOMEPAGE's shape;
-  anything deeper (a search, the full charts, research) is a list like the
-  charts page. So every hit is the charts page's own card (show-card,
-  episode-card with the lazy drawer, publisher-card, and the Members tab's
-  wall for members), rendered at the edge through the three ranked
-  endpoints' own `q=` paths in process, so **a hit wears the chart rank it
-  holds on the unfiltered all-time chart**, and `search-page.js` attaches
-  the same verbs the feeds attach. Groups: shows, albums, episodes, songs,
-  artists, members, each linking its chart. **It sorts (`?sort=`, Reed's ask
-  2026-12-06)**: one menu for the page (the charts page's `sortControl`,
-  options in the two-sided `assets/js/search-sort.js`): Chart rank, Most sats,
-  Most boosts, Most boosters, Recently boosted. Each group is ASKED under the
-  sort through its endpoint's own key (`count`/`recent` on the episode side),
-  so the hits can change, not only their order; a card's rank is its place by
-  that figure in the whole index, none under Recently boosted; each group's
-  chart link opens on the same sort; Members stay by sats. `noindex`. Enter in the nav
-  field goes there (Reed's call: a typed query deserves every hit, not the
-  first); an arrow-key pick still goes to its row. `_shared/search-all.js`
-  is the typeahead's alone now.
+  anything deeper (a search, the full charts, research) is a list. **Since
+  2026-12-11 a hit is a ROW, not a chart card** (Reed: a search is for finding
+  the thing, and a rank like "T35" means nothing out of its chart): the
+  show pages' drawer row (`assets/js/result-row.js`, two-sided: artwork, the
+  name, one line, Follow or Favorite, Boost), no rank, no figures, no link to
+  the whole chart. Each group (shows, albums, episodes, songs, artists,
+  members) is an open `.ep-drawer` whose caret folds it away. A row's Boost
+  carries the attributes the card handlers read, so `search-page.js` hands
+  the row to `onShowBoost` or `onBoostClick`: one money path. **It sorts
+  (`?sort=`, Reed's ask 2026-12-06)**: one menu for the page (the charts
+  page's `sortControl`, options in the two-sided `assets/js/search-sort.js`):
+  Chart rank, Most sats, Most boosts, Most boosters, Recently boosted. Each
+  group is ASKED under the sort through its endpoint's own key
+  (`count`/`recent` on the episode side), so the hits can change, not only
+  their order; the order is shown, the rank is not. Members stay by sats.
+  **Under the results, one button: "Search all of Podcast Index"**
+  (`&pi=1`, the deeper search, never the default; docs/detail-pages.md,
+  Pages From Podcast Index), whose answer is the same rows in a drawer of its
+  own. `noindex`. Enter in the nav field goes there (Reed's call: a typed
+  query deserves every hit, not the first); an arrow-key pick still goes to
+  its row. `_shared/search-all.js` is the typeahead's alone now.
 - **The foot of the page is ONE STRIP INTO THE BOOST FEED** (`.rail-cta`,
   `/boosts` since 2026-10-21; `/charts#members` before, which forwards), not
   boost rows. The newest twelve rows sat there from
@@ -1227,7 +1230,7 @@ would. Never remove an entry** — those links are in the wild.
 | `functions/_shared/charts-page.js` | **the five chart pages' shell renderer** (2026-10-21): routes `charts.html` to a page and view, renders Shows and Albums at the edge; it was the charts page's opening feed, and `functions/index.js` before the front door moved |
 | `rail-tile.js` + `discover.js` | **the** rail tile, facts and verbs, shared by the edge and the browser; the personal rails (Because ×5) and the SSR fallback |
 | `hero.js` | **the** featured carousel's slide, two-sided: the first place of each generic rail, rendered by `functions/index.js` from the rails' own rows; `discover.js` rotates it and wires its Boost to the cards' handlers |
-| `functions/search.js` + `search-page.js` | the results page: the charts page's cards in a list, each wearing its chart rank, through the ranked endpoints' `q=` paths in process |
+| `functions/search.js` + `search-page.js` + `result-row.js` | the results page: rows in open drawers (no rank, no figures), through the ranked endpoints' `q=` paths in process, and the opt-in Podcast Index search |
 | `nav-search.js` + `/api/v1/search?type=all` | the nav bar's grouped typeahead: shows, episodes, artists and members |
 | `nav-ribbons.js` | the bar's three section ribbons (2026-10-20): hover and close rules, the top-five lists fetched on first open, the featured #1 |
 | `functions/{show,episode,booster,artist}/…` | the four edge-rendered detail pages |

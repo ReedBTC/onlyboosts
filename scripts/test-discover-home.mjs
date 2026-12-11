@@ -225,27 +225,37 @@ console.log('\nThe search page:')
   const shell = read('search.html')
   const ASSETS = { fetch: async () => new Response(shell, { status: 200, headers: { 'Content-Type': 'text/html' } }) }
   const dead = { prepare: () => ({ bind: () => ({ all: async () => { throw new Error('no db') }, first: async () => { throw new Error('no db') } }), all: async () => { throw new Error('no db') }, first: async () => { throw new Error('no db') } }) }
-  check('resultsHtml is a LIST of the charts page\'s own cards, each wearing its chart rank', () => {
+  // Rows since 2026-12-11 (Reed): a hit is result-row.js's row, no rank, no
+  // figures, no link to the whole chart; each group a drawer that folds.
+  check('resultsHtml is a LIST of rows in open drawers: no rank, no figures, no chart links, the verbs on each row', () => {
     const NPUB = 'npub1' + 'q'.repeat(58)
     const h = resultsHtml('bit', {
-      shows: [{ guid: 'g1', title: 'A Pod', img: '', boosts: 4, sats: 900, boosters: 2, rank: 7, tied: false }],
-      albums: [{ guid: 'g2', title: 'An Album', img: '', boosts: 1, sats: 50, boosters: 1, rank: 3, tied: true }],
-      episodes: [{ guid: 'e1', title: 'Ep One', boosts: 1, sats: 21, boosters: 1, latest: 1700000000, rank: 12,
-        show: { guid: 'g1', title: 'A Pod' },
-        boosts_inline: [{ id: 'ev1', ts: 1700000000, sats: 21, msg: 'hi', booster: { pk: 'ab', npub: NPUB, name: 'Reed', pic: null } }] }],
-      songs: [],
+      shows: [{ guid: 'g1', title: 'A Pod', img: 'https://img.example/a.jpg', feed: 'https://feed.example/rss', medium: 'podcast', author: 'Host', boosts: 4, sats: 900, boosters: 2, rank: 35, tied: true }],
+      albums: [{ guid: 'g2', title: 'An Album', img: '', medium: 'music', author: 'Band', boosts: 1, sats: 50, boosters: 1, rank: 3, tied: true }],
+      episodes: [{ guid: 'e1', title: 'Ep One', date: 1700000000, boosts: 1, sats: 21, boosters: 1, latest: 1700000000, rank: 74,
+        show: { guid: 'g1', title: 'A Pod', feed: 'https://feed.example/rss', medium: 'podcast' } }],
+      songs: [{ guid: 's1', title: 'A Song', show: { guid: 'unknown:s1', title: 'Lost Album', medium: 'music' } }],
       artists: [{ guid: 'p1', title: 'Artist', boosts: 2, sats: 100, boosters: 2, albums: 1, rank: 1 }],
       members: [{ npub: NPUB, pk: 'ab', name: 'Reed', boosts: 3, sats: 1200, shows: 2 }],
     })
     assert.ok(h.includes('<q>bit</q>'))
-    for (const id of ['shows', 'albums', 'episodes', 'artists', 'members']) assert.ok(h.includes(`id="${id}"`), id)
-    assert.ok(!h.includes('id="songs"'), 'an empty group is not rendered')
-    assert.ok(!h.includes('rail-list'), 'no tile rail on the results page: it is a list')
-    assert.ok(h.includes('data-show-card') && h.includes('data-episode-card') && h.includes('data-publisher-card'), 'the charts page\'s cards')
-    assert.ok(h.includes('sup-podium'), 'the Members tab\'s wall')
-    assert.ok(h.includes('class="pcast-list"'), 'the charts page\'s list box')
-    assert.ok(/#7\b|>7</.test(h) && /T3/.test(h), 'the server\'s rank and tie label on the card')
-    assert.ok(h.includes('href="/podcasts/shows"') && h.includes('href="/music/albums"') && h.includes('href="/podcasts/episodes"') && h.includes('href="/music/artists"'), 'each group links its chart')
+    for (const id of ['shows', 'albums', 'episodes', 'songs', 'artists', 'members']) {
+      assert.ok(new RegExp(`<section class="search-group" id="${id}">\\s*<details class="ep-drawer cs-drawer search-drawer" open>`).test(h), `${id} is an open drawer`)
+    }
+    assert.ok(!/data-show-card|data-episode-card|data-publisher-card|sup-podium|pcast-list|rail-list/.test(h), 'no chart card, wall or tile rail')
+    assert.ok(!/\bT35\b|#35|>35<|\b74\b|>3<|T3\b/.test(h.replace(/<small class="search-count">\d+<\/small>/g, '')), 'no rank anywhere')
+    assert.ok(!/\b900\b|sats|boosters/.test(h.replace(/<p class="search-lead">[\s\S]*?<\/p>/, '')), 'no figures on a row')
+    assert.ok(!/href="\/(podcasts|music)\/(shows|albums|episodes|songs|artists)/.test(h) && !h.includes('The whole chart'), 'no link to the whole chart')
+    assert.ok(h.includes('<a class="cs-link" href="/show/g1">') && h.includes('<span class="cs-meta">Host</span>'), 'a show row: its page and its author')
+    assert.ok(/data-rr data-guid="g1" data-feed-url="https:\/\/feed\.example\/rss" data-title="A Pod" data-noun="show"/.test(h), 'the show row carries what onShowBoost reads')
+    assert.ok(/data-fav="show" data-fav-id="podcast:guid:g1"/.test(h), 'Follow on a show row')
+    assert.ok(/data-rr data-guid="e1" data-show-guid="g1"[^>]*data-noun="episode" data-boost-url="https:\/\/onlyboosts\.social\/episode\/e1"/.test(h), 'the episode row carries what onBoostClick reads')
+    assert.ok(h.includes('<span class="cs-meta">A Pod · Nov 14, 2023</span>'), 'an episode row names its show and air date')
+    assert.ok(/data-fav="episode" data-fav-id="podcast:guid:g1" data-fav-item="podcast:item:guid:e1"/.test(h), 'Favorite on an episode row')
+    const song = h.slice(h.indexOf('id="songs"'), h.indexOf('id="artists"'))
+    assert.ok(!song.includes('data-rr') && !song.includes('data-fav'), 'a synthetic show guid leaves the page on no verb')
+    assert.ok(/data-fav="artist" data-fav-id="podcast:publisher:guid:p1"/.test(h) && h.includes('<span class="cs-meta">1 album</span>'), 'an artist row')
+    assert.ok(h.includes(`href="/booster/${NPUB}"`) && h.includes('cs-art cs-art--round'), 'a member row is round and links the member')
   })
   check('an empty answer says so', () => {
     assert.match(resultsHtml('zzz', {}), /Nothing matched/)
@@ -267,25 +277,19 @@ console.log('\nThe search page:')
     assert.equal(SS.searchHref('a b', 'sats'), '/search?q=a%20b&sort=sats')
     assert.ok(!SS.RANKED_SEARCH_SORTS.has('latest'), 'chronology wears no rank')
   })
-  check('resultsHtml under a sort: the lead names it, the chart links open on it, Recently boosted wears no rank', () => {
+  check('resultsHtml under a sort: the lead names the order, the menu carries it, and no row wears a rank', () => {
     const data = {
       shows: [{ guid: 'g1', title: 'A Pod', img: '', boosts: 4, sats: 900, boosters: 2, rank: 7, tied: false }],
-      episodes: [{ guid: 'e1', title: 'Ep One', boosts: 1, sats: 21, boosters: 1, latest: 1700000000, rank: 12, show: { guid: 'g1', title: 'A Pod' },
-        boosts_inline: [{ id: 'ev1', ts: 1700000000, sats: 21, msg: 'hi', booster: { pk: 'ab', npub: 'npub1' + 'q'.repeat(58), name: 'Reed', pic: null } }] }],
+      episodes: [{ guid: 'e1', title: 'Ep One', boosts: 1, sats: 21, boosters: 1, latest: 1700000000, rank: 12, show: { guid: 'g1', title: 'A Pod' } }],
       artists: [{ guid: 'p1', title: 'Artist', boosts: 2, sats: 100, boosters: 2, albums: 1, rank: 4 }],
     }
     const chart = resultsHtml('bit', data)
-    assert.ok(chart.includes('data-search-sort="chart"') && chart.includes('OnlyBoosts Charts</a> rank'))
-    assert.ok(chart.includes('href="/podcasts/shows"') && chart.includes('href="/podcasts/episodes"'), 'the default is elided')
+    assert.ok(chart.includes('data-search-sort="chart"') && chart.includes('<p class="search-lead">3 results.</p>'))
     const sats = resultsHtml('bit', data, { sort: 'sats' })
-    assert.ok(sats.includes('data-search-sort="sats"') && /most sats first/.test(sats))
-    assert.ok(sats.includes('href="/podcasts/shows?sort=sats"') && sats.includes('href="/podcasts/episodes?sort=sats"') && sats.includes('href="/music/artists?sort=sats"'))
-    assert.ok(/#7\b|>7</.test(sats), 'a ranked sort keeps the server\'s rank')
-    const by = resultsHtml('bit', data, { sort: 'boosters' })
-    assert.ok(by.includes('href="/podcasts/episodes?sort=count"') && by.includes('href="/podcasts/shows?sort=boosters"'), 'each chart\'s own key')
+    assert.ok(sats.includes('data-search-sort="sats"') && sats.includes('3 results, most sats first.'))
     const latest = resultsHtml('bit', data, { sort: 'latest' })
-    assert.ok(/most recently boosted first/.test(latest) && latest.includes('href="/podcasts/episodes?sort=recent"'))
-    assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(latest.replace(/<p class="search-lead">[\s\S]*?<\/p>/, '')), 'no rank on any card under Recently boosted')
+    assert.ok(latest.includes('most recently boosted first'))
+    for (const h of [chart, sats, latest]) assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(h), 'no rank under any sort')
     assert.equal(resultsHtml('bit', data, { sort: 'junk' }), chart, 'a junk sort is the default')
   })
   // A DB that answers nothing and keeps every statement it was handed.
@@ -355,6 +359,7 @@ console.log('\nThe search page:')
       { podcastGuid: '', title: 'No Guid Show' },
       { podcastGuid: 'g-dead', title: 'Dead Show', dead: 1 },
       { podcastGuid: 'g-2', title: 'Bitcoin Album', medium: 'music', image: 'javascript:alert(1)' },
+      { podcastGuid: 'g-4', title: 'Bitcoin Talk', value: { model: {}, destinations: [] } },
     ]
     let down = false
     globalThis.fetch = async (url) => {
@@ -368,17 +373,20 @@ console.log('\nThe search page:')
     const env = { ASSETS, DB: dead, PODCAST_INDEX_KEY: 'k', PODCAST_INDEX_SECRET: 's' }
     try {
       const plain = await (await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin'), env })).text()
-      assert.ok(plain.includes('id="podcast-index"') && plain.includes('href="/search?q=bitcoin&amp;pi=1#podcast-index"'), 'the offer')
+      assert.ok(/<section class="search-pi" id="podcast-index"><a class="btn btn-boost search-pi-go" rel="nofollow" href="\/search\?q=bitcoin&amp;pi=1#podcast-index"><svg[\s\S]*?<\/svg>Search all of Podcast Index<\/a><\/section>/.test(plain), 'the offer is the button alone')
       assert.equal(asked.length, 0, 'Podcast Index asked without the reader asking')
 
       const r = await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin&pi=1'), env })
       const html = await r.text()
       assert.equal(r.headers.get('Cache-Control'), 'public, max-age=60')
       const section = html.slice(html.indexOf('id="podcast-index"'))
-      const links = [...section.matchAll(/<a class="ep-title-link" rel="nofollow" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])
-      assert.deepEqual(links, [['/show/g-1', 'Bitcoin &lt;Show&gt;'], ['/show/g-2', 'Bitcoin Album'], ['/show/g-3', 'Bitcoin Songs']],
+      const links = [...section.matchAll(/<a class="cs-link" href="([^"]+)" rel="nofollow">[\s\S]*?<span class="cs-title">([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])
+      assert.deepEqual(links, [['/show/g-1', 'Bitcoin &lt;Show&gt;'], ['/show/g-2', 'Bitcoin Album'], ['/show/g-4', 'Bitcoin Talk'], ['/show/g-3', 'Bitcoin Songs']],
         'byterm first, the music lane after, no guid-less or dead feed, no duplicate, titles escaped')
-      assert.ok(/Bitcoin Album[\s\S]*?Album<\/p>/.test(section), 'a music-lane row is an Album')
+      assert.ok(/Bitcoin Album<\/span><span class="cs-meta">Album<\/span>/.test(section), 'a music-lane row is an Album')
+      assert.ok(/data-fav="show" data-fav-id="podcast:guid:g-1"/.test(section) && /data-rr data-guid="g-1"/.test(section), 'Follow and Boost on a Podcast Index row')
+      assert.ok(section.includes('<details class="ep-drawer cs-drawer search-drawer" open>'), 'the same drawer as our groups')
+      assert.ok(!/data-guid="g-4"/.test(section) && /data-fav-id="podcast:guid:g-4"/.test(section), 'a feed Podcast Index says has no value block gets Follow and no Boost')
       assert.ok(!section.includes('javascript:'), 'an unsafe artwork URL reaches the page')
 
       down = true

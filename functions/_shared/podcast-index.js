@@ -256,6 +256,12 @@ export function showFromPi(f, guid) {
     pi_id: Number.isInteger(f.id) ? f.id : null,
     // The collector's `podcasts.newest_item_ts` is this same field.
     newest_item_ts: Number(f.newestItemPubdate) > 0 ? Number(f.newestItemPubdate) : null,
+    // Whether the feed has a value block, where the record says: `value` on a
+    // lookup, `valueBlock` (a JSON string or null) on the batch. null when the
+    // record does not say, which is not "no".
+    has_value: "value" in f
+      ? !!(f.value && typeof f.value === "object" && Array.isArray(f.value.destinations) && f.value.destinations.length)
+      : "valueBlock" in f ? !!f.valueBlock : null,
   };
 }
 

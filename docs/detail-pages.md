@@ -384,8 +384,11 @@ the same first 8 unknown shows every request, which is why Adam's rows never
 filled in.
 
 **Search is ours first.** `/search` searches D1 as before; under the results
-an offer reads "Search all of Podcast Index", and `&pi=1` adds a "From
-Podcast Index" list: `/search/byterm` and `/search/music/byterm` side by side
+one button reads "Search all of Podcast Index" (a deeper search, presented as
+a primary action, never as an error note; Reed, 2026-12-11), and `&pi=1` adds
+a "From Podcast Index" drawer of the same rows our results use
+(`result-row.js`), with Follow, and Boost unless Podcast Index says the feed
+has no value block: `/search/byterm` and `/search/music/byterm` side by side
 (the first has no medium parameter), shows and albums only, since Podcast
 Index has no keyword search for single episodes. Reed, 2026-12-11: the
 fallback, never the default, because Podcast Index's keyword search is weaker
