@@ -15,12 +15,12 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v401'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting } from '/assets/js/episode-card-actions.js?v=ob-v401'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v401'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v401'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v401'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v401'
+import { wireShowCards } from '/assets/js/show-card-actions.js?v=ob-v403'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting } from '/assets/js/episode-card-actions.js?v=ob-v403'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v403'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v403'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v403'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v403'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document
@@ -39,7 +39,9 @@ const slot = main.querySelector?.('[data-search-sort]')
 if (slot) {
   const q = new URL(location.href).searchParams.get('q') || ''
   const current = searchSortOf(slot.getAttribute('data-search-sort'))
+  // A Podcast Index search the reader asked for stays asked across a re-sort.
+  const pi = new URL(location.href).searchParams.get('pi') === '1'
   slot.append(sortControl(SEARCH_SORTS, current, (key) => {
-    if (key !== current) location.assign(searchHref(q, key))
+    if (key !== current) location.assign(searchHref(q, key) + (pi ? '&pi=1' : ''))
   }, { title: 'Sort the results' }))
 }

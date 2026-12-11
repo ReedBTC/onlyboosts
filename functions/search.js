@@ -51,6 +51,8 @@ import { rankLabel } from "../assets/js/rank.js";
 import { headOf, assetGet } from "./_shared/head.js";
 import { searchSortOf, endpointSort, RANKED_SEARCH_SORTS, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
+import { piCreds, piHeaders, piGet, showFromPi, excludedGuids } from "./_shared/podcast-index.js";
+import { isSafeUrl } from "../assets/js/nostr-text.js";
 
 export const EACH = 50;
 const MAX_Q = 120;
@@ -245,6 +247,108 @@ export async function searchEverything(env, request, q, sort = DEFAULT_SEARCH_SO
   return { shows, albums, episodes, songs, artists, members };
 }
 
+/* ── Search All of Podcast Index ──────────────────────────────────────────────
+ *
+ * Reed's call, 2026-12-11: the search is ours by default (fast, and every hit
+ * carries its figures), and Podcast Index is the fallback a reader asks for,
+ * by a link under the results, when what they want has never been boosted.
+ * Never the default: Podcast Index's keyword search is weaker than ours and
+ * slower, and it is asked only when the reader says so (`&pi=1`).
+ *
+ * TWO LANES, as Boost Me Bitch runs them (docs/feeds.md there):
+ * `/search/byterm` is Podcast Index's ranked answer and has no medium
+ * parameter, so `/search/music/byterm` runs beside it and its albums are added
+ * after byterm's rows. Both answer FEEDS only. Podcast Index has no keyword
+ * search for single episodes, and the section says so.
+ *
+ * A row links /show/<podcast-guid>, the page Podcast Index fills when the show
+ * has no boost, so a row with no podcast guid has nowhere to go and is left
+ * out, as is a feed Podcast Index marks dead. The links are rel="nofollow":
+ * the pages behind them are noindex until boosted (functions/show/[guid].js).
+ */
+const PI_EACH = 40;
+const PI_MUSIC_EACH = 20;
+
+export async function searchPodcastIndex(env, q) {
+  const creds = piCreds(env);
+  if (!creds) return { ok: false, rows: [] };
+  const headers = await piHeaders(creds.key, creds.secret, "OnlyBoosts-Search/1.0");
+  const opts = { timeoutMs: 4000, cacheTtl: 3600, maxBytes: 2 * 1024 * 1024 };
+  const enc = encodeURIComponent(q);
+  const [term, music] = await Promise.all([
+    piGet(`/search/byterm?q=${enc}&max=${PI_EACH}`, headers, opts),
+    piGet(`/search/music/byterm?q=${enc}&max=${PI_MUSIC_EACH}`, headers, opts),
+  ]);
+  if (!term && !music) return { ok: false, rows: [] };
+  const rows = [];
+  // An excluded show is off every surface, this list included.
+  const seen = new Set(await excludedGuids(env));
+  const take = (feeds, musicLane) => {
+    for (const f of Array.isArray(feeds) ? feeds : []) {
+      if (!f || Number(f.dead) === 1) continue;
+      const g = typeof f.podcastGuid === "string" ? f.podcastGuid.trim() : "";
+      if (!g || seen.has(g)) continue;
+      const row = showFromPi(f, g);
+      if (!row) continue;
+      seen.add(g);
+      rows.push({ ...row, medium: musicLane ? "music" : row.medium });
+    }
+  };
+  take(term?.feeds, false);
+  take(music?.feeds, true);
+  return { ok: true, rows };
+}
+
+function piHref(q, sort) {
+  const s = searchSortOf(sort);
+  return `/search?q=${encodeURIComponent(q)}${s === DEFAULT_SEARCH_SORT ? "" : `&sort=${s}`}&pi=1#podcast-index`;
+}
+
+function piRow(r) {
+  const music = r.medium === "music";
+  const art = isSafeUrl(r.image) ? r.image : null;
+  const meta = [r.author, music ? "Album" : "Podcast"].filter(Boolean).join(" · ");
+  return `<li class="ep-row">
+      ${art
+        ? `<img class="ep-art" src="${esc(art)}" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
+        : `<span class="ep-art ep-art--blank" aria-hidden="true">${music ? "💿" : "🎙"}</span>`}
+      <div class="ep-main">
+        <p class="ep-title"><a class="ep-title-link" rel="nofollow" href="/show/${esc(encodeURIComponent(r.podcast_guid))}">${esc(r.title)}</a></p>
+        <p class="ep-meta">${esc(meta)}</p>
+      </div>
+    </li>`;
+}
+
+/** The section under the results: the offer, or Podcast Index's answer. */
+export function podcastIndexHtml(q, pi, { asked = false, sort } = {}) {
+  const head = `<div class="rail-head"><h2 id="rail-podcast-index">From Podcast Index${asked && pi?.ok && pi.rows.length ? ` <small>${pi.rows.length}</small>` : ""}</h2></div>`;
+  if (!asked) {
+    return `<section class="search-pi" id="podcast-index">
+    <div class="search-pi-offer">
+      <p>Not finding it? This search covers what has been boosted on Nostr. Podcast Index lists nearly every podcast and album, boosted or not.</p>
+      <a class="btn btn-quiet" rel="nofollow" href="${esc(piHref(q, sort))}">Search all of Podcast Index</a>
+    </div>
+  </section>`;
+  }
+  if (!pi?.ok) {
+    return `<section class="search-pi" id="podcast-index" aria-labelledby="rail-podcast-index">${head}
+    <div class="search-pi-offer">
+      <p>Podcast Index didn’t answer just now.</p>
+      <a class="btn btn-quiet" rel="nofollow" href="${esc(piHref(q, sort))}">Try again</a>
+    </div>
+  </section>`;
+  }
+  if (!pi.rows.length) {
+    return `<section class="search-pi" id="podcast-index" aria-labelledby="rail-podcast-index">${head}
+    <p class="search-lead">Podcast Index has no show or album matching <q>${esc(q)}</q> either.</p>
+  </section>`;
+  }
+  return `<section class="search-pi" id="podcast-index" aria-labelledby="rail-podcast-index">${head}
+    <p class="search-lead">Shows and albums whose names match, in Podcast Index’s order. Podcast Index searches names, not single episodes.</p>
+    <ul class="ep-list">${pi.rows.map(piRow).join("")}</ul>
+  </section>`;
+}
+
 export async function onRequestGet(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -259,9 +363,18 @@ export async function onRequestGet(context) {
   if (!shell.ok) return withPageHeaders(shell);
   let html = await shell.text();
 
+  const piAsked = url.searchParams.get("pi") === "1";
+  let piFailed = false;
   if (q.length >= 2) {
     try {
-      const block = resultsHtml(q, await searchEverything(env, request, q, sort), { sort });
+      // A pasted key is a member lookup; Podcast Index has nothing to add.
+      const key = pubkeyQuery(q);
+      const [found, pi] = await Promise.all([
+        searchEverything(env, request, q, sort),
+        piAsked && !key ? searchPodcastIndex(env, q) : null,
+      ]);
+      piFailed = piAsked && !key && !pi?.ok;
+      const block = resultsHtml(q, found, { sort }) + (key ? "" : podcastIndexHtml(q, pi, { asked: piAsked, sort }));
       const start = html.indexOf(OPEN);
       const end = html.indexOf(CLOSE);
       if (start !== -1 && end > start) html = html.slice(0, start) + block + html.slice(end + CLOSE.length);
@@ -280,7 +393,9 @@ export async function onRequestGet(context) {
 
   return new Response(html, {
     status: 200,
-    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": q ? "public, max-age=60" : "public, max-age=300" },
+    // A Podcast Index answer that did not come is not kept (the catalogue
+    // layer's third rule, _shared/podcast-index.js).
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": piFailed ? "no-store" : q ? "public, max-age=60" : "public, max-age=300" },
   });
 }
 

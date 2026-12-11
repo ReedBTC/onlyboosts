@@ -95,10 +95,18 @@ export function publisherPageHref(guid) {
   return `/artist/${encodeURIComponent(g)}`
 }
 
-export function episodePageHref(itemGuid, title) {
+/* `showGuid` is for a link to an episode that may have no boost yet
+ * (2026-12-11). Such a page is built from Podcast Index, which can find an
+ * episode only under its show, so the address carries the show:
+ * `/episode/<item-guid>?show=<podcast-guid>`. The page D1 renders ignores the
+ * parameter, so the same link keeps working once the episode is boosted. A
+ * surface that lists only boosted episodes passes nothing and its links stay
+ * as they were. */
+export function episodePageHref(itemGuid, title, showGuid = null) {
   if (typeof itemGuid !== 'string') return null
   const g = itemGuid.trim()
   if (!g) return null
   if (typeof title !== 'string' || !title.trim()) return null
-  return `/episode/${encodeURIComponent(g)}`
+  const s = typeof showGuid === 'string' && !isSyntheticGuid(showGuid) ? showGuid.trim() : ''
+  return `/episode/${encodeURIComponent(g)}` + (s ? `?show=${encodeURIComponent(s)}` : '')
 }

@@ -344,6 +344,55 @@ console.log('\nThe search page:')
       }
     } finally { console.warn = warn; console.error = error }
   })
+  // Search All of Podcast Index (Reed, 2026-12-11): ours by default, Podcast
+  // Index only when the reader asks, by a link under the results.
+  await checkAsync('the Podcast Index search is offered under the results and asked only on &pi=1', async () => {
+    const warn = console.warn; console.warn = () => {}
+    const realFetch = globalThis.fetch
+    const asked = []
+    const FEEDS = [
+      { podcastGuid: 'g-1', title: 'Bitcoin <Show>', author: 'Host', image: 'https://img.example/1.jpg', medium: 'podcast' },
+      { podcastGuid: '', title: 'No Guid Show' },
+      { podcastGuid: 'g-dead', title: 'Dead Show', dead: 1 },
+      { podcastGuid: 'g-2', title: 'Bitcoin Album', medium: 'music', image: 'javascript:alert(1)' },
+    ]
+    let down = false
+    globalThis.fetch = async (url) => {
+      const u = String(url)
+      asked.push(u)
+      if (down) return new Response('', { status: 429 })
+      if (u.includes('/search/music/byterm')) return new Response(JSON.stringify({ feeds: [FEEDS[3], { podcastGuid: 'g-3', title: 'Bitcoin Songs' }] }))
+      if (u.includes('/search/byterm')) return new Response(JSON.stringify({ feeds: FEEDS }))
+      return new Response('', { status: 404 })
+    }
+    const env = { ASSETS, DB: dead, PODCAST_INDEX_KEY: 'k', PODCAST_INDEX_SECRET: 's' }
+    try {
+      const plain = await (await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin'), env })).text()
+      assert.ok(plain.includes('id="podcast-index"') && plain.includes('href="/search?q=bitcoin&amp;pi=1#podcast-index"'), 'the offer')
+      assert.equal(asked.length, 0, 'Podcast Index asked without the reader asking')
+
+      const r = await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin&pi=1'), env })
+      const html = await r.text()
+      assert.equal(r.headers.get('Cache-Control'), 'public, max-age=60')
+      const section = html.slice(html.indexOf('id="podcast-index"'))
+      const links = [...section.matchAll(/<a class="ep-title-link" rel="nofollow" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])
+      assert.deepEqual(links, [['/show/g-1', 'Bitcoin &lt;Show&gt;'], ['/show/g-2', 'Bitcoin Album'], ['/show/g-3', 'Bitcoin Songs']],
+        'byterm first, the music lane after, no guid-less or dead feed, no duplicate, titles escaped')
+      assert.ok(/Bitcoin Album[\s\S]*?Album<\/p>/.test(section), 'a music-lane row is an Album')
+      assert.ok(!section.includes('javascript:'), 'an unsafe artwork URL reaches the page')
+
+      down = true
+      const failed = await searchGet({ request: new Request('https://ob.invalid/search?q=bitcoin&pi=1'), env })
+      assert.equal(failed.headers.get('Cache-Control'), 'no-store', 'a Podcast Index failure is cached')
+      assert.ok((await failed.text()).includes('Podcast Index didn’t answer'))
+
+      down = false
+      asked.length = 0
+      const npub = 'npub1nmd7u4f5ewsjn6wp4zd9pc4jnadtmluanfhm2g0xryrdga7e7xxq0as4ck'
+      const key = await (await searchGet({ request: new Request(`https://ob.invalid/search?q=${npub}&pi=1`), env })).text()
+      assert.ok(!key.includes('id="podcast-index"') && asked.filter((u) => u.includes('podcastindex')).length === 0, 'a pasted key is a member lookup')
+    } finally { console.warn = warn; globalThis.fetch = realFetch }
+  })
   check('no edge-rendered page gives .replace() a string carrying ${…}: the replacement is a function', () => {
     for (const f of ['functions/search.js', 'functions/discover/[key].js', 'functions/_shared/year-page.js', 'functions/_shared/charts-page.js']) {
       const bad = read(f).split('\n').filter((l) => /\.replace\([^)]*?,\s*`[^`]*\$\{/.test(l) && !/,\s*\(\)\s*=>\s*`/.test(l))
@@ -356,7 +405,7 @@ console.log('\nThe search page:')
     assert.match(src, /from '\/assets\/js\/search-sort\.js\?v=/)
     assert.match(src, /slot\.append\(sortControl\(SEARCH_SORTS, current,/, 'mounted in the Function\'s slot')
     assert.match(src, /querySelector\?\.\('\[data-search-sort\]'\)/)
-    assert.match(src, /location\.assign\(searchHref\(q, key\)\)/)
+    assert.match(src, /location\.assign\(searchHref\(q, key\) \+ \(pi \? '&pi=1' : ''\)\)/, 'a re-sort keeps an asked Podcast Index search')
     assert.ok(read('assets/css/discover.css').includes('.search-sort {'))
   })
   check('a show or artist card\'s drawer rows are styled in feed-cards.css, which every page painting those cards loads', () => {
@@ -807,10 +856,11 @@ console.log('\nThe recommendations and the data rails, over the real schema:')
     assert.ok(!html.includes('rt-ranks') && !html.includes('sats'), 'bare tiles')
     assert.equal(recommendRailsHtml({ podcasts: [], music: [], because: [] }), '')
   })
-  check('the /show podroll is a rail of the homepage\'s tiles, every tile painted, off-site ones in a new tab (2026-11-07)', () => {
+  check('the /show podroll is a rail of the homepage\'s tiles, every tile painted, every one a page here (2026-11-07; 2026-12-11)', () => {
     const fn = read('functions/show/[guid].js')
     assert.ok(fn.includes('from "../../assets/js/rail-tile.js"') && fn.includes('<div class="rail-track">${railListHtml(cards.map((c) => podrollTile(c)))}</div>'))
-    assert.ok(fn.includes('external: !ours') && fn.includes('rank: null, href'), 'no rank badge; BMB tiles open away')
+    assert.ok(fn.includes('rank: null, href: `/show/${encodeURIComponent(c.guid)}`'), 'no rank badge; a show nobody has boosted has the Podcast Index page')
+    assert.ok(!/podrollTile[\s\S]{0,900}external: !ours/.test(fn), 'no tile opens away')
     assert.ok(!fn.includes('pr-grid') && !fn.includes('PODROLL_VISIBLE'), 'the grid and the toggle are gone')
     assert.ok(/<link rel="stylesheet" href="\/assets\/css\/discover\.css\?v=/.test(fn), 'the rail styles are linked')
     assert.ok(!read('assets/css/show-page.css').includes('.pr-grid {'), 'the grid rules are gone')

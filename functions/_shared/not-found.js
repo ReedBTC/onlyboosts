@@ -22,9 +22,12 @@ import { assetGet } from "./head.js";
 import { htmlEscape } from "../../assets/js/nostr-text.js";
 import { PAGE_HEADERS } from "./page-headers.js";
 
-export async function detailNotFound(context, { title, line, card }) {
+// `status` and `cache` are for the one miss that is not a miss: Podcast Index
+// did not answer, so the page is unknown rather than absent (2026-12-11). That
+// answer is a 503 and is never cached, so the next reader asks again.
+export async function detailNotFound(context, { title, line, card, status = 404, cache = "public, max-age=120" }) {
   const { request, env } = context;
-  const headers = { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" };
+  const headers = { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": cache };
   let shell = null;
   try {
     const r = await env.ASSETS.fetch(assetGet(request, "/404"));
@@ -34,9 +37,10 @@ export async function detailNotFound(context, { title, line, card }) {
   if (shell) {
     const html = shell
       .replace(/<title>[^<]*<\/title>/, () => `<title>${htmlEscape(title)} — OnlyBoosts</title>`)
+      .replace(/(<span class="page-eyebrow">)404(<\/span>)/, (_, o, c) => `${o}${status}${c}`)
       .replace(/<h1>[^<]*<\/h1>(\s*)<p>[\s\S]*?<\/p>/, (_, gap) => `<h1>${htmlEscape(title)}</h1>${gap}<p>${line}</p>`)
       .replace(/<section class="soon-card">[\s\S]*?<\/section>/, () => `<section class="soon-card">\n      ${card}\n    </section>`);
-    return new Response(html, { status: 404, headers });
+    return new Response(html, { status, headers });
   }
 
   return new Response(`<!DOCTYPE html>
@@ -47,14 +51,14 @@ export async function detailNotFound(context, { title, line, card }) {
   <meta name="robots" content="noindex" />
   <title>${htmlEscape(title)} — OnlyBoosts</title>
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v401" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v403" />
 </head>
 <body>
 <section class="page-header">
-  <p class="page-eyebrow">404</p>
+  <p class="page-eyebrow">${status}</p>
   <h1>${htmlEscape(title)}</h1>
   <p>${line}</p>
 </section>
@@ -66,7 +70,7 @@ export async function detailNotFound(context, { title, line, card }) {
     </div>
   </div>
 </main>
-<script src="/assets/js/sw-register.js?v=ob-v401" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v403" defer></script>
 </body>
-</html>`, { status: 404, headers });
+</html>`, { status, headers });
 }

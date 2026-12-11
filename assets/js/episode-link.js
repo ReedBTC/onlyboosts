@@ -71,11 +71,10 @@ const SITE_ORIGIN = 'https://onlyboosts.social'
  *          episode in it.
  */
 /**
- * An episode's page on Boost Me Bitch. Two callers: the BMB half of
- * episodeBoostLink below, and the /show episode catalogue
- * (episode-catalogue.js), whose un-indexed rows have no page here and link
- * their titles to BMB instead. One builder so the two cannot spell the same
- * address two ways.
+ * An episode's page on Boost Me Bitch. One caller since 2026-12-11: the BMB
+ * half of episodeBoostLink below. The /show episode catalogue used it for the
+ * rows nobody had boosted until every Podcast Index episode got a page here
+ * (episode-catalogue.js now links /episode/<item-guid>?show=<podcast-guid>).
  *
  * @returns {string|null} null when there is no way to name the show.
  */

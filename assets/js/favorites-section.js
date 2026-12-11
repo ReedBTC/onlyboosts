@@ -30,11 +30,11 @@
  * Nothing on the list is dropped for being unresolvable: an entry nobody can
  * name renders its guid, since it is still somebody's favorite.
  */
-import { fetchFavorites, widgetDeps } from '/assets/js/favorites-sync.js?v=ob-v401'
-import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v401'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v401'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v401'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v401'
+import { fetchFavorites, widgetDeps } from '/assets/js/favorites-sync.js?v=ob-v403'
+import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v403'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v403'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v403'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v403'
 
 const RESOLVE_URL = '/api/v1/favorites/resolve'
 
@@ -119,12 +119,15 @@ export function groupEntries(entries, resolved) {
       buckets.get(medium === 'music' ? 'albums' : 'shows').push({
         key: e.id,
         title: r?.title ?? null,
-        href: r?.href ?? `https://boostmebitch.com/?podcast=${encodeURIComponent(guid)}`,
+        // Every show has a page here since 2026-12-11 (Podcast Index's, until
+        // its first boost); an unnamed one still links there, because the
+        // page asks Podcast Index again and a lookup that failed here may not.
+        href: r?.href ?? `/show/${encodeURIComponent(guid)}`,
         image: r?.image ?? null,
         artwork: r?.artwork ?? null,
         sub: r?.author ?? null,
         guid, itemGuid: null, feedGuid: guid, medium,
-        external: !(r?.indexed && r?.title),
+        external: false,
         half: e.half ?? 'public',
       })
     } else if (e.kind === 'podcast:item:guid') {
@@ -138,13 +141,13 @@ export function groupEntries(entries, resolved) {
         key: feedGuid ? `${e.id} @ ${feedGuid}` : e.id,
         title: ri?.title ?? null,
         href: ri?.href ?? (feedGuid
-          ? `https://boostmebitch.com/?podcast=${encodeURIComponent(feedGuid)}&episode=${encodeURIComponent(itemGuid)}`
+          ? `/episode/${encodeURIComponent(itemGuid)}?show=${encodeURIComponent(feedGuid)}`
           : null),
         image: ri?.image ?? rf?.image ?? null,
         artwork: rf?.artwork ?? null,
         sub: rf?.title ?? null,
         guid: feedGuid, itemGuid, feedGuid, medium,
-        external: !(ri?.indexed && ri?.title),
+        external: false,
         half: e.half ?? 'public',
       })
     } else if (e.kind === 'podcast:publisher:guid') {

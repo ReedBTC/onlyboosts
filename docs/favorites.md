@@ -310,9 +310,13 @@ and the account menu's Public/Private row stays as the list's mode switch.
 
 **The resolver is bounded on both sides.** The index side is one bound JSON
 array unrolled by `json_each` per table (the follows endpoint's pattern); the
-Podcast Index side is at most eight lookups per request through `piGet`'s
-timeout, byte cap and edge cache, first come. A long list of unknown feeds
-resolves over a few loads rather than one burst. An item is resolved as the
+Podcast Index side is the catalogue layer's batch lookup since 2026-12-11:
+shows 25 to a call, 4 calls at a time, every answer kept a day in the colo's
+cache, and at most 40 episode lookups a request (episodes have no batch). It
+replaced a budget of eight lookups a request spent first come, cached or not,
+which named the same eight shows on every load and never the rest (Adam's
+follows, 2026-12-10). Every row links a page here, a show nobody has boosted
+included (docs/detail-pages.md, Pages From Podcast Index). An item is resolved as the
 PAIR: the same item guid under another feed is not this favorite. A guid
 nobody can name is absent from the answer and the row renders the guid,
 because it is still somebody's favorite.

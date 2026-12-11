@@ -136,6 +136,127 @@ await check('with no static files to fetch, the plain page still answers 404', a
   assert.ok(has(await r.text(), /<h1>Show Not Found<\/h1>/))
 })
 
+console.log('pages from Podcast Index (2026-12-11)')
+
+/* A show or an episode nobody has boosted is a page built from Podcast Index,
+   not a 404: noindex, no figures, the catalogue open. "Podcast Index did not
+   answer" is a 503 that is never cached, never a "not found". */
+const PI_FEED = { podcastGuid: 'pi-show', title: 'Unboosted Show', image: 'https://pi.example/show.jpg', url: 'https://feeds.example/rss', medium: 'podcast', author: 'A Host', description: '<p>The publisher&#39;s own words.</p>' }
+const PI_EP = { guid: 'pi-ep', title: 'An Unboosted Episode', datePublished: 1796000000, duration: 3600, enclosureUrl: 'https://media.example/ep.mp3', image: 'https://pi.example/ep.jpg', description: '<p>Notes for the episode.</p>' }
+let piAsked = []
+function piStub(mode) {
+  piAsked = []
+  return async (url) => {
+    const u = String(url)
+    piAsked.push(u)
+    if (!u.startsWith('https://api.podcastindex.org/')) return new Response('', { status: 503 })
+    if (mode === 'down') return new Response('rate limited', { status: 429 })
+    const ok = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    if (u.includes('/podcasts/byguid') && u.includes('guid=pi-show')) return ok({ status: 'true', feed: PI_FEED })
+    if (u.includes('/episodes/byguid') && u.includes('guid=pi-ep') && u.includes('podcastguid=pi-show')) return ok({ status: 'true', episode: PI_EP })
+    return ok({ status: 'true', feed: [], episode: [] })
+  }
+}
+const piEnv = (db = makeDb()) => ({ ...makeEnv(db), PODCAST_INDEX_KEY: 'k', PODCAST_INDEX_SECRET: 's' })
+const quiet503 = globalThis.fetch
+
+await check('/show for a show only Podcast Index knows is a page: 200, noindex, no figures, the catalogue open', async () => {
+  globalThis.fetch = piStub()
+  const r = await showPage.onRequestGet(ctx(piEnv(), '/show/pi-show', { guid: 'pi-show' }))
+  assert.equal(r.status, 200)
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex, nofollow')
+  const html = await r.text()
+  assert.ok(has(html, /<meta name="robots" content="noindex, nofollow" \/>/), 'no robots tag')
+  assert.ok(has(html, /<h1>Unboosted Show<\/h1>/), 'title')
+  assert.ok(has(html, /The publisher&#39;s own words\./) || has(html, /The publisher’s own words\.|The publisher's own words\./), 'description')
+  assert.ok(has(html, /<details class="ep-drawer" data-episode-drawer data-catalogue[^>]* open>/), 'the catalogue ships open')
+  assert.ok(has(html, /href="https:\/\/feeds\.example\/rss"/), 'the RSS button')
+  assert.ok(has(html, /data-no-value hidden/), 'the no-boosts line, hidden until the probe')
+  assert.ok(!has(html, /show-stats-title/), 'stat tiles on a page with no boosts')
+  assert.ok(!has(html, /data-boost-section|id="boosts"|id="community"/), 'a D1 section on a Podcast Index page')
+  assert.ok(!has(html, /\b0 sats\b/), '"0 sats" printed')
+  assert.ok(has(html, /No Nostr boosts yet/), 'the header line')
+  globalThis.fetch = quiet503
+})
+
+await check('/show: Podcast Index has no such feed is the 404; Podcast Index down is a 503 that is never cached', async () => {
+  globalThis.fetch = piStub()
+  const miss = await showPage.onRequestGet(ctx(piEnv(), '/show/nobody', { guid: 'nobody' }))
+  assert.equal(miss.status, 404)
+  assert.ok(has(await miss.text(), /<h1>Show Not Found<\/h1>/))
+  globalThis.fetch = piStub('down')
+  const down = await showPage.onRequestGet(ctx(piEnv(), '/show/pi-show', { guid: 'pi-show' }))
+  assert.equal(down.status, 503)
+  assert.equal(down.headers.get('Cache-Control'), 'no-store')
+  const html = await down.text()
+  assert.ok(has(html, /<h1>Show Unavailable<\/h1>/) && has(html, /page-eyebrow">503</), 'the 503 wording')
+  globalThis.fetch = quiet503
+})
+
+await check('/show for a boosted show is still the full page, indexable, with its tiles', async () => {
+  globalThis.fetch = piStub()
+  const r = await showPage.onRequestGet(ctx(piEnv(), '/show/show-1', { guid: 'show-1' }))
+  assert.equal(r.status, 200)
+  const html = await r.text()
+  assert.ok(has(html, /show-stats-title/), 'no tiles')
+  assert.ok(!has(html, /name="robots"/), 'a boosted show is noindex')
+  assert.equal(r.headers.get('X-Robots-Tag'), null)
+  globalThis.fetch = quiet503
+})
+
+await check('/episode/<item>?show=<guid> for an episode nobody has boosted is a page: noindex, player, no figures', async () => {
+  globalThis.fetch = piStub()
+  const env = piEnv()
+  const r = await episodePage.onRequestGet({ ...ctx(env, '/episode/pi-ep?show=pi-show', { guid: 'pi-ep' }) })
+  assert.equal(r.status, 200)
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex, nofollow')
+  const html = await r.text()
+  assert.ok(has(html, /<h1>An Unboosted Episode<\/h1>/), 'title')
+  assert.ok(has(html, /<audio class="pcast-player"[^>]*src="https:\/\/media\.example\/ep\.mp3"/), 'the player')
+  assert.ok(has(html, /<link rel="canonical" href="https:\/\/onlyboosts\.social\/episode\/pi-ep\?show=pi-show" \/>/), 'canonical carries the show')
+  assert.ok(has(html, /href="\/show\/pi-show"/), 'the show link')
+  assert.ok(has(html, /Unboosted Show/), 'the show named from Podcast Index')
+  assert.ok(!has(html, /show-stats-title|data-boost-section|id="community"/), 'a D1 section on a Podcast Index page')
+  assert.ok(!has(html, /\b0 sats\b/), '"0 sats" printed')
+  globalThis.fetch = quiet503
+})
+
+await check('/episode with no ?show= asks nothing of Podcast Index; a boosted-but-unnamed episode still goes to its show', async () => {
+  globalThis.fetch = piStub()
+  const bare = await episodePage.onRequestGet(ctx(piEnv(), '/episode/pi-ep', { guid: 'pi-ep' }))
+  assert.equal(bare.status, 404)
+  assert.equal(piAsked.filter((u) => u.startsWith('https://api.podcastindex.org/')).length, 0, 'Podcast Index asked without a show')
+  const boosted = await episodePage.onRequestGet(ctx(piEnv(), '/episode/item-1?show=pi-show', { guid: 'item-1' }))
+  assert.equal(boosted.status, 302, 'an episode with boosts in D1 is the collector’s to name, not Podcast Index’s')
+  assert.equal(boosted.headers.get('Location'), '/show/show-1')
+  globalThis.fetch = quiet503
+})
+
+await check('/episode?show=: Podcast Index down is a 503 that is never cached', async () => {
+  globalThis.fetch = piStub('down')
+  const r = await episodePage.onRequestGet(ctx(piEnv(), '/episode/pi-ep?show=pi-show', { guid: 'pi-ep' }))
+  assert.equal(r.status, 503)
+  assert.equal(r.headers.get('Cache-Control'), 'no-store')
+  globalThis.fetch = quiet503
+})
+
+// Last among these: the catalogue layer remembers the list for five minutes.
+await check('an excluded show or episode is a 404, and Podcast Index is never asked for it', async () => {
+  globalThis.fetch = piStub()
+  const env = piEnv()
+  env.ASSETS = { fetch: async (req) => {
+    const path = new URL(req.url).pathname
+    if (path === '/excludes.json') return new Response(JSON.stringify({ shows: [{ guid: 'pi-show', reason: 'test' }], episodes: [] }))
+    return path === '/404' ? new Response(PAGE_404) : new Response('', { status: 404 })
+  } }
+  const show = await showPage.onRequestGet(ctx(env, '/show/pi-show', { guid: 'pi-show' }))
+  assert.equal(show.status, 404)
+  const ep = await episodePage.onRequestGet(ctx(env, '/episode/pi-ep?show=pi-show', { guid: 'pi-ep' }))
+  assert.equal(ep.status, 404)
+  assert.equal(piAsked.filter((u) => u.startsWith('https://api.podcastindex.org/')).length, 0, 'Podcast Index asked for an excluded guid')
+  globalThis.fetch = quiet503
+})
+
 console.log('follow-set.js: no list, or no answer')
 
 /* follow-set.js with its two imports replaced: nostr-tools by the stand-in

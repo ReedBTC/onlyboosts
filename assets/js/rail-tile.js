@@ -11,12 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain, withThumb } from './cover-art.js?v=ob-v401'
-import { rankLabel } from './rank.js?v=ob-v401'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v401'
-import { boosterPageHref } from './booster-link.js?v=ob-v401'
-import { languageName } from './lang-name.js?v=ob-v401'
-import { pacificWeekStart } from './pacific-week.js?v=ob-v401'
+import { coverChain, withThumb } from './cover-art.js?v=ob-v403'
+import { rankLabel } from './rank.js?v=ob-v403'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v403'
+import { boosterPageHref } from './booster-link.js?v=ob-v403'
+import { languageName } from './lang-name.js?v=ob-v403'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v403'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -215,7 +215,9 @@ export function chartSongTile(r, i) {
 export function latestTile(r) {
   return tileHtml({
     rank: null,
-    href: episodePageHref(r.guid, r.title),
+    // With its show, since most of these episodes have no boost and their page
+    // is Podcast Index's (2026-12-11; Adam's 404s, 2026-12-10).
+    href: episodePageHref(r.guid, r.title, r.show?.guid || null),
     title: r.title,
     sub: r.show?.title || '',
     // The row comes live from Podcast Index and its episode is rarely in D1,

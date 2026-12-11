@@ -367,6 +367,17 @@ a.rt:hover .rt-title { color: var(--brand-dd); }
    page's own .pcast-list of cards, at .show-main's track width; the tile
    rail is the homepage's shape only. The count sits beside the heading. */
 .search-group { margin: 0 0 2.25rem; }
+/* Search All of Podcast Index (2026-12-11): the offer under the results, and
+   the answer in its place once asked. The rows are the /show drawer's
+   (.ep-row, show-page.css) in one bordered box, uncapped: the list is at most
+   sixty names, and a scroll inside a scrolling page hides the end of it. */
+.search-pi { margin: 0 0 2.25rem; }
+.search-pi-offer {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem;
+  padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: 12px;
+}
+.search-pi-offer p { margin: 0; flex: 1 1 18rem; color: var(--muted); }
+.search-pi .ep-list { max-height: none; border: 1px solid var(--border); border-radius: 12px; }
 .search-group .rail-head h2 small { font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-left: 0.35rem; }
 .search-wall .show-section-head h2 {
   margin: 0;

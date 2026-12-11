@@ -119,6 +119,16 @@
   margin-top: 0.9rem;
 }
 
+/* Where the Boost button would be, on a show with no value block: the plain
+   line the probe reveals (2026-12-11). The sub-line's voice, under the
+   buttons. */
+.show-novalue {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.show-novalue[hidden] { display: none; }
+
 /* ── Buttons ──────────────────────────────────────────────────────────── */
 
 .show-main .btn {

@@ -15,10 +15,12 @@
  * /episode link and wears the brand outline (`.ep-row--indexed`). A row known
  * only to Podcast Index shows date and duration — never "0 sats", which
  * would be a claim about the episode where the blank is only a statement
- * about our index — links its title to BMB's episode deep link, and carries
- * the Boost button. One chronological list, newest first; the sort control
- * reorders both kinds together and the un-indexed rows sink under every
- * figure-based sort. Reed's calls, 2026-09-04.
+ * about our index — links its title to the episode's page here (since
+ * 2026-12-11, when every episode Podcast Index has got one; Boost Me Bitch's
+ * deep link until then), and carries the Boost button. One chronological
+ * list, newest first; the sort control reorders both kinds together and the
+ * un-indexed rows sink under every figure-based sort. Reed's calls,
+ * 2026-09-04.
  *
  * ⚠️ FETCHED ON INTENT, NEVER ON LOAD. The drawer ships closed and most
  * readers never open it; the catalogue is a Podcast Index call and tens of
@@ -42,9 +44,9 @@
  * feed) and reaches the page only as a text node or an attribute set through
  * the DOM — no innerHTML anywhere in this file.
  */
-import { fmtDate, fmtDuration } from '/assets/js/boost-list.js?v=ob-v401'
-import { bmbEpisodeUrl } from '/assets/js/episode-link.js?v=ob-v401'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v401'
+import { fmtDate, fmtDuration } from '/assets/js/boost-list.js?v=ob-v403'
+import { episodePageHref } from '/assets/js/show-link.js?v=ob-v403'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v403'
 
 const API = '/api/catalogue'
 
@@ -86,13 +88,11 @@ function buildRow(ep, show, glyph) {
   const main = el('div', 'ep-main')
   const title = el('p', 'ep-title')
   const name = ep.title || 'Untitled episode'
-  const bmb = bmbEpisodeUrl({ itemGuid: ep.guid, podcastGuid: show.guid })
-  if (bmb) {
+  // The page Podcast Index fills, found under this show (functions/episode).
+  const href = episodePageHref(ep.guid, ep.title, show.guid)
+  if (href) {
     const a = el('a', 'ep-title-link')
-    a.href = bmb
-    a.target = '_blank'
-    a.rel = 'noopener'
-    a.title = `${name} on Boost Me Bitch`
+    a.href = href
     a.textContent = name
     title.appendChild(a)
   } else {

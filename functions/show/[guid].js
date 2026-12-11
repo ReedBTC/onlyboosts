@@ -27,7 +27,7 @@ import {
 } from "../_shared/detail-page.js";
 // The show's own description, which is the one thing on this page that comes
 // from neither D1 nor the collector. See fetchShowDescription below.
-import { piHeaders, piGet } from "../_shared/podcast-index.js";
+import { piHeaders, piGet, piCreds, piShowByGuid } from "../_shared/podcast-index.js";
 import { CREDITED, CREDIT_ROW_COLS, CREDIT_ROW_JOINS } from "../_shared/credited.js";
 import { parseNotes } from "../_shared/rich-text.js";
 // The stat tiles, each carrying its all-time global rank; /episode shares it.
@@ -129,6 +129,16 @@ export async function onRequestGet(context) {
         },
       });
     }
+    // ⚠️ THEN PODCAST INDEX, BEFORE ANY 404 (Reed, 2026-12-11). The site
+    // serves every show Podcast Index has, as Boost Me Bitch does; D1 holds
+    // the boosted ones and gives them the figures. A show nobody has boosted
+    // gets the same page with Podcast Index's facts and none of ours, and the
+    // same URL becomes the full page the moment its first boost is indexed.
+    // A titleless D1 row lands here too: Podcast Index may name it before the
+    // collector does.
+    const pi = await piShowByGuid(env, guid);
+    if (pi) return catalogueShowPage(context, pi);
+    if (pi === undefined && piCreds(env)) return unreachable(context, guid);
     return notFound(context, guid);
   }
 
@@ -437,8 +447,8 @@ const copyFor = (medium) => (medium === "music" ? COPY.music : COPY.podcast);
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
-function renderShowPage({ show, episodes, supporters, boosts, community, podroll, podrolledBy, description, names, ranks }) {
-  const copy = copyFor(show.medium);
+function renderShowPage({ show, episodes, supporters, boosts, community, podroll, podrolledBy, description, names, ranks, piOnly = false }) {
+  const copy = piOnly ? catalogueCopyFor(show.medium) : copyFor(show.medium);
   const title = show.title;
   const pageUrl = `${SITE_ORIGIN}/show/${encodeURIComponent(show.podcast_guid)}`;
   const art = isSafeUrl(show.image) ? show.image : null;
@@ -460,9 +470,11 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   // still opens with the booster count and closes with the coverage caveat, so
   // the preview card says what the page is either side of this line.
   const artist = copy.ldType === "MusicAlbum" ? usableAuthor(show) : "";
+  // A show with no boosts has none on Nostr to advertise, so its title is the
+  // show's name alone.
   const ogTitle = artist
     ? `${artist} — ${title} | OnlyBoosts`
-    : `${title} — Boosts on Nostr | OnlyBoosts`;
+    : piOnly ? `${title} | OnlyBoosts` : `${title} — Boosts on Nostr | OnlyBoosts`;
 
   // The description is synthesized from the boost data rather than copied from
   // the show's own blurb. D1 doesn't carry the blurb (it lives only in the
@@ -477,7 +489,11 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   // It is now the ONLY place the full sentence survives — the paragraph that
   // used to sit under the stat tiles is gone — so don't trim it.
   const one = show.booster_count === 1;
-  const ogDesc = show.booster_count
+  // A Podcast Index page has no figures, so its card carries the publisher's
+  // own first lines instead, or the plain invitation where there are none.
+  const ogDesc = piOnly
+    ? (plainExcerpt(description, 200) || `Listen to ${title} and send its first Nostr boost on OnlyBoosts.`)
+    : show.booster_count
     ? `${num(show.booster_count)} Nostr booster${one ? " has" : "s have"} sent ` +
       `${num(show.total_sats)} sats to ${title} across ${num(show.boost_count)} ` +
       `boost${show.boost_count === 1 ? "" : "s"}. Counts cover only boosts ` +
@@ -529,7 +545,13 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   " />
 
   <title>${htmlEscape(ogTitle)}</title>
-  <meta name="description" content="${htmlEscape(ogDesc)}" />
+  <meta name="description" content="${htmlEscape(ogDesc)}" />${piOnly ? `
+  <!-- ⚠️ A PODCAST INDEX PAGE IS NOT FOR SEARCH ENGINES until its first boost
+       (2026-12-11). Podcast Index lists millions of feeds; a crawler walking
+       them through this site would spend the Podcast Index key's rate limit
+       and the Functions budget on pages no reader asked for. The page becomes
+       the indexed one, at the same URL, once a boost lands in D1. -->
+  <meta name="robots" content="noindex, nofollow" />` : ""}
   <link rel="canonical" href="${htmlEscape(pageUrl)}" />
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
 
@@ -572,22 +594,22 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v401" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v403" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v401" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v403" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v403" />
 </head>
-<body data-show-guid="${htmlEscape(show.podcast_guid)}">
+<body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
 <!-- NAV:START (generated by scripts/sync-partials.js — edit the partial) -->
 <!-- ══════════════════════════════ NAV ══════════════════════════════
@@ -917,11 +939,11 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
     <span class="show-back-arrow" aria-hidden="true">←</span><span data-back-label>${copy.backLabel}</span>
   </a>
 
-  ${renderHeader(show, art, title, copy, art2, description, ranks)}
+  ${renderHeader(show, art, title, copy, art2, description, ranks, piOnly)}
 
-  ${renderEpisodes(episodes, show, copy)}
+  ${renderEpisodes(episodes, show, copy, piOnly)}
 
-  ${renderSupporters(supporters, {
+  ${piOnly ? "" : renderSupporters(supporters, {
     sub: `Everyone who has boosted ${htmlEscape(show.title)} on Nostr, ranked by sats sent, all time.`,
     empty: `No boosters recorded for this ${copy.noun} yet.`,
   })}
@@ -935,7 +957,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
   ${renderPodroll(podrolledBy, "reverse", copy, show)}
 
-  ${renderBoosts(boosts, names, {
+  ${piOnly ? "" : renderBoosts(boosts, names, {
     // ⚠️ NOT "Recent Boosts" ANY MORE, and the heading is the smaller half of the
     // change. With a range and an order over the show's whole corpus this section
     // stops being a sample of the last few days and becomes the show's BOOST
@@ -1018,12 +1040,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v401" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v401" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v403" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v403" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v401"></script>
-<script src="/assets/js/sw-register.js?v=ob-v401" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v403"></script>
+<script src="/assets/js/sw-register.js?v=ob-v403" defer></script>
 </body>
 </html>`;
 }
@@ -1153,7 +1175,7 @@ function creditLine(show, copy) {
   return `<p class="show-credit"><span class="show-credit-label">${htmlEscape(copy.credit)}</span> ${htmlEscape(truncate(author, 120))}</p>`;
 }
 
-function renderHeader(show, art, title, copy, art2, description, ranks) {
+function renderHeader(show, art, title, copy, art2, description, ranks, piOnly = false) {
   // Three tiles, not four. There was an episode count here and it was removed
   // deliberately: sats, boosts and boosters are measures of boost activity
   // and have no meaning outside it, so "as published to Nostr" is the only
@@ -1194,7 +1216,7 @@ function renderHeader(show, art, title, copy, art2, description, ranks) {
         <h1>${htmlEscape(title)}</h1>
         ${creditLine(show, copy)}
         <p class="show-sub">${
-          show.latest_ts ? `Last boosted ${htmlEscape(relTime(show.latest_ts))}` : "No boosts recorded yet"
+          show.latest_ts ? `Last boosted ${htmlEscape(relTime(show.latest_ts))}` : "No Nostr boosts yet"
         }</p>
         <div class="show-actions">
           <button type="button" class="btn btn-boost" data-show-boost hidden>
@@ -1207,13 +1229,18 @@ function renderHeader(show, art, title, copy, art2, description, ranks) {
             : ""}
           <button type="button" class="btn btn-quiet" data-share-page>Share</button>
         </div>
+        <!-- Revealed by show-page.js when /api/value finds no value block, the
+             same probe that decides the Boost button, so the line and the
+             button can never disagree (2026-12-11: every Podcast Index show has
+             a page now, and most of them take no boosts). -->
+        <p class="show-novalue" data-no-value hidden>This ${copy.noun} doesn’t accept boosts yet.</p>
       </div>
     </div>
-    ${renderDescription(description)}
+    ${renderDescription(description)}${piOnly ? "" : `
     <h2 class="show-stats-title">
       <a href="/about#keysend">Nostr Boost</a> Stats
     </h2>
-    ${renderStatTiles(stats, ranks, copy)}
+    ${renderStatTiles(stats, ranks, copy)}`}
   </header>`;
 }
 
@@ -1394,10 +1421,11 @@ function podrollTile(c) {
   const art = isSafeUrl(c.image) ? c.image : null;
   const art2 = isSafeUrl(c.artwork) && c.artwork !== art ? c.artwork : null;
   const ours = Number(c.linked) === 1;
-  const href = ours ? `/show/${encodeURIComponent(c.guid)}` : bmbShowUrl(c.guid);
-  // Off-site tiles open in a new tab; ours navigate in place, the way every
-  // other internal link on the page does.
-  return tileHtml({ rank: null, href, title, img: art, art2, thumb: ours ? { kind: "podcast", id: c.guid } : null, glyph: "🎙", external: !ours });
+  // Every tile links here since 2026-12-11: a show nobody has boosted has the
+  // page Podcast Index fills (catalogueShowPage above), at the same address
+  // its boosted page will have. Until then an unlinked tile went to Boost Me
+  // Bitch in a new tab. `linked` still decides the thumbnail, which is D1's.
+  return tileHtml({ rank: null, href: `/show/${encodeURIComponent(c.guid)}`, title, img: art, art2, thumb: ours ? { kind: "podcast", id: c.guid } : null, glyph: "🎙" });
 }
 
 // NEITHER HEADING CARRIES A COUNT, and neither may gain one. Both figures are
@@ -1471,7 +1499,7 @@ function renderPodroll(rows, direction, copy, show) {
   </section>`;
 }
 
-function renderEpisodes(rows, show, copy) {
+function renderEpisodes(rows, show, copy, open = false) {
   // A drawer that is the catalogue renders even with no indexed rows: the
   // catalogue fills it. The non-catalogue (music) drawer has nothing to hold
   // and stays the one-line empty state it always was.
@@ -1514,7 +1542,7 @@ function renderEpisodes(rows, show, copy) {
   // and show-page.css styles it as one (Playfair, the .show-stats-title size).
   // An <h2> above it would only say the same words a second time.
   return `<section class="show-section show-section--bare" id="episodes">
-    <details class="ep-drawer" data-episode-drawer${drawerAttrs}>
+    <details class="ep-drawer" data-episode-drawer${drawerAttrs}${open ? " open" : ""}>
       <summary>${copy.drawer}<span class="drawer-hint" aria-hidden="true"></span></summary>
       ${band}
       <ul class="ep-list">
@@ -1575,16 +1603,103 @@ function episodeRow(e, copy, fallbackArt, indexed = false) {
 // fields: 462 rows in the index have no title, no artwork and no feed, so there
 // is genuinely nothing to show.
 // A miss: the site's 404 page with this page's wording (_shared/not-found.js).
+// Reached only when neither D1 nor Podcast Index can name the guid.
 function notFound(context, guid) {
   return detailNotFound(context, {
     title: "Show Not Found",
-    line: `No indexed show matches <code>${htmlEscape(truncate(guid || "", 80))}</code>.`,
+    line: `No show in Podcast Index matches <code>${htmlEscape(truncate(guid || "", 80))}</code>.`,
     card: `<p>Some boosts in the index carry a show identifier that Podcast Index
          doesn't recognise, so the show has no title, artwork or feed and
          therefore no page of its own. Those shows still appear in the Shows
          feed.</p>
       <p><a href="/podcasts/shows">Browse all shows →</a></p>`,
   });
+}
+
+// Podcast Index did not answer, so whether the show exists is unknown. Never
+// a 404 and never cached: the next reader asks again (rule 3 of the catalogue
+// layer, _shared/podcast-index.js).
+function unreachable(context, guid) {
+  return detailNotFound(context, {
+    status: 503,
+    cache: "no-store",
+    title: "Show Unavailable",
+    line: `Podcast Index didn't answer just now, so <code>${htmlEscape(truncate(guid || "", 80))}</code> couldn't be loaded.`,
+    card: `<p>Shows nobody has boosted yet are loaded from Podcast Index when the
+         page is opened. Try again in a minute.</p>
+      <p><a href="/podcasts/shows">Browse all shows →</a></p>`,
+  });
+}
+
+/* ── A show nobody has boosted yet ───────────────────────────────────────────
+ *
+ * The page Podcast Index can fill (Reed, 2026-12-11): the hero with the
+ * publisher's description, Follow, RSS and Share; the Boost button when the
+ * show has a value block; and the whole catalogue, open, since it is the one
+ * thing here to read. No figures, no stat tiles, no Nostr Community and no
+ * boost list: those are D1's, and a show with no boosts has none of them. An
+ * empty "0 sats" would be a claim about the show where the truth is only a
+ * statement about the index.
+ *
+ * The podroll sections stay, because they are D1's and cheap (two indexed
+ * reads): a show nobody has boosted can still be on another show's podroll.
+ *
+ * ⚠️ NOINDEX, and out of the sitemap (which reads D1). See the robots tag in
+ * renderShowPage.
+ */
+async function catalogueShowPage(context, show) {
+  const { env } = context;
+  const guid = show.podcast_guid;
+  const [podroll, podrolledBy] = await Promise.all([
+    podrollQuery(env, guid, "forward"),
+    podrollQuery(env, guid, "reverse"),
+  ]);
+  const html = renderShowPage({
+    show: { ...show, boost_count: 0, total_sats: 0, booster_count: 0, latest_ts: null },
+    episodes: [],
+    supporters: [],
+    boosts: [],
+    community: [],
+    podroll: podroll.results || [],
+    podrolledBy: podrolledBy.results || [],
+    description: parseNotes(show.description),
+    names: new Map(),
+    ranks: null,
+    piOnly: true,
+  });
+  return new Response(html, {
+    status: 200,
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      // The D1 page's two minutes, so a first boost upgrades the page as soon
+      // as it would refresh any other.
+      "Cache-Control": "public, max-age=120",
+    },
+  });
+}
+
+// The words a Podcast Index page needs that the boosted page does not. Music
+// gets the catalogue here even though an indexed album's drawer still lists
+// only its boosted tracks (COPY.music): a page with no boosts has no other list
+// to offer, and the tracks are where its first boost starts.
+function catalogueCopyFor(medium) {
+  const base = copyFor(medium);
+  // The empty line is seen only with JavaScript off, when the catalogue cannot
+  // load; it says where the list comes from rather than that there is none.
+  return { ...base, catalogue: true, drawer: base.itemsPlural, allItems: null, noItems: `${base.itemsPlural} load from Podcast Index.` };
+}
+
+// The first `max` characters of the publisher's description as plain text,
+// cut at a word, for the share card.
+function plainExcerpt(paragraphs, max) {
+  if (!Array.isArray(paragraphs)) return "";
+  const text = paragraphs.map((p) => p.map((t) => String(t?.v ?? "")).join("")).join(" ").replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s.,;:]+$/, "") + "…";
 }
 
 // The GET's status and headers, no body — see _shared/head.js.

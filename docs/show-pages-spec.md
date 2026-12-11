@@ -726,8 +726,10 @@ drawer ships closed and most readers never open it.
 **Two kinds of row, one list.** An indexed row keeps its figures and its
 `/episode` link and wears a brand outline (`.ep-row--indexed`), drawn inside
 the row's box so it costs no layout. A row known only to Podcast Index shows
-date and duration, links its title to that episode on Boost Me Bitch, and
-carries the same Boost button; it prints no sats and no boosts, because "0
+date and duration, links its title to that episode's page here
+(`/episode/<item-guid>?show=<podcast-guid>`, the page Podcast Index fills,
+since 2026-12-11; Boost Me Bitch until then), and carries the same Boost
+button; it prints no sats and no boosts, because "0
 sats" would be a claim about the episode where the blank is only a statement
 about our index. The list opens on Latest Episode, newest first, because a
 catalogue is chronological; the other sorts reorder both kinds together and
@@ -751,8 +753,10 @@ JavaScript lose nothing they had. The empty state ("No episodes with Nostr
 boosts yet.") is rendered inside the drawer for exactly that reader, and the
 catalogue removes it when it lands.
 
-**Music is not there yet.** Reed: "we can talk about music later." An album
-drawer still lists only the boosted tracks under "Tracks with Nostr Boosts",
+**Music is not there yet on a boosted album.** Reed: "we can talk about
+music later." An album page built from Podcast Index (an album nobody has
+boosted, 2026-12-11) lists every track, since it has nothing else to show; an
+album in D1 still lists only the boosted tracks under "Tracks with Nostr Boosts",
 and keeps its way out: **See All Tracks** at the left end of the control band,
 opposite the sort, linking to the album on Boost Me Bitch. It is styled as the
 same pill as the sort beside it, because they are two controls on one band and
@@ -760,10 +764,10 @@ a link styled as a link reads as body text stranded in a toolbar; the outbound
 arrow is the only difference. `COPY.music.catalogue` is the switch, and the
 podcast entry beside it is the record of why.
 
-**BMB is a temporary target and this is now its third surface.**
-`assets/js/episode-link.js` owns it for boost notes and documents why, and its
-`bmbEpisodeUrl` is the one builder the catalogue's rows and the boost note's
-fallback share. The album drawer's link is built inline in `renderEpisodes`
+**BMB is a temporary target.** `assets/js/episode-link.js` owns it for
+boost notes and documents why; its `bmbEpisodeUrl` is now used only by the
+boost note's fallback, since the catalogue's rows link pages here
+(2026-12-11). The album drawer's link is built inline in `renderEpisodes`
 because a Pages Function cannot import a client module; both files carry a ⚠️
 naming the other. That one is show-level (`?podcast=<guid>` alone, a `/show`
 page holding no Podcast Index numeric id to prefer `?feed=` with) and is not a
