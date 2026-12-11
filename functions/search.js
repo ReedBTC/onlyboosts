@@ -203,11 +203,20 @@ export async function searchPodcastIndex(env, q) {
   const headers = await piHeaders(creds.key, creds.secret, "OnlyBoosts-Search/1.0");
   const opts = { timeoutMs: 4000, cacheTtl: 3600, maxBytes: 2 * 1024 * 1024 };
   const enc = encodeURIComponent(q);
-  const [term, music] = await Promise.all([
+  // The third lane is byterm again with `val=any`: only the feeds with a
+  // value block, which a search record does not otherwise say. Filtering
+  // keeps Podcast Index's order, so every boostable feed in byterm's first
+  // PI_EACH is in this lane's first PI_EACH, and a byterm row missing from it
+  // takes no boosts. A music-lane row missing from it is only unknown.
+  const [term, music, valued] = await Promise.all([
     piGet(`/search/byterm?q=${enc}&max=${PI_EACH}`, headers, opts),
     piGet(`/search/music/byterm?q=${enc}&max=${PI_MUSIC_EACH}`, headers, opts),
+    piGet(`/search/byterm?q=${enc}&max=${PI_EACH}&val=any`, headers, opts),
   ]);
   if (!term && !music) return { ok: false, rows: [] };
+  const withValue = Array.isArray(valued?.feeds)
+    ? new Set(valued.feeds.map((f) => (typeof f?.podcastGuid === "string" ? f.podcastGuid.trim() : "")).filter(Boolean))
+    : null;
   const rows = [];
   // An excluded show is off every surface, this list included.
   const seen = new Set(await excludedGuids(env));
@@ -219,7 +228,11 @@ export async function searchPodcastIndex(env, q) {
       const row = showFromPi(f, g);
       if (!row) continue;
       seen.add(g);
-      rows.push({ ...row, medium: musicLane ? "music" : row.medium });
+      const hasValue = row.has_value !== null ? row.has_value
+        : !withValue ? null
+        : withValue.has(g) ? true
+        : musicLane ? null : false;
+      rows.push({ ...row, medium: musicLane ? "music" : row.medium, has_value: hasValue });
     }
   };
   take(term?.feeds, false);

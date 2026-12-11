@@ -360,6 +360,7 @@ console.log('\nThe search page:')
       { podcastGuid: 'g-dead', title: 'Dead Show', dead: 1 },
       { podcastGuid: 'g-2', title: 'Bitcoin Album', medium: 'music', image: 'javascript:alert(1)' },
       { podcastGuid: 'g-4', title: 'Bitcoin Talk', value: { model: {}, destinations: [] } },
+      { podcastGuid: 'g-5', title: 'Bitcoin Radio' },
     ]
     let down = false
     globalThis.fetch = async (url) => {
@@ -367,6 +368,8 @@ console.log('\nThe search page:')
       asked.push(u)
       if (down) return new Response('', { status: 429 })
       if (u.includes('/search/music/byterm')) return new Response(JSON.stringify({ feeds: [FEEDS[3], { podcastGuid: 'g-3', title: 'Bitcoin Songs' }] }))
+      // The value lane: g-1 takes boosts; g-5, absent here, does not.
+      if (u.includes('/search/byterm') && u.includes('val=any')) return new Response(JSON.stringify({ feeds: [FEEDS[0]] }))
       if (u.includes('/search/byterm')) return new Response(JSON.stringify({ feeds: FEEDS }))
       return new Response('', { status: 404 })
     }
@@ -381,12 +384,14 @@ console.log('\nThe search page:')
       assert.equal(r.headers.get('Cache-Control'), 'public, max-age=60')
       const section = html.slice(html.indexOf('id="podcast-index"'))
       const links = [...section.matchAll(/<a class="cs-link" href="([^"]+)" rel="nofollow">[\s\S]*?<span class="cs-title">([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])
-      assert.deepEqual(links, [['/show/g-1', 'Bitcoin &lt;Show&gt;'], ['/show/g-2', 'Bitcoin Album'], ['/show/g-4', 'Bitcoin Talk'], ['/show/g-3', 'Bitcoin Songs']],
+      assert.deepEqual(links, [['/show/g-1', 'Bitcoin &lt;Show&gt;'], ['/show/g-2', 'Bitcoin Album'], ['/show/g-4', 'Bitcoin Talk'], ['/show/g-5', 'Bitcoin Radio'], ['/show/g-3', 'Bitcoin Songs']],
         'byterm first, the music lane after, no guid-less or dead feed, no duplicate, titles escaped')
       assert.ok(/Bitcoin Album<\/span><span class="cs-meta">Album<\/span>/.test(section), 'a music-lane row is an Album')
       assert.ok(/data-fav="show" data-fav-id="podcast:guid:g-1"/.test(section) && /data-rr data-guid="g-1"/.test(section), 'Follow and Boost on a Podcast Index row')
       assert.ok(section.includes('<details class="ep-drawer cs-drawer search-drawer" open>'), 'the same drawer as our groups')
       assert.ok(!/data-guid="g-4"/.test(section) && /data-fav-id="podcast:guid:g-4"/.test(section), 'a feed Podcast Index says has no value block gets Follow and no Boost')
+      assert.ok(!/data-guid="g-5"/.test(section) && /data-fav-id="podcast:guid:g-5"/.test(section), 'a byterm row the value lane leaves out takes no Boost')
+      assert.ok(/data-guid="g-3"/.test(section), 'a music-lane row the value lane leaves out is only unknown, and keeps Boost')
       assert.ok(!section.includes('javascript:'), 'an unsafe artwork URL reaches the page')
 
       down = true
