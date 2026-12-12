@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from '../login-widget/node_modules/nostr-tools/lib/esm/index.js'
+import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent, nip44 } from '../login-widget/node_modules/nostr-tools/lib/esm/index.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -45,11 +45,19 @@ const sk = generateSecretKey()
 const pk = getPublicKey(sk)
 const sign = async (template) => finalizeEvent({ ...template }, sk)
 
-// ---- the stand-in codec (TEST ONLY): reversible, not encryption
-const encrypt = async (text) => 'T:' + Buffer.from(text, 'utf8').toString('base64')
+// ---- the stand-in codec (TEST ONLY): reversible, not encryption. Shaped as
+// a NIP-44 v2 payload (version byte 2, a 32-byte nonce, at least 99 bytes)
+// because the writers refuse anything else before signing (2026-12-12).
+const seal = (text) => {
+  const body = Buffer.from(JSON.stringify(text), 'utf8')
+  return Buffer.concat([Buffer.from([2]), Buffer.alloc(32), body, Buffer.alloc(Math.max(0, 66 - body.length), 0x20)]).toString('base64')
+}
+const encrypt = async (text) => seal(text)
 const decrypt = async (ct) => {
-  if (!ct.startsWith('T:')) throw new Error('not ours')
-  return Buffer.from(ct.slice(2), 'base64').toString('utf8')
+  if (typeof ct !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(ct)) throw new Error('not ours')
+  const b = Buffer.from(ct, 'base64')
+  if (b[0] !== 2 || b.length < 99) throw new Error('not ours')
+  return JSON.parse(b.subarray(33).toString('utf8'))
 }
 
 // ---- a fake localStorage
@@ -259,7 +267,7 @@ await check('Private chosen: the entry goes into content through the codec, the 
   assert.equal(r.status, 'published')
   assert.deepEqual(iTags(r.event), [])
   assert.ok(r.event.tags.some((t) => t[0] === 'visibility' && t[1] === 'private'))
-  assert.ok(r.event.content.startsWith('T:'), 'sealed by the codec')
+  assert.ok(S.isNip44Payload(r.event.content), 'sealed by the codec, in the shape of NIP-44')
   assert.equal('privatePlaintext' in r.event, false, 'nothing of the plan leaks onto the event')
   const inside = M.decodePlaintext(await decrypt(r.event.content))
   assert.deepEqual(inside.filter((t) => t[0] === 'i'), [['i', FEED]])
@@ -1269,7 +1277,7 @@ await check('put back is not offered over a newer list with a private part of it
   const store = makeStore()
   const before = feedsList(range(1, 20), 1000)
   hold(w, before); await visit(w, store)
-  const sealed = 'T:' + Buffer.from(JSON.stringify([['i', fid(70)]]), 'utf8').toString('base64')
+  const sealed = seal(JSON.stringify([['i', fid(70)]]))
   const wiped = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private'], ['i', fid(1)]], sealed, 2000)
   hold(w, wiped)
   assert.equal(S.putBackPlan(before, wiped), null)
@@ -1427,6 +1435,33 @@ await check('compareLists: removed, new and still there, in each list\'s order, 
 // ---- source scan
 const src = syncSrc.split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n')
 await check('no NIP-04 anywhere in the writer', () => assert.doesNotMatch(src, /nip04|nip-04/i))
+// The Coordinator's review, 2026-12-12: Amber answers a failed NIP-44 encrypt
+// with "Could not decrypt the message" AS the ciphertext. Any non-empty string
+// used to pass, and the list would have gone out with that as its private half.
+await check('an encrypt answered with an error message is refused before signing and nothing is published', async () => {
+  for (const junk of ['Could not decrypt the message', 'T:' + 'A'.repeat(200), 'nope']) {
+    const w = twoRelays(); const store = makeStore()
+    let signs = 0
+    const r = await S.syncFavorites(addFeed(), deps(w, store, { mode: 'private', userChose: true, encrypt: async () => junk, sign: async (t) => { signs++; return sign(t) } }))
+    assert.equal(r.status, 'encrypt-failed', junk.slice(0, 20))
+    assert.equal(signs, 0, 'nothing signed')
+    assert.equal(w.relays['wss://a'].published.length + w.relays['wss://b'].published.length, 0)
+  }
+  const ui = readFileSync(path.join(root, 'assets/js/favorites-ui.js'), 'utf8')
+  assert.match(ui, /'encrypt-failed': 'Your signer couldn’t encrypt the update, so nothing was changed\. Try again\.'/, 'the member is told')
+})
+await check('isNip44Payload: real NIP-44 v2 passes; error text, another version, short or malformed does not', () => {
+  const a = generateSecretKey(); const b = getPublicKey(generateSecretKey())
+  const key = nip44.getConversationKey(a, b)
+  for (const text of ['x', 'a much longer private list '.repeat(40)]) assert.equal(S.isNip44Payload(nip44.encrypt(text, key)), true)
+  const real = nip44.encrypt('x', key)
+  const v1 = Buffer.from(real, 'base64'); v1[0] = 1
+  assert.equal(S.isNip44Payload(v1.toString('base64')), false, 'version 1')
+  assert.equal(S.isNip44Payload(real.slice(0, 128)), false, 'short')
+  assert.equal(S.isNip44Payload('#' + real.slice(1)), false, 'the future-version marker')
+  assert.equal(S.isNip44Payload(real.replace(/[A-Z]/, '-')), false, 'another alphabet')
+  for (const bad of ['', 'Could not decrypt the message', null, undefined, 42, '?iv=abc']) assert.equal(S.isNip44Payload(bad), false, String(bad))
+})
 await check('no stand-in codec in the shipped writer', () => assert.doesNotMatch(src, /'T:'|base64/))
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')

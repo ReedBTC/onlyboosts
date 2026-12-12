@@ -377,6 +377,7 @@ const MESSAGES = {
   'not-landed': 'No relay accepted the update. Nothing was changed; try again in a moment.',
   'no-nip44': 'Your signer can’t encrypt a private list, so this favorite wasn’t saved.',
   'sign-failed': 'Your signer didn’t sign the update, so nothing was changed.',
+  'encrypt-failed': 'Your signer couldn’t encrypt the update, so nothing was changed. Try again.',
   'bad-change': 'This one can’t be favorited.',
   // Guard 3 in favorites-sync.js: the merge would have lost an entry the
   // member did not remove. Unexpected by definition, so it offers Report this.

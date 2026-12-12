@@ -55,7 +55,7 @@
  * also when the widget is guaranteed to be here.
  */
 import { readNewestEvent, readWriteRelays, relaySet } from '/assets/js/favorites-read.js?v=ob-v423'
-import { publishEvent, widgetDeps, loadMode, saveMode, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v423'
+import { publishEvent, widgetDeps, loadMode, saveMode, isNip44Payload, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v423'
 import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v423'
 import { cleanBoostAmounts, sameAmounts, boostAmountsKey, BOOST_AMOUNTS_EVENT } from '/assets/js/boost-amounts.js?v=ob-v423'
 
@@ -273,7 +273,9 @@ export async function pushSettings(deps) {
   const plaintext = mergeSettings(read.status === 'ok' ? read.text : null, local, dirty, nowS)
   let content
   try { content = await deps.encrypt(plaintext) } catch { return null }
-  if (typeof content !== 'string' || !content) return null
+  // An error message in place of a payload would be published, and then this
+  // site could never open the copy again, so never write over it.
+  if (!isNip44Payload(content)) return null
   let signed
   try {
     signed = await deps.sign({

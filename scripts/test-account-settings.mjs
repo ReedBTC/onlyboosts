@@ -41,8 +41,20 @@ const check = async (name, fn) => {
 const sk = generateSecretKey()
 const pk = getPublicKey(sk)
 const sign = async (t) => finalizeEvent({ ...t }, sk)
-const encrypt = async (text) => 'T:' + Buffer.from(text, 'utf8').toString('base64')
-const decrypt = async (ct) => { if (!ct.startsWith('T:')) throw new Error('not ours'); return Buffer.from(ct.slice(2), 'base64').toString('utf8') }
+// The stand-in codec (TEST ONLY): reversible, not encryption. Shaped as
+// a NIP-44 v2 payload (version byte 2, a 32-byte nonce, at least 99 bytes)
+// because the writers refuse anything else before signing (2026-12-12).
+const seal = (text) => {
+  const body = Buffer.from(JSON.stringify(text), 'utf8')
+  return Buffer.concat([Buffer.from([2]), Buffer.alloc(32), body, Buffer.alloc(Math.max(0, 66 - body.length), 0x20)]).toString('base64')
+}
+const encrypt = async (text) => seal(text)
+const decrypt = async (ct) => {
+  if (typeof ct !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(ct)) throw new Error('not ours')
+  const b = Buffer.from(ct, 'base64')
+  if (b[0] !== 2 || b.length < 99) throw new Error('not ours')
+  return JSON.parse(b.subarray(33).toString('utf8'))
+}
 const makeStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } }
 
 class FakeRelay {
@@ -128,7 +140,7 @@ await check('push: an encrypted kind-30078 under d=onlyboosts:settings lands on 
   assert.equal(verifyEvent(ev), true)
   assert.equal(ev.kind, 30078)
   assert.deepEqual(ev.tags, [['d', 'onlyboosts:settings']])
-  assert.ok(ev.content.startsWith('T:'), 'sealed by the codec, never plaintext')
+  assert.ok(!ev.content.includes('dark'), 'sealed by the codec, never plaintext')
   assert.deepEqual(JSON.parse(await decrypt(ev.content)), { theme: 'dark', favoritesMode: 'public', updatedAt: 1234 })
 })
 
@@ -366,6 +378,17 @@ await check('the widened gate opens the shared settings and still refuses anythi
   assert.equal(SA.isOwnSettingsPlaintext('{"app":[1]}'), false)
   assert.equal(SA.isOwnSettingsPlaintext('{"app":{"x":"' + 'a'.repeat(9000) + '"}}'), false, 'too long')
   assert.equal(SA.isOwnSettingsPlaintext('abandon ability able about above absent absorb abstract absurd abuse access accident'), false, 'the starter wallet\'s words')
+})
+
+await check('a settings push whose encrypt answers with an error message signs and publishes nothing, and the change waits', async () => {
+  const w = world(); const store = makeStore(); store.setItem('ob-theme', 'dark'); A.markChanged(store, pk, () => 1, 'theme')
+  let signs = 0
+  const r = await A.pushSettings(deps(w, store, { encrypt: async () => 'Could not decrypt the message', sign: async (t) => { signs++; return sign(t) } }))
+  assert.equal(r, null)
+  assert.equal(signs, 0)
+  assert.equal(w.relays['wss://a'].published.length, 0)
+  assert.deepEqual(A.dirtyKeys(store, pk), ['theme'])
+  assert.match(src, /if \(!isNip44Payload\(content\)\) return null/)
 })
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')
