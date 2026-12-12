@@ -20,35 +20,37 @@ and only the page itself is ever deployed.
 
 ## The Look
 
-Reed's direction (2026-12-12, from pc20-dev's mockup at
-`/home/reed/pc20-dev/weekly/mockup.py`): no banner, and a page that could sit on
-smallgroupscoop.com without copying it. It takes their fonts, colours, shapes
-and lines, and none of their banners:
+Reed's direction (2026-12-12, two rounds of pc20-dev's mockup at
+`/home/reed/pc20-dev/weekly/mockup.py`): no banner; keep the site's nav and
+footer, and "put this kind of in the middle on that page". The middle is one
+dark block that could sit on smallgroupscoop.com without copying it. It takes
+their fonts, colours, shapes and lines, and none of their banners:
 
-- a dark ground only;
+- a dark ground, in both of the site's themes;
 - the monospace stack with no webfont;
 - square 2px corners;
 - a 4px stripe in each project's accent down an update card's left edge;
 - uppercase grey section labels over a 1px rule;
 - dotted rules between bullets and rows.
 
-So the page is its own document, not one of the site's shells. It has no site
-nav, footer, theme or script, and a stricter CSP than the site's shared policy
-(`PAGE_CSP`: no script source at all), sent on the response. **There is no
-top-level `pc20-dev.html`**, because `sync-partials.js` would put the site's nav
-on it and swap its footer for the site's.
+The shell is `pc20-dev.html`, with the site's nav, footer and shared CSP; the
+Function fills its `<!--OB:PC20-->` pair. **Every rule in
+`assets/css/pc20-dev.css` is under `.pc20`** (or is `.pc20-main`), so nothing
+reaches the nav or footer; the test holds it.
 
-The page, top to bottom:
+The block, top to bottom:
 
-- **The header.** A one-line wordmark ("podcasting 2.0 dev news") and a line
-  linking onlyboosts.social.
-- **Week navigation.** "Week of Dec 8–13, 2026" between ← to the older week
-  and → to the newer.
-- **Updates This Week.** A card per project that changed, with bullets only.
-  The projects with no changes share one line: "No public changes this week:
-  X, Y."
-- **The Projects.** Each project's blurb, site and source links, and
-  maintainer, apart from the week's updates.
+- **The name.** "podcasting 2.0 dev news" as a one-line wordmark, the page's
+  only heading of its own.
+- **The Apps.** A small tile per app: its name, its tagline, and "See more"
+  (a `<details>`, so no script) with the description, the app's links and the
+  maintainer. An opened tile spans two columns.
+- **The period.** "Dec 8–13, 2026" between ← to the older week and → to the
+  newer.
+- **Recent Updates** (the report's `title`), with "Last updated" and the
+  report's `updated_at` at the right. A card per app that changed, with its
+  bullets and "last update" and its `last_activity`. The apps with no changes
+  share one line: "No public changes in this period: X, Y."
 - **Past Weeks.** Every report, with "N updates across M projects".
 
 ## Where The Report Lives
@@ -90,29 +92,44 @@ the address, `/pc20-dev/<id>`:
   "id": "2026-12-14",
   "period_from": "2026-12-07",
   "period_to": "2026-12-13",
+  "title": "Recent Updates",
+  "updated_at": "2026-12-14",
   "published_at": "2026-12-14T14:00:00Z",
   "intro": "plain text",
   "projects": [{
     "id": "podverse",
     "accent": "#6fa8ff",
+    "kind": "open",
     "name": "Podverse",
-    "repo": "https://github.com/podverse/podverse",
-    "site": "https://podverse.fm",
+    "tagline": "one line",
     "blurb": "plain text",
-    "maintainers": [{"name": "…", "npub": "npub1…", "picture": "https://…"}],
+    "links": [{"label": "podverse.fm", "url": "https://podverse.fm"},
+              {"label": "podverse/podverse", "url": "https://github.com/podverse/podverse"}],
+    "last_activity": "2026-12-12",
+    "maintainers": [{"name": "…", "npub": "npub1…", "github": "https://github.com/…", "picture": "https://…"}],
     "highlights": [{"text": "plain text", "links": [{"label": "a1b2c3d", "url": "https://github.com/…/commit/…"}]}]
   }]
 }
 ```
 
-`site`, `npub`, `picture`, `intro` and `published_at` are optional, and so are:
+Everything but `schema`, `id`, a project's `name` and a highlight's `text` is
+optional. Some optional fields change what the page shows:
 
 - a project's `id`: a lowercase slug, which becomes the project's address on
   the page (`#p-podverse`). Without it, the address comes from the name.
 - a project's `accent`: a `#rrggbb` colour. Without it, a palette colour is
   chosen from the name, the same every week.
+- a project's `kind`: `open`, or `changelog` for a closed app whose updates
+  come from a public changelog page (V4V Music, coming).
+- a project's `links`: its site, every repo, any extra such as a beta. Without
+  them, the older `site` and `repo` stand in.
+- a maintainer's `github`: their profile, linked when they have no npub.
+- `title` defaults to "Recent Updates"; a missing `updated_at` or
+  `last_activity` shows nothing in its place.
 - an index row's `updates` and `active_projects`, the counts Past Weeks shows.
-  Without them, a row shows its project count. A change
+  Without them, a row shows its project count.
+
+A change
 that an older page would draw wrongly bumps `schema`; an optional field added
 does not.
 
@@ -122,16 +139,20 @@ The report summarises commit messages from other people's repositories, so the
 page treats it as untrusted text.
 
 - **Plain text only.** Every field is escaped; HTML and Markdown show as typed.
-- **Links.** A highlight's links and the `repo` go only to github.com,
-  gitlab.com and codeberg.org; any other address renders its label as plain
-  text. `site` and `picture` may be any https address. Nothing that is not
-  https, and nothing with a port or credentials.
+- **Links.** A highlight's links go only to github.com, gitlab.com and
+  codeberg.org, or, for a `changelog` app, also to the hosts of that app's own
+  `links`. Any other address renders its label as plain text. An app's `links`
+  and pictures may be any https address (a TestFlight beta, an avatar on
+  avatars.githubusercontent.com); a maintainer's `github` must be on one of
+  the three forges. Nothing that is not https, and nothing with a port or
+  credentials.
 - **npubs.** A valid npub links to `/booster/<npub>`; anything else, hex
   included, links nowhere. A maintainer with no picture shows an initial.
 - **Accents.** A `#rrggbb` or nothing; the value goes into a style attribute,
   so nothing else is let through.
-- **Caps.** Names 80 characters, blurb 600, intro 1,000, highlight 400, link
-  label 40; 100 projects, 10 maintainers, 50 highlights and 20 links each; 512
+- **Caps.** Names 80 characters, tagline 140, blurb 600, intro 1,000,
+  highlight 400, link label 60, title 60; 100 projects, 10 maintainers, 10 app
+  links, 50 highlights and 20 links each; 512
   KB a report and 64 KB the index. Anything over a cap is cut, never a failed
   page.
 
@@ -145,7 +166,7 @@ cached. Before the first upload the page says no report has been published.
 
 ## Unlisted Is Not Private
 
-The page is noindex (on the response and in the document) and appears in no
+The page is noindex (on the response and in the shell) and appears in no
 sitemap, nav or footer. It is deliberately not in `robots.txt`: a Disallow
 there would stop crawlers from reading the noindex. Anyone with the address can
 read the page, and the JSON on the static host is public.

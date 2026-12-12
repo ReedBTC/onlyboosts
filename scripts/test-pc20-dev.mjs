@@ -28,11 +28,12 @@ import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  SOURCE, CAPS, MAX_REPORT_BYTES, PAGE_CSP, sanitizeReport, sanitizeIndex, reportPage, weekRange, projectKeys,
-  accentOf, dateId, onRequestGet, onRequestHead,
+  SOURCE, CAPS, MAX_REPORT_BYTES, sanitizeReport, sanitizeIndex, reportHtml, withHead, weekRange, projectKeys,
+  accentOf, dateId, cachedSource, onRequestGet, onRequestHead,
 } from '../functions/pc20-dev/[[path]].js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const SHELL = readFileSync(join(ROOT, 'pc20-dev.html'), 'utf8')
 
 let passed = 0, failed = 0
 async function check(name, fn) {
@@ -45,27 +46,38 @@ function sample() {
   return {
     schema: 1,
     id: '2026-12-15',
+    title: 'Recent Updates',
     period_from: '2026-12-08',
     period_to: '2026-12-14',
+    updated_at: '2026-12-12',
     published_at: '2026-12-15T14:00:00Z',
     intro: 'What changed this week.',
     projects: [
       {
         id: 'helipad',
         accent: '#F0A24A',
+        kind: 'open',
         name: 'Helipad',
         repo: 'https://github.com/Podcastindex-org/helipad',
         site: 'https://github.com/Podcastindex-org/helipad',
         blurb: 'A self-hosted web app.',
+        last_activity: '2026-12-11',
         maintainers: [{ name: 'ericpp', npub: NPUB }],
         highlights: [{ text: 'Reply boosts are off by default.', links: [{ label: '2255347', url: 'https://github.com/Podcastindex-org/helipad/commit/2255347264c1' }] }],
       },
       {
+        id: 'podverse',
         name: 'Podverse',
         repo: 'https://github.com/podverse/podverse',
         site: 'https://podverse.fm',
+        tagline: 'Open-source podcast app.',
         blurb: 'An open-source podcast app.',
-        maintainers: [{ name: 'Mitch Downey' }],
+        links: [
+          { label: 'podverse.fm', url: 'https://podverse.fm' },
+          { label: 'podverse/podverse', url: 'https://github.com/podverse/podverse' },
+          { label: 'iPhone beta', url: 'https://testflight.apple.com/join/abc' },
+        ],
+        maintainers: [{ name: 'Mitch Downey', github: 'https://github.com/mitchdowney', picture: 'https://avatars.githubusercontent.com/u/1?v=4' }],
         highlights: [{ text: 'Version 5.6.0 is in staging.', links: [{ label: '5.6.0-staging.28', url: 'https://github.com/podverse/podverse/releases/tag/5.6.0-staging.28' }] }],
       },
       { id: 'msp', name: 'Music Side Project', repo: 'https://github.com/ChadFarrow/MSP-2.0', blurb: 'An editor.', maintainers: [], highlights: [] },
@@ -83,54 +95,78 @@ const INDEX = {
 }
 const clean = (raw) => sanitizeReport(raw).report
 const idx = (raw = INDEX) => sanitizeIndex(raw).index
-const render = (raw, index = INDEX, path = '/pc20-dev') => reportPage(clean(raw), idx(index), path)
+const block = (raw, index = INDEX) => reportHtml(clean(raw), idx(index))
 const between = (h, a, b) => h.slice(h.indexOf(a), b ? h.indexOf(b) : undefined)
 
 console.log('The layout')
 
-await check('no banner: a one-line wordmark linking the page, and a line to onlyboosts.social', () => {
-  const h = render(sample())
-  assert.ok(h.includes('<a class="mark" href="/pc20-dev">podcasting 2<b>.</b>0 dev news</a>'))
-  assert.ok(h.includes('on <a href="/">onlyboosts.social</a>'))
-  assert.ok(!/page-header|<h1/.test(h), 'a banner or hero is back')
+await check('the site nav and footer, the dark block in the middle, its name, no banner', () => {
+  assert.ok(SHELL.includes('<!-- NAV:START') && SHELL.includes('<!-- FOOTER:START'), 'the shell lost the site chrome')
+  assert.ok(SHELL.includes('<main class="pc20-main">') && SHELL.includes('<!--OB:PC20-->'))
+  const h = block(sample())
+  assert.ok(h.startsWith('<div class="pc20"><h1 class="mark">podcasting 2<b>.</b>0 dev news</h1>'))
+  assert.ok(!/page-header|class="top"/.test(h + SHELL), 'a banner or the mockup header is back')
 })
 
-await check('the week sits between ← older and newer →; the newest has no →', () => {
-  const latest = render(sample())
-  assert.ok(latest.includes('<a href="/pc20-dev/2026-12-08" rel="prev">← Dec 1</a><span class="cur">Week of Dec 8–14, 2026</span><span class="off" aria-hidden="true">→</span>'))
+await check('The Apps come first: a small tile each, the tagline, and the rest behind See more', () => {
+  const h = block(sample())
+  assert.ok(h.indexOf('id="pc20-apps"') < h.indexOf('class="weeknav"') && h.indexOf('class="weeknav"') < h.indexOf('id="pc20-updates"'), 'the order is apps, period, updates')
+  const tile = between(h, 'id="p-podverse"', 'id="p-msp"')
+  assert.ok(tile.includes('<h3>Podverse</h3><p>Open-source podcast app.</p><details><summary>See more</summary><p>An open-source podcast app.</p>'))
+  assert.ok(tile.includes('<a href="https://podverse.fm/" rel="noopener">podverse.fm</a><a href="https://github.com/podverse/podverse" rel="noopener">podverse/podverse</a><a href="https://testflight.apple.com/join/abc" rel="noopener">iPhone beta</a>'))
+  assert.ok(tile.includes('Maintained by <span class="person">'))
+  const msp = between(h, 'id="p-msp"', 'id="p-stablekraft"')
+  assert.ok(msp.includes('<h3>Music Side Project</h3><p>An editor.</p><details>') && (msp.match(/An editor\./g) || []).length === 1, 'with no tagline the blurb leads and is not repeated')
+})
+
+await check('an old report with no links array falls back to its site and repo', () => {
+  const r = sample()
+  delete r.projects[1].links
+  const tile = between(block(r), 'id="p-podverse"', 'id="p-msp"')
+  assert.ok(tile.includes('<a href="https://podverse.fm/" rel="noopener">podverse.fm</a><a href="https://github.com/podverse/podverse" rel="noopener">Source</a>'))
+})
+
+await check('a maintainer: their page here by npub, else their forge profile, else just the name', () => {
+  const h = block(sample())
+  assert.ok(h.includes(`<a href="/booster/${NPUB}">ericpp</a>`))
+  assert.ok(h.includes('<img src="https://avatars.githubusercontent.com/u/1?v=4"') && h.includes('<a href="https://github.com/mitchdowney" rel="noopener">Mitch Downey</a>'))
+  const r = sample()
+  r.projects[1].maintainers[0].github = 'https://evil.example/mitch'
+  assert.ok(block(r).includes('<span class="person"><span class="av" aria-hidden="true">M<img'), 'a profile off the forges is not linked')
+  assert.ok(!block(r).includes('evil.example'))
+})
+
+await check('the period sits between ← older and newer →; the newest has no →', () => {
+  const latest = block(sample())
+  assert.ok(latest.includes('<a href="/pc20-dev/2026-12-08" rel="prev">← Dec 1</a><span class="cur">Dec 8–14, 2026</span><span class="off" aria-hidden="true">→</span>'))
   const mid = sample(); mid.id = '2026-12-08'; mid.period_from = '2026-12-01'; mid.period_to = '2026-12-07'
-  const h = render(mid, INDEX, '/pc20-dev/2026-12-08')
+  const h = block(mid)
   assert.ok(h.includes('rel="prev">← Nov 24</a>') && h.includes('<a href="/pc20-dev/2026-12-15" rel="next">Dec 8 →</a>'))
 })
 
-await check('Updates This Week: a card per project with updates, bullets only; the quiet ones on one line', () => {
-  const h = render(sample())
-  const updates = between(h, 'id="pc20-updates"', 'id="pc20-projects"')
-  assert.ok(updates.includes('<article class="card" style="--a:#f0a24a"><h3><a href="#p-helipad">Helipad</a><small>1 update</small></h3>'))
-  assert.ok(updates.includes('<p class="quiet">No public changes this week: Music Side Project, StableKraft.</p>'))
-  assert.ok(!updates.includes('A self-hosted web app.') && !updates.includes('Maintained by'), 'descriptions belong in The Projects')
-  assert.ok(!updates.includes('id="p-msp"'), 'a quiet project got a card')
-  assert.ok(updates.includes('<p class="intro">What changed this week.</p>'))
-})
-
-await check('The Projects: every project, its blurb, its site and source, its maintainer, under its key', () => {
-  const h = render(sample())
-  const projects = between(h, 'id="pc20-projects"', 'id="pc20-past"')
-  for (const k of ['helipad', 'podverse', 'msp', 'stablekraft']) assert.ok(projects.includes(`id="p-${k}"`), k)
-  assert.ok(projects.includes('A self-hosted web app.') && projects.includes('An editor.'))
-  assert.ok(projects.includes('<a href="https://podverse.fm/" rel="noopener">podverse.fm</a><a href="https://github.com/podverse/podverse" rel="noopener">Source</a>'))
-  const helipad = between(projects, 'id="p-helipad"', 'id="p-podverse"')
-  assert.equal((helipad.match(/github\.com\/Podcastindex-org\/helipad"/g) || []).length, 1, 'a site that is the repo shows once')
-  assert.ok(helipad.includes(`<a href="/booster/${NPUB}">ericpp</a>`))
-  assert.ok(projects.includes('<span class="person"><span class="av" aria-hidden="true">M</span>Mitch Downey</span>'), 'no npub, no link, an initial')
+await check('Recent Updates: the title, Last updated, a card per app with its last update, the quiet ones on one line', () => {
+  const h = block(sample())
+  const updates = between(h, 'id="pc20-updates"', 'id="pc20-past"')
+  assert.ok(updates.startsWith('id="pc20-updates">Recent Updates<span class="upd">Last updated December 12, 2026</span></h2>'))
+  assert.ok(updates.includes('<article class="card" style="--a:#f0a24a"><h3><a href="#p-helipad">Helipad</a><small>last update Dec 11</small></h3>'))
+  assert.ok(updates.includes('<p class="quiet">No public changes in this period: Music Side Project, StableKraft.</p>'))
+  assert.ok(!updates.includes('A self-hosted web app.') && !updates.includes('Maintained by'), 'descriptions belong in The Apps')
+  const r = sample(); delete r.title; delete r.updated_at; r.projects[0].last_activity = 'yesterday'
+  const plain = block(r)
+  assert.ok(plain.includes('id="pc20-updates">Recent Updates</h2>') && plain.includes('<a href="#p-helipad">Helipad</a></h3>'), 'missing fields leave nothing behind')
 })
 
 await check('Past Weeks: every week, the current one marked, counts from the report or the index', () => {
-  const h = render(sample())
-  const past = between(h, 'id="pc20-past"')
+  const past = between(block(sample()), 'id="pc20-past"')
   assert.ok(past.includes('<li class="now"><a href="/pc20-dev/2026-12-15" aria-current="page">Dec 8–14, 2026</a><span>2 updates across 2 projects</span></li>'))
   assert.ok(past.includes('<a href="/pc20-dev/2026-12-08">Dec 1–7, 2026</a><span>34 updates across 6 projects</span>'))
   assert.ok(past.includes('<a href="/pc20-dev/2026-12-01">Nov 24–30, 2026</a><span>7 projects</span>'), 'an index row without counts falls back to projects')
+})
+
+await check('the head: the period in the title and the card', () => {
+  const h = withHead(SHELL, clean(sample()), '/pc20-dev/2026-12-15')
+  assert.ok(h.includes('<title>Podcasting 2.0 Dev News: Dec 8–14, 2026 — OnlyBoosts</title>'))
+  assert.ok(h.includes('<meta property="og:url" content="https://onlyboosts.social/pc20-dev/2026-12-15" />'))
 })
 
 await check('week ranges: one month, two months, two years, and no period', () => {
@@ -150,7 +186,7 @@ await check('accents: #rrggbb from the JSON, anything else the same palette colo
   assert.match(accentOf(c.projects[0]), /^#[0-9a-f]{6}$/)
   assert.equal(accentOf(c.projects[0]), accentOf({ name: 'Helipad', accent: null }), 'the fallback is by name')
   assert.equal(accentOf(clean(sample()).projects[0]), '#f0a24a', 'a good accent is used, lower-cased')
-  assert.ok(!render(r).includes('url(https://x.example'), 'an accent reached the style attribute')
+  assert.ok(!block(r).includes('url(https://x.example'), 'an accent reached the style attribute')
 })
 
 await check('section keys: the project id where valid, else from the name, always unique', () => {
@@ -169,7 +205,7 @@ await check('every text field is escaped; markup in the JSON is text on the page
   r.projects[0].highlights[0].text = '"><svg onload=alert(1)>'
   r.projects[0].highlights[0].links[0].label = '<i>x</i>'
   r.projects[0].maintainers[0].name = "o'<u>"
-  const h = render(r)
+  const h = block(r)
   for (const bad of ['<script>alert', '<img src=x', '<b>b</b>', '<svg onload', '<i>x</i>', '<u>']) assert.ok(!h.includes(bad), `raw markup passed: ${bad}`)
   assert.ok(h.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
   assert.ok(h.includes('**bold**'), 'Markdown is not interpreted')
@@ -178,8 +214,9 @@ await check('every text field is escaped; markup in the JSON is text on the page
 await check('$& and its kin stay literal in the title and the description', () => {
   const r = sample()
   r.intro = "cost $& and $' and $`"
-  const h = render(r)
+  const h = withHead(SHELL, clean(r), '/pc20-dev')
   assert.ok(h.includes('<meta name="description" content="cost $&amp; and $&#39; and $`" />'))
+  assert.ok(h.includes('<meta property="og:description" content="cost $&amp; and $&#39; and $`" />'))
 })
 
 await check('a highlight links only to github.com, gitlab.com and codeberg.org; anything else is plain text', () => {
@@ -195,7 +232,7 @@ await check('a highlight links only to github.com, gitlab.com and codeberg.org; 
     look: 'https://github.com.evil.example/a',
   }
   r.projects[0].highlights[0].links = Object.entries(urls).map(([label, url]) => ({ label, url }))
-  const h = render(r)
+  const h = block(r)
   assert.ok(h.includes(`href="${urls.ok1}"`) && h.includes(`href="${urls.ok2}"`), 'the forges link')
   for (const k of ['evil', 'js', 'http', 'port', 'creds', 'look']) {
     assert.ok(!h.includes(urls[k]), `${k} was linked`)
@@ -203,25 +240,41 @@ await check('a highlight links only to github.com, gitlab.com and codeberg.org; 
   }
 })
 
-await check('the repo must be on a forge; the site may be any https address; pictures https only', () => {
+await check('a closed app with a public changelog may link its highlights to its own hosts, and only that kind may', () => {
   const r = sample()
+  r.projects[1].links.push({ label: 'v4vmusic.com', url: 'https://v4vmusic.com' })
+  r.projects[1].highlights[0].links = [{ label: 'changelog', url: 'https://v4vmusic.com/changelog#1.2' }, { label: 'other', url: 'https://other.example/x' }]
+  const open = block(r)
+  assert.ok(open.includes('<span class="sha">changelog</span>'), 'an open project linked off the forges')
+  r.projects[1].kind = 'changelog'
+  const h = block(r)
+  assert.ok(h.includes('<a class="sha" href="https://v4vmusic.com/changelog#1.2" rel="noopener">changelog</a>'))
+  assert.ok(h.includes('<span class="sha">other</span>'), 'a changelog app linked a host that is not its own')
+})
+
+await check("an app's own links may be any https address, never anything else; the repo fallback must be on a forge; pictures https only", () => {
+  const r = sample()
+  r.projects[1].links = [
+    { label: 'ok', url: 'https://testflight.apple.com/join/x' },
+    { label: 'http', url: 'http://podverse.fm' },
+    { label: 'js', url: 'javascript:alert(1)' },
+    { label: 'creds', url: 'https://a:b@podverse.fm' },
+  ]
   r.projects[0].repo = 'https://evil.example/repo'
-  r.projects[1].site = 'http://podverse.fm'
   r.projects[1].maintainers[0].picture = 'http://insecure.example/p.png'
   r.projects[0].maintainers[0].picture = 'https://i.nostr.build/x.png'
   const p = clean(r).projects
-  assert.equal(p[0].repo, null)
-  assert.equal(p[0].site, 'https://github.com/Podcastindex-org/helipad', 'with no repo the site stands')
-  assert.equal(p[1].site, null)
+  assert.deepEqual(p[1].links.map((l) => l.label), ['ok'])
+  assert.deepEqual(p[0].links, [{ url: 'https://github.com/Podcastindex-org/helipad', label: 'github.com' }], 'with no forge repo the site stands, under its host')
   assert.equal(p[1].maintainers[0].picture, null)
   assert.equal(p[0].maintainers[0].picture, 'https://i.nostr.build/x.png')
-  assert.ok(render(r).includes('referrerpolicy="no-referrer"'), 'a picture sends no referrer')
+  assert.ok(block(r).includes('referrerpolicy="no-referrer"'), 'a picture sends no referrer')
 })
 
 await check('a malformed npub links nowhere; hex is not an npub', () => {
   const r = sample()
   r.projects[0].maintainers = [{ name: 'a', npub: 'npub1xyz' }, { name: 'b', npub: '9edbee5534cba129e9c1a89a50e2b29f5abdff9d9a6fb521e61906d477d9f18c' }]
-  assert.ok(!render(r).includes('/booster/'), 'a bad npub was linked')
+  assert.ok(!block(r).includes('/booster/'), 'a bad npub was linked')
 })
 
 await check('every string and list is cut at its cap with an ellipsis, never a failed page', () => {
@@ -286,7 +339,7 @@ function harness({ host = {}, fail = false, cache = null } = {}) {
   }
   if (cache) globalThis.caches = { default: cache }
   else delete globalThis.caches
-  const env = { ASSETS: { fetch: async () => new Response('nope', { status: 404 }) } }
+  const env = { ASSETS: { fetch: async (req) => (new URL(req.url).pathname === '/pc20-dev' ? new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html' } }) : new Response('nope', { status: 404 })) } }
   const get = async (path, method = 'GET') => {
     const segs = path.replace(/^\/pc20-dev\/?/, '').split('/').filter(Boolean)
     const ctx = { request: new Request(`https://onlyboosts.social${path}`, { method }), env, params: segs.length ? { path: segs } : {}, waitUntil: () => {} }
@@ -306,26 +359,29 @@ function mapCache() {
 }
 const host = () => ({ 'index.json': INDEX, 'reports/2026-12-15.json': sample() })
 
-await check('/pc20-dev is the latest week: 200, noindex, the page headers, a CSP with no script source', async () => {
+await check('/pc20-dev is the latest week in the shell: 200, noindex, the page headers, the title', async () => {
   const r = await harness({ host: host() }).get('/pc20-dev')
   assert.equal(r.status, 200)
-  assert.ok(r.body.includes('id="p-helipad"') && r.body.includes('Week of Dec 8–14, 2026'))
+  assert.ok(r.body.includes('id="p-helipad"') && r.body.includes('<span class="cur">Dec 8–14, 2026</span>'))
+  assert.ok(r.body.includes('id="top-nav"') && r.body.includes('id="site-footer"'), "the site's nav and footer are gone")
+  assert.ok(!r.body.includes('<!--OB:PC20-->'), 'the marker pair is not filled')
+  assert.ok(r.body.includes('<title>Podcasting 2.0 Dev News: Dec 8–14, 2026 — OnlyBoosts</title>'))
   assert.equal(r.headers.get('x-robots-tag'), 'noindex')
   assert.ok(r.body.includes('<meta name="robots" content="noindex" />'))
-  for (const h of ['x-frame-options', 'x-content-type-options', 'referrer-policy']) assert.ok(r.headers.get(h), `missing ${h}`)
-  const csp = r.headers.get('content-security-policy')
-  assert.equal(csp, PAGE_CSP)
-  assert.ok(csp.includes("frame-ancestors 'none'") && csp.includes("default-src 'none'") && !csp.includes('script-src'))
+  for (const h of ['content-security-policy', 'x-frame-options', 'x-content-type-options', 'referrer-policy']) assert.ok(r.headers.get(h), `missing ${h}`)
 })
 
-await check('its own document: no script, no site nav or footer, one stylesheet, stamped', async () => {
-  const { body } = await harness({ host: host() }).get('/pc20-dev')
-  assert.ok(!/<script/i.test(body), 'a script is on the page')
-  assert.ok(!body.includes('top-nav') && !body.includes('site-footer') && !body.includes('theme.css'), "the site's chrome is on the page")
-  const sheets = body.match(/<link rel="stylesheet" href="([^"]+)"/g) || []
-  assert.equal(sheets.length, 1)
-  const version = readFileSync(join(ROOT, 'sw.js'), 'utf8').match(/const VERSION = '([^']+)'/)[1]
-  assert.ok(sheets[0].includes(`/assets/css/pc20-dev.css?v=${version}`), 'the stylesheet is not stamped at VERSION')
+await check("the block's stylesheet reaches nothing outside .pc20", () => {
+  const css = readFileSync(join(ROOT, 'assets/css/pc20-dev.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const selectors = []
+  for (const m of css.matchAll(/([^{}]+)\{/g)) {
+    const sel = m[1].trim()
+    if (sel.startsWith('@media')) continue
+    selectors.push(...sel.split(',').map((x) => x.trim()))
+  }
+  const loose = selectors.filter((x) => !(x === '.pc20' || x.startsWith('.pc20 ') || x === '.pc20-main'))
+  assert.deepEqual(loose, [], 'a rule escapes the block')
+  assert.ok(selectors.length > 20)
 })
 
 await check('/pc20-dev/<id> is that week; a week with no report is a 404 with Past Weeks', async () => {
@@ -382,6 +438,17 @@ await check('a kept copy serves while the host is down, and a fresh one is not a
   assert.ok(down.calls.length > 0, 'a stale copy was not refreshed')
 })
 
+await check("a preview's own sample is cached per deploy, so a new deploy never serves the last one's", async () => {
+  const cache = mapCache()
+  globalThis.caches = { default: cache }
+  const served = (body) => ({ fetch: async () => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }) })
+  const ctx = (sha, body) => ({ env: { CF_PAGES_COMMIT_SHA: sha, ASSETS: served(body) }, request: new Request('https://preview.example/pc20-dev'), waitUntil: () => {} })
+  assert.deepEqual((await cachedSource(ctx('aaa', { v: 1 }), 'index.json', 1000, '/sample/')).data, { v: 1 })
+  assert.deepEqual((await cachedSource(ctx('aaa', { v: 2 }), 'index.json', 1000, '/sample/')).data, { v: 1 }, 'the same deploy keeps its copy')
+  assert.deepEqual((await cachedSource(ctx('bbb', { v: 2 }), 'index.json', 1000, '/sample/')).data, { v: 2 }, "a new deploy served the last one's copy")
+  delete globalThis.caches
+})
+
 console.log('\nGuards')
 
 await check('SOURCE is the static host; no preview sample is in the tree', () => {
@@ -389,8 +456,8 @@ await check('SOURCE is the static host; no preview sample is in the tree', () =>
   assert.ok(!existsSync(join(ROOT, 'pc20-dev-sample')), 'pc20-dev-sample/ is a preview-only sample: revert that commit before merging')
 })
 
-await check('no top-level pc20-dev.html (sync-partials would put the site nav and footer on it), and in no sitemap, nav or footer', () => {
-  assert.ok(!existsSync(join(ROOT, 'pc20-dev.html')))
+await check('the shell is noindex and the page is in no sitemap, nav, footer or robots.txt', () => {
+  assert.ok(SHELL.includes('<meta name="robots" content="noindex" />'))
   for (const f of ['functions/sitemap.xml.js', 'partials/nav.html', 'partials/footer.html', 'robots.txt']) {
     assert.ok(!readFileSync(join(ROOT, f), 'utf8').includes('pc20-dev'), `${f} names /pc20-dev`)
   }
