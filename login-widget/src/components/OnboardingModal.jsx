@@ -119,6 +119,12 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const [showCode, setShowCode] = useState(false)
   const [showPlain, setShowPlain] = useState(false)
   const [copied, setCopied] = useState('')
+  // ⚠️ A COPY IS NOT A BACKUP (the Coordinator, 2026-12-10; Reed, 2026-12-12).
+  // Copy puts the key on the clipboard, and the clipboard is overwritten by the
+  // next copy; the member says the key is somewhere safe with "I've saved it",
+  // and only that press, the locked sheet or Drive marks the account backed up.
+  // Which key was copied or shown ('plain' | 'code'), so the press sits by it.
+  const [keyTaken, setKeyTaken] = useState('')
   const [saved, setSaved] = useState({ sheet: false, drive: false })
   const [driveBusy, setDriveBusy] = useState(false)
   const [confirmSkip, setConfirmSkip] = useState(false)
@@ -336,10 +342,11 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       await navigator.clipboard.writeText(text)
       setCopied(which)
       setTimeout(() => setCopied(''), 2500)
-      noteBackedUp()
+      setKeyTaken(which)
     } catch {
       if (which === 'plain') setShowPlain(true)
       else setShowCode(true)
+      setKeyTaken(which)
       setError('Copying is blocked here. The key is shown below; select it and copy it by hand.')
     }
   }
@@ -808,6 +815,24 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     </>
   )
 
+  // The press that marks the backup taken, beside the key that was copied or shown.
+  const confirmSaved = (which) => keyTaken === which && !backedUp && (
+    <div className="flex items-center gap-3 rounded-lg bg-[var(--modal-inset,#e6f1f9)] px-3 py-3">
+      <p className="flex-1 min-w-0 text-sm text-[var(--ink,#0f2733)] leading-snug">
+        {which === 'plain'
+          ? 'Once the key is in your password manager or written down, confirm it here.'
+          : 'Once the locked key and its password are both kept, confirm it here.'}
+      </p>
+      <button
+        type="button"
+        onClick={() => noteBackedUp()}
+        className="shrink-0 py-2 px-3.5 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-white text-sm font-semibold transition-colors"
+      >
+        I&rsquo;ve saved it
+      </button>
+    </div>
+  )
+
   const renderSave = () => (
     <div className="space-y-4">
       {progress()}
@@ -829,7 +854,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
         <button type="button" onClick={() => copyText(plainCode, 'plain')} className={`${primaryClass} flex-1`}>
           {copied === 'plain' ? 'Copied' : 'Copy secret key'}
         </button>
-        <button type="button" onClick={() => setShowPlain((v) => !v)} className={ghostClass}>
+        <button type="button" onClick={() => { if (!showPlain) setKeyTaken('plain'); setShowPlain((v) => !v) }} className={ghostClass}>
           {showPlain ? 'Hide' : 'Show'}
         </button>
       </div>
@@ -839,6 +864,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
           {codeBlock(plainCode)}
         </>
       )}
+      {confirmSaved('plain')}
       {backedUp && !saved.sheet && !saved.drive && checkLine('Backup taken. Keep it somewhere only you can reach.')}
 
       <div className="space-y-2 pt-4 border-t border-[var(--modal-line,#b9d4e6)]">
@@ -912,11 +938,12 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
                   <button type="button" onClick={() => copyText(lockedKey, 'code')} className={`${ghostClass} flex-1 py-2.5 text-sm`}>
                     {copied === 'code' ? 'Copied' : 'Copy locked key'}
                   </button>
-                  <button type="button" onClick={() => setShowCode((v) => !v)} className={`${ghostClass} py-2.5 text-sm`}>
+                  <button type="button" onClick={() => { if (!showCode) setKeyTaken('code'); setShowCode((v) => !v) }} className={`${ghostClass} py-2.5 text-sm`}>
                     {showCode ? 'Hide' : 'Show'}
                   </button>
                 </div>
                 {showCode && codeBlock(lockedKey)}
+                {confirmSaved('code')}
                 {saved.sheet && checkLine('Locked backup sheet downloaded.')}
                 {saved.drive && checkLine('Saved to Google Drive, in a hidden app folder that only OnlyBoosts can open.')}
               </>
@@ -933,7 +960,13 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
             account for good, with its boosts and favorites. You can back up later from your account menu.
           </p>
           <div className="flex gap-3">
-            <button type="button" onClick={() => setConfirmSkip(false)} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Stay and back up</button>
+            {/* A key already copied or shown: the member may have saved it and
+                not said so, and this is the last place to say it. */}
+            {keyTaken ? (
+              <button type="button" onClick={() => noteBackedUp()} className={`${primaryClass} flex-1 py-2.5 text-sm`}>I&rsquo;ve saved it</button>
+            ) : (
+              <button type="button" onClick={() => setConfirmSkip(false)} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Stay and back up</button>
+            )}
             <button type="button" onClick={() => setStep('wallet')} className={`${ghostClass} py-2.5 text-sm`}>Skip anyway</button>
           </div>
         </div>

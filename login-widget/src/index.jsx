@@ -12,6 +12,8 @@ import WalletConnectModal from './components/WalletConnectModal.jsx'
 import StarterWalletModal from './components/StarterWalletModal.jsx'
 import ToastHost from './components/ToastHost.jsx'
 import BoostProgressBanner from './components/BoostProgressBanner.jsx'
+import NudgeBar from './components/NudgeBar.jsx'
+import { nudgeFor, isSnoozed, snooze } from './lib/nudges.js'
 import BugReportModal from './components/BugReportModal.jsx'
 import OnboardingModal from './components/OnboardingModal.jsx'
 import PayConfirmModal from './components/PayConfirmModal.jsx'
@@ -778,6 +780,44 @@ function IdentityHost() {
 }
 
 
+// ── Nudge bar host ───────────────────────────────────────────────────────
+// Mounted right after #top-nav (lib/nudges.js has the rules). A pasted key is
+// a key-held signer on a session this browser did not save as `local`: the
+// nsec paste is never persisted, and an account created here always is.
+function keyPastedFor(u) {
+  try {
+    const pk = u?.pubkey
+    if (!pk || isStubUser(u)) return false
+    const saved = loadSession()
+    if (saved?.method === 'local' && saved.pubkey === pk) return false
+    const s = getNDK()?.signer
+    return s instanceof NDKPrivateKeySigner && s.pubkey === pk
+  } catch { return false }
+}
+
+function NudgeHost() {
+  const user = useSharedUser()
+  const [walletStatus, setWalletStatus] = useState(() => wallet.getStatus())
+  useEffect(() => wallet.onChange(setWalletStatus), [])
+  const [, setTick] = useState(0)
+  const pk = user && user !== undefined ? user.pubkey : null
+  // The same test the account menu uses to offer "Switch to a standalone wallet".
+  const starterPaying = (walletStatus.kind || (walletStatus.remembered ? walletStatus.rememberedKind : null)) === 'spark'
+  const kind = nudgeFor({
+    pubkey: pk,
+    keyPasted: keyPastedFor(user),
+    starterPaying,
+    snoozed: (k) => isSnoozed(k, pk),
+  })
+  return (
+    <NudgeBar
+      kind={kind}
+      onSnooze={() => { snooze(kind, pk); setTick((n) => n + 1) }}
+      onConnectWallet={() => api.openWalletConnect()}
+    />
+  )
+}
+
 let mounted = false
 
 /**
@@ -843,6 +883,17 @@ const api = {
     if (identityEl) {
       identityEl.replaceChildren()
       createRoot(identityEl).render(<IdentityHost />)
+    }
+
+    // The nudge bar, in the page's flow under the site's bar. Pages without
+    // the bar (the share-card frames) get none.
+    const topNav = document.getElementById('top-nav')
+    if (topNav) {
+      const nudgeEl = document.createElement('div')
+      nudgeEl.id = 'lb-nudge-host'
+      nudgeEl.className = 'lb-w'
+      topNav.after(nudgeEl)
+      createRoot(nudgeEl).render(<NudgeHost />)
     }
 
     // Always-mounted hosts for portal modals. We attach hidden divs

@@ -552,4 +552,49 @@ await test("an iPhone gets Open in Clave, through Clave's own link (Reed, 2026-1
   assert.ok(src.includes('Open in Clave'))
 })
 
+await test("a copy is not a backup: only I've saved it, the locked sheet or Drive marks it (2026-12-12)", () => {
+  const src = read('login-widget/src/components/OnboardingModal.jsx')
+  const copy = src.slice(src.indexOf('async function copyText'), src.indexOf('async function backupToDrive'))
+  assert.ok(!copy.includes('noteBackedUp'), 'Copy alone must not mark the account backed up')
+  assert.match(copy, /setKeyTaken\(which\)/)
+  // The press exists beside each key, and it is what marks it.
+  const confirm = src.slice(src.indexOf('const confirmSaved = '), src.indexOf('const renderSave = () => ('))
+  assert.ok(confirm.includes('onClick={() => noteBackedUp()}') && confirm.includes('I&rsquo;ve saved it'))
+  assert.ok(confirm.includes('!backedUp'), 'the press goes once the backup is taken')
+  const save = src.slice(src.indexOf('const renderSave = () => ('), src.indexOf('const walletSaved = '))
+  assert.ok(save.includes("{confirmSaved('plain')}") && save.includes("{confirmSaved('code')}"))
+  // Declared above their first read (no linter here; see test-boost-modal-render.mjs).
+  assert.ok(src.indexOf("const [keyTaken, setKeyTaken] = useState('')") < src.indexOf('setKeyTaken(which)'))
+  assert.ok(src.indexOf('const confirmSaved = ') < src.indexOf("{confirmSaved('plain')}"))
+  // The sheet and Drive still count: each is a kept copy.
+  assert.match(src, /noteBackedUp\('sheet'\)/)
+  assert.match(src, /noteBackedUp\('drive'\)/)
+})
+
+await test('the nudge bar: a pasted key first, then the starter wallet, each snoozed for a week (2026-12-12)', async () => {
+  const n = await import('../login-widget/src/lib/nudges.js')
+  const none = () => false
+  assert.equal(n.nudgeFor({ pubkey: null, keyPasted: true, starterPaying: true, snoozed: none }), null, 'nobody signed in, no bar')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: true, starterPaying: true, snoozed: none }), 'signer')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: false, starterPaying: true, snoozed: none }), 'wallet')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: true, starterPaying: true, snoozed: (k) => k === 'signer' }), 'wallet', 'a snoozed key line lets the wallet line through')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: false, starterPaying: false, snoozed: none }), null)
+  const storage = memoryStorage()
+  const t0 = Date.UTC(2026, 11, 12)
+  assert.equal(n.isSnoozed('wallet', 'a', { now: t0, storage }), false)
+  n.snooze('wallet', 'a', { now: t0, storage })
+  assert.equal(n.isSnoozed('wallet', 'a', { now: t0 + 1000, storage }), true)
+  assert.equal(n.isSnoozed('wallet', 'b', { now: t0 + 1000, storage }), false, 'per account')
+  assert.equal(n.isSnoozed('signer', 'a', { now: t0 + 1000, storage }), false, 'per line')
+  assert.equal(n.isSnoozed('wallet', 'a', { now: t0 + n.NUDGE_SNOOZE_DAYS * 86400000 + 1, storage }), false, 'it comes back')
+  // The host: a created account is never told to move its key; the pasted key is.
+  const idx = read('login-widget/src/index.jsx')
+  const host = idx.slice(idx.indexOf('function keyPastedFor('), idx.indexOf('let mounted = false'))
+  assert.match(host, /saved\?\.method === 'local' && saved\.pubkey === pk\) return false/)
+  assert.match(host, /s instanceof NDKPrivateKeySigner && s\.pubkey === pk/)
+  assert.ok(idx.includes("topNav.after(nudgeEl)") && idx.includes("nudgeEl.className = 'lb-w'"), 'mounted under the bar, in the widget scope')
+  const built = read('assets/widgets/login-widget.js')
+  for (const s of ['lb-nudge-host', 'lb_nudge_v1', 'Move to a Standalone Wallet', 'Show me how', 'saved it']) assert.ok(built.includes(s), s)
+})
+
 console.log(`\n${passed} passed`)
