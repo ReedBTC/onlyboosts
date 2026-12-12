@@ -599,4 +599,28 @@ console.log('\nThe themed classes emit real CSS:')
   ok('the first pass, a Retry and the other-wallet invoice all carry one boost id and one total')
 }
 
+// The member's own preset amounts (Reed, 2026-12-12): an Edit beside
+// "Amount (sats)" for a signed-in member, an editor that works on a phone,
+// and a preset that still only fills the field.
+{
+  const src = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
+  assert.ok(!/\bPRESETS\b/.test(src.replace(/\/\/.*$/gm, '')), 'the fixed list is gone; the row reads the member\'s')
+  assert.match(src, /const \[presets, setPresets\] = useState\(\(\) => loadBoostAmounts\(user\?\.pubkey, safeStorage\(\)\)\)/)
+  assert.match(src, /\{presets\.map\(\(n\) => \{/)
+  assert.match(src, /onClick=\{\(\) => \{ setAmount\(String\(n\)\); setError\(''\) \}\}/, 'a preset fills the field and does nothing else')
+  assert.match(src, /\{signedIn && user\?\.pubkey && !editingPresets && \(/, 'Edit for a signed-in member only: the amounts are saved with the account')
+  // A phone: two boxes a row below sm, and 16px text so iOS does not zoom into the box.
+  assert.match(src, /className="grid grid-cols-2 sm:grid-cols-4 gap-1\.5"/)
+  assert.match(src, /type="text" inputMode="numeric" pattern="\[0-9\]\*"/)
+  assert.match(src, /text-base sm:text-xs text-center tabular-nums/)
+  assert.match(src, /const r = parseAmountInputs\(presetDraft\)\s*\n\s*if \(r\.error\) \{ setPresetError\(r\.error\); return \}/, 'nothing is saved past an error')
+  assert.match(src, /window\.dispatchEvent\(new CustomEvent\(BOOST_AMOUNTS_EVENT/, 'the page is told, and carries them to the account')
+  assert.match(src, /from '\.\.\/\.\.\/\.\.\/assets\/js\/boost-amounts\.js'/, 'one module for the rules, shared with the page')
+  const at = (needle) => src.indexOf(needle)
+  assert.ok(at('const [presets, setPresets]') < at('{presets.map(') && at('const [presetDraft, setPresetDraft]') < at('value={presetDraft[i]'), 'declared above the first read')
+  const built = readFileSync(new URL('../assets/widgets/login-widget.js', import.meta.url), 'utf8')
+  for (const s of ['Use the defaults', 'ob:boost-amounts-change', 'ob-boost-amounts:', 'Leave a box empty to show fewer']) assert.ok(built.includes(s), `built: ${s}`)
+  ok('the presets are the member\'s, edited beside the amount, on a phone too')
+}
+
 console.log(`\n${passed} assertions passed.\n`)

@@ -58,6 +58,7 @@ import { mintSummaryReceipt, publishReceipt } from '../lib/summaryReceipt.js'
 import { ingestBoostNote } from '../lib/siteIngest.js'
 import { setBoostModalProgressVisible } from '../lib/boostModalSignal.js'
 import { fireConfetti } from '../lib/confetti.js'
+import { DEFAULT_BOOST_AMOUNTS, BOOST_AMOUNTS_EVENT, loadBoostAmounts, storeBoostAmounts, parseAmountInputs } from '../../../assets/js/boost-amounts.js'
 import ConfirmLeaveOverlay from './ConfirmLeaveOverlay.jsx'
 import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
@@ -78,7 +79,14 @@ const DEFAULT_SENDER_NAME = 'onlyboosts.social user'
 // number nobody chose and which a donor in a hurry sends by accident. The
 // presets are the fast path instead; the field stays free text, so any amount
 // is still one tap away.
-const PRESETS = [420, 2100, 3333, 6969]
+//
+// THE PRESETS ARE THE MEMBER'S OWN since 2026-12-12 (Reed: "users should be
+// able to set their own"), from the small Edit beside "Amount (sats)", and
+// follow the account (assets/js/boost-amounts.js, account-settings.js). A
+// signed-out visitor, or a member who never set any, gets
+// DEFAULT_BOOST_AMOUNTS, which are the four this row always had. A preset
+// still only fills the field.
+const safeStorage = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null } catch { return null } }
 
 const MIN_SATS = 21
 // ⚠️ `SITE_SIGN_MAX_SATS` IS THE SAME NUMBER AND IS MEANT TO BE. The signing
@@ -530,6 +538,11 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   const hasValue = recipients.length > 0 && totalWeight > 0
 
   const [amount, setAmount] = useState('')
+  // The member's preset amounts, read when the window opens, and the editor's state.
+  const [presets, setPresets] = useState(() => loadBoostAmounts(user?.pubkey, safeStorage()))
+  const [editingPresets, setEditingPresets] = useState(false)
+  const [presetDraft, setPresetDraft] = useState([])
+  const [presetError, setPresetError] = useState('')
   const [message, setMessage] = useState('')
   /**
    * @mentions. The field shows `@reed`; the note and the boostagram carry
@@ -1882,13 +1895,66 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
             {hasValue && phase === 'form' && (
               <>
                 <div>
-                  <label htmlFor="ob-boost-amount" className="block text-xs font-medium text-[var(--muted,#5a7488)] mb-1.5">Amount (sats)</label>
+                  <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                    <label htmlFor="ob-boost-amount" className="block text-xs font-medium text-[var(--muted,#5a7488)]">Amount (sats)</label>
+                    {/* The member's own presets (Reed, 2026-12-12). Signed in
+                        only: they are saved with the account. */}
+                    {signedIn && user?.pubkey && !editingPresets && (
+                      <button type="button"
+                        onClick={() => { setPresetDraft(presets.map(String)); setPresetError(''); setEditingPresets(true) }}
+                        className="bg-transparent p-0 text-xs font-medium text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] hover:decoration-[color:var(--ink,#0f2733)]">
+                        Edit
+                      </button>
+                    )}
+                  </div>
                   {/* The presets come first because they are the fast path and
                       the field is the fallback, not the other way round. A
                       pressed preset stays lit, so the row doubles as the
                       current-value readout for the common case. */}
+                  {editingPresets ? (
+                    /* Two boxes a row on a phone, four from sm up: a seven-digit
+                       amount at 16px (the size that keeps iOS from zooming into
+                       a box) does not fit a quarter of a phone's width. */
+                    <div className="mb-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] p-2.5 space-y-2">
+                      <p className="m-0 text-xs text-[var(--muted,#5a7488)] leading-snug">Your amount buttons, up to four. Leave a box empty to show fewer.</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {[0, 1, 2, 3].map((i) => (
+                          <input key={i} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+                            aria-label={`Amount button ${i + 1}`}
+                            value={presetDraft[i] ?? ''}
+                            onChange={(e) => { const next = [...presetDraft]; next[i] = e.target.value.replace(/[^0-9]/g, ''); setPresetDraft(next); setPresetError('') }}
+                            className="min-w-0 w-full bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-md px-2 py-2 text-base sm:text-xs text-center tabular-nums text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]" />
+                        ))}
+                      </div>
+                      {presetError && <p role="alert" className="m-0 text-xs text-[var(--danger,#b3261e)]">{presetError}</p>}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button type="button" onClick={() => { setPresetDraft(DEFAULT_BOOST_AMOUNTS.map(String)); setPresetError('') }}
+                          className="mr-auto bg-transparent p-0 py-2 text-xs text-[var(--muted,#5a7488)] underline underline-offset-2 hover:text-[var(--ink,#0f2733)]">
+                          Use the defaults
+                        </button>
+                        <button type="button" onClick={() => { setEditingPresets(false); setPresetError('') }}
+                          className="bg-transparent px-3 py-2 text-xs font-medium text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)]">
+                          Cancel
+                        </button>
+                        <button type="button"
+                          onClick={() => {
+                            const r = parseAmountInputs(presetDraft)
+                            if (r.error) { setPresetError(r.error); return }
+                            const saved = storeBoostAmounts(user?.pubkey, r.amounts, safeStorage())
+                            setPresets(saved || r.amounts)
+                            setEditingPresets(false)
+                            setPresetError('')
+                            // The page carries them to the account's settings event.
+                            try { window.dispatchEvent(new CustomEvent(BOOST_AMOUNTS_EVENT, { detail: { pubkey: user?.pubkey } })) } catch {}
+                          }}
+                          className="px-4 py-2 rounded-md bg-[var(--brand-dd,#0a6fa8)] text-xs font-semibold text-white">
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
                   <div className="flex gap-1.5 mb-2">
-                    {PRESETS.map((n) => {
+                    {presets.map((n) => {
                       const active = amount === String(n)
                       return (
                         <button key={n} type="button" onClick={() => { setAmount(String(n)); setError('') }}
@@ -1922,6 +1988,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       )
                     })}
                   </div>
+                  )}
                   <input id="ob-boost-amount" type="number" inputMode="numeric" min={MIN_SATS} max={MAX_SATS}
                     value={amount} onChange={(e) => setAmount(e.target.value)}
                     className="w-full bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-lg px-3 py-2.5 text-sm text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]"

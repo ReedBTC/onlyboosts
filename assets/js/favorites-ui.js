@@ -41,16 +41,16 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v419'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v419'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v419'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v419'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v419'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v419'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v419'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v419'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v420'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v420'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v420'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v420'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v420'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v420'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v420'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v420'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v419'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v420'
 
 const state = {
   pubkey: null,
@@ -474,7 +474,7 @@ async function syncWithMode(change, base) {
     const done = await cycle({ mode, userChose: true, expectEvent: r.eventId })
     if (done.status === 'published' || done.status === 'unchanged') {
       saveMode(window.localStorage, base.pubkey, mode)
-      noteSettingsChange()
+      noteSettingsChange('favoritesMode')
     }
     return done
   }
@@ -488,7 +488,7 @@ async function syncWithMode(change, base) {
   const done = await cycle({ mode, userChose: true, expectEvent: r.eventId })
   if (done.status === 'published' || done.status === 'unchanged') {
     saveMode(window.localStorage, base.pubkey, mode)
-    noteSettingsChange()
+    noteSettingsChange('favoritesMode')
   }
   return done
 }
@@ -706,7 +706,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v419')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v420')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -1315,7 +1315,7 @@ async function setMode(mode) {
     // after it. In the site log a bug report carries.
     const ms = (a, b) => Math.round(b - a)
     if (r.status === 'published' || r.status === 'unchanged') {
-      noteSettingsChange()
+      noteSettingsChange('favoritesMode')
       await reload({ withWidget: true })
       console.info('[favorites] setMode timing', { mode, status: r.status, signerMs: ms(t0, t1), syncMs: ms(t1, t2), rereadMs: ms(t2, performance.now()) })
       showToast(mode === 'private' ? 'Your follows and favorites are private now' : 'Your follows and favorites are public now')
