@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import AvatarPill from './AvatarPill.jsx'
 import LoginButton from './LoginButton.jsx'
 import { getInFlight, onInFlightChange } from '../lib/boostQueue.js'
+import { WhyLink } from './NudgeBar.jsx'
 
 /**
  * Dropdown menu anchored to the IdentityWidget trigger button.
@@ -43,6 +44,8 @@ export default function IdentityDropdown({
   onSignIn,             // only used on the signed-out branch
   onSignOut,
   account,              // { local, backedUp } — see the backup section below
+  nudges,               // { signer, wallet }: the nudge bar's lines (see below)
+  onWhy,                // (kind) => the bar's "Why?" window
   onBackup,
   onEditProfile,       // Edit Profile (Reed, 2026-12-12), any signed-in member
   onClose,
@@ -164,6 +167,20 @@ export default function IdentityDropdown({
         </button>
       )}
 
+      {/* ⚠️ THE NUDGE BAR'S LINES STAY HERE FOR GOOD (Reed, 2026-12-12): the
+          bar can be put off with "Not now", but whoever is ready to move
+          finds the line and its "Why?" in the menu at any moment. One each,
+          where it belongs: the key line here, the wallet line in the wallet
+          section below. Same words as the bar, same window. */}
+      {!signedOut && nudges?.signer && (
+        <div className="px-4 py-2.5 border-b border-[var(--modal-line,#b9d4e6)] bg-[var(--brand-tint,rgba(0,175,240,0.12))]">
+          <p className="m-0 text-xs leading-snug text-[var(--ink,#0f2733)]">
+            {nudges.signer}{' '}
+            <WhyLink onClick={() => { onClose(); onWhy?.('signer') }} />
+          </p>
+        </div>
+      )}
+
       {/* ⚠️ A CREATED ACCOUNT'S BACKUP LIVES HERE (2026-11-28,
           docs/onboarding.md). The account exists only in this browser until
           its owner takes a backup, so the menu says which state it is in
@@ -216,6 +233,12 @@ export default function IdentityDropdown({
                 the line says it is time to move them (Reed's number). */}
             {isStarterKind(walletStatus) && onStarterWallet && (
               <>
+                {nudges?.wallet && (
+                  <p className="m-0 rounded-md px-2.5 py-2 text-xs leading-snug text-[var(--ink,#0f2733)] bg-[var(--brand-tint,rgba(0,175,240,0.12))]">
+                    {nudges.wallet}{' '}
+                    <WhyLink onClick={() => { onClose(); onWhy?.('wallet') }} />
+                  </p>
+                )}
                 {starterNudge(walletStatus) && (
                   <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
                     That is a lot for a starter wallet. Time to move it to a standalone wallet.

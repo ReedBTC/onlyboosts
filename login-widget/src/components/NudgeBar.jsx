@@ -35,51 +35,71 @@ const LINES = {
   wallet: 'You are boosting from the starter wallet; consider using a standalone wallet.',
 }
 
-export default function NudgeBar({ kind, held, onSnooze, onConnectWallet }) {
-  const saved = kind === 'signer' && held === 'saved'
-  const [howOpen, setHowOpen] = useState(false)
+/** The line for `kind` ('signer' | 'wallet'), with the saved-key wording for an account created here. */
+export function nudgeLine(kind, held) {
+  if (kind === 'signer') return held === 'saved' ? LINES.signerSaved : LINES.signer
+  return kind === 'wallet' ? LINES.wallet : ''
+}
+
+/** The "Why?" link, in the line's own font (the widget has no preflight). */
+export function WhyLink({ onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="bg-transparent p-0 [font:inherit] text-[var(--ink,#0f2733)] underline decoration-[color:var(--brand-d,#068ace)] underline-offset-2 hover:decoration-[color:var(--ink,#0f2733)]"
+    >
+      Why?
+    </button>
+  )
+}
+
+/* ⚠️ CENTRED (Reed, 2026-12-12, round three): the line and its links sit in
+   the middle of the strip, as the account notices he pointed at do. */
+export default function NudgeBar({ kind, held, onSnooze, onWhy }) {
   if (!kind) return null
   return (
-    <>
-      <div className="bg-[var(--brand-tint,rgba(0,175,240,0.12))] border-b border-[var(--border,#cfe2ee)]" role="region" aria-label={kind === 'signer' ? 'Your secret key' : 'Your wallet'}>
-        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-2.5">
-          <svg className="shrink-0 text-[var(--brand-d,#068ace)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5" /><path d="M12 7.6v.01" /></svg>
-          {/* "Not now" sits right after "Why?" (Reed, 2026-12-12: at the
-              far end of the strip it was too far away to dismiss easily). */}
-          <p className="flex-1 min-w-0 m-0 text-[13px] leading-snug text-[var(--ink,#0f2733)]">
-            {LINES[saved ? 'signerSaved' : kind]}{' '}
-            <span className="whitespace-nowrap">
-              {/* ⚠️ [font:inherit]: the widget has no preflight, so a button
-                  keeps the browser's own font (13.33px, another family) and
-                  "Why?" read bigger than its sentence (Reed, 2026-12-12). Same
-                  size and weight as the line; the underline says it is a link. */}
-              <button
-                type="button"
-                onClick={() => setHowOpen(true)}
-                className="bg-transparent p-0 [font:inherit] text-[var(--ink,#0f2733)] underline decoration-[color:var(--brand-d,#068ace)] underline-offset-2 hover:decoration-[color:var(--ink,#0f2733)]"
-              >
-                Why?
-              </button>
-              <span className="text-[var(--muted,#5a7488)]" aria-hidden="true"> · </span>
-              <button
-                type="button"
-                onClick={onSnooze}
-                title={`Hide this for ${NUDGE_SNOOZE_DAYS} days`}
-                className="bg-transparent p-0 [font:inherit] text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] transition-colors"
-              >
-                Not now
-              </button>
-            </span>
-          </p>
-        </div>
+    <div className="bg-[var(--brand-tint,rgba(0,175,240,0.12))] border-b border-[var(--border,#cfe2ee)]" role="region" aria-label={kind === 'signer' ? 'Your secret key' : 'Your wallet'}>
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-center gap-2.5">
+        <svg className="shrink-0 text-[var(--brand-d,#068ace)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5" /><path d="M12 7.6v.01" /></svg>
+        {/* "Not now" sits right after "Why?" (Reed, 2026-12-12: at the
+            far end of the strip it was too far away to dismiss easily).
+            ⚠️ [font:inherit] on both: the widget has no preflight, so a button
+            keeps the browser's own font and "Why?" read bigger than its
+            sentence. Same size and weight as the line; the underline says
+            it is a link. */}
+        <p className="min-w-0 m-0 text-center text-[13px] leading-snug text-[var(--ink,#0f2733)]">
+          {nudgeLine(kind, held)}{' '}
+          <span className="whitespace-nowrap">
+            <WhyLink onClick={onWhy} />
+            <span className="text-[var(--muted,#5a7488)]" aria-hidden="true"> · </span>
+            <button
+              type="button"
+              onClick={onSnooze}
+              title={`Hide this for ${NUDGE_SNOOZE_DAYS} days`}
+              className="bg-transparent p-0 [font:inherit] text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] transition-colors"
+            >
+              Not now
+            </button>
+          </span>
+        </p>
       </div>
-      {howOpen && createPortal(
-        <div className="lb-w">
-          <HowModal kind={kind} saved={saved} onClose={() => setHowOpen(false)} onConnectWallet={onConnectWallet} />
-        </div>,
-        document.body,
-      )}
-    </>
+    </div>
+  )
+}
+
+/**
+ * The "Why?" window, mounted by the nudge host so the bar and the account
+ * menu open the same one (the menu keeps both lines for good, Reed
+ * 2026-12-12, so it opens even after "Not now").
+ */
+export function NudgeHowWindow({ kind, saved, onClose, onConnectWallet }) {
+  if (kind !== 'signer' && kind !== 'wallet') return null
+  return createPortal(
+    <div className="lb-w">
+      <HowModal kind={kind} saved={saved} onClose={onClose} onConnectWallet={onConnectWallet} />
+    </div>,
+    document.body,
   )
 }
 

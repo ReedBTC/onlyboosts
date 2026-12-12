@@ -379,9 +379,18 @@ Reed's words.
   40 podcasts go to node splits); Reed's words replaced it, and the keysend
   point now rides the "No Node Solutions" group's line.
 
-One line at a time, the key first. "Not now" hides that line for that account
-for 7 days (`NUDGE_SNOOZE_DAYS`, this browser only), then it returns. The menu's
+One line at a time, the key first, **centred** in the strip (Reed, round
+three). "Not now" hides that line for that account for 7 days
+(`NUDGE_SNOOZE_DAYS`, this browser only), then it returns. The menu's
 35,000-sat line is unchanged.
+
+**⚠️ BOTH LINES STAY IN THE ACCOUNT MENU FOR GOOD** (Reed, 2026-12-12: "at any
+moment, if they're ready, they can have an easy way"), whatever "Not now"
+said, one each where it belongs: the key line under Edit profile, the wallet
+line at the top of the starter wallet's part of the Lightning Wallet section.
+Same words, same "Why?", same window: the nudge host owns that window
+(`NudgeHowWindow`, opened by `openNudgeHow`), so it opens from the menu even
+while the bar is put off.
 
 ## The Account Menu
 
