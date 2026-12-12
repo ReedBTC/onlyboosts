@@ -219,6 +219,18 @@ await check('a maintainer: their page here by npub, else their forge profile, el
   assert.ok(!block(r).includes('evil.example'))
 })
 
+await check('a maintainer with no npub: the page here of a show they host, before a forge profile', () => {
+  const r = sample()
+  r.projects[1].maintainers[0].show = '9E21636F-215C-556C-ADC4-5AFEDB8CBF49'
+  assert.ok(block(r).includes('<a href="/show/9e21636f-215c-556c-adc4-5afedb8cbf49">Mitch Downey</a>'))
+  r.projects[1].maintainers[0].show = '../../admin'
+  assert.ok(block(r).includes('<a href="https://github.com/mitchdowney" rel="noopener">Mitch Downey</a>'), 'a bad show falls back to the forge profile')
+  assert.ok(!block(r).includes('admin'))
+  const n = sample()
+  n.projects[0].maintainers[0].show = '9e21636f-215c-556c-adc4-5afedb8cbf49'
+  assert.ok(block(n).includes(`<a href="/booster/${NPUB}">ericpp</a>`), 'an npub wins over a show')
+})
+
 await check('the period sits between ← older and newer →; the newest has no →', () => {
   const latest = block(sample())
   assert.ok(latest.includes('<a href="/pc20-dev/2026-12-08" rel="prev">← Dec 1</a><span class="cur">Dec 8–14, 2026</span><span class="off" aria-hidden="true">→</span>'))

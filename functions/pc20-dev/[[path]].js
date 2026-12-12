@@ -79,6 +79,8 @@ export function esc(s) {
 
 const ID_RE = /^\d{4}-\d{2}-\d{2}$/;
 const NPUB_RE = /^npub1[02-9ac-hj-np-z]{58}$/;
+/** A show's podcast:guid, the key of its page here at /show/<guid>. */
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
 const PROJECT_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -196,6 +198,7 @@ export function sanitizeReport(raw) {
         name: mname || `${npub.slice(0, 12)}…`,
         npub,
         profile: forgeUrl(m.github)?.href || null,
+        show: typeof m.show === "string" && GUID_RE.test(m.show.toLowerCase()) ? m.show.toLowerCase() : null,
         picture: httpsUrl(m.picture)?.href || null,
       });
     }
@@ -323,12 +326,14 @@ const initial = (name) => (Array.from(String(name).replace(/[^\p{L}\p{N}]/gu, ""
 
 /* The picture sits over the initial: one that fails to load (alt="") draws
    nothing, and the initial shows through, with no script. The name links to
-   the member's page here, or their forge profile without an npub. */
+   the member's page here; without an npub, the page here of a show they host;
+   without either, their forge profile. */
 function personHtml(m) {
   const face = `<span class="av" aria-hidden="true">${esc(initial(m.name))}${
     m.picture ? `<img src="${esc(m.picture)}" alt="" width="24" height="24" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}</span>`;
-  const href = m.npub ? `/booster/${m.npub}` : m.profile;
-  return `<span class="person">${face}${href ? `<a href="${esc(href)}"${m.npub ? "" : ` rel="noopener"`}>${esc(m.name)}</a>` : esc(m.name)}</span>`;
+  const local = m.npub ? `/booster/${m.npub}` : m.show ? `/show/${m.show}` : null;
+  const href = local || m.profile;
+  return `<span class="person">${face}${href ? `<a href="${esc(href)}"${local ? "" : ` rel="noopener"`}>${esc(m.name)}</a>` : esc(m.name)}</span>`;
 }
 
 function tileHtml(t, key, accent, maintainers) {

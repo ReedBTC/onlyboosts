@@ -119,7 +119,7 @@ the address, `/pc20-dev/<id>`:
     "links": [{"label": "podverse.fm", "url": "https://podverse.fm"},
               {"label": "podverse/podverse", "url": "https://github.com/podverse/podverse"}],
     "last_activity": "2026-12-12",
-    "maintainers": [{"name": "…", "npub": "npub1…", "github": "https://github.com/…", "picture": "https://…"}],
+    "maintainers": [{"name": "…", "npub": "npub1…", "show": "<podcast:guid>", "github": "https://github.com/…", "picture": "https://…"}],
     "highlights": [{"text": "plain text", "links": [{"label": "a1b2c3d", "url": "https://github.com/…/commit/…"}]}]
   }]
 }
@@ -145,7 +145,11 @@ optional. Some optional fields change what the page shows:
   (`#p-boostmebuddy`). An app with no `accent` takes the project's, and its
   link hosts count as the project's own for a `changelog` app. Without `apps`,
   or with no app that has a name, the project draws its own tile.
-- a maintainer's `github`: their profile, linked when they have no npub.
+- a maintainer's `show`: the `podcast:guid` of a show they host, linked to
+  `/show/<guid>` when they have no npub. For someone known here only by
+  their podcast.
+- a maintainer's `github`: their profile, linked when they have neither an
+  npub nor a `show`.
 - `title` defaults to "Recent Updates"; a missing `updated_at` or
   `last_activity` shows nothing in its place.
 - an index row's `updates` and `active_projects`, the counts Past Weeks shows.
@@ -169,7 +173,7 @@ page treats it as untrusted text.
   the three forges. Nothing that is not https, and nothing with a port or
   credentials.
 - **npubs.** A valid npub links to `/booster/<npub>`; anything else, hex
-  included, links nowhere. A maintainer with no picture shows an initial.
+  included, links nowhere. A `show` that is not a GUID links nowhere. A maintainer with no picture shows an initial.
 - **Accents.** A `#rrggbb` or nothing; the value goes into a style attribute,
   so nothing else is let through.
 - **Caps.** Names 80 characters, tagline 140, blurb 600, intro 1,000,
