@@ -64,6 +64,7 @@ const MAX_EPISODES = 20000;
 const STATIC_URLS = [
   { loc: "/", changefreq: "hourly", priority: "1.0" },
   { loc: "/about", changefreq: "monthly", priority: "0.6" },
+  { loc: "/privacy", changefreq: "yearly", priority: "0.3" },
   // The chart pages (2026-10-21): the feeds the hash-routed /charts held,
   // one page per chart, and the weekly boards' three views.
   { loc: "/podcasts/shows", changefreq: "hourly", priority: "0.9" },

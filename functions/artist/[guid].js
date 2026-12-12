@@ -759,6 +759,7 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
       <h3>Connect</h3>
       <ul>
         <li><a href="/about">ℹ️ About</a></li>
+        <li><a href="/privacy">🔒 Privacy</a></li>
         <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
         <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
       </ul>
