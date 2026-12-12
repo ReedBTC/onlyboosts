@@ -246,31 +246,44 @@ export function isBackedUp(pubkey) {
 // ── The events a new account publishes ───────────────────────────────────
 
 /** Trim, collapse, strip control and bidi characters, cap. */
-export function cleanName(s) {
+export function cleanName(s, cap = MAX_NAME_CHARS) {
   return String(s || '')
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, MAX_NAME_CHARS)
+    .slice(0, cap)
 }
 
-export function cleanAbout(s) {
+export function cleanAbout(s, cap = MAX_ABOUT_CHARS) {
   return String(s || '')
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-    .slice(0, MAX_ABOUT_CHARS)
+    .slice(0, cap)
+}
+
+/**
+ * A Lightning address (LUD-16) as typed: trimmed, a `lightning:` prefix
+ * dropped, lower-cased (LUD-16 names are a-z0-9-_.+). '' when empty, null
+ * when it is not one, so a caller can tell "left blank" from "mistyped".
+ */
+export function cleanLud16(s) {
+  const t = String(s || '').trim().replace(/^lightning:/i, '').toLowerCase()
+  if (!t) return ''
+  return t.length <= 320 && /^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t) ? t : null
 }
 
 /** Kind 0 content: only the fields that were filled in (Sidecar's rule,
  *  so an empty field never publishes as a blank one). */
-export function profileContent({ name, picture, about }) {
+export function profileContent({ name, picture, about, lud16 }) {
   const out = {}
   const n = cleanName(name)
   if (n) { out.name = n; out.display_name = n }
   if (typeof picture === 'string' && /^https:\/\//.test(picture)) out.picture = picture
   const a = cleanAbout(about)
   if (a) out.about = a
+  const l = cleanLud16(lud16)
+  if (l) out.lud16 = l
   return out
 }
 

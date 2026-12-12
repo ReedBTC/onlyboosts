@@ -110,23 +110,39 @@ export const MORE_APPS = [
 ]
 
 // Wallets that hand out a Nostr Wallet Connect string, for the onboarding's
-// wallet step (Reed, 2026-11-28; he named Alby Hub, Alby Go, Minibits and
-// Primal). Split by the one thing that decides a boost: whether the wallet
-// can pay a split addressed to a node (keysend). On the top 40 podcasts 58%
-// of a boost by sats goes to node addresses (measured 2026-11-28).
+// wallet step, Connect Wallet and the nudge bar (Reed, 2026-11-28; he named
+// Alby Hub, Alby Go, Minibits and Primal). Split by the one thing that decides
+// a boost: whether the wallet can pay a split addressed to a node (keysend).
+// On the top 40 podcasts 58% of a boost by sats goes to node addresses
+// (measured 2026-11-28).
+//
+// ⚠️ THE GROUP NAMES, THEIR LINE AND THE ORDER ARE REED'S (2026-12-12): "Run a
+// Node: Most Compatible" replaced "Pays Every Split", which he said is not
+// true, and "No Node Solutions: Less Compatible" replaced "Quick to Start",
+// in the order Minibits, Cashu.me, Primal, Coinos, Rizful.
 //
 // Alby Hub keysends (it is a node; Rizful's developer points keysend users
 // to it). Rizful does not (its developer, on Nostr). Primal's wallet runs on
-// Spark, which cannot. The rest were not measured, so their group says
-// "may not" rather than "cannot". Alby Go is not a wallet: it spends from
-// one (Alby Hub) over NWC, so it rides in Alby Hub's line.
-export const WALLETS_EVERY_SPLIT = [
+// Spark, which cannot; Minibits and Cashu.me are Cashu wallets, whose mints
+// pay invoices only. Coinos was never measured. Alby Go is not a wallet: it
+// spends from one (Alby Hub) over NWC, so it rides in Alby Hub's line.
+export const WALLETS_RUN_A_NODE = [
   { name: 'Alby Hub', href: 'https://albyhub.com', icon: icon('albyhub.png'), kind: 'Your own node, or hosted on Alby Cloud', action: 'Get', note: 'Pays node addresses too. Pair it with Alby Go on your phone.' },
 ]
-export const WALLETS_QUICK_START = [
-  { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'The wallet inside the Primal app.' },
-  { name: 'Rizful', href: 'https://rizful.com', icon: icon('rizful.png'), kind: 'Website', action: 'Open', note: 'A wallet you sign up for on the web.' },
-  { name: 'Coinos', href: 'https://coinos.io', icon: icon('coinos.png'), kind: 'Website', action: 'Open', note: 'Custodial: Coinos holds the sats.' },
+export const WALLETS_NO_NODE = [
   { name: 'Minibits', href: 'https://www.minibits.cash', icon: icon('minibits.png'), kind: 'Phone app, Cashu ecash', action: 'Get', note: 'Ecash: a mint holds the sats.' },
   { name: 'Cashu.me', href: 'https://cashu.me', icon: icon('cashu.png'), kind: 'Web app, Cashu ecash', action: 'Open', note: 'Ecash: a mint holds the sats.' },
+  { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'The wallet inside the Primal app.' },
+  { name: 'Coinos', href: 'https://coinos.io', icon: icon('coinos.png'), kind: 'Website', action: 'Open', note: 'Custodial: Coinos holds the sats.' },
+  { name: 'Rizful', href: 'https://rizful.com', icon: icon('rizful.png'), kind: 'Website', action: 'Open', note: 'A wallet you sign up for on the web.' },
+]
+
+/** The two groups as every wallet list draws them: a heading, a line, the rows. */
+export const WALLET_GROUPS = [
+  { title: 'Run a Node: Most Compatible', note: '', apps: WALLETS_RUN_A_NODE },
+  {
+    title: 'No Node Solutions: Less Compatible',
+    note: 'These will not pay keysend splits (still commonly used by podcasters and musicians), but can connect to other Nostr apps and are available for Lightning payments.',
+    apps: WALLETS_NO_NODE,
+  },
 ]

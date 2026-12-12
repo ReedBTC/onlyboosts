@@ -44,6 +44,7 @@ export default function IdentityDropdown({
   onSignOut,
   account,              // { local, backedUp } — see the backup section below
   onBackup,
+  onEditProfile,       // Edit Profile (Reed, 2026-12-12), any signed-in member
   onClose,
 }) {
   const menuRef = useRef(null)
@@ -150,6 +151,17 @@ export default function IdentityDropdown({
           </div>
           <span className="text-[var(--muted,#5a7488)] text-xs" aria-hidden="true">›</span>
         </a>
+      )}
+      {!signedOut && onEditProfile && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => { onClose(); onEditProfile() }}
+          className="w-full flex items-center gap-2 px-4 py-2.5 border-b border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors text-left"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16.86 3.49a2.1 2.1 0 0 1 2.97 2.97L8.5 17.8 4 19l1.2-4.5L16.86 3.49Z" /></svg>
+          Edit profile
+        </button>
       )}
 
       {/* ⚠️ A CREATED ACCOUNT'S BACKUP LIVES HERE (2026-11-28,

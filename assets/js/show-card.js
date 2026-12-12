@@ -45,10 +45,10 @@
  * All three are now en-US in UTC, which is what episode-card.js and
  * functions/_shared/detail-page.js already do. The site has one date format.
  */
-import { showPageHref, episodePageHref } from './show-link.js?v=ob-v411'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v411'
-import { coverChain } from './cover-art.js?v=ob-v411'
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v411'
+import { showPageHref, episodePageHref } from './show-link.js?v=ob-v413'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v413'
+import { coverChain } from './cover-art.js?v=ob-v413'
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v413'
 
 const esc = htmlEscape
 

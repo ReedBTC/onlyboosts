@@ -74,7 +74,11 @@ carries the name. Five steps.
 2. **Add a Photo.** Optional. Centre-cropped to 512px and re-encoded as JPEG in
    a canvas (`squareImage.js`), which also strips EXIF and with it any GPS
    position, then uploaded to `blossom.primal.net` signed by the new key.
-3. **About You.** Optional bio, 300 characters. "Create account" is pressed here.
+3. **About You.** Optional bio, 300 characters, and **a Lightning address**
+   (Reed, 2026-12-12), optional, published as `lud16`: trimmed, a
+   `lightning:` prefix dropped, lower-cased (`cleanLud16`). A mistyped one
+   holds "Create account" and says so once the field is left, never while it
+   is half typed. "Create account" is pressed here.
 4. **Save Your Secret Key.** What the key is (a private key, not a password;
    it can't be reset; OnlyBoosts keeps no copy), then **Copy secret key** and
    Show, with one line: copy it into your password manager, or write it down.
@@ -121,10 +125,20 @@ carries the name. Five steps.
    (the new account's signer is already on the NDK, so the connection is
    encrypted to the account and kept like any other), and **Wallets you can
    connect**, a full-width row with a strip of their icons (`AppRows.jsx`,
-   also in Connect Wallet): Alby Hub under "Pays Every Split" (it keysends),
-   and Primal, Rizful, Coinos, Minibits and Cashu.me under "Quick to Start",
-   which "may not pay a split sent to a node address". **Folded under it: the
-   starter wallet** (below). Skippable; Back returns to the backup step, and
+   also in Connect Wallet and the nudge bar's "Show me how"), in Reed's two
+   groups and order (2026-12-12, `WALLET_GROUPS` in `lib/nostrApps.js`):
+   Alby Hub under **"Run a Node: Most Compatible"** (it keysends), and
+   Minibits, Cashu.me, Primal, Coinos and Rizful under **"No Node Solutions:
+   Less Compatible"**, with his line: "These will not pay keysend splits
+   (still commonly used by podcasters and musicians), but can connect to other
+   Nostr apps and are available for Lightning payments." The headings before
+   were "Pays Every Split", which Reed said is not true, and "Quick to Start".
+   Coinos is the one in that group never measured for keysend. The step's
+   lead and the folded starter wallet's lines are Reed's words too ("easy to
+   set up but is not easy to use outside of OnlyBoosts"; "a standalone
+   Lightning wallet with Nostr Wallet Connect (NWC) is the recommended good
+   practice"), as are Connect Wallet's and the starter wallet window's.
+   **Folded under it: the starter wallet** (below). Skippable; Back returns to the backup step, and
    skipping the backup still lands here.
 
    **The words: "standalone wallet", never "a wallet of your own"** (Reed): the
@@ -323,9 +337,15 @@ card frames keep their own stricter policy.
 
 Reed, 2026-12-12: the onboarding's advice (a signer app for the key, a
 standalone wallet for the sats) is lost on anyone who never sees it, or who
-moves on from it. So one quiet line sits under the site's bar on every page
-(`NudgeBar.jsx`, rules in `lib/nudges.js`), in the page's flow, on the page's
-own ground with a hairline and the accent only on its button. Not a warning.
+moves on from it. So one slim line sits **above** the site's bar on every page
+(`NudgeBar.jsx`, rules in `lib/nudges.js`), in the page's flow, so it scrolls
+away and the bar stays the only sticky thing. **The shape is the account
+notice Slack, Discord and Gmail use** (Reed, the same day, with a screenshot,
+after a first version under the bar read too large): a brand-tinted strip, an
+info mark, one sentence, "Show me how" inline and "Not now" at the end. The
+tint is the accent at low strength, so it stays in the palette in both themes;
+the text is `--ink`, because `--brand-dd` as text fails on the dark ground.
+"Show me how" opens a window whose opening paragraphs are Reed's words.
 
 - **A pasted key** (an nsec pasted at login: a key-held signer on a session
   not saved as `local`) gets "Show me how": the signer apps for the device
@@ -334,10 +354,12 @@ own ground with a hairline and the accent only on its button. Not a warning.
   here** is not nudged: it saw the signer apps at its backup step, and this
   browser keeps its key by design.
 - **The starter wallet paying** (the account menu's own test for "Switch to a
-  standalone wallet") gets the NWC wallets, split as Connect Wallet splits
-  them, with the keysend fact (58% of a boost's sats on the top 40 podcasts
-  go to node splits, measured 2026-11-28) and "Connect a standalone wallet",
-  which opens the existing Connect Wallet and its retire-and-move.
+  standalone wallet") gets Reed's paragraph, three steps, the wallet groups
+  Connect Wallet shows (`WalletGroups`) and "Connect a standalone wallet",
+  which opens the existing Connect Wallet and its retire-and-move. The first
+  version led with the keysend measurement (58% of a boost's sats on the top
+  40 podcasts go to node splits); Reed's words replaced it, and the keysend
+  point now rides the "No Node Solutions" group's line.
 
 One line at a time, the key first. "Not now" hides that line for that account
 for 7 days (`NUDGE_SNOOZE_DAYS`, this browser only), then it returns. The menu's
@@ -349,6 +371,36 @@ For a `local` account only: a Nostr Key Backup section (backup saved, or "Not
 backed up" in the warning colour) and a button that opens the protect and save
 steps; and a two-press sign-out whose first press says what signing out costs,
 with "Back up first" when there is no backup.
+
+For any signed-in member: **Edit profile**, under the pill.
+
+## Edit Profile
+
+Reed, 2026-12-12: "we should also offer them the ability to edit their profile
+after their account is setup." The onboarding's four fields on one screen
+(name, photo, bio, Lightning address), for any signed-in member, from the
+account menu (`ProfileEditModal.jsx`, rules in `lib/profileEdit.js`). The kind
+0 is the member's whole public profile and every Nostr app they use writes it,
+so:
+
+- **Only what the member changed is written.** The newest kind 0 found (the
+  read pool, the member's write relays and the publish set, plus a sign-up's
+  kind 0 still queued) is the base. Every field the form does not edit
+  (banner, website, nip05, lud06, anything another app added) and the event's
+  tags go back out as they were, and a field the form edits is written only if
+  its value moved. A new name becomes `display_name`; `name` follows only where
+  it equalled the old display name or was missing, since elsewhere it is often
+  a handle. A bio written elsewhere longer than the sign-up's 300 characters is
+  never cut by opening it here. The replacement is dated one second past the
+  base when the clock is behind it.
+- **Nothing goes out over a profile that could not be found** unless the
+  member presses "Start a new profile", under a line saying it replaces a
+  profile kept in another app. A relay that did not answer looks exactly like
+  a profile that does not exist.
+- The photo uploads as the onboarding's does, signed by the session's signer.
+  The save needs at least one relay to accept it, then updates the menu and
+  the cached pill, and for an account created here its saved name, photo and
+  bio, and drops a sign-up kind 0 still queued.
 
 ## The Starter Wallet
 

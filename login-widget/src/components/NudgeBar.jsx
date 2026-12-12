@@ -1,24 +1,32 @@
 /**
- * The nudge bar (lib/nudges.js has the rules): one quiet line under the
- * site's bar, on every page, for a member whose setup the onboarding would
- * have steered elsewhere. Not a warning: the page's own ground, a hairline,
- * the one accent on the button. "Show me how" opens the onboarding's own
- * advice for that case; "Not now" hides the line for a week.
+ * The nudge bar (lib/nudges.js has the rules): one slim line across the top of
+ * every page, above the site's bar, for a member whose setup the onboarding
+ * would have steered elsewhere.
  *
- * Mounted into a host placed right after #top-nav, so it sits in the page's
- * flow and scrolls away with it; the bar stays the only sticky thing.
+ * ⚠️ THE SHAPE IS REED'S (2026-12-12): the slim account notice Slack, Discord
+ * and Gmail put above their bar, after the first version (a fuller line under
+ * the bar) read too large. A brand-tinted strip, an info mark, one sentence,
+ * "Show me how" inline and "Not now" at the end. The tint is the one accent at
+ * low strength, so it stays inside the site's palette in both themes; the text
+ * is --ink, because --brand-dd as text fails on a dark ground.
+ *
+ * "Show me how" opens the onboarding's own advice for that case, in Reed's
+ * words; "Not now" hides the line for a week.
+ *
+ * Mounted into a host placed right before #top-nav, so it sits in the page's
+ * flow and scrolls away; the bar stays the only sticky thing.
  */
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
-import { detectPlatform, signersFor, WALLETS_EVERY_SPLIT, WALLETS_QUICK_START } from '../lib/nostrApps.js'
+import { detectPlatform, signersFor } from '../lib/nostrApps.js'
 import { NUDGE_SNOOZE_DAYS } from '../lib/nudges.js'
-import { StoreList } from './AppRows.jsx'
+import { StoreList, WalletGroups } from './AppRows.jsx'
 
 const LINES = {
-  signer: 'You logged in by pasting your secret key. A signer app keeps the key out of websites, and you never paste it again.',
-  wallet: 'You are boosting from the starter wallet, which is made for getting started. A standalone wallet works in every app you use.',
+  signer: 'You logged in by pasting your secret key; a signer app is more secure and convenient.',
+  wallet: 'You are boosting from the starter wallet; a standalone wallet works with other apps too.',
 }
 
 export default function NudgeBar({ kind, onSnooze, onConnectWallet }) {
@@ -26,35 +34,27 @@ export default function NudgeBar({ kind, onSnooze, onConnectWallet }) {
   if (!kind) return null
   return (
     <>
-      <div className="border-b border-[var(--border,#cfe2ee)]" role="region" aria-label={kind === 'signer' ? 'Your secret key' : 'Your wallet'}>
-        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-2.5 flex items-start sm:items-center gap-3">
-          <span className="shrink-0 mt-0.5 sm:mt-0 text-[var(--brand-dd,#0a6fa8)]" aria-hidden="true">
-            {kind === 'signer' ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="15" r="4" /><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2" /></svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clipRule="evenodd" /></svg>
-            )}
-          </span>
-          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-            <p className="flex-1 min-w-0 m-0 text-sm text-[var(--ink,#0f2733)] leading-snug">{LINES[kind]}</p>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setHowOpen(true)}
-                className="px-3 py-1.5 rounded-md bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-white text-xs font-semibold transition-colors"
-              >
-                Show me how
-              </button>
-              <button
-                type="button"
-                onClick={onSnooze}
-                title={`Hide this for ${NUDGE_SNOOZE_DAYS} days`}
-                className="px-2 py-1.5 rounded-md bg-transparent text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)] text-xs font-medium transition-colors"
-              >
-                Not now
-              </button>
-            </div>
-          </div>
+      <div className="bg-[var(--brand-tint,rgba(0,175,240,0.12))] border-b border-[var(--border,#cfe2ee)]" role="region" aria-label={kind === 'signer' ? 'Your secret key' : 'Your wallet'}>
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-2.5">
+          <svg className="shrink-0 text-[var(--brand-d,#068ace)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5" /><path d="M12 7.6v.01" /></svg>
+          <p className="flex-1 min-w-0 m-0 text-[13px] leading-snug text-[var(--ink,#0f2733)]">
+            {LINES[kind]}{' '}
+            <button
+              type="button"
+              onClick={() => setHowOpen(true)}
+              className="bg-transparent p-0 font-semibold text-[var(--ink,#0f2733)] underline decoration-[color:var(--brand-d,#068ace)] decoration-2 underline-offset-2 hover:decoration-[color:var(--ink,#0f2733)] whitespace-nowrap"
+            >
+              Show me how
+            </button>
+          </p>
+          <button
+            type="button"
+            onClick={onSnooze}
+            title={`Hide this for ${NUDGE_SNOOZE_DAYS} days`}
+            className="shrink-0 bg-transparent px-1.5 py-0.5 text-xs font-medium text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)] transition-colors whitespace-nowrap"
+          >
+            Not now
+          </button>
         </div>
       </div>
       {howOpen && createPortal(
@@ -106,16 +106,16 @@ function HowModal({ kind, onClose, onConnectWallet }) {
           <div className="px-4 sm:px-6 py-5 space-y-4 overflow-y-auto overscroll-contain">
             {kind === 'signer' ? (
               <>
+                {/* Reed's words, 2026-12-12. */}
                 <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
-                  Your secret key (nsec) is your whole account: anyone who has it can post and boost as
-                  you, and it cannot be changed. Pasting it into a website hands it to that site for as long as
-                  the page is open. OnlyBoosts never stores a pasted key, which is also why you paste it
-                  again each visit.
+                  Your secret key (nsec) is not a password; it&rsquo;s what protects your Nostr identity, and it
+                  cannot be changed or revoked. Your key is currently stored in your browser locally and not with
+                  OnlyBoosts, so you will need to paste it again each visit.
                 </p>
                 <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
-                  A signer app holds the key instead. Websites ask it to approve a login or a boost, and the
-                  key itself never leaves it. Your account stays the same: your boosts, follows and favorites
-                  are all tied to the key, not to how you log in.
+                  The more secure and convenient best practice is to use a signer app to store your secret key,
+                  and they can be used for other Nostr apps. Your account stays the same: your boosts, follows and
+                  favorites are all tied to the key, not to your login method.
                 </p>
                 <Steps
                   items={[
@@ -135,11 +135,12 @@ function HowModal({ kind, onClose, onConnectWallet }) {
               </>
             ) : (
               <>
+                {/* Reed's words, 2026-12-12. */}
                 <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
-                  The starter wallet is built into OnlyBoosts to get you boosting quickly. It cannot pay a split
-                  sent to a node address, and on the 40 most-boosted podcasts 58% of a boost&rsquo;s sats go to
-                  splits like that (measured November 2026). A standalone wallet connects to OnlyBoosts and to
-                  every other app that uses Nostr Wallet Connect (NWC).
+                  The starter wallet built into OnlyBoosts is easy to set up but is not easy to use outside of
+                  OnlyBoosts. A standalone Lightning wallet with Nostr Wallet Connect (NWC) is the recommended
+                  good practice; it can be connected to other Nostr apps and is available for other Lightning
+                  payments.
                 </p>
                 <Steps
                   items={[
@@ -148,13 +149,7 @@ function HowModal({ kind, onClose, onConnectWallet }) {
                     'Press Connect a standalone wallet and paste it. The starter wallet stops paying, and its sats move across in one step.',
                   ]}
                 />
-                <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1 m-0">Pays Every Split</p>
-                <StoreList apps={WALLETS_EVERY_SPLIT} />
-                <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1 m-0">Quick to Start</p>
-                <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed m-0">
-                  These may not pay a split sent to a node address either, but they work in every app.
-                </p>
-                <StoreList apps={WALLETS_QUICK_START} />
+                <WalletGroups />
                 <button
                   type="button"
                   onClick={() => { requestClose(); onConnectWallet() }}

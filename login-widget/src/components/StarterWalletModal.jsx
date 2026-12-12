@@ -48,8 +48,9 @@ export default function StarterWalletModal({ pubkey, purpose = 'manage', onClose
           <div className="px-4 sm:px-6 py-5 space-y-4 overflow-y-auto overscroll-contain">
             {purpose === 'manage' && (
               <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-                A wallet built into OnlyBoosts for getting going. It pays most splits; a split sent to a node
-                address needs your own node, or Alby Hub. A standalone wallet works with every app you use.
+                The starter wallet built into OnlyBoosts is easy to set up but is not easy to use outside of
+                OnlyBoosts, and it will not pay keysend splits. A standalone Lightning wallet with Nostr Wallet
+                Connect (NWC) can be connected to other Nostr apps and is available for other Lightning payments.
               </p>
             )}
             <StarterWalletPanel pubkey={pubkey} purpose={purpose} invoicer={invoicer} destinationLabel={destination} onDiscarded={() => setTimeout(requestClose, 1800)} />

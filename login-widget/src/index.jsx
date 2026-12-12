@@ -17,6 +17,7 @@ import { nudgeFor, isSnoozed, snooze } from './lib/nudges.js'
 import BugReportModal from './components/BugReportModal.jsx'
 import OnboardingModal from './components/OnboardingModal.jsx'
 import PayConfirmModal from './components/PayConfirmModal.jsx'
+import ProfileEditModal from './components/ProfileEditModal.jsx'
 import {
   loadSession, restoreSession, clearSession,
   saveProfile, loadCachedProfile, clearProfile,
@@ -29,7 +30,7 @@ import * as starter from './lib/starterWallet.js'
 import { bolt11PaymentHash, bolt11AmountMsats, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
 import { checkSiteSignTemplate, isOwnListPlaintext, isOwnSettingsPlaintext, isOwnSettingsEvent, payLabel, plainEvent, publicUser } from './lib/siteApi.js'
 import {
-  readAccountKey, accountMeta, isBackedUp, forgetAccountKey,
+  readAccountKey, accountMeta, saveAccountMeta, isBackedUp, forgetAccountKey,
   unpublishedFor, clearUnpublished,
 } from './lib/localAccount.js'
 import { isCleanPaymentDecline } from './lib/utils.js'
@@ -769,6 +770,7 @@ function IdentityHost() {
       user={user}
       account={account}
       onBackup={() => api.openAccountBackup()}
+      onEditProfile={() => api.openProfileEdit()}
       walletStatus={walletStatus}
       onSignInClick={() => api.requestLogin()}
       onConnectWallet={() => api.openWalletConnect()}
@@ -780,8 +782,63 @@ function IdentityHost() {
 }
 
 
+// ── Edit profile host ────────────────────────────────────────────────────
+// lib/profileEdit.js has the rules. Open for the signed-in pubkey only; a
+// sign-out or account switch while it is open closes it.
+const profileEditListeners = new Set()
+let profileEditFor = null
+function setProfileEditFor(pk) {
+  profileEditFor = pk || null
+  for (const fn of profileEditListeners) {
+    try { fn(profileEditFor) } catch {}
+  }
+}
+
+function ProfileEditHost() {
+  const user = useSharedUser()
+  const [pk, setPk] = useState(profileEditFor)
+  useEffect(() => {
+    profileEditListeners.add(setPk)
+    return () => { profileEditListeners.delete(setPk) }
+  }, [])
+  if (!pk || !user || isStubUser(user) || user.pubkey !== pk) return null
+  const saved = loadSession()
+  const local = saved?.method === 'local' && saved.pubkey === pk
+  return createPortal(
+    <div className="lb-w"><ModalErrorBoundary label="ProfileEditModal" onClose={() => setProfileEditFor(null)}>
+      <ProfileEditModal
+        key={pk}
+        pubkey={pk}
+        localMeta={local ? accountMeta(pk) : null}
+        onClose={() => setProfileEditFor(null)}
+        onSaved={(content, changed) => {
+          // The menu, the boost modal and the cached pill read user.profile;
+          // a new user object is what makes every host re-render.
+          if (currentUser?.pubkey !== pk) return
+          const next = getNDK().getUser({ pubkey: pk })
+          const profile = { ...(currentUser.profile || {}) }
+          if (changed.includes('name')) { profile.displayName = content.display_name; profile.name = content.name }
+          if (changed.includes('picture')) profile.image = content.picture || ''
+          if (changed.includes('about')) profile.about = content.about || ''
+          if (changed.includes('lud16')) profile.lud16 = content.lud16 || ''
+          next.profile = profile
+          if (local) {
+            saveAccountMeta(pk, { name: content.display_name || content.name || '', picture: content.picture || '', about: content.about || '' })
+          }
+          // An older kind 0 still queued from the sign-up would go out on the
+          // next page load; the saved one supersedes it.
+          clearUnpublished(unpublishedFor(pk).filter((e) => e.kind === 0).map((e) => e.id))
+          setUser(next)
+          try { pushToast({ kind: 'info', message: 'Profile saved.' }) } catch {}
+        }}
+      />
+    </ModalErrorBoundary></div>,
+    document.body,
+  )
+}
+
 // ── Nudge bar host ───────────────────────────────────────────────────────
-// Mounted right after #top-nav (lib/nudges.js has the rules). A pasted key is
+// Mounted right before #top-nav (lib/nudges.js has the rules). A pasted key is
 // a key-held signer on a session this browser did not save as `local`: the
 // nsec paste is never persisted, and an account created here always is.
 function keyPastedFor(u) {
@@ -885,14 +942,16 @@ const api = {
       createRoot(identityEl).render(<IdentityHost />)
     }
 
-    // The nudge bar, in the page's flow under the site's bar. Pages without
-    // the bar (the share-card frames) get none.
+    // The nudge bar, in the page's flow above the site's bar (Reed,
+    // 2026-12-12: the slim notice Slack and Gmail put at the very top). It
+    // scrolls away and the bar, sticky at top 0, stays. Pages without the
+    // bar (the share-card frames) get none.
     const topNav = document.getElementById('top-nav')
     if (topNav) {
       const nudgeEl = document.createElement('div')
       nudgeEl.id = 'lb-nudge-host'
       nudgeEl.className = 'lb-w'
-      topNav.after(nudgeEl)
+      topNav.before(nudgeEl)
       createRoot(nudgeEl).render(<NudgeHost />)
     }
 
@@ -917,6 +976,7 @@ const api = {
     createRoot(makeHost('lb-onboarding-host')).render(<OnboardingHost />)
     createRoot(makeHost('lb-bug-report-host')).render(<BugReportHost />)
     createRoot(makeHost('lb-pay-confirm-host')).render(<PayConfirmHost />)
+    createRoot(makeHost('lb-profile-edit-host')).render(<ProfileEditHost />)
     createRoot(makeHost('lb-toast-host')).render(<ToastHost />)
     createRoot(makeHost('lb-boost-progress-host')).render(<BoostProgressBanner />)
 
@@ -1097,6 +1157,12 @@ const api = {
       return { local: false, backedUp: false }
     }
     return { local: true, backedUp: isBackedUp(saved.pubkey) }
+  },
+
+  /** Open Edit Profile for the signed-in member (lib/profileEdit.js). */
+  openProfileEdit() {
+    if (!currentUser?.pubkey || isStubUser(currentUser)) return
+    setProfileEditFor(currentUser.pubkey)
   },
 
   /** Open the backup step for the signed-in created account. */

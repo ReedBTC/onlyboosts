@@ -8,7 +8,7 @@
  * apply).
  */
 import { useState } from 'react'
-import { WALLETS_EVERY_SPLIT, WALLETS_QUICK_START } from '../lib/nostrApps.js'
+import { WALLET_GROUPS } from '../lib/nostrApps.js'
 
 export function StoreRow({ app, size = 48 }) {
   return (
@@ -53,7 +53,7 @@ export function StoreList({ apps, size = 48 }) {
  */
 export function WalletsDrawer({ defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen)
-  const strip = [...WALLETS_EVERY_SPLIT, ...WALLETS_QUICK_START].slice(0, 4)
+  const strip = WALLET_GROUPS.flatMap((g) => g.apps).slice(0, 4)
   return (
     <div className="space-y-2">
       <button
@@ -75,15 +75,28 @@ export function WalletsDrawer({ defaultOpen = false }) {
           <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
             Each gives you a connection string: find Nostr Wallet Connect (or NWC) in the wallet, create a connection, and paste it here.
           </p>
-          <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Pays Every Split</p>
-          <StoreList apps={WALLETS_EVERY_SPLIT} />
-          <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1">Quick to Start</p>
-          <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-            These may not pay a split sent to a node address, which some podcasts use.
-          </p>
-          <StoreList apps={WALLETS_QUICK_START} />
+          <WalletGroups />
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * The wallets, in Reed's two groups and order (lib/nostrApps.js,
+ * WALLET_GROUPS): the onboarding's drawer, Connect Wallet's and the nudge
+ * bar's "Show me how" all draw this one list.
+ */
+export function WalletGroups() {
+  return (
+    <div className="space-y-2">
+      {WALLET_GROUPS.map((g) => (
+        <div key={g.title} className="space-y-1">
+          <p className="text-xs font-semibold text-[var(--ink,#0f2733)] pt-1 m-0">{g.title}</p>
+          {g.note && <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed m-0">{g.note}</p>}
+          <StoreList apps={g.apps} />
+        </div>
+      ))}
     </div>
   )
 }
