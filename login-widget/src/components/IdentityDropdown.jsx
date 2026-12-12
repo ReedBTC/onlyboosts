@@ -169,15 +169,25 @@ export default function IdentityDropdown({
 
       {/* ⚠️ THE NUDGE BAR'S LINES STAY HERE FOR GOOD (Reed, 2026-12-12): the
           bar can be put off with "Not now", but whoever is ready to move
-          finds the line and its "Why?" in the menu at any moment. One each,
-          where it belongs: the key line here, the wallet line in the wallet
-          section below. Same words as the bar, same window. */}
-      {!signedOut && nudges?.signer && (
-        <div className="px-4 py-2.5 border-b border-[var(--modal-line,#b9d4e6)] bg-[var(--brand-tint,rgba(0,175,240,0.12))]">
-          <p className="m-0 text-xs leading-snug text-[var(--ink,#0f2733)]">
-            {nudges.signer}{' '}
-            <WhyLink onClick={() => { onClose(); onWhy?.('signer') }} />
-          </p>
+          finds the line and its "Why?" in the menu at any moment. Both in
+          one band under Edit profile, the key line first and the wallet
+          line under it (Reed, the same day: "stacked up where you have the
+          nsec warning"), each its own sentence with its own "Why?". Same
+          words as the bar, same window. */}
+      {!signedOut && (nudges?.signer || nudges?.wallet) && (
+        <div className="px-4 py-2.5 border-b border-[var(--modal-line,#b9d4e6)] bg-[var(--brand-tint,rgba(0,175,240,0.12))] flex flex-col gap-2">
+          {nudges.signer && (
+            <p className="m-0 text-xs leading-snug text-[var(--ink,#0f2733)]">
+              {nudges.signer}{' '}
+              <WhyLink onClick={() => { onClose(); onWhy?.('signer') }} />
+            </p>
+          )}
+          {nudges.wallet && (
+            <p className="m-0 text-xs leading-snug text-[var(--ink,#0f2733)]">
+              {nudges.wallet}{' '}
+              <WhyLink onClick={() => { onClose(); onWhy?.('wallet') }} />
+            </p>
+          )}
         </div>
       )}
 
@@ -233,12 +243,6 @@ export default function IdentityDropdown({
                 the line says it is time to move them (Reed's number). */}
             {isStarterKind(walletStatus) && onStarterWallet && (
               <>
-                {nudges?.wallet && (
-                  <p className="m-0 rounded-md px-2.5 py-2 text-xs leading-snug text-[var(--ink,#0f2733)] bg-[var(--brand-tint,rgba(0,175,240,0.12))]">
-                    {nudges.wallet}{' '}
-                    <WhyLink onClick={() => { onClose(); onWhy?.('wallet') }} />
-                  </p>
-                )}
                 {starterNudge(walletStatus) && (
                   <p className="text-[11px] text-[var(--ink,#0f2733)] leading-snug">
                     That is a lot for a starter wallet. Time to move it to a standalone wallet.

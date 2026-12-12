@@ -386,9 +386,11 @@ three). "Not now" hides that line for that account for 7 days
 
 **⚠️ BOTH LINES STAY IN THE ACCOUNT MENU FOR GOOD** (Reed, 2026-12-12: "at any
 moment, if they're ready, they can have an easy way"), whatever "Not now"
-said, one each where it belongs: the key line under Edit profile, the wallet
-line at the top of the starter wallet's part of the Lightning Wallet section.
-Same words, same "Why?", same window: the nudge host owns that window
+said, stacked in one tinted band under Edit profile, the key line first and
+the wallet line under it (Reed, round five: "stacked up where you have the
+nsec warning"; round four had put the wallet line in the Lightning Wallet
+section). Each is its own sentence with its own "Why?". Same words, same
+window: the nudge host owns that window
 (`NudgeHowWindow`, opened by `openNudgeHow`), so it opens from the menu even
 while the bar is put off.
 
