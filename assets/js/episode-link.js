@@ -29,14 +29,11 @@
  * about one episode, and pointing it at the show would drop the part the reader
  * cares about.
  *
- * ⚠️  ONE SURFACE STILL POINTS AT BMB ON PURPOSE, and it is not a boost note:
- * "See All Episodes" on the episode drawer's control band in
- * functions/show/[guid].js (`renderEpisodes`, through `bmbShowUrl()`). That link
- * exists to reach a show's FULL catalogue, which is the one thing this site does
- * not have — our drawer lists only the episodes carrying an indexed boost. The
- * podroll tile for a show we have no page of our own for resolves through the
- * same helper and stays for the same reason. Both are show-level; neither is
- * built here, because a Pages Function cannot import a client module.
+ * NO OTHER SURFACE POINTS AT BMB since 2026-12-12: the show page's "See All
+ * Episodes" (2026-09-04), its podroll tiles and catalogue rows (2026-12-11,
+ * when every Podcast Index show and episode got a page here) and the album
+ * drawer's "See All Tracks" (2026-12-12) have all gone. This fallback is the
+ * last link to BMB that a boost or a show page writes.
  *
  * Boost Me Bitch restores a detail view from URL params: `?feed=<piFeedId>` or
  * `?podcast=<podcastGuid>` picks the show, and `&episode=<itemGuid>` opens that

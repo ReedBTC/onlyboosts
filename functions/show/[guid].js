@@ -376,6 +376,8 @@ const COPY = {
     boostBtn: "Boost this Show",
     itemsPlural: "Episodes",
     untitledItem: "Untitled episode",
+    // One item's word, for the catalogue's sort and status lines.
+    item: "episode",
     // "Episodes", not "Episodes with Nostr Boosts", since 2026-09-04: the
     // drawer is the show's whole catalogue now — see `catalogue` below.
     drawer: "Episodes",
@@ -386,14 +388,12 @@ const COPY = {
     // rows (the facts this site holds); assets/js/episode-catalogue.js fetches
     // the rest from Podcast Index through /api/catalogue when the drawer is
     // opened and merges them in, each with a Boost button and a title linking
-    // to Boost Me Bitch. Music is deliberately not there yet — an album drawer
-    // still lists only the boosted tracks and keeps its way out below.
+    // to Boost Me Bitch until 2026-12-11, its own page here since. Music
+    // followed on 2026-12-12 (Reed): an album's drawer is its whole track list.
     catalogue: true,
     // The community rollup's heading. Split on medium since 2026-08-24; see the
     // note over the query for what that cost and why it was paid.
     communityHeading: "Other Shows This Community Boosts",
-    // No way out: the drawer IS the catalogue. (Music keeps its link.)
-    allItems: null,
     // Still true with JavaScript off, which is the only time it is seen: the
     // catalogue replaces it the moment it lands.
     noItems: "No episodes with Nostr boosts yet.",
@@ -423,13 +423,13 @@ const COPY = {
     boostBtn: "Boost this Album",
     itemsPlural: "Tracks",
     untitledItem: "Untitled track",
-    drawer: "Tracks with Nostr Boosts",
-    // Not yet; see the podcast entry. Reed: "we can talk about music later."
-    catalogue: false,
+    item: "track",
+    // The album's whole track list since 2026-12-12 (Reed: yes, the way an
+    // album nobody has boosted already listed them). Until then "Tracks with
+    // Nostr Boosts", chart-ordered, with "See All Tracks" out to Boost Me Bitch.
+    drawer: "Tracks",
+    catalogue: true,
     communityHeading: "Other Albums This Community Boosts",
-    // The way out of the drawer to a real catalogue, which on this side the
-    // drawer still is not.
-    allItems: "See All Tracks",
     noItems: "No tracks with Nostr boosts yet.",
     ldType: "MusicAlbum",
     boostsHeading: "Album Boosts",
@@ -594,20 +594,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v408" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v408" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v408" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v408" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v408" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v408" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v409" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v408" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v409" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
@@ -1040,12 +1040,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v408" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v408" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v409" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v409" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v408"></script>
-<script src="/assets/js/sw-register.js?v=ob-v408" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v409"></script>
+<script src="/assets/js/sw-register.js?v=ob-v409" defer></script>
 </body>
 </html>`;
 }
@@ -1367,28 +1367,11 @@ function renderCommunityShows(rows, copy) {
 // have a Podcast Index record we could resolve splits from, and the section's
 // whole job is to send a reader onward rather than to take a payment here.
 
-// The show's page on Boost Me Bitch.
-//
-// ⚠️ THE SURFACES ON THIS SITE POINTING AT BMB, as of 2026-09-04: "See All
-// Tracks" on the MUSIC drawer's band and a podroll tile for a show we have no
-// page of our own for, both built here; and the un-indexed rows of the podcast
-// drawer's catalogue, built in the browser by assets/js/episode-catalogue.js
-// through episode-link.js#bmbEpisodeUrl. Every indexed EPISODE link moved to
-// /episode/<item-guid>; these stay because none has an equivalent here. The
-// music drawer lists only the tracks carrying an indexed boost, so "See All
-// Tracks" reaches the one thing this site does not hold for an album, and 44%
-// of podroll targets have no boosts and so no page. assets/js/episode-link.js
-// documents the whole set. Show-level, so `?podcast=<guid>` alone: a /show
-// page carries no Podcast Index numeric id to prefer `?feed=` with.
-function bmbShowUrl(guid) {
-  return `https://boostmebitch.com/?podcast=${encodeURIComponent(guid)}`;
-}
-
 // An episode's landing page here, or null when it has none.
 //
 // ⚠️ RESTATES assets/js/show-link.js#episodePageHref, and the two must agree. A
 // Pages Function cannot import a client module — nothing in functions/ reaches
-// outside functions/ — which is the same arrangement bmbShowUrl() is in. The
+// outside functions/. The
 // qualifying test is the TITLE, not the guid: the page is keyed on the item guid
 // alone and renders for an episode whose show we cannot identify, where an
 // episode Podcast Index could not name has nothing to render at all.
@@ -1500,43 +1483,20 @@ function renderPodroll(rows, direction, copy, show) {
 }
 
 function renderEpisodes(rows, show, copy, open = false) {
-  // A drawer that is the catalogue renders even with no indexed rows: the
-  // catalogue fills it. The non-catalogue (music) drawer has nothing to hold
-  // and stays the one-line empty state it always was.
-  if (!rows.length && !copy.catalogue) {
-    return `<section class="show-section show-section--bare" id="episodes">
-      <p class="show-empty">${copy.noItems}</p>
-    </section>`;
-  }
-
-  // Two drawers, one markup, off `copy.catalogue`:
+  // THE CATALOGUE, on both mediums (podcasts 2026-09-04, albums 2026-12-12).
+  // Rows in the query's own order, newest first and undated last, because a
+  // catalogue is chronological and the client's opening sort is Latest
+  // (`data-ep-sort`), so first paint and first re-sort agree. The control band
+  // ships `hidden` with nothing in it, the community drawer's arrangement, and
+  // the sort reveals it. Each indexed row carries its guid for the merge and
+  // the outline class for the cue. The status line and the empty line are the
+  // catalogue script's to fill and to remove; see assets/js/episode-catalogue.js.
+  // The drawer renders even with no indexed rows: the catalogue fills it.
   //
-  // THE CATALOGUE (podcasts, 2026-09-04). Rows in the query's own order —
-  // newest first, undated last — because a catalogue is chronological and the
-  // client's opening sort is Latest Episode (`data-ep-sort`), so first paint
-  // and first re-sort agree. The control band ships `hidden` with nothing in
-  // it, the community drawer's arrangement, and the sort reveals it. Each
-  // indexed row carries its guid for the merge and the outline class for the
-  // cue. The status line and the empty line are the catalogue script's to
-  // fill and to remove; see assets/js/episode-catalogue.js.
-  //
-  // THE BOOSTED LIST (music). Ordered by the chart formula over its own rows
-  // (Reed, 2026-09-03), the band VISIBLE from the start because it carries a
-  // plain link that works with no JavaScript — hiding it until the sort mounts
-  // would cost the link to save a control that isn't there. The link is where
-  // the rest of the catalogue is: ⚠️ Boost Me Bitch, the same TEMPORARY target
-  // assets/js/episode-link.js documents, built by bmbShowUrl() below, which the
-  // podroll tiles also use, so this file's BMB links cannot drift apart.
-  const cat = !!copy.catalogue;
-  const ordered = cat
-    ? rows
-    : chartRanks(rows, { sats: (e) => e.total_sats, boosts: (e) => e.boost_count, breadth: (e) => e.booster_count }).map((x) => x.row);
-  const band = cat
-    ? `<div class="cs-controls" data-ep-controls hidden></div>`
-    : `<div class="cs-controls" data-ep-controls>
-        <a class="cs-allitems" href="${bmbShowUrl(show.podcast_guid)}" target="_blank" rel="noopener">${copy.allItems}<span class="cs-allitems-arrow" aria-hidden="true">↗</span></a>
-      </div>`;
-  const drawerAttrs = cat ? ` data-catalogue data-ep-sort="latest" data-glyph="${htmlEscape(copy.glyph)}"` : "";
+  // Until 2026-12-12 an album's drawer was the boosted tracks alone, ordered
+  // by the chart formula, with "See All Tracks" out to Boost Me Bitch on a
+  // visible band; that was the last BMB link this file built.
+  const drawerAttrs = ` data-catalogue data-ep-sort="latest" data-glyph="${htmlEscape(copy.glyph)}" data-item="${htmlEscape(copy.item)}"`;
 
   // No heading or sub-line of its own: the summary IS this section's heading,
   // and show-page.css styles it as one (Playfair, the .show-stats-title size).
@@ -1544,12 +1504,12 @@ function renderEpisodes(rows, show, copy, open = false) {
   return `<section class="show-section show-section--bare" id="episodes">
     <details class="ep-drawer" data-episode-drawer${drawerAttrs}${open ? " open" : ""}>
       <summary>${copy.drawer}<span class="drawer-hint" aria-hidden="true"></span></summary>
-      ${band}
+      <div class="cs-controls" data-ep-controls hidden></div>
       <ul class="ep-list">
-        ${ordered.map((e) => episodeRow(e, copy, isSafeUrl(show.image) ? show.image : null, cat)).join("\n        ")}
-      </ul>${cat && !rows.length ? `
-      <p class="show-empty ep-empty" data-ep-empty>${copy.noItems}</p>` : ""}${cat ? `
-      <p class="ep-status" data-ep-status hidden></p>` : ""}
+        ${rows.map((e) => episodeRow(e, copy, isSafeUrl(show.image) ? show.image : null, true)).join("\n        ")}
+      </ul>${!rows.length ? `
+      <p class="show-empty ep-empty" data-ep-empty>${copy.noItems}</p>` : ""}
+      <p class="ep-status" data-ep-status hidden></p>
     </details>
   </section>`;
 }
@@ -1680,15 +1640,13 @@ async function catalogueShowPage(context, show) {
   });
 }
 
-// The words a Podcast Index page needs that the boosted page does not. Music
-// gets the catalogue here even though an indexed album's drawer still lists
-// only its boosted tracks (COPY.music): a page with no boosts has no other list
-// to offer, and the tracks are where its first boost starts.
+// The words a Podcast Index page needs that the boosted page does not: the
+// drawer's no-JavaScript line, since such a page has no indexed rows at all.
 function catalogueCopyFor(medium) {
   const base = copyFor(medium);
   // The empty line is seen only with JavaScript off, when the catalogue cannot
   // load; it says where the list comes from rather than that there is none.
-  return { ...base, catalogue: true, drawer: base.itemsPlural, allItems: null, noItems: `${base.itemsPlural} load from Podcast Index.` };
+  return { ...base, noItems: `${base.itemsPlural} load from Podcast Index.` };
 }
 
 // The first `max` characters of the publisher's description as plain text,

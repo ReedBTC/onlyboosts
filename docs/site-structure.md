@@ -1101,13 +1101,11 @@ All three are in `docs/feeds.md`. What a change would break:
   IS PERMANENT AND ABSOLUTE.** Notes published before the flip still point at BMB
   and always will. It returns null for a show-level boost; `/show/<guid>` is **not**
   the fallback target.
-- **Three surfaces still point at boostmebitch.com on purpose.** Two are
-  show-level, through `bmbShowUrl()` in the show Function: "See All Tracks" on
-  the ALBUM drawer, and a podroll tile for a show we have no page for. The
-  third is episode-level: the un-indexed rows of the podcast drawer's
-  catalogue, built in the browser through `episode-link.js#bmbEpisodeUrl`,
-  the one builder the boost note's BMB fallback also uses. "See All Episodes"
-  went with the catalogue on 2026-09-04.
+- **Only the boost note's fallback still points at boostmebitch.com.** "See All
+  Episodes" went with the catalogue on 2026-09-04; the podroll tiles and the
+  catalogue's un-indexed rows when every Podcast Index show and episode got a
+  page here (2026-12-11); "See All Tracks" when the album drawer became the
+  track list (2026-12-12).
 
 ## Vocabulary
 

@@ -753,25 +753,21 @@ JavaScript lose nothing they had. The empty state ("No episodes with Nostr
 boosts yet.") is rendered inside the drawer for exactly that reader, and the
 catalogue removes it when it lands.
 
-**Music is not there yet on a boosted album.** Reed: "we can talk about
-music later." An album page built from Podcast Index (an album nobody has
-boosted, 2026-12-11) lists every track, since it has nothing else to show; an
-album in D1 still lists only the boosted tracks under "Tracks with Nostr Boosts",
-and keeps its way out: **See All Tracks** at the left end of the control band,
-opposite the sort, linking to the album on Boost Me Bitch. It is styled as the
-same pill as the sort beside it, because they are two controls on one band and
-a link styled as a link reads as body text stranded in a toolbar; the outbound
-arrow is the only difference. `COPY.music.catalogue` is the switch, and the
-podcast entry beside it is the record of why.
+**Albums followed on 2026-12-12 (Reed).** An album's drawer is its whole
+track list too, under "Tracks", with the same merge, outline and sort (the
+sort's chronological option reads "Latest Track"; the drawer carries
+`data-item="track"` for that and for the status lines). It had waited since
+2026-09-04 ("we can talk about music later"); once an album nobody had boosted
+listed every track from Podcast Index (2026-12-11), a boosted album listing
+fewer was the odd one out. Until then an album drawer listed only its boosted
+tracks under "Tracks with Nostr Boosts", in chart order, with **See All
+Tracks** out to Boost Me Bitch on the band; that link and its styles are gone.
 
 **BMB is a temporary target.** `assets/js/episode-link.js` owns it for
 boost notes and documents why; its `bmbEpisodeUrl` is now used only by the
 boost note's fallback, since the catalogue's rows link pages here
-(2026-12-11). The album drawer's link is built inline in `renderEpisodes`
-because a Pages Function cannot import a client module; both files carry a ⚠️
-naming the other. That one is show-level (`?podcast=<guid>` alone, a `/show`
-page holding no Podcast Index numeric id to prefer `?feed=` with) and is not a
-boost note, so retiring BMB for notes does not have to retire it here. BMB's
+(2026-12-11), and the show page builds no BMB link at all since the album
+drawer's went (2026-12-12). BMB's
 own episode deep link reaches a show's most recent 1,000 episodes, the same
 ceiling as the catalogue; the note in `episode-link.js` said "~50" until
 2026-09-04, when it was checked against BMB's source.

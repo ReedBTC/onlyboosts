@@ -982,12 +982,12 @@ what each linked before differs.
 drawer rows, and `episode-link.js` restates it again for the note path. **Three
 copies of one test, and they must agree**; each is marked.
 
-**⚠️ Two surfaces still point at boostmebitch.com on purpose, and both are
-show-level**, in `functions/show/[guid].js` through one `bmbShowUrl()`: **"See
-All Episodes"** on the episode drawer's control band, and a **podroll tile** for a
-show we have no page for (44% of them). The drawer lists only episodes carrying
-an indexed boost, so a show's full catalogue is the one thing this site cannot
-offer. `episode-link.js` enumerates the set.
+**No surface on the show page points at boostmebitch.com any more.** "See All
+Episodes" went when the podcast drawer became the catalogue (2026-09-04); the
+podroll tiles and the catalogue's un-indexed rows went when every Podcast Index
+show and episode got a page here (2026-12-11); "See All Tracks" went when the
+album drawer became the track list (2026-12-12). The boost note's fallback is
+the one BMB link left (`episode-link.js`).
 
 **⚠️ THE NOTE'S LINK IS PERMANENT.** `episodeBoostLink` in `episode-link.js` is
 the single owner of the URL written into a published boost note; three surfaces

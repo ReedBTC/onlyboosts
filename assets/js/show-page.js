@@ -14,36 +14,36 @@
  * block we haven't resolved at render time, and a button that only ever
  * reports failure is worse than no button. See docs/show-pages-spec.md.
  */
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v408'
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v408'
-import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v408'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v408'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v409'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v409'
+import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v409'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v409'
 // The same "Sort: X ▾" dropdown the feeds use. feed-controls.js imports
 // nothing, so this costs the page ~4KB and no transitive dependencies;
 // rangeControl and mountFeedControls are deliberately not used (no range here,
 // and no sticky bar to mount into).
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v408'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v409'
 // The drawers' chart standing, the same function the Function ordered them by.
-import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v408'
+import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v409'
 // The drawer's per-row buttons are server-rendered, so only the busy-state
 // helper is needed here — the builder is for the feeds, which make theirs in JS.
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v408'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v409'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v408'
+} from '/assets/js/detail-page.js?v=ob-v409'
 // Its own module rather than a ninth export from detail-page.js, deliberately:
 // a stale copy of that file against a fresh copy of this one is a link-time
 // error that takes the whole page's JavaScript down. See the note at its head.
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v408'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v409'
 // The reaction bar and ⋮ on this page's server-rendered boost notes. Its own
 // module for the same reason show-desc.js is; see the note at its head.
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v408'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v408'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v408'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v409'
+import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v409'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v409'
 // The podcast drawer's catalogue: the rest of the show's episodes, from
 // Podcast Index, merged in when the drawer is opened. See the note at its head.
-import { initEpisodeCatalogue } from '/assets/js/episode-catalogue.js?v=ob-v408'
+import { initEpisodeCatalogue } from '/assets/js/episode-catalogue.js?v=ob-v409'
 
 const VALUE_API = '/api/value'
 
@@ -113,9 +113,11 @@ for (const img of document.querySelectorAll('.rail-tile .rt-media img')) {
 // control mounts the first time there are two rows to order, whichever side
 // supplied the second.
 
-const EP_SORTS = [
+// The drawer names one item (`data-item`): "episode", or "track" on an album,
+// whose drawer is the whole track list since 2026-12-12.
+const epSorts = (item) => [
   ['chart', 'Overall'],
-  ['latest', 'Latest Episode'],
+  ['latest', item === 'track' ? 'Latest Track' : 'Latest Episode'],
   ['sats', 'Most Sats'],
   ['boosts', 'Most Boosts'],
   ['boosters', 'Most Boosters'],
@@ -153,18 +155,17 @@ function initEpisodeSort() {
     list.appendChild(frag)
   }
 
-  // Appended, not assigned: on the music drawer the band is already on screen
-  // carrying the "See All Tracks" link, which needs no JavaScript and so is
-  // not ours to reveal. On the catalogue drawer the band ships hidden and
-  // empty, and revealing it is this. Either way the sort is conditional on
-  // there being an order to change — a one-row drawer gets no pill.
+  // The band ships hidden and empty, and revealing it is this. The sort is
+  // conditional on there being an order to change — a one-row drawer gets no
+  // pill.
   function mount() {
     if (mounted || rows.length < 2) return
     mounted = true
     slot.hidden = false
-    slot.appendChild(sortControl(EP_SORTS, sort, (key) => { sort = key; paint() }, {
+    const item = root.dataset.item === 'track' ? 'track' : 'episode'
+    slot.appendChild(sortControl(epSorts(item), sort, (key) => { sort = key; paint() }, {
       tag: 'Sort: ',
-      title: 'Change how these episodes are ordered',
+      title: `Change how these ${item}s are ordered`,
     }))
   }
   mount()

@@ -44,9 +44,9 @@
  * feed) and reaches the page only as a text node or an attribute set through
  * the DOM — no innerHTML anywhere in this file.
  */
-import { fmtDate, fmtDuration } from '/assets/js/boost-list.js?v=ob-v408'
-import { episodePageHref } from '/assets/js/show-link.js?v=ob-v408'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v408'
+import { fmtDate, fmtDuration } from '/assets/js/boost-list.js?v=ob-v409'
+import { episodePageHref } from '/assets/js/show-link.js?v=ob-v409'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v409'
 
 const API = '/api/catalogue'
 
@@ -60,7 +60,7 @@ function el(tag, className) {
 }
 
 /* One un-indexed row. `show` is the page's boost payload (guid, feed, img). */
-function buildRow(ep, show, glyph) {
+function buildRow(ep, show, glyph, item) {
   const li = el('li', 'ep-row')
   li.dataset.guid = ep.guid
   // boosters,boosts,sats,published — the pack show-page.js's sort reads. Three
@@ -87,7 +87,7 @@ function buildRow(ep, show, glyph) {
 
   const main = el('div', 'ep-main')
   const title = el('p', 'ep-title')
-  const name = ep.title || 'Untitled episode'
+  const name = ep.title || (item === 'track' ? 'Untitled track' : 'Untitled episode')
   // The page Podcast Index fills, found under this show (functions/episode).
   const href = episodePageHref(ep.guid, ep.title, show.guid)
   if (href) {
@@ -130,6 +130,8 @@ export function initEpisodeCatalogue({ show, onRows } = {}) {
   const status = root.querySelector('[data-ep-status]')
   const summary = root.querySelector('summary')
   const glyph = root.dataset.glyph || '🎙'
+  // "episode", or "track" on an album (2026-12-12); the words below follow it.
+  const item = root.dataset.item === 'track' ? 'track' : 'episode'
 
   function setStatus(text) {
     if (!status) return
@@ -141,7 +143,7 @@ export function initEpisodeCatalogue({ show, onRows } = {}) {
   async function load() {
     if (started) return
     started = true
-    setStatus('Loading episodes…')
+    setStatus(`Loading ${item}s…`)
     list.setAttribute('aria-busy', 'true')
 
     let data = null
@@ -157,7 +159,7 @@ export function initEpisodeCatalogue({ show, onRows } = {}) {
     if (!eps.length) {
       // The indexed rows are still there and still right; only the rest of the
       // catalogue is missing, and the line says so without dressing it up.
-      setStatus('Couldn’t load the rest of this show’s episodes.')
+      setStatus(item === 'track' ? 'Couldn’t load the rest of this album’s tracks.' : 'Couldn’t load the rest of this show’s episodes.')
       return
     }
 
@@ -166,7 +168,7 @@ export function initEpisodeCatalogue({ show, onRows } = {}) {
     for (const ep of eps) {
       if (!ep || typeof ep.guid !== 'string' || !ep.guid || have.has(ep.guid)) continue
       have.add(ep.guid)
-      fresh.push(buildRow(ep, show, glyph))
+      fresh.push(buildRow(ep, show, glyph, item))
     }
     root.querySelector('[data-ep-empty]')?.remove()
     if (fresh.length) {
@@ -176,7 +178,7 @@ export function initEpisodeCatalogue({ show, onRows } = {}) {
     }
     // A statement about the LIST, not an episode count for the show: PI's
     // ceiling is the one number a reader needs to know is in play.
-    setStatus(data.truncated ? `Showing the most recent ${PI_EPISODE_MAX.toLocaleString('en-US')} episodes.` : '')
+    setStatus(data.truncated ? `Showing the most recent ${PI_EPISODE_MAX.toLocaleString('en-US')} ${item}s.` : '')
     if (fresh.length) onRows?.(fresh)
   }
 

@@ -21,8 +21,8 @@
  *     catalogue (data-catalogue, data-ep-sort="latest", a hidden empty band,
  *     no BMB link, rows in air-date order carrying data-guid and the outline
  *     class, the empty state and the status line inside the drawer), and the
- *     music drawer is not (chart order, the visible "See All Tracks" link, no
- *     guid, no outline, the one-line empty state).
+ *     music drawer is the same catalogue since 2026-12-12 (Reed), naming
+ *     tracks, with no Boost Me Bitch link anywhere.
  *
  * Confirmed red on three mutations while being written: the sort's undated
  * rule flipped, the duplicate guard removed, and the byte cap's comparison
@@ -308,7 +308,6 @@ import { chartRanks } from '../assets/js/rank.js'
   }
   const body = [
     extract('const COPY = '),
-    extract('function bmbShowUrl('),
     extract('function episodePageUrl('),
     extract('function renderEpisodes('),
     extract('function episodeRow('),
@@ -330,9 +329,8 @@ import { chartRanks } from '../assets/js/rank.js'
   // The podcast drawer: the catalogue.
   assert.equal(COPY.podcast.catalogue, true)
   assert.equal(COPY.podcast.drawer, 'Episodes')
-  assert.equal(COPY.podcast.allItems, null)
   let html = renderEpisodes(rows, show, COPY.podcast)
-  assert.ok(html.includes('<details class="ep-drawer" data-episode-drawer data-catalogue data-ep-sort="latest" data-glyph="🎙">'))
+  assert.ok(html.includes('<details class="ep-drawer" data-episode-drawer data-catalogue data-ep-sort="latest" data-glyph="🎙" data-item="episode">'))
   assert.ok(html.includes('<div class="cs-controls" data-ep-controls hidden></div>'), 'band ships hidden and empty')
   assert.ok(!html.includes('boostmebitch.com'), 'no BMB link on the podcast drawer')
   assert.ok(html.includes('<p class="ep-status" data-ep-status hidden></p>'))
@@ -351,21 +349,18 @@ import { chartRanks } from '../assets/js/rank.js'
   assert.ok(html.includes('<p class="show-empty ep-empty" data-ep-empty>No episodes with Nostr boosts yet.</p>'))
   assert.ok(html.includes('<ul class="ep-list">'))
 
-  // The music drawer: still the boosted list, chart-ordered, with its way out.
-  assert.equal(COPY.music.catalogue, false)
+  // The album drawer: the whole track list since 2026-12-12, the same
+  // catalogue, naming tracks, with no way out to Boost Me Bitch.
+  assert.equal(COPY.music.catalogue, true)
+  assert.equal(COPY.music.drawer, 'Tracks')
   html = renderEpisodes(rows, show, COPY.music)
-  assert.ok(html.includes('<details class="ep-drawer" data-episode-drawer>'), 'no catalogue attributes')
-  assert.ok(html.includes('href="https://boostmebitch.com/?podcast=show-1"'))
-  assert.ok(html.includes('See All Tracks'))
-  assert.ok(!html.includes('data-ep-controls hidden'), 'band ships visible, carrying the link')
-  assert.ok(!html.includes('data-guid='))
-  assert.ok(!html.includes('ep-row--indexed'))
-  assert.ok(!html.includes('data-ep-status'))
-  const order = [...html.matchAll(/data-ep="([^"]+)"/g)].map((m) => m[1])
-  assert.equal(order[0], '5,9,9000,100', 'chart order leads with the row that wins every figure')
+  assert.ok(html.includes('<details class="ep-drawer" data-episode-drawer data-catalogue data-ep-sort="latest" data-glyph="💿" data-item="track">'))
+  assert.ok(html.includes('<div class="cs-controls" data-ep-controls hidden></div>'), 'band ships hidden and empty')
+  assert.ok(!html.includes('boostmebitch.com') && !html.includes('See All Tracks'), 'no BMB link on the album drawer')
+  assert.deepEqual([...html.matchAll(/data-guid="([^"]+)"/g)].map((m) => m[1]), rows.map((r) => r.item_guid), 'air-date order, every row a merge key')
+  assert.ok(html.includes('<p class="ep-status" data-ep-status hidden></p>'))
   html = renderEpisodes([], show, COPY.music)
-  assert.ok(!html.includes('<details'), 'the music empty state is the one-line section it always was')
-  assert.ok(html.includes('No tracks with Nostr boosts yet.'))
+  assert.ok(html.includes('data-episode-drawer data-catalogue') && html.includes('No tracks with Nostr boosts yet.'), 'an empty album drawer is still the drawer the catalogue fills')
 }
 
 console.log('test-catalogue: all assertions passed')

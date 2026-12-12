@@ -375,8 +375,8 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `/artist`: `#albums` `#community-artists`. So are `/about#membership`,
   `/about#bots`, `/about#charts`, `/about#recommendations`.
 - **The hash spy uses `replaceState`, never `pushState`.**
-- **Every drawer opens on "Overall"**, except the podcast `/show` drawer, which is
-  the show's whole catalogue from Podcast Index and opens on Latest episode.
+- **Every drawer opens on "Overall"**, except the `/show` drawer, which is the show's
+  or album's whole catalogue from Podcast Index and opens on Latest (albums since 2026-12-12).
 - **⚠️ ALL FOUR DETAIL-PAGE BOOST QUERIES SELECT `b.client_id`.**
 - **`/booster` passes `#boosts` to `hydrateProfiles`**; the other pages pass nothing.
 - **`/episode` 302s to the show on a miss**; the fix for a stale episode field

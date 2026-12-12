@@ -400,9 +400,10 @@ Index has no keyword search for single episodes. Reed, 2026-12-11: the
 fallback, never the default, because Podcast Index's keyword search is weaker
 than ours.
 
-**Not yet:** `/artist` for a publisher nobody has boosted; the D1 album
-drawer still lists only its boosted tracks (a Podcast Index album page lists
-them all); `/discover/podroll`'s unindexed targets are still unlinked.
+**Not yet:** `/artist` for a publisher nobody has boosted;
+`/discover/podroll`'s unindexed targets are still unlinked. (A boosted
+album's drawer lists every track since 2026-12-12, as a Podcast Index album
+page does.)
 
 ### `/show/<guid>`
 
