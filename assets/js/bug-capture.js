@@ -18,7 +18,7 @@
  * is the cost of reading the console at all, and console.log is not
  * wrapped.
  */
-import { scrubForReport } from './bug-link.js?v=ob-v418'
+import { scrubForReport } from './bug-link.js?v=ob-v421'
 
 const LOG_MAX = 30
 const LINE_MAX = 300

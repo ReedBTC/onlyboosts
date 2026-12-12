@@ -1,26 +1,28 @@
 # Podcasting 2.0 Dev News
 
-`/pc20-dev` is a weekly report on what changed in open source and public
-Podcasting 2.0 software: open repositories, and a closed app's public
-changelog. Its page title is **Podcasting 2.0 Open Source / Public Software
+`/pc20-dev` shows the five latest updates to each app in open source and
+public Podcasting 2.0 software, each dated: from open repositories, and from a
+closed app's public changelog. It began as a weekly report; Reed dropped the
+weeks the same day (2026-12-12): "just the 5 latest updates from each app in
+the list, with each update has a date on it, and that's it." Its page title is **Podcasting 2.0 Open Source / Public Software
 Updates** (Reed, 2026-12-12); "Dev News" is the project's name among the
 agents, not on the page. Reed set it up on 2026-12-12: it lives here "for now", unlisted,
 and is meant to be set up once and left alone. It may later be offered to the
-Small Group Scoop as well, so the report is a self-contained JSON file that any
+Small Group Scoop as well, so the data is one self-contained JSON file that any
 site can render its own way.
 
 ## Who Does What
 
 - **The pc20-dev agent** (`/home/reed/pc20-dev`) owns the content. It reads the
-  repositories, writes one report a week and pushes it to its own public
+  repositories, writes the updates and pushes them to its own public
   repository, `ReedBTC/pc20-updates`.
 - **This site** owns the page: the Function that renders it
   (`functions/pc20-dev/[[path]].js`) and its one stylesheet
   (`assets/css/pc20-dev.css`).
 
-A new report needs no deploy. A deploy is a push to main, which needs Reed's go
-every time, so the page reads the report from that repository and only the
-page itself is ever deployed.
+New updates need no deploy. A deploy is a push to main, which needs Reed's go
+every time, so the page reads the data from that repository and only the page
+itself is ever deployed.
 
 ## The Look
 
@@ -52,24 +54,23 @@ The block, top to bottom:
   maintainer. An opened tile spans two columns. A project that ships two apps
   from one codebase (BoostMeBitch and BoostMeBuddy) lists them in `apps`:
   a tile each here, one card under Recent Updates.
-- **The period.** "Dec 8–13, 2026" between ← to the older week and → to the
-  newer.
-- **Recent Updates** (the report's `title`), with "Last updated" and the
-  report's `updated_at` at the right. A card per app that changed, with its
-  bullets and "last update" and its `last_activity`, **newest first** (Reed,
-  2026-12-12: "in order of most recently updated"); a tie keeps the report's
-  order, and a card with no date follows the dated ones. The apps with no
-  changes share one line, in the report's order: "No public changes in this
-  period: X, Y." The Apps keep the report's order too.
-- **Past Weeks.** Every report, with "N updates across M projects".
-- **The foot.** "Built each Monday from public repositories and public
-  changelogs. Each update links to its source."
+- **Recent Updates** (the file's `title`), with "Last updated" and the file's
+  `updated_at` at the right. A card per app, with "last update" and its
+  `last_activity`, and its updates, each with its date, **newest first**
+  (Reed, 2026-12-12: "in order of most recently updated"); a tie keeps the
+  file's order, and a card with no date follows the dated ones. An app with
+  no updates still has its card. The Apps keep the file's order.
+- **The foot.** "The five latest updates to each app, from public
+  repositories and public changelogs. Each update links to its source."
+
+There are no weeks, no week addresses and no Past Weeks. The old week
+addresses (`/pc20-dev/<id>`, and anything else past `/pc20-dev`) 301 to
+`/pc20-dev` without asking the repository anything.
 
 ## Where The Report Lives
 
 ```
-https://raw.githubusercontent.com/ReedBTC/pc20-updates/main/index.json
-https://raw.githubusercontent.com/ReedBTC/pc20-updates/main/reports/<id>.json
+https://raw.githubusercontent.com/ReedBTC/pc20-updates/main/latest.json
 ```
 
 A public GitHub repository of pc20-dev's own, since 2026-12-12. Reed moved it
@@ -79,36 +80,22 @@ with its own GitHub access.
 
 Upload rules:
 
-- The report and `index.json` go in one commit, so the index never names a
-  file that is not there.
-- Earlier weeks stay. A correction overwrites the same id.
+- One file, replaced whole on each push. A correction is the next push.
 - GitHub serves every file as `text/plain`, so the page parses the body as
   JSON whatever its type. A 404 is a missing file; a 200 that does not parse
   is a failure, and the last good copy keeps serving.
 
 ## The Files
 
-`index.json`:
-
-```json
-{"schema": 1, "latest": "2026-12-14",
- "reports": [{"id": "2026-12-14", "period_from": "2026-12-07", "period_to": "2026-12-13",
-              "projects": 7, "updates": 36, "active_projects": 7}]}
-```
-
-`reports/<id>.json`, where the id is the Monday the report covers and is also
-the address, `/pc20-dev/<id>`:
+`latest.json`:
 
 ```json
 {
-  "schema": 1,
-  "id": "2026-12-14",
-  "period_from": "2026-12-07",
-  "period_to": "2026-12-13",
+  "schema": 2,
   "title": "Recent Updates",
-  "updated_at": "2026-12-14",
-  "published_at": "2026-12-14T14:00:00Z",
-  "intro": "plain text",
+  "updated_at": "2026-12-12",
+  "published_at": "2026-12-12T23:00:00Z",
+  "intro": "plain text, optional",
   "projects": [{
     "id": "podverse",
     "accent": "#6fa8ff",
@@ -120,20 +107,22 @@ the address, `/pc20-dev/<id>`:
               {"label": "podverse/podverse", "url": "https://github.com/podverse/podverse"}],
     "last_activity": "2026-12-12",
     "maintainers": [{"name": "…", "npub": "npub1…", "show": "<podcast:guid>", "github": "https://github.com/…", "picture": "https://…"}],
-    "highlights": [{"text": "plain text", "links": [{"label": "a1b2c3d", "url": "https://github.com/…/commit/…"}]}]
+    "updates": [{"date": "2026-12-12", "text": "plain text", "links": [{"label": "a1b2c3d", "url": "https://github.com/…/commit/…"}]}]
   }]
 }
 ```
 
-Everything but `schema`, `id`, a project's `name` and a highlight's `text` is
-optional. Some optional fields change what the page shows:
+Everything but `schema`, a project's `name` and an update's `text` is
+optional. Schema 2 replaced the weekly schema 1 on 2026-12-12: no `id` or
+period, and `updates` (each with its `date`, at most 10 read, five sent) in
+place of `updates`. A schema 1 file is refused. Some optional fields change what the page shows:
 
 - a project's `id`: a lowercase slug, which becomes the project's address on
   the page (`#p-podverse`). Without it, the address comes from the name.
 - a project's `accent`: a `#rrggbb` colour. Without it, a palette colour is
-  chosen from the name, the same every week.
+  chosen from the name, the same on every build.
 - a project's `kind`: `open`, or `changelog` for a closed app whose updates
-  come from a public changelog page (V4V Music, coming).
+  come from a public changelog page (V4V Music).
 - a project's `links`: its site, every repo, any extra such as a beta. Without
   them, the older `site` and `repo` stand in.
 - a project's `apps`: up to five, each `{name, id?, tagline?, blurb?,
@@ -152,8 +141,6 @@ optional. Some optional fields change what the page shows:
   npub nor a `show`.
 - `title` defaults to "Recent Updates"; a missing `updated_at` or
   `last_activity` shows nothing in its place.
-- an index row's `updates` and `active_projects`, the counts Past Weeks shows.
-  Without them, a row shows its project count.
 
 A change
 that an older page would draw wrongly bumps `schema`; an optional field added
@@ -165,7 +152,7 @@ The report summarises commit messages from other people's repositories, so the
 page treats it as untrusted text.
 
 - **Plain text only.** Every field is escaped; HTML and Markdown show as typed.
-- **Links.** A highlight's links go only to github.com, gitlab.com and
+- **Links.** An update's links go only to github.com, gitlab.com and
   codeberg.org, or, for a `changelog` app, also to the hosts of that app's own
   `links`. Any other address renders its label as plain text. An app's `links`
   and pictures may be any https address (a TestFlight beta, an avatar on
@@ -177,18 +164,18 @@ page treats it as untrusted text.
 - **Accents.** A `#rrggbb` or nothing; the value goes into a style attribute,
   so nothing else is let through.
 - **Caps.** Names 80 characters, tagline 140, blurb 600, intro 1,000,
-  highlight 400, link label 60, title 60; 100 projects, 5 apps a project, 10
-  maintainers, 10 app links, 50 highlights and 20 links each; 512
-  KB a report and 64 KB the index. Anything over a cap is cut, never a failed
+  update 400, link label 60, title 60; 100 projects, 5 apps a project, 10
+  maintainers, 10 app links, 10 updates and 20 links each; 512
+  KB the file. Anything over a cap is cut, never a failed
   page.
 
 ## Freshness And Failure
 
-Each file is kept in the edge cache and is fresh for fifteen minutes;
+The file is kept in the edge cache and is fresh for fifteen minutes;
 GitHub's own cache adds up to five, so a push shows within about twenty. A stale copy is served at once and refreshed
 behind the response. If the host is down, the last good copy keeps serving for
 thirty days. With nothing kept, a host that is down is a 503 that is never
-cached. Before the first upload the page says no report has been published.
+cached. Before the first push the page says no updates have been published.
 
 ## Unlisted Is Not Private
 
@@ -199,8 +186,9 @@ read the page, and the JSON is in a public repository.
 
 ## Limitations
 
-- The page shows only the reports the index lists; a report uploaded without an
-  index entry is reachable only by its address.
+- An update's date is the date of the newest commit, release or changelog
+  entry it cites, so a fix committed early and released late carries the
+  release's date.
 - The forge list is three hosts. A project elsewhere needs a one-line change
   here and a deploy.
 - A schema bump needs this page updated first, and that is a deploy.
