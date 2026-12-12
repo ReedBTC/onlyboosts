@@ -1,0 +1,80 @@
+/* ══════════════════════ PODCASTING 2.0 DEV NEWS ══════════════════════
+   /pc20-dev, the weekly report (functions/pc20-dev/[[path]].js). The page
+   wears /about's chrome (page.css: the header, the contents box, .prose);
+   these are only the parts /about has no use for: the maintainer line, the
+   commit references and the list of reports. One ground, hairlines, one
+   accent. Assumes theme.css for the tokens. */
+
+.pc20-intro { margin-bottom: 1.75rem; }
+
+.pc20-project { scroll-margin-top: 5rem; }
+
+/* Who maintains it, then its site and source, on one wrapping line under
+   the project's heading. */
+.pc20-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.1rem;
+  margin: -0.2rem 0 0.8rem;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.pc20-people { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.pc20-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+a.pc20-person:hover { color: var(--brand-d); }
+.pc20-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--brand-tint);
+}
+.pc20-initial { font-size: 0.7rem; font-weight: 700; color: var(--ink); }
+/* Over the initial: a picture that fails to load (alt="") draws nothing and
+   the initial shows through. */
+.pc20-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pc20-links { display: inline-flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
+.pc20-links a { color: var(--brand-d); font-weight: 600; text-decoration: none; }
+.pc20-links a:hover { text-decoration: underline; }
+
+.pc20-blurb { color: var(--ink); }
+
+.pc20-highlights li { line-height: 1.55; }
+/* The commits or releases behind a highlight: small hairline chips. */
+.pc20-refs { display: inline; }
+.pc20-ref {
+  display: inline-block;
+  margin: 0.1rem 0 0.1rem 0.3rem;
+  padding: 0 0.4em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76em;
+  line-height: 1.6;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: 0.08em;
+}
+a.pc20-ref:hover { color: var(--brand-d); border-color: var(--brand-d); }
+
+.pc20-archive ul { list-style: none; margin-left: 0; }
+.pc20-archive li { margin-bottom: 0.35rem; }
+.pc20-archive a { color: var(--brand-d); font-weight: 600; text-decoration: none; }
+.pc20-archive a:hover { text-decoration: underline; }
+.pc20-archive small { margin-left: 0.4rem; color: var(--muted); font-family: var(--font-sans); }
+
+.pc20-foot { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; }

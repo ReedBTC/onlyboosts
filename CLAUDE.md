@@ -39,6 +39,7 @@ finds the paragraph that used to explain any name.
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
 | Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
+| Podcasting 2.0 Dev News (`/pc20-dev`): who writes what, the JSON shape, the upload | `docs/pc20-dev.md` |
 
 ## Pages
 
@@ -54,6 +55,7 @@ finds the paragraph that used to explain any name.
 | `/search?q=`, `/discover/<key>` | the results page (a list, never rails); the whole list behind a discovery rail |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one #40HPW board as a page; `high-scores` is a path, the board is named Proof of #40HPW |
 | `/about`, `/stats` (placeholder), `/404.html` | |
+| `/pc20-dev`, `/pc20-dev/<YYYY-MM-DD>` | Podcasting 2.0 Dev News, unlisted and noindex: pc20-dev's weekly JSON on relay.mynostr.app, rendered by `functions/pc20-dev/[[path]].js` with no deploy per week (`docs/pc20-dev.md`) |
 
 What a change elsewhere would break (reasoning in `docs/site-structure.md`):
 
@@ -114,9 +116,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-six test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-seven test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-six before a merge.
+all forty-seven before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
