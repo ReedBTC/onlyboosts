@@ -264,7 +264,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v410" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v411" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -302,8 +302,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v410" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v410" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v411" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v411" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -379,16 +379,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v410" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v410" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v411" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v411" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v410" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v410" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v410" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v410" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v410" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v411" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v411" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v411" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v411" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v411" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -766,6 +766,7 @@ ${body}
       <h3>Connect</h3>
       <ul>
         <li><a href="/about">ℹ️ About</a></li>
+        <li><a href="/privacy">🔒 Privacy</a></li>
         <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
         <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
       </ul>
@@ -784,10 +785,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v410" defer></script>
+<script src="/assets/js/nav.js?v=ob-v411" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v410"></script>
-<script src="/assets/js/sw-register.js?v=ob-v410" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v411"></script>
+<script src="/assets/js/sw-register.js?v=ob-v411" defer></script>
 </body>
 </html>`;
 }
