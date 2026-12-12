@@ -12,7 +12,7 @@ import WalletConnectModal from './components/WalletConnectModal.jsx'
 import StarterWalletModal from './components/StarterWalletModal.jsx'
 import ToastHost from './components/ToastHost.jsx'
 import BoostProgressBanner from './components/BoostProgressBanner.jsx'
-import NudgeBar from './components/NudgeBar.jsx'
+import NudgeBar, { NudgeHowWindow, nudgeLine } from './components/NudgeBar.jsx'
 import { nudgeFor, isSnoozed, snooze } from './lib/nudges.js'
 import BugReportModal from './components/BugReportModal.jsx'
 import OnboardingModal from './components/OnboardingModal.jsx'
@@ -764,11 +764,22 @@ function IdentityHost() {
     return () => window.removeEventListener('lb:local-backup', fn)
   }, [])
   const account = api.getAccountInfo()
+  // The bar's two lines stay in the account menu for good, whatever "Not
+  // now" said (Reed, 2026-12-12), each in its own section: the key line at
+  // the key, the wallet line in the wallet. Their "Why?" opens the bar's
+  // own window, through the nudge host.
+  const keyHeld = keyHeldFor(user)
+  const nudges = {
+    signer: keyHeld ? nudgeLine('signer', keyHeld) : null,
+    wallet: starterPayingOf(walletStatus) ? nudgeLine('wallet') : null,
+  }
 
   return (
     <IdentityWidget
       user={user}
       account={account}
+      nudges={nudges}
+      onWhy={(kind) => openNudgeHow(kind)}
       onBackup={() => api.openAccountBackup()}
       onEditProfile={() => api.openProfileEdit()}
       walletStatus={walletStatus}
@@ -854,14 +865,28 @@ function keyHeldFor(u) {
   } catch { return null }
 }
 
+// The same test the account menu uses to offer "Switch to a standalone wallet".
+function starterPayingOf(walletStatus) {
+  return (walletStatus?.kind || (walletStatus?.remembered ? walletStatus.rememberedKind : null)) === 'spark'
+}
+
+// The "Why?" window is opened from the bar and from the account menu; the
+// host below owns it, so it opens whether or not the bar is showing.
+const nudgeHowListeners = new Set()
+function openNudgeHow(kind) { for (const fn of nudgeHowListeners) { try { fn(kind) } catch {} } }
+
 function NudgeHost() {
   const user = useSharedUser()
   const [walletStatus, setWalletStatus] = useState(() => wallet.getStatus())
   useEffect(() => wallet.onChange(setWalletStatus), [])
   const [, setTick] = useState(0)
+  const [how, setHow] = useState(null)
+  useEffect(() => {
+    nudgeHowListeners.add(setHow)
+    return () => { nudgeHowListeners.delete(setHow) }
+  }, [])
   const pk = user && user !== undefined ? user.pubkey : null
-  // The same test the account menu uses to offer "Switch to a standalone wallet".
-  const starterPaying = (walletStatus.kind || (walletStatus.remembered ? walletStatus.rememberedKind : null)) === 'spark'
+  const starterPaying = starterPayingOf(walletStatus)
   const keyHeld = keyHeldFor(user)
   const kind = nudgeFor({
     pubkey: pk,
@@ -870,12 +895,22 @@ function NudgeHost() {
     snoozed: (k) => isSnoozed(k, pk),
   })
   return (
-    <NudgeBar
-      kind={kind}
-      held={keyHeld}
-      onSnooze={() => { snooze(kind, pk); setTick((n) => n + 1) }}
-      onConnectWallet={() => api.openWalletConnect()}
-    />
+    <>
+      <NudgeBar
+        kind={kind}
+        held={keyHeld}
+        onSnooze={() => { snooze(kind, pk); setTick((n) => n + 1) }}
+        onWhy={() => setHow(kind)}
+      />
+      {how && (
+        <NudgeHowWindow
+          kind={how}
+          saved={how === 'signer' && keyHeld === 'saved'}
+          onClose={() => setHow(null)}
+          onConnectWallet={() => api.openWalletConnect()}
+        />
+      )}
+    </>
   )
 }
 
