@@ -30,7 +30,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  SOURCE, CAPS, MAX_REPORT_BYTES, sanitizeReport, sanitizeIndex, reportHtml, withHead, weekRange, projectKeys, tileKeys,
+  SOURCE, CAPS, MAX_REPORT_BYTES, sanitizeReport, sanitizeIndex, reportHtml, withHead, weekRange, projectKeys, tileKeys, cardOrder,
   accentOf, dateId, cachedSource, onRequestGet, onRequestHead,
 } from '../functions/pc20-dev/[[path]].js'
 
@@ -237,6 +237,27 @@ await check('Recent Updates: the title, Last updated, a card per app with its la
   const r = sample(); delete r.title; delete r.updated_at; r.projects[0].last_activity = 'yesterday'
   const plain = block(r)
   assert.ok(plain.includes('id="pc20-updates">Recent Updates</h2>') && plain.includes('<a href="#p-helipad">Helipad</a></h3>'), 'missing fields leave nothing behind')
+})
+
+await check('Recent Updates is newest first by last update; a tie and an undated card keep the report\'s order; The Apps and the quiet line do not move', () => {
+  const r = sample()
+  const hl = [{ text: 'x', links: [] }]
+  r.projects.push(
+    { id: 'old', name: 'Old', last_activity: '2026-12-09', highlights: hl },
+    { id: 'tie-a', name: 'Tie A', last_activity: '2026-12-13', highlights: hl },
+    { id: 'quiet-z', name: 'Quiet Z', last_activity: '2026-12-14', highlights: [] },
+    { id: 'tie-b', name: 'Tie B', last_activity: '2026-12-13', highlights: hl },
+    { id: 'undated', name: 'Undated', highlights: hl },
+  )
+  // Helipad Dec 11; Podverse no date; MSP and StableKraft quiet.
+  const h = block(r)
+  const updates = between(h, 'id="pc20-updates"', 'id="pc20-past"')
+  const cards = [...updates.matchAll(/<article class="card"[^>]*><h3><a href="#p-([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(cards, ['tie-a', 'tie-b', 'helipad', 'old', 'podverse', 'undated'])
+  assert.ok(updates.includes('No public changes in this period: Music Side Project, StableKraft, Quiet Z.'), 'the quiet line moved')
+  const tiles = [...between(h, 'id="pc20-apps"', 'class="weeknav"').matchAll(/class="proj" id="p-([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(tiles, ['helipad', 'podverse', 'msp', 'stablekraft', 'old', 'tie-a', 'quiet-z', 'tie-b', 'undated'], 'The Apps moved')
+  assert.deepEqual(cardOrder([{ lastActivity: null }, { lastActivity: '2026-01-01' }, { lastActivity: null }]), [1, 0, 2])
 })
 
 await check('Past Weeks: every week, the current one marked, counts from the report or the index', () => {

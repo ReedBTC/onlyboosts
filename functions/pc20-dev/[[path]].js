@@ -363,11 +363,23 @@ function weekNavHtml(report, index) {
   }</nav>`;
 }
 
+/** The order of the update cards (Reed, 2026-12-12: "in order of most recently
+ *  updated"): newest last_activity first; a tie keeps the report's order, and
+ *  a project with no date follows the dated ones, also in the report's order.
+ *  The Apps and the quiet line keep the report's order. */
+export function cardOrder(projects) {
+  return projects
+    .map((p, i) => ({ i, at: p.lastActivity || "" }))
+    .sort((a, b) => (a.at === b.at ? a.i - b.i : a.at < b.at ? 1 : -1))
+    .map((x) => x.i);
+}
+
 function updatesHtml(report, keys) {
   const cards = [];
-  const quiet = [];
-  report.projects.forEach((p, i) => {
-    if (!p.highlights.length) { quiet.push(p.name); return; }
+  const quiet = report.projects.filter((p) => !p.highlights.length).map((p) => p.name);
+  cardOrder(report.projects).forEach((i) => {
+    const p = report.projects[i];
+    if (!p.highlights.length) return;
     const items = p.highlights.map((h) => `<li>${esc(h.text)}${h.links.map((l) => (l.url
       ? `<a class="sha" href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`
       : `<span class="sha">${esc(l.label)}</span>`)).join("")}</li>`).join("");

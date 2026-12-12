@@ -56,8 +56,11 @@ The block, top to bottom:
   newer.
 - **Recent Updates** (the report's `title`), with "Last updated" and the
   report's `updated_at` at the right. A card per app that changed, with its
-  bullets and "last update" and its `last_activity`. The apps with no changes
-  share one line: "No public changes in this period: X, Y."
+  bullets and "last update" and its `last_activity`, **newest first** (Reed,
+  2026-12-12: "in order of most recently updated"); a tie keeps the report's
+  order, and a card with no date follows the dated ones. The apps with no
+  changes share one line, in the report's order: "No public changes in this
+  period: X, Y." The Apps keep the report's order too.
 - **Past Weeks.** Every report, with "N updates across M projects".
 - **The foot.** "Built each Monday from public repositories and public
   changelogs. Each update links to its source."
