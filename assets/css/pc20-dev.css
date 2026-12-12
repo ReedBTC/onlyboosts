@@ -1,80 +1,147 @@
 /* ══════════════════════ PODCASTING 2.0 DEV NEWS ══════════════════════
-   /pc20-dev, the weekly report (functions/pc20-dev/[[path]].js). The page
-   wears /about's chrome (page.css: the header, the contents box, .prose);
-   these are only the parts /about has no use for: the maintainer line, the
-   commit references and the list of reports. One ground, hairlines, one
-   accent. Assumes theme.css for the tokens. */
+   /pc20-dev, the weekly report (functions/pc20-dev/[[path]].js), the page's
+   only stylesheet.
 
-.pc20-intro { margin-bottom: 1.75rem; }
+   ⚠️ THIS PAGE DOES NOT WEAR THE SITE'S THEME, ON PURPOSE (Reed, 2026-12-12).
+   It is meant to look like something that could sit on smallgroupscoop.com
+   without copying it: their fonts, colours, shapes and lines, none of their
+   banners. So a dark ground only, the monospace stack with no webfont, square
+   2px corners, a 4px stripe in each project's accent down an update card's
+   left edge, uppercase grey section labels over a 1px rule, and dotted rules
+   between bullets and rows. The values are pc20-dev's mockup
+   (/home/reed/pc20-dev/weekly/mockup.py). No nav, no footer, no theme.css,
+   no script. */
 
-.pc20-project { scroll-margin-top: 5rem; }
-
-/* Who maintains it, then its site and source, on one wrapping line under
-   the project's heading. */
-.pc20-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 1.1rem;
-  margin: -0.2rem 0 0.8rem;
-  font-family: var(--font-sans);
-  font-size: 0.9rem;
-  color: var(--muted);
+:root {
+  --bg: #0c0f14;
+  --panel: #131921;
+  --panel2: #18202a;
+  --border: #2c3844;
+  --text: #e4e7ea;
+  --dim: #97a2ad;
+  --off: #4a5560;
+  --accent: #3cc8e8;
+  --mono: ui-monospace, "JetBrains Mono", "IBM Plex Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --r: 2px;
+  color-scheme: dark;
 }
-.pc20-people { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
-.pc20-person {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--ink);
-  font-weight: 600;
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.wrap { max-width: 860px; margin-inline: auto; padding-inline: 1rem; }
+
+/* The one-line wordmark, in place of a banner. */
+.top { border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding-block: 0.7rem; }
+.mark { font-weight: 700; letter-spacing: 0.02em; color: var(--text); text-decoration: none; font-size: 1.02rem; }
+.mark b { color: var(--accent); }
+.home { font-size: 0.8rem; color: var(--dim); }
+
+/* ← older · this week · newer → */
+.weeknav { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 0.4rem; margin-top: 1rem; font-size: 0.85rem; }
+.weeknav a, .weeknav .off { border: 1px solid var(--border); border-radius: var(--r); padding: 0.15rem 0.5rem; text-decoration: none; }
+.weeknav .off { color: var(--off); }
+.weeknav .cur { color: var(--text); font-weight: 700; padding-inline: 0.3rem; }
+
+.label {
+  display: block;
+  margin: 2.2rem 0 1rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.intro { color: var(--dim); font-size: 0.88rem; margin: -0.4rem 0 1rem; }
+.msg { margin: 2.2rem 0 0; }
+
+/* An update card: the project's accent down the left edge (--a, set per card). */
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--a, var(--accent));
+  border-radius: var(--r);
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.card h3 { margin: 0; font-size: 1rem; display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.card h3 a { color: var(--text); text-decoration: none; }
+.card h3 a:hover { text-decoration: underline; }
+.card h3 small { font-weight: 400; font-size: 0.75rem; color: var(--dim); }
+.hl { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.hl li { position: relative; padding: 0.4rem 0 0.4rem 1.1rem; border-bottom: 1px dotted var(--border); }
+.hl li:last-child { border-bottom: 0; }
+.hl li::before { content: "›"; position: absolute; left: 0.1rem; color: var(--a, var(--accent)); font-weight: 700; }
+.sha {
+  margin-left: 0.3rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  font-size: 0.72rem;
+  color: var(--dim);
   text-decoration: none;
+  white-space: nowrap;
 }
-a.pc20-person:hover { color: var(--brand-d); }
-.pc20-avatar {
+a.sha:hover { color: var(--a, var(--accent)); border-color: var(--a, var(--accent)); }
+.quiet { color: var(--dim); font-size: 0.85rem; }
+
+/* The projects: what each one is, apart from what it did this week. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.9rem; }
+.proj {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--a, var(--accent));
+  border-radius: var(--r);
+  scroll-margin-top: 4rem;
+}
+.proj h3 { margin: 0; font-size: 0.95rem; }
+.proj p { margin: 0; font-size: 0.82rem; color: #c3c9cf; }
+.links { display: flex; flex-wrap: wrap; gap: 0.8rem; font-size: 0.78rem; }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-top: auto; font-size: 0.8rem; color: var(--dim); }
+.who a { color: var(--text); }
+.person { display: inline-flex; align-items: center; gap: 0.4rem; }
+/* The picture sits over the initial: one that fails to load (alt="") draws
+   nothing and the initial shows through, with no script. */
+.av {
   position: relative;
   display: inline-grid;
   place-items: center;
-  flex: none;
+  flex-shrink: 0;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
   overflow: hidden;
-  background: var(--brand-tint);
-}
-.pc20-initial { font-size: 0.7rem; font-weight: 700; color: var(--ink); }
-/* Over the initial: a picture that fails to load (alt="") draws nothing and
-   the initial shows through. */
-.pc20-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.pc20-links { display: inline-flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
-.pc20-links a { color: var(--brand-d); font-weight: 600; text-decoration: none; }
-.pc20-links a:hover { text-decoration: underline; }
-
-.pc20-blurb { color: var(--ink); }
-
-.pc20-highlights li { line-height: 1.55; }
-/* The commits or releases behind a highlight: small hairline chips. */
-.pc20-refs { display: inline; }
-.pc20-ref {
-  display: inline-block;
-  margin: 0.1rem 0 0.1rem 0.3rem;
-  padding: 0 0.4em;
   border: 1px solid var(--border);
-  border-radius: 4px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.76em;
-  line-height: 1.6;
-  color: var(--muted);
-  text-decoration: none;
-  white-space: nowrap;
-  vertical-align: 0.08em;
+  border-radius: var(--r);
+  background: var(--panel2);
+  font-size: 0.7rem;
+  color: var(--text);
 }
-a.pc20-ref:hover { color: var(--brand-d); border-color: var(--brand-d); }
+.av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-.pc20-archive ul { list-style: none; margin-left: 0; }
-.pc20-archive li { margin-bottom: 0.35rem; }
-.pc20-archive a { color: var(--brand-d); font-weight: 600; text-decoration: none; }
-.pc20-archive a:hover { text-decoration: underline; }
-.pc20-archive small { margin-left: 0.4rem; color: var(--muted); font-family: var(--font-sans); }
+.past { list-style: none; margin: 0; padding: 0; }
+.past li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px dotted var(--border); font-size: 0.88rem; }
+.past li span { color: var(--dim); text-align: right; }
+.past li.now a { color: var(--text); font-weight: 700; }
 
-.pc20-foot { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; }
+.foot { color: var(--dim); font-size: 0.75rem; padding: 2.5rem 0 3rem; margin: 0; }
+
+@media (max-width: 600px) {
+  .top { position: static; }
+  .home { display: none; }
+  .past li { flex-direction: column; gap: 0.1rem; }
+  .past li span { text-align: left; }
+}

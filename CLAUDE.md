@@ -55,7 +55,7 @@ finds the paragraph that used to explain any name.
 | `/search?q=`, `/discover/<key>` | the results page (a list, never rails); the whole list behind a discovery rail |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one #40HPW board as a page; `high-scores` is a path, the board is named Proof of #40HPW |
 | `/about`, `/stats` (placeholder), `/404.html` | |
-| `/pc20-dev`, `/pc20-dev/<YYYY-MM-DD>` | Podcasting 2.0 Dev News, unlisted and noindex: pc20-dev's weekly JSON on relay.mynostr.app, rendered by `functions/pc20-dev/[[path]].js` with no deploy per week (`docs/pc20-dev.md`) |
+| `/pc20-dev`, `/pc20-dev/<YYYY-MM-DD>` | Podcasting 2.0 Dev News, unlisted and noindex: pc20-dev's weekly JSON on relay.mynostr.app, rendered by `functions/pc20-dev/[[path]].js` with no deploy per week; its own dark document, no site nav or theme, Reed's call (`docs/pc20-dev.md`) |
 
 What a change elsewhere would break (reasoning in `docs/site-structure.md`):
 

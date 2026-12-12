@@ -3,17 +3,22 @@
  *
  * The report is JSON another agent uploads to the static host each week, and
  * its text summarises third parties' commit messages, so the page treats it as
- * a stranger's input. This holds the rules that make that safe and the ones
- * that make the page survive a bad week:
+ * a stranger's input. This holds the rules that make that safe, the layout
+ * Reed asked for on 2026-12-12, and the ones that make the page survive a bad
+ * week:
  *
  *   - every field is escaped; no HTML or Markdown passes through
  *   - a highlight links only to the forges; any other URL is plain text
- *   - only https, no credentials, no port; a bad npub links nowhere
+ *   - only https, no credentials, no port; a bad npub links nowhere; an
+ *     accent is #rrggbb or the palette's
  *   - every string and list is cut at its cap, never a failed page
- *   - the replacements in the head are functions ($& stays literal)
+ *   - the layout: the week between ← and →, Updates This Week (cards with
+ *     bullets only, the quiet projects on one line), The Projects (blurb,
+ *     links, maintainer), Past Weeks with their counts
+ *   - its own document: no script, no site nav or footer, a CSP with no
+ *     script source, noindex, PAGE_HEADERS
  *   - a missing file is "not published", a host that is down is a 503 never
  *     cached, and a kept copy keeps serving while the host is down
- *   - the page is noindex, wears PAGE_HEADERS, and is in no sitemap, nav or footer
  *   - SOURCE is the static host (a preview's sample must not reach main)
  *
  * Run: node scripts/test-pc20-dev.mjs
@@ -23,12 +28,11 @@ import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  SOURCE, CAPS, MAX_REPORT_BYTES, sanitizeReport, sanitizeIndex, reportHtml, periodText, slugsFor,
-  dateId, withHead, onRequestGet, onRequestHead,
+  SOURCE, CAPS, MAX_REPORT_BYTES, PAGE_CSP, sanitizeReport, sanitizeIndex, reportPage, weekRange, projectKeys,
+  accentOf, dateId, onRequestGet, onRequestHead,
 } from '../functions/pc20-dev/[[path]].js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const SHELL = readFileSync(join(ROOT, 'pc20-dev.html'), 'utf8')
 
 let passed = 0, failed = 0
 async function check(name, fn) {
@@ -40,13 +44,15 @@ const NPUB = 'npub1gfh3zdy07r37mgk4hyr0njmajapswk4ct6anc9w407uqkn39aslqqkalqc'
 function sample() {
   return {
     schema: 1,
-    id: '2026-12-14',
-    period_from: '2026-12-07',
-    period_to: '2026-12-13',
-    published_at: '2026-12-14T14:00:00Z',
+    id: '2026-12-15',
+    period_from: '2026-12-08',
+    period_to: '2026-12-14',
+    published_at: '2026-12-15T14:00:00Z',
     intro: 'What changed this week.',
     projects: [
       {
+        id: 'helipad',
+        accent: '#F0A24A',
         name: 'Helipad',
         repo: 'https://github.com/Podcastindex-org/helipad',
         site: 'https://github.com/Podcastindex-org/helipad',
@@ -62,29 +68,98 @@ function sample() {
         maintainers: [{ name: 'Mitch Downey' }],
         highlights: [{ text: 'Version 5.6.0 is in staging.', links: [{ label: '5.6.0-staging.28', url: 'https://github.com/podverse/podverse/releases/tag/5.6.0-staging.28' }] }],
       },
+      { id: 'msp', name: 'Music Side Project', repo: 'https://github.com/ChadFarrow/MSP-2.0', blurb: 'An editor.', maintainers: [], highlights: [] },
+      { name: 'StableKraft', repo: 'https://github.com/ChadFarrow/stablekraft-app', blurb: 'A music app.', maintainers: [], highlights: [] },
     ],
   }
 }
-const INDEX = { schema: 1, latest: '2026-12-14', reports: [{ id: '2026-12-14', period_from: '2026-12-07', period_to: '2026-12-13', projects: 2 }, { id: '2026-12-07', period_from: '2026-11-30', period_to: '2026-12-06', projects: 5 }] }
-const render = (raw, index = INDEX) => reportHtml(sanitizeReport(raw).report, sanitizeIndex(index).index, new Set())
+const INDEX = {
+  schema: 1, latest: '2026-12-15',
+  reports: [
+    { id: '2026-12-15', period_from: '2026-12-08', period_to: '2026-12-14', projects: 4 },
+    { id: '2026-12-08', period_from: '2026-12-01', period_to: '2026-12-07', projects: 7, updates: 34, active_projects: 6 },
+    { id: '2026-12-01', period_from: '2026-11-24', period_to: '2026-11-30', projects: 7 },
+  ],
+}
+const clean = (raw) => sanitizeReport(raw).report
+const idx = (raw = INDEX) => sanitizeIndex(raw).index
+const render = (raw, index = INDEX, path = '/pc20-dev') => reportPage(clean(raw), idx(index), path)
+const between = (h, a, b) => h.slice(h.indexOf(a), b ? h.indexOf(b) : undefined)
 
-console.log('Sanitizing and rendering')
+console.log('The layout')
 
-await check('the sample renders: names, maintainers, links, the contents box and the archive', () => {
+await check('no banner: a one-line wordmark linking the page, and a line to onlyboosts.social', () => {
   const h = render(sample())
-  for (const s of ['Helipad', 'Podverse', 'ericpp', 'Mitch Downey', 'podverse.fm', 'Source on GitHub', '>2255347<', '>5.6.0-staging.28<', 'id="helipad"', 'href="#podverse"', 'All Reports', 'href="/pc20-dev/2026-12-07"']) {
-    assert.ok(h.includes(s), `missing ${s}`)
-  }
-  assert.ok(h.includes(`href="/booster/${NPUB}"`), 'a maintainer with an npub links to their page')
-  assert.ok(/<span class="pc20-person">[\s\S]*?Mitch Downey<\/span>/.test(h), 'a maintainer without one links nowhere')
-  assert.ok(h.includes('<li aria-current="page"><strong>December 7 to December 13, 2026</strong>'), 'the current report is marked, not linked')
+  assert.ok(h.includes('<a class="mark" href="/pc20-dev">podcasting 2<b>.</b>0 dev news</a>'))
+  assert.ok(h.includes('on <a href="/">onlyboosts.social</a>'))
+  assert.ok(!/page-header|<h1/.test(h), 'a banner or hero is back')
 })
 
-await check('a site that is the repo is shown once, as the source', () => {
-  const h = render(sample())
-  const helipad = h.slice(h.indexOf('id="helipad"'), h.indexOf('id="podverse"'))
-  assert.equal((helipad.match(/github\.com\/Podcastindex-org\/helipad"/g) || []).length, 1)
+await check('the week sits between ← older and newer →; the newest has no →', () => {
+  const latest = render(sample())
+  assert.ok(latest.includes('<a href="/pc20-dev/2026-12-08" rel="prev">← Dec 1</a><span class="cur">Week of Dec 8–14, 2026</span><span class="off" aria-hidden="true">→</span>'))
+  const mid = sample(); mid.id = '2026-12-08'; mid.period_from = '2026-12-01'; mid.period_to = '2026-12-07'
+  const h = render(mid, INDEX, '/pc20-dev/2026-12-08')
+  assert.ok(h.includes('rel="prev">← Nov 24</a>') && h.includes('<a href="/pc20-dev/2026-12-15" rel="next">Dec 8 →</a>'))
 })
+
+await check('Updates This Week: a card per project with updates, bullets only; the quiet ones on one line', () => {
+  const h = render(sample())
+  const updates = between(h, 'id="pc20-updates"', 'id="pc20-projects"')
+  assert.ok(updates.includes('<article class="card" style="--a:#f0a24a"><h3><a href="#p-helipad">Helipad</a><small>1 update</small></h3>'))
+  assert.ok(updates.includes('<p class="quiet">No public changes this week: Music Side Project, StableKraft.</p>'))
+  assert.ok(!updates.includes('A self-hosted web app.') && !updates.includes('Maintained by'), 'descriptions belong in The Projects')
+  assert.ok(!updates.includes('id="p-msp"'), 'a quiet project got a card')
+  assert.ok(updates.includes('<p class="intro">What changed this week.</p>'))
+})
+
+await check('The Projects: every project, its blurb, its site and source, its maintainer, under its key', () => {
+  const h = render(sample())
+  const projects = between(h, 'id="pc20-projects"', 'id="pc20-past"')
+  for (const k of ['helipad', 'podverse', 'msp', 'stablekraft']) assert.ok(projects.includes(`id="p-${k}"`), k)
+  assert.ok(projects.includes('A self-hosted web app.') && projects.includes('An editor.'))
+  assert.ok(projects.includes('<a href="https://podverse.fm/" rel="noopener">podverse.fm</a><a href="https://github.com/podverse/podverse" rel="noopener">Source</a>'))
+  const helipad = between(projects, 'id="p-helipad"', 'id="p-podverse"')
+  assert.equal((helipad.match(/github\.com\/Podcastindex-org\/helipad"/g) || []).length, 1, 'a site that is the repo shows once')
+  assert.ok(helipad.includes(`<a href="/booster/${NPUB}">ericpp</a>`))
+  assert.ok(projects.includes('<span class="person"><span class="av" aria-hidden="true">M</span>Mitch Downey</span>'), 'no npub, no link, an initial')
+})
+
+await check('Past Weeks: every week, the current one marked, counts from the report or the index', () => {
+  const h = render(sample())
+  const past = between(h, 'id="pc20-past"')
+  assert.ok(past.includes('<li class="now"><a href="/pc20-dev/2026-12-15" aria-current="page">Dec 8–14, 2026</a><span>2 updates across 2 projects</span></li>'))
+  assert.ok(past.includes('<a href="/pc20-dev/2026-12-08">Dec 1–7, 2026</a><span>34 updates across 6 projects</span>'))
+  assert.ok(past.includes('<a href="/pc20-dev/2026-12-01">Nov 24–30, 2026</a><span>7 projects</span>'), 'an index row without counts falls back to projects')
+})
+
+await check('week ranges: one month, two months, two years, and no period', () => {
+  assert.equal(weekRange({ id: 'x', from: '2026-12-08', to: '2026-12-13' }), 'Dec 8–13, 2026')
+  assert.equal(weekRange({ id: 'x', from: '2026-11-30', to: '2026-12-06' }), 'Nov 30 – Dec 6, 2026')
+  assert.equal(weekRange({ id: 'x', from: '2026-12-28', to: '2027-01-03' }), 'Dec 28, 2026 – Jan 3, 2027')
+  assert.equal(weekRange({ id: '2026-12-14', from: null, to: null }), 'Dec 14, 2026')
+})
+
+await check('accents: #rrggbb from the JSON, anything else the same palette colour for that name every week', () => {
+  const r = sample()
+  r.projects[0].accent = 'red;background:url(https://x.example/a)'
+  r.projects[1].accent = '#12345'
+  const c = clean(r)
+  assert.equal(c.projects[0].accent, null)
+  assert.equal(c.projects[1].accent, null)
+  assert.match(accentOf(c.projects[0]), /^#[0-9a-f]{6}$/)
+  assert.equal(accentOf(c.projects[0]), accentOf({ name: 'Helipad', accent: null }), 'the fallback is by name')
+  assert.equal(accentOf(clean(sample()).projects[0]), '#f0a24a', 'a good accent is used, lower-cased')
+  assert.ok(!render(r).includes('url(https://x.example'), 'an accent reached the style attribute')
+})
+
+await check('section keys: the project id where valid, else from the name, always unique', () => {
+  const r = sample()
+  r.projects.push({ name: 'Helipad', highlights: [] }, { id: 'Bad Id!', name: 'BoostMeBitch / BoostMeBuddy', highlights: [] })
+  assert.deepEqual(projectKeys(clean(r).projects), ['helipad', 'podverse', 'msp', 'stablekraft', 'helipad-2', 'boostmebitch-boostmebuddy'])
+})
+
+console.log('\nSanitizing')
 
 await check('every text field is escaped; markup in the JSON is text on the page', () => {
   const r = sample()
@@ -94,11 +169,17 @@ await check('every text field is escaped; markup in the JSON is text on the page
   r.projects[0].highlights[0].text = '"><svg onload=alert(1)>'
   r.projects[0].highlights[0].links[0].label = '<i>x</i>'
   r.projects[0].maintainers[0].name = "o'<u>"
-  const clean = sanitizeReport(r).report
-  const h = reportHtml(clean, null, new Set()) + withHead(SHELL, clean, '/pc20-dev')
-  for (const bad of ['<script>alert', '<img src=x', '<b>b</b>', '<svg onload', '<i>x</i>', "<u>"]) assert.ok(!h.includes(bad), `raw markup passed: ${bad}`)
+  const h = render(r)
+  for (const bad of ['<script>alert', '<img src=x', '<b>b</b>', '<svg onload', '<i>x</i>', '<u>']) assert.ok(!h.includes(bad), `raw markup passed: ${bad}`)
   assert.ok(h.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
   assert.ok(h.includes('**bold**'), 'Markdown is not interpreted')
+})
+
+await check('$& and its kin stay literal in the title and the description', () => {
+  const r = sample()
+  r.intro = "cost $& and $' and $`"
+  const h = render(r)
+  assert.ok(h.includes('<meta name="description" content="cost $&amp; and $&#39; and $`" />'))
 })
 
 await check('a highlight links only to github.com, gitlab.com and codeberg.org; anything else is plain text', () => {
@@ -117,8 +198,8 @@ await check('a highlight links only to github.com, gitlab.com and codeberg.org; 
   const h = render(r)
   assert.ok(h.includes(`href="${urls.ok1}"`) && h.includes(`href="${urls.ok2}"`), 'the forges link')
   for (const k of ['evil', 'js', 'http', 'port', 'creds', 'look']) {
-    assert.ok(!h.includes(urls[k].replace(/&/g, '&amp;')), `${k} was linked`)
-    assert.ok(h.includes(`<span class="pc20-ref">${k}</span>`), `${k} is not shown as text`)
+    assert.ok(!h.includes(urls[k]), `${k} was linked`)
+    assert.ok(h.includes(`<span class="sha">${k}</span>`), `${k} is not shown as text`)
   }
 })
 
@@ -128,21 +209,19 @@ await check('the repo must be on a forge; the site may be any https address; pic
   r.projects[1].site = 'http://podverse.fm'
   r.projects[1].maintainers[0].picture = 'http://insecure.example/p.png'
   r.projects[0].maintainers[0].picture = 'https://i.nostr.build/x.png'
-  const p = sanitizeReport(r).report.projects
+  const p = clean(r).projects
   assert.equal(p[0].repo, null)
   assert.equal(p[0].site, 'https://github.com/Podcastindex-org/helipad', 'with no repo the site stands')
   assert.equal(p[1].site, null)
   assert.equal(p[1].maintainers[0].picture, null)
   assert.equal(p[0].maintainers[0].picture, 'https://i.nostr.build/x.png')
-  const h = render(r)
-  assert.ok(h.includes('referrerpolicy="no-referrer"'), 'a picture sends no referrer')
+  assert.ok(render(r).includes('referrerpolicy="no-referrer"'), 'a picture sends no referrer')
 })
 
 await check('a malformed npub links nowhere; hex is not an npub', () => {
   const r = sample()
   r.projects[0].maintainers = [{ name: 'a', npub: 'npub1xyz' }, { name: 'b', npub: '9edbee5534cba129e9c1a89a50e2b29f5abdff9d9a6fb521e61906d477d9f18c' }]
-  const h = render(r)
-  assert.ok(!h.includes('/booster/'), 'a bad npub was linked')
+  assert.ok(!render(r).includes('/booster/'), 'a bad npub was linked')
 })
 
 await check('every string and list is cut at its cap with an ellipsis, never a failed page', () => {
@@ -150,7 +229,7 @@ await check('every string and list is cut at its cap with an ellipsis, never a f
   r.projects[0].blurb = 'x'.repeat(5000)
   r.projects[0].highlights = Array.from({ length: 80 }, (_, i) => ({ text: `h${i}`, links: Array.from({ length: 30 }, (_, j) => ({ label: `c${j}`, url: `https://github.com/a/b/commit/${j}` })) }))
   r.projects = r.projects.concat(Array.from({ length: 150 }, (_, i) => ({ name: `P${i}` })))
-  const c = sanitizeReport(r).report
+  const c = clean(r)
   assert.equal(c.projects.length, CAPS.projects)
   assert.equal(Array.from(c.projects[0].blurb).length, CAPS.blurb)
   assert.ok(c.projects[0].blurb.endsWith('…'))
@@ -163,8 +242,8 @@ await check('a project with no name, a maintainer with neither name nor npub, a 
   r.projects.push({ name: '   ' }, null, 'x')
   r.projects[0].maintainers.push({}, { picture: 'https://a.example/p.png' })
   r.projects[0].highlights.push({ text: '' }, { links: [] })
-  const c = sanitizeReport(r).report
-  assert.equal(c.projects.length, 2)
+  const c = clean(r)
+  assert.equal(c.projects.length, 4)
   assert.equal(c.projects[0].maintainers.length, 1)
   assert.equal(c.projects[0].highlights.length, 1)
 })
@@ -181,38 +260,19 @@ await check('dates: a real calendar date only', () => {
   for (const bad of ['2026-02-30', '2026-13-01', '2026-1-01', '20261214', '../x', null, 5]) assert.equal(dateId(bad), null, String(bad))
 })
 
-await check('the period reads in words, en-US in UTC, both years across a year end', () => {
-  assert.equal(periodText({ id: '2026-12-14', from: '2026-12-07', to: '2026-12-13' }), 'December 7 to December 13, 2026')
-  assert.equal(periodText({ id: '2027-01-04', from: '2026-12-28', to: '2027-01-03' }), 'December 28, 2026 to January 3, 2027')
-  assert.equal(periodText({ id: '2026-12-14', from: null, to: null }), 'Week of December 14, 2026')
-})
-
-await check('section ids are unique and never one the page already uses', () => {
-  assert.deepEqual(slugsFor(['Helipad', 'Helipad', 'BoostMeBitch / BoostMeBuddy', '***'], new Set(['top-nav'])), ['helipad', 'helipad-2', 'boostmebitch-boostmebuddy', 'project'])
-  assert.deepEqual(slugsFor(['Top Nav'], new Set(['top-nav'])), ['top-nav-2'])
-})
-
-await check('the index: newest first, one per id, bad rows dropped, latest falls back to the newest', () => {
-  const i = sanitizeIndex({ schema: 1, reports: [{ id: '2026-12-07' }, { id: '2026-12-14', projects: 3 }, { id: '2026-12-14' }, { id: 'x' }] }).index
+await check('the index: newest first, one per id, bad rows and bad counts dropped, latest falls back to the newest', () => {
+  const i = sanitizeIndex({ schema: 1, reports: [{ id: '2026-12-07', updates: -1, active_projects: 2.5 }, { id: '2026-12-14', projects: 3 }, { id: '2026-12-14' }, { id: 'x' }] }).index
   assert.deepEqual(i.reports.map((r) => r.id), ['2026-12-14', '2026-12-07'])
+  assert.equal(i.reports[1].updates, null)
+  assert.equal(i.reports[1].active, null)
   assert.equal(i.latest, '2026-12-14')
   assert.ok(sanitizeIndex({ schema: 9 }).error)
 })
 
-await check('the head: the week in the title and card, $& and $\' left literal', () => {
-  const r = sample()
-  r.intro = 'cost $& and $\' and $`'
-  const h = withHead(SHELL, sanitizeReport(r).report, '/pc20-dev/2026-12-14')
-  assert.ok(h.includes('<title>Podcasting 2.0 Dev News: December 7 to December 13, 2026 — OnlyBoosts</title>'))
-  assert.ok(h.includes('<meta property="og:description" content="cost $&amp; and $&#39; and $`" />'))
-  assert.ok(h.includes('<meta property="og:url" content="https://onlyboosts.social/pc20-dev/2026-12-14" />'))
-  assert.ok(h.includes('<p>December 7 to December 13, 2026</p>'))
-})
-
 console.log('\nThe page')
 
-/* A stand-in for the Pages runtime: env.ASSETS serves the real shell, fetch()
-   is the static host, and caches.default is a Map. */
+/* A stand-in for the Pages runtime: fetch() is the static host and
+   caches.default is a Map. */
 function harness({ host = {}, fail = false, cache = null } = {}) {
   const calls = []
   globalThis.fetch = async (url) => {
@@ -226,7 +286,7 @@ function harness({ host = {}, fail = false, cache = null } = {}) {
   }
   if (cache) globalThis.caches = { default: cache }
   else delete globalThis.caches
-  const env = { ASSETS: { fetch: async (req) => (new URL(req.url).pathname === '/pc20-dev' ? new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html' } }) : new Response('nope', { status: 404 })) } }
+  const env = { ASSETS: { fetch: async () => new Response('nope', { status: 404 }) } }
   const get = async (path, method = 'GET') => {
     const segs = path.replace(/^\/pc20-dev\/?/, '').split('/').filter(Boolean)
     const ctx = { request: new Request(`https://onlyboosts.social${path}`, { method }), env, params: segs.length ? { path: segs } : {}, waitUntil: () => {} }
@@ -244,28 +304,41 @@ function mapCache() {
     delete: async (k) => m.delete(k.url),
   }
 }
-const host = () => ({ 'index.json': INDEX, 'reports/2026-12-14.json': sample() })
+const host = () => ({ 'index.json': INDEX, 'reports/2026-12-15.json': sample() })
 
-await check('/pc20-dev is the latest report: 200, noindex, the four page headers', async () => {
+await check('/pc20-dev is the latest week: 200, noindex, the page headers, a CSP with no script source', async () => {
   const r = await harness({ host: host() }).get('/pc20-dev')
   assert.equal(r.status, 200)
-  assert.ok(r.body.includes('id="helipad"') && r.body.includes('December 7 to December 13, 2026'))
+  assert.ok(r.body.includes('id="p-helipad"') && r.body.includes('Week of Dec 8–14, 2026'))
   assert.equal(r.headers.get('x-robots-tag'), 'noindex')
-  for (const h of ['content-security-policy', 'x-frame-options', 'x-content-type-options', 'referrer-policy']) assert.ok(r.headers.get(h), `missing ${h}`)
-  assert.ok(!r.body.includes('<!--OB:PC20-->'), 'the marker pair is filled')
+  assert.ok(r.body.includes('<meta name="robots" content="noindex" />'))
+  for (const h of ['x-frame-options', 'x-content-type-options', 'referrer-policy']) assert.ok(r.headers.get(h), `missing ${h}`)
+  const csp = r.headers.get('content-security-policy')
+  assert.equal(csp, PAGE_CSP)
+  assert.ok(csp.includes("frame-ancestors 'none'") && csp.includes("default-src 'none'") && !csp.includes('script-src'))
 })
 
-await check('/pc20-dev/<id> is that week; a date with no report is a 404 with the archive', async () => {
+await check('its own document: no script, no site nav or footer, one stylesheet, stamped', async () => {
+  const { body } = await harness({ host: host() }).get('/pc20-dev')
+  assert.ok(!/<script/i.test(body), 'a script is on the page')
+  assert.ok(!body.includes('top-nav') && !body.includes('site-footer') && !body.includes('theme.css'), "the site's chrome is on the page")
+  const sheets = body.match(/<link rel="stylesheet" href="([^"]+)"/g) || []
+  assert.equal(sheets.length, 1)
+  const version = readFileSync(join(ROOT, 'sw.js'), 'utf8').match(/const VERSION = '([^']+)'/)[1]
+  assert.ok(sheets[0].includes(`/assets/css/pc20-dev.css?v=${version}`), 'the stylesheet is not stamped at VERSION')
+})
+
+await check('/pc20-dev/<id> is that week; a week with no report is a 404 with Past Weeks', async () => {
   const h = harness({ host: host() })
-  assert.equal((await h.get('/pc20-dev/2026-12-14')).status, 200)
+  assert.equal((await h.get('/pc20-dev/2026-12-15')).status, 200)
   const miss = await h.get('/pc20-dev/2026-11-02')
   assert.equal(miss.status, 404)
-  assert.ok(miss.body.includes('There is no report for that date.') && miss.body.includes('All Reports'))
+  assert.ok(miss.body.includes('There is no report for that week.') && miss.body.includes('Past Weeks'))
 })
 
 await check('an address that is not a date asks the host nothing and is a 404', async () => {
   const h = harness({ host: host() })
-  for (const p of ['/pc20-dev/2026-02-30', '/pc20-dev/latest', '/pc20-dev/2026-12-14/x', '/pc20-dev/..%2Findex']) {
+  for (const p of ['/pc20-dev/2026-02-30', '/pc20-dev/latest', '/pc20-dev/2026-12-15/x', '/pc20-dev/..%2Findex']) {
     assert.equal((await h.get(p)).status, 404, p)
   }
   assert.equal(h.calls.length, 0)
@@ -287,7 +360,7 @@ await check('the host down with nothing kept: 503, never cached; HEAD says the s
 
 await check('a report over the byte cap is refused, not read', async () => {
   const big = new Response('{}', { status: 200, headers: { 'content-type': 'application/json', 'content-length': String(MAX_REPORT_BYTES + 1) } })
-  const r = await harness({ host: { 'index.json': INDEX, 'reports/2026-12-14.json': big } }).get('/pc20-dev')
+  const r = await harness({ host: { 'index.json': INDEX, 'reports/2026-12-15.json': big } }).get('/pc20-dev')
   assert.equal(r.status, 503)
 })
 
@@ -298,7 +371,6 @@ await check('a kept copy serves while the host is down, and a fresh one is not a
   const again = harness({ host: host(), cache })
   assert.equal((await again.get('/pc20-dev')).status, 200)
   assert.equal(again.calls.length, 0, 'a fresh kept copy was fetched again')
-  // Age every kept copy past fresh, then take the host down.
   for (const [k, v] of cache.m) {
     const hdr = new Headers(v.headers); hdr.set('X-PC20-Fetched', '0')
     cache.m.set(k, new Response(await v.clone().text(), { headers: hdr }))
@@ -306,7 +378,7 @@ await check('a kept copy serves while the host is down, and a fresh one is not a
   const down = harness({ fail: true, cache })
   const r = await down.get('/pc20-dev')
   assert.equal(r.status, 200, 'the kept copy did not serve')
-  assert.ok(r.body.includes('id="helipad"'))
+  assert.ok(r.body.includes('id="p-helipad"'))
   assert.ok(down.calls.length > 0, 'a stale copy was not refreshed')
 })
 
@@ -317,9 +389,8 @@ await check('SOURCE is the static host; no preview sample is in the tree', () =>
   assert.ok(!existsSync(join(ROOT, 'pc20-dev-sample')), 'pc20-dev-sample/ is a preview-only sample: revert that commit before merging')
 })
 
-await check('the shell is noindex and the page is in no sitemap, nav or footer', () => {
-  assert.ok(SHELL.includes('<meta name="robots" content="noindex" />'))
-  assert.ok(SHELL.includes('<!--OB:PC20-->') && SHELL.includes('<!--OB:PC20-HEAD-->'))
+await check('no top-level pc20-dev.html (sync-partials would put the site nav and footer on it), and in no sitemap, nav or footer', () => {
+  assert.ok(!existsSync(join(ROOT, 'pc20-dev.html')))
   for (const f of ['functions/sitemap.xml.js', 'partials/nav.html', 'partials/footer.html', 'robots.txt']) {
     assert.ok(!readFileSync(join(ROOT, f), 'utf8').includes('pc20-dev'), `${f} names /pc20-dev`)
   }

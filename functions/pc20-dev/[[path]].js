@@ -1,5 +1,5 @@
-// GET /pc20-dev and /pc20-dev/<YYYY-MM-DD> — PODCASTING 2.0 DEV NEWS, a weekly
-// report on what changed in public Podcasting 2.0 app repositories.
+// GET /pc20-dev and /pc20-dev/<id> — PODCASTING 2.0 DEV NEWS, a weekly report
+// on what changed in public Podcasting 2.0 app repositories.
 //
 // Reed, 2026-12-12: unlisted ("for now"), at onlyboosts.social/pc20-dev, and
 // "set it up and kind of forget about it". The report is written by another
@@ -8,18 +8,24 @@
 //
 // ⚠️ A NEW REPORT NEEDS NO DEPLOY. pc20-dev uploads JSON to SOURCE each week and
 // this Function renders whatever is there, so a weekly report never needs a
-// push to main (which needs Reed's go every time). The page shell is the only
-// thing that deploys.
+// push to main (which needs Reed's go every time). Only the page's code deploys.
 //
-//   SOURCE/index.json            { schema, latest, reports: [{ id, period_from, period_to, projects }] }
+//   SOURCE/index.json            { schema, latest, reports: [{ id, period_from, period_to, projects, updates?, active_projects? }] }
 //   SOURCE/reports/<id>.json     one week; the shape is sanitizeReport's
+//
+// ⚠️ THE PAGE IS ITS OWN DOCUMENT, NOT A SHELL OF THE SITE'S (Reed, 2026-12-12,
+// pc20-dev's mockup): it should look like something that could sit on
+// smallgroupscoop.com, so it has no site nav, footer, theme or script, and
+// one stylesheet (assets/css/pc20-dev.css). Every byte of it is built here.
+// With no script, its CSP is stricter than the site's shared policy and goes
+// on the response (PAGE_CSP), not in a meta tag.
 //
 // ⚠️ EVERYTHING IN THE JSON IS UNTRUSTED TEXT. It summarises commit messages
 // from third parties' repositories, so it is treated as a stranger's input:
 // plain text only (no HTML, no Markdown; esc() on every field), https only,
 // and a highlight's links go only to FORGE_HOSTS. A link to anywhere else
-// renders its label as plain text. Every list and string has a cap (CAPS), and
-// anything over it is cut, never a failed page.
+// renders its label as plain text. An accent is a #rrggbb or nothing. Every
+// list and string has a cap (CAPS); anything over it is cut, never a failed page.
 //
 // ⚠️ THE STATIC HOST ANSWERS 200 FOR A FILE THAT IS NOT THERE (relay.mynostr.app
 // serves Nostr at the same origin; a missing path is 200 text/plain), so a
@@ -32,14 +38,13 @@
 // that is down with nothing kept is a 503, never cached.
 //
 // noindex on the response (a Function's response never gets `_headers`) and in
-// the shell; the page is in no sitemap, nav or footer. It is not private: the
-// page and the JSON are public to anyone with the address.
+// the document; the page is in no sitemap, nav or footer. It is not private:
+// the page and the JSON are public to anyone with the address.
 import { headOf, assetGet } from "../_shared/head.js";
-import { PAGE_HEADERS, withPageHeaders } from "../_shared/page-headers.js";
+import { PAGE_HEADERS } from "../_shared/page-headers.js";
 
 export const SOURCE = "https://relay.mynostr.app/pc20-dev/";
 export const FORGE_HOSTS = new Set(["github.com", "gitlab.com", "codeberg.org"]);
-const FORGE_NAMES = { "github.com": "GitHub", "gitlab.com": "GitLab", "codeberg.org": "Codeberg" };
 export const CAPS = Object.freeze({
   name: 80, blurb: 600, intro: 1000, highlight: 400, label: 40,
   projects: 100, maintainers: 10, highlights: 50, links: 20, reports: 520,
@@ -51,11 +56,12 @@ const STALE_SECS = 30 * 86400;
 const TIMEOUT_MS = 5000;
 const SCHEMA = 1;
 
-const OPEN = "<!--OB:PC20-->";
-const CLOSE = "<!--/OB:PC20-->";
-const HEAD_OPEN = "<!--OB:PC20-HEAD-->";
-const HEAD_CLOSE = "<!--/OB:PC20-HEAD-->";
-const TITLE = "Podcasting 2.0 Dev News";
+/* No script on this page, so none is allowed; styles are the one stylesheet
+   plus the per-project accent, an inline custom property (`--a`). */
+export const PAGE_CSP = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const STYLESHEET = "/assets/css/pc20-dev.css?v=ob-v416";
+/* pc20-dev's mockup palette, for a project whose JSON names no accent. */
+const PALETTE = ["#3cc8e8", "#f0a24a", "#6fa8ff", "#ff6b8a", "#b48cff", "#4fd1a5", "#f2c94c"];
 
 export function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -65,6 +71,8 @@ export function esc(s) {
 
 const ID_RE = /^\d{4}-\d{2}-\d{2}$/;
 const NPUB_RE = /^npub1[02-9ac-hj-np-z]{58}$/;
+const ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
+const PROJECT_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** A real calendar date in YYYY-MM-DD, or null. */
 export function dateId(v) {
@@ -100,6 +108,7 @@ export function forgeUrl(v) {
 
 const list = (v, cap) => (Array.isArray(v) ? v.slice(0, cap) : []);
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+const count = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
 /**
  * The report as this page will draw it, or { error }. Anything malformed in a
@@ -145,8 +154,9 @@ export function sanitizeReport(raw) {
     }
     projects.push({
       name,
+      key: typeof p.id === "string" && PROJECT_ID_RE.test(p.id) ? p.id : null,
+      accent: typeof p.accent === "string" && ACCENT_RE.test(p.accent) ? p.accent.toLowerCase() : null,
       repo: repo?.href || null,
-      repoHost: repo?.hostname || null,
       site: site && (!repo || site.href !== repo.href) ? site.href : null,
       siteHost: site?.hostname.replace(/^www\./, "") || null,
       blurb: cleanText(p.blurb, CAPS.blurb),
@@ -159,7 +169,6 @@ export function sanitizeReport(raw) {
       id,
       from: dateId(r.period_from),
       to: dateId(r.period_to),
-      published: typeof r.published_at === "string" && !Number.isNaN(Date.parse(r.published_at)) ? new Date(r.published_at) : null,
       intro: cleanText(r.intro, CAPS.intro),
       projects,
     },
@@ -178,8 +187,10 @@ export function sanitizeIndex(raw) {
     const id = e && dateId(e.id);
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    const n = Number(e.projects);
-    reports.push({ id, from: dateId(e.period_from), to: dateId(e.period_to), projects: Number.isInteger(n) && n >= 0 ? n : null });
+    reports.push({
+      id, from: dateId(e.period_from), to: dateId(e.period_to),
+      projects: count(e.projects), updates: count(e.updates), active: count(e.active_projects),
+    });
   }
   reports.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   const latest = dateId(r.latest) || reports[0]?.id || null;
@@ -188,26 +199,29 @@ export function sanitizeIndex(raw) {
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
-const MONTH_DAY = { timeZone: "UTC", month: "long", day: "numeric" };
-const FULL = { ...MONTH_DAY, year: "numeric" };
-const day = (id, opts) => new Date(`${id}T00:00:00Z`).toLocaleDateString("en-US", opts);
+/* en-US in UTC, pinned: the same words on every edge. */
+const part = (id, opts) => new Date(`${id}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+const mon = (id) => part(id, { month: "short" });
+const dayOf = (id) => Number(id.slice(8, 10));
+const yearOf = (id) => id.slice(0, 4);
 
-/** "December 7 to December 13, 2026"; across a year end, both years. */
-export function periodText({ id, from, to }) {
-  if (from && to) {
-    return from.slice(0, 4) === to.slice(0, 4)
-      ? `${day(from, MONTH_DAY)} to ${day(to, FULL)}`
-      : `${day(from, FULL)} to ${day(to, FULL)}`;
-  }
-  return `Week of ${day(id, FULL)}`;
+/** "Dec 8–13, 2026"; "Nov 30 – Dec 6, 2026"; "Dec 29, 2026 – Jan 4, 2027";
+ *  "Dec 14, 2026" when the report names no period. */
+export function weekRange({ id, from, to }) {
+  if (!from || !to) return `${mon(id)} ${dayOf(id)}, ${yearOf(id)}`;
+  if (yearOf(from) !== yearOf(to)) return `${mon(from)} ${dayOf(from)}, ${yearOf(from)} – ${mon(to)} ${dayOf(to)}, ${yearOf(to)}`;
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${mon(from)} ${dayOf(from)}–${dayOf(to)}, ${yearOf(to)}`;
+  return `${mon(from)} ${dayOf(from)} – ${mon(to)} ${dayOf(to)}, ${yearOf(to)}`;
 }
+const shortDay = (e) => { const d = e.from || e.id; return `${mon(d)} ${dayOf(d)}`; };
+const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** URL-safe section ids from the project names, unique, never one the
- *  page already uses (the nav's, the footer's). */
-export function slugsFor(names, taken = new Set()) {
-  const used = new Set(taken);
-  return names.map((n) => {
-    const base = n.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "project";
+/** Unique section keys: the project's own `id` where it gave one, else
+ *  one from its name. */
+export function projectKeys(projects) {
+  const used = new Set();
+  return projects.map((p) => {
+    const base = p.key || p.name.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "project";
     let s = base;
     for (let i = 2; used.has(s); i++) s = `${base}-${i}`;
     used.add(s);
@@ -215,73 +229,135 @@ export function slugsFor(names, taken = new Set()) {
   });
 }
 
+/** The project's accent, or one from the palette that stays the same for
+ *  that name every week. */
+export function accentOf(p) {
+  if (p.accent) return p.accent;
+  let h = 0;
+  for (const c of p.name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
 const initial = (name) => (Array.from(String(name).replace(/[^\p{L}\p{N}]/gu, ""))[0] || "?").toUpperCase();
 
 function personHtml(m) {
-  // The picture sits over the initial: one that fails to load (alt="") draws
-  // nothing, and the initial shows through, with no script.
-  const face = `<span class="pc20-avatar" aria-hidden="true"><span class="pc20-initial">${esc(initial(m.name))}</span>${
+  const face = `<span class="av" aria-hidden="true">${esc(initial(m.name))}${
     m.picture ? `<img src="${esc(m.picture)}" alt="" width="24" height="24" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}</span>`;
-  return m.npub
-    ? `<a class="pc20-person" href="/booster/${esc(m.npub)}">${face}${esc(m.name)}</a>`
-    : `<span class="pc20-person">${face}${esc(m.name)}</span>`;
+  return `<span class="person">${face}${m.npub ? `<a href="/booster/${esc(m.npub)}">${esc(m.name)}</a>` : esc(m.name)}</span>`;
 }
 
-const joinAnd = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+function weekNavHtml(report, index) {
+  const rows = index?.reports || [];
+  const at = rows.findIndex((e) => e.id === report.id);
+  const newer = at > 0 ? rows[at - 1] : null;
+  const older = at !== -1 && at + 1 < rows.length ? rows[at + 1] : null;
+  return `<nav class="weeknav" aria-label="Weeks">${
+    older ? `<a href="/pc20-dev/${esc(older.id)}" rel="prev">← ${esc(shortDay(older))}</a>` : `<span class="off" aria-hidden="true">←</span>`
+  }<span class="cur">Week of ${esc(weekRange(report))}</span>${
+    newer ? `<a href="/pc20-dev/${esc(newer.id)}" rel="next">${esc(shortDay(newer))} →</a>` : `<span class="off" aria-hidden="true">→</span>`
+  }</nav>`;
+}
 
-function projectHtml(p, slug) {
-  const people = p.maintainers.length
-    ? `<span class="pc20-people">Maintained by ${joinAnd(p.maintainers.map(personHtml))}</span>` : "";
-  const links = [
-    p.site ? `<a href="${esc(p.site)}" rel="noopener">${esc(p.siteHost)}</a>` : "",
-    p.repo ? `<a href="${esc(p.repo)}" rel="noopener">Source on ${esc(FORGE_NAMES[p.repoHost] || p.repoHost)}</a>` : "",
-  ].filter(Boolean).join("");
-  const meta = people || links ? `<p class="pc20-meta">${people}${links ? `<span class="pc20-links">${links}</span>` : ""}</p>` : "";
-  const items = p.highlights.map((h) => {
-    const refs = h.links.map((l) => (l.url
-      ? `<a class="pc20-ref" href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`
-      : `<span class="pc20-ref">${esc(l.label)}</span>`)).join("");
-    return `<li>${esc(h.text)}${refs ? ` <span class="pc20-refs">${refs}</span>` : ""}</li>`;
+function updatesHtml(report, keys) {
+  const cards = [];
+  const quiet = [];
+  report.projects.forEach((p, i) => {
+    if (!p.highlights.length) { quiet.push(p.name); return; }
+    const items = p.highlights.map((h) => `<li>${esc(h.text)}${h.links.map((l) => (l.url
+      ? `<a class="sha" href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`
+      : `<span class="sha">${esc(l.label)}</span>`)).join("")}</li>`).join("");
+    cards.push(`<article class="card" style="--a:${accentOf(p)}"><h3><a href="#p-${esc(keys[i])}">${esc(p.name)}</a><small>${plural(p.highlights.length, "update")}</small></h3><ul class="hl">${items}</ul></article>`);
+  });
+  const none = !cards.length && !quiet.length ? `<p class="quiet">No project changed this week.</p>` : "";
+  return `<section aria-labelledby="pc20-updates"><h2 class="label" id="pc20-updates">Updates This Week</h2>${
+    report.intro ? `<p class="intro">${esc(report.intro)}</p>` : ""}${cards.join("")}${
+    quiet.length ? `<p class="quiet">No public changes this week: ${esc(quiet.join(", "))}.</p>` : ""}${none}</section>`;
+}
+
+function projectsHtml(report, keys) {
+  if (!report.projects.length) return "";
+  const cells = report.projects.map((p, i) => {
+    const links = [
+      p.site ? `<a href="${esc(p.site)}" rel="noopener">${esc(p.siteHost)}</a>` : "",
+      p.repo ? `<a href="${esc(p.repo)}" rel="noopener">Source</a>` : "",
+    ].join("");
+    return `<div class="proj" id="p-${esc(keys[i])}" style="--a:${accentOf(p)}"><h3>${esc(p.name)}</h3>${
+      p.blurb ? `<p>${esc(p.blurb)}</p>` : ""}${links ? `<div class="links">${links}</div>` : ""}${
+      p.maintainers.length ? `<div class="who">Maintained by ${p.maintainers.map(personHtml).join(" ")}</div>` : ""}</div>`;
   }).join("");
-  return `<section class="pc20-project" id="${esc(slug)}">
-    <h2>${esc(p.name)}</h2>
-    ${meta}
-    ${p.blurb ? `<p class="pc20-blurb">${esc(p.blurb)}</p>` : ""}
-    ${items ? `<ul class="pc20-highlights">${items}</ul>` : ""}
-  </section>`;
+  return `<section aria-labelledby="pc20-projects"><h2 class="label" id="pc20-projects">The Projects</h2><div class="grid">${cells}</div></section>`;
 }
 
-function archiveHtml(index, currentId) {
+const activity = (updates, active) => `${plural(updates, "update")} across ${plural(active, "project")}`;
+
+function pastHtml(index, current) {
   if (!index?.reports?.length) return "";
   const rows = index.reports.map((e) => {
-    const label = esc(periodText(e));
-    const n = e.projects != null ? ` <small>${e.projects} project${e.projects === 1 ? "" : "s"}</small>` : "";
-    return e.id === currentId
-      ? `<li aria-current="page"><strong>${label}</strong>${n}</li>`
-      : `<li><a href="/pc20-dev/${esc(e.id)}">${label}</a>${n}</li>`;
+    const mine = current && e.id === current.id;
+    const what = mine
+      ? activity(current.projects.reduce((n, p) => n + p.highlights.length, 0), current.projects.filter((p) => p.highlights.length).length)
+      : e.updates != null && e.active != null ? activity(e.updates, e.active)
+        : e.projects != null ? plural(e.projects, "project") : "";
+    return `<li${mine ? ` class="now"` : ""}><a href="/pc20-dev/${esc(e.id)}"${mine ? ` aria-current="page"` : ""}>${esc(weekRange(e))}</a>${what ? `<span>${esc(what)}</span>` : ""}</li>`;
   }).join("");
-  return `<section class="pc20-archive" id="all-reports"><h2>All Reports</h2><ul>${rows}</ul></section>`;
+  return `<section aria-labelledby="pc20-past"><h2 class="label" id="pc20-past">Past Weeks</h2><ul class="past">${rows}</ul></section>`;
 }
 
-/** The page body for one report, and the archive under it. */
-export function reportHtml(report, index, taken) {
-  const slugs = slugsFor(report.projects.map((p) => p.name), taken);
-  const toc = report.projects.length > 1
-    ? `<nav class="toc" aria-labelledby="pc20-toc-title"><h2 class="toc-title" id="pc20-toc-title">Projects</h2><ol class="toc-list">${
-      report.projects.map((p, i) => `<li><a href="#${esc(slugs[i])}">${esc(p.name)}</a></li>`).join("")}</ol></nav>` : "";
-  const published = report.published ? `Published ${esc(report.published.toLocaleDateString("en-US", FULL))}. ` : "";
-  return `${report.intro ? `<p class="lede pc20-intro">${esc(report.intro)}</p>` : ""}
-  ${toc}
-  <div class="prose pc20">
-    ${report.projects.length ? report.projects.map((p, i) => projectHtml(p, slugs[i])).join("") : `<p>No project changed this week.</p>`}
-    ${archiveHtml(index, report.id)}
-    <p class="pc20-foot">${published}Compiled from public repository activity; each item links to the commits or releases behind it.</p>
-  </div>`;
+/** The whole document around a body. */
+export function documentHtml({ title, description, path, body }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#0c0f14" />
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}" />
+<meta property="og:type" content="article" />
+<meta property="og:url" content="https://onlyboosts.social${esc(path)}" />
+<meta property="og:title" content="${esc(title)}" />
+<meta property="og:description" content="${esc(description)}" />
+<meta property="og:site_name" content="OnlyBoosts" />
+<meta name="twitter:card" content="summary" />
+<link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
+<link rel="stylesheet" href="${STYLESHEET}" />
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="mark" href="/pc20-dev">podcasting 2<b>.</b>0 dev news</a><span class="home">weekly Podcasting 2.0 app development · on <a href="/">onlyboosts.social</a></span></div></header>
+<main class="wrap">
+${body}
+</main>
+<div class="wrap"><p class="foot">Built each Monday from public repository activity. Each update links to the commits behind it.</p></div>
+</body>
+</html>`;
 }
 
-/** The body for a page with no report to show, with the archive if there is one. */
-export function messageHtml(line, index) {
-  return `<div class="prose pc20"><p class="lede">${esc(line)}</p>${archiveHtml(index, null)}</div>`;
+const TITLE = "Podcasting 2.0 Dev News";
+
+/** One week's page. */
+export function reportPage(report, index, path) {
+  const keys = projectKeys(report.projects);
+  const updates = report.projects.reduce((n, p) => n + p.highlights.length, 0);
+  const active = report.projects.filter((p) => p.highlights.length).length;
+  const week = `Week of ${weekRange(report)}`;
+  return documentHtml({
+    title: `${TITLE}: ${week}`,
+    description: report.intro || `${activity(updates, active)} in public Podcasting 2.0 app repositories, ${weekRange(report)}.`,
+    path,
+    body: weekNavHtml(report, index) + updatesHtml(report, keys) + projectsHtml(report, keys) + pastHtml(index, report),
+  });
+}
+
+/** A page with no report to show, with the list of weeks if there is one. */
+export function messagePage(line, index, path) {
+  return documentHtml({
+    title: TITLE,
+    description: "A weekly report on what changed in public Podcasting 2.0 app repositories.",
+    path,
+    body: `<p class="msg">${esc(line)}</p>${pastHtml(index, null)}`,
+  });
 }
 
 // ── Fetching ───────────────────────────────────────────────────────────────
@@ -374,82 +450,51 @@ export async function cachedSource(ctx, path, max, source = SOURCE) {
 
 // ── The page ───────────────────────────────────────────────────────────────
 
-function fill(html, open, close, block) {
-  const s = html.indexOf(open);
-  const e = html.indexOf(close);
-  return s !== -1 && e > s ? html.slice(0, s) + block + html.slice(e + close.length) : html;
-}
-
-/** The head and header for a report (or for no report: the shell's own). */
-export function withHead(html, report, path) {
-  if (!report) return html;
-  const period = periodText(report);
-  const desc = report.intro || `What changed in public Podcasting 2.0 app repositories, ${period}.`;
-  // ⚠️ A FUNCTION AS EVERY REPLACEMENT: a string expands $& and friends, and
-  // the text is a stranger's (the search XSS of 2026-12-10).
-  return fill(html, HEAD_OPEN, HEAD_CLOSE, `<p>${esc(period)}</p>`)
-    .replace(`<title>${TITLE} — OnlyBoosts</title>`, () => `<title>${esc(`${TITLE}: ${period}`)} — OnlyBoosts</title>`)
-    .replace(/<meta property="og:title" content="[^"]*" \/>/, () => `<meta property="og:title" content="${esc(`${TITLE}: ${period}`)}" />`)
-    .replace(/<meta property="og:description" content="[^"]*" \/>/, () => `<meta property="og:description" content="${esc(desc)}" />`)
-    .replace(/<meta property="og:url" content="[^"]*" \/>/, () => `<meta property="og:url" content="https://onlyboosts.social${esc(path)}" />`);
-}
-
-const takenIds = (html) => new Set(Array.from(html.matchAll(/\sid="([^"]+)"/g), (m) => m[1]));
-
 function page(html, status, cache) {
   return new Response(html, {
     status,
-    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": cache, "X-Robots-Tag": "noindex" },
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": PAGE_CSP, "Cache-Control": cache, "X-Robots-Tag": "noindex" },
   });
 }
 
 export async function onRequestGet(context) {
-  const { request, env, params } = context;
+  const { params } = context;
   const segs = Array.isArray(params?.path) ? params.path : params?.path ? [String(params.path)] : [];
   // /pc20-dev/ and /pc20-dev are the same page; anything past one segment is not a page.
   const wanted = segs.filter(Boolean);
   const asked = wanted.length === 1 ? dateId(wanted[0]) : null;
-
-  const shell = await env.ASSETS.fetch(assetGet(request, "/pc20-dev"));
-  if (shell.status >= 300 && shell.status < 400) {
-    console.error("[pc20-dev] asset server redirected the shell to", shell.headers.get("location"));
-    return new Response("This page is temporarily unavailable.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
-  }
-  if (!shell.ok) return withPageHeaders(shell);
-  const html = await shell.text();
-  const say = (line, index, status, cache) => page(fill(html, OPEN, CLOSE, messageHtml(line, index)), status, cache);
+  const path = asked ? `/pc20-dev/${asked}` : "/pc20-dev";
+  const say = (line, index, status, cache) => page(messagePage(line, index, path), status, cache);
+  const DOWN = "The report could not be loaded just now. Try again in a few minutes.";
 
   if (wanted.length && !asked) return say("There is no report at this address.", null, 404, "public, max-age=300");
 
   const idx = await cachedSource(context, "index.json", MAX_INDEX_BYTES);
-  const index = idx.data !== undefined ? sanitizeIndex(idx.data).index || null : null;
-  if (idx.data !== undefined && !index) console.error("[pc20-dev] index.json unreadable", sanitizeIndex(idx.data).error);
+  const sane = idx.data !== undefined ? sanitizeIndex(idx.data) : null;
+  const index = sane?.index || null;
+  if (sane?.error) console.error("[pc20-dev] index.json unreadable", sane.error);
 
   const id = asked || index?.latest;
   if (!id) {
     if (idx.missing) return say("No report has been published yet.", null, 200, "public, max-age=60");
     console.error("[pc20-dev] index", idx.failed || "unreadable");
-    return say("The report could not be loaded just now. Try again in a few minutes.", null, 503, "no-store");
+    return say(DOWN, null, 503, "no-store");
   }
 
   const got = await cachedSource(context, `reports/${id}.json`, MAX_REPORT_BYTES);
   if (got.missing) {
-    return asked
-      ? say("There is no report for that date.", index, 404, "public, max-age=300")
-      : say("The report could not be loaded just now. Try again in a few minutes.", index, 503, "no-store");
+    return asked ? say("There is no report for that week.", index, 404, "public, max-age=300") : say(DOWN, index, 503, "no-store");
   }
   if (got.data === undefined) {
     console.error("[pc20-dev] report", id, got.failed);
-    return say("The report could not be loaded just now. Try again in a few minutes.", index, 503, "no-store");
+    return say(DOWN, index, 503, "no-store");
   }
   const clean = sanitizeReport(got.data);
   if (!clean.report) {
     console.error("[pc20-dev] report", id, clean.error);
     return say("This report could not be shown.", index, 503, "no-store");
   }
-  const body = reportHtml(clean.report, index, takenIds(html));
-  const out = withHead(fill(html, OPEN, CLOSE, body), clean.report, asked ? `/pc20-dev/${id}` : "/pc20-dev");
-  return page(out, 200, "public, max-age=300");
+  return page(reportPage(clean.report, index, path), 200, "public, max-age=300");
 }
 
 export const onRequestHead = headOf(onRequestGet);
