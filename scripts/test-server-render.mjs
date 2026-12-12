@@ -87,7 +87,7 @@ const page = shell.slice(0, shell.indexOf(OPEN)) + block +
              shell.slice(shell.indexOf(CLOSE) + CLOSE.length)
 
 check('the placeholder between them is replaced, not appended to', () => {
-  assert.doesNotMatch(page, /Shows feed coming online/)
+  assert.doesNotMatch(page, /Loading the most-boosted shows…/)
 })
 
 check('the cards land inside the Shows panel', () => {

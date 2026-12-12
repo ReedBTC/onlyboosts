@@ -49,7 +49,7 @@
   " />
 
   <title>OnlyBoosts — Podcasting 2.0 Nostr Boosts</title>
-  <meta name="description" content="Discover podcasts and music through the Podcasting 2.0 boosts published to Nostr: this week's top shows and albums, the #40HPW challenge, and recommendations built from what you and the people you follow boost." />
+  <meta name="description" content="Podcast and music charts from the Podcasting 2.0 boosts published to Nostr: this week's top shows, songs and albums, and what the people you follow boost." />
   <link rel="canonical" href="https://onlyboosts.social/" />
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
 
@@ -64,6 +64,7 @@
   <!-- Open Graph / Twitter. The flattened banner, never the clear one: a
        preview crawler composites onto a background it never discloses. -->
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="OnlyBoosts" />
   <meta property="og:url" content="https://onlyboosts.social/" />
   <meta property="og:title" content="OnlyBoosts — Podcasting 2.0 Nostr Boosts" />
   <meta property="og:description" content="Charts, recommendations and discovery feeds built from the Podcasting 2.0 boosts published to Nostr. Every number here counts only the boosts whose apps publish a Nostr note." />
@@ -73,15 +74,51 @@
   <meta property="og:image:alt" content="OnlyBoosts" />
   <meta name="twitter:card" content="summary_large_image" />
 
+  <!-- The site's name and what it is, for search engines (the 2026-12-12 SEO
+       audit: a search for the name found the GitHub repo, not the site). A
+       data block, not a script, so the CSP's script hashes do not apply. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://onlyboosts.social/#website",
+        "name": "OnlyBoosts",
+        "alternateName": ["Only Boosts", "OnlyBoost", "onlyboosts.social"],
+        "url": "https://onlyboosts.social/",
+        "description": "Discover podcasts and music through the Podcasting 2.0 boosts published to Nostr: weekly charts, the #40HPW challenge, and recommendations built from what you and the people you follow boost.",
+        "publisher": { "@id": "https://onlyboosts.social/#organization" },
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": { "@type": "EntryPoint", "urlTemplate": "https://onlyboosts.social/search?q={search_term_string}" },
+          "query-input": "required name=search_term_string"
+        }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://onlyboosts.social/#organization",
+        "name": "OnlyBoosts",
+        "url": "https://onlyboosts.social/",
+        "logo": "https://onlyboosts.social/assets/onlyboosts_pfp.png",
+        "sameAs": [
+          "https://github.com/ReedBTC/onlyboosts",
+          "https://njump.me/npub1nmd7u4f5ewsjn6wp4zd9pc4jnadtmluanfhm2g0xryrdga7e7xxq0as4ck"
+        ]
+      }
+    ]
+  }
+  </script>
+
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v409" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v412" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v412" />
   <!-- The boost rows at the foot are the detail pages' rows and wear their
        sheets: the card, the thread chrome and the reaction bar. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v412" />
   <!-- theme.css last among the shared sheets: the palette, the fonts, and
        the base body/a/img rules every shared stylesheet reads off :root. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v412" />
 </head>
 <body>
 
@@ -427,6 +464,9 @@
      gone and the three weekly charts open the page, each showing last
      week's final chart until Tuesday 08:00 Eastern. -->
 <main class="discover" id="discover">
+  <!-- The page's one h1, for search engines and screen readers; the rails are
+       its content and their titles are h2s (the SEO audit, 2026-12-12). -->
+  <h1 class="nav-sr-only">OnlyBoosts: Podcast and Music Charts From Podcasting 2.0 Boosts on Nostr</h1>
 
   <!-- THE FEATURED CAROUSEL (Reed's call, 2026-10-19): one slide per generic
        rail, that rail's first place, in the rails' order below; the same for
@@ -877,12 +917,12 @@
 <!-- FOOTER:END -->
 
 <!-- Lazy widget bootstrap (Donate + identity slot) -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v409"></script>
-<script src="/assets/js/sw-register.js?v=ob-v409" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v409" defer></script>
-<script src="/assets/js/nav.js?v=ob-v409" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v412"></script>
+<script src="/assets/js/sw-register.js?v=ob-v412" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v412" defer></script>
+<script src="/assets/js/nav.js?v=ob-v412" defer></script>
 <!-- The verbs: artwork fallback, the rails the edge could not fill, and the
      personal rails for a signed-in member. -->
-<script type="module" src="/assets/js/discover.js?v=ob-v409"></script>
+<script type="module" src="/assets/js/discover.js?v=ob-v412"></script>
 </body>
 </html>
