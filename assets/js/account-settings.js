@@ -36,8 +36,9 @@
  *
  * ⚠️ TWO SOURCES, NEWEST WINS on a login with nothing changed here: the
  * device keeps `updatedAt` for its own last change; a relay copy is applied
- * only when its `updatedAt` is later. With changes waiting, a login pushes
- * instead, by the per-key rule.
+ * only when its `updatedAt` is later. With changes waiting, a login takes the
+ * copy's other keys and keeps the changed ones for the next push. **A login
+ * never signs**: only the member's own press writes (noteSettingsChange).
  *
  * ⚠️ THE FAVORITES LIST'S OWN MODE IS ON THE LIST (its `visibility` tag), so
  * `favoritesMode` here is only the member's CHOICE as this site stores it,
@@ -330,8 +331,19 @@ async function widgetOrNull() {
   return deps.pubkey ? { ...deps, decryptSettings, store: window.localStorage } : null
 }
 
-/** A setting changed on this device: stamp it, note which, and push it shortly if signed in. */
-export function noteSettingsChange(key = null) {
+/**
+ * A setting changed on this device: stamp it, note which, and push it if
+ * signed in, after PUSH_DELAY_MS (a theme toggled twice is one write), or at
+ * once for a press that is itself the decision (`immediate`, the boost
+ * window's Save).
+ *
+ * ⚠️ ONLY A PRESS EVER WRITES. A push signs, and a signer app or extension
+ * asks the member each time; nothing on a page load may ask (the rule
+ * nwcBackup.js and the starter wallet keep). A change that did not land (a
+ * declined prompt, a read that could not say, a page left inside the delay)
+ * waits for the member's next change.
+ */
+export function noteSettingsChange(key = null, { immediate = false } = {}) {
   const pubkey = getSessionPubkey()
   if (!pubkey) return
   markChanged(window.localStorage, pubkey, undefined, key)
@@ -340,26 +352,39 @@ export function noteSettingsChange(key = null) {
     const deps = await widgetOrNull()
     if (!deps || deps.pubkey !== pubkey) return
     try { await pushSettings(deps) } catch (err) { console.warn('[settings] push failed', err) }
-  }, PUSH_DELAY_MS)
+  }, immediate ? 0 : PUSH_DELAY_MS)
 }
 
 /**
- * A login (or a page load signed in): with changes waiting from an earlier
- * visit, push them, by the per-key rule; otherwise bring the account's
- * settings onto this device if they are newer.
+ * A login, or a page load signed in: READ ONLY, it never signs. With nothing
+ * changed here, the account's copy comes down when it is newer. With changes
+ * waiting, the copy's values come down for every other key and the changed
+ * ones stay as they are, to go up with the member's next change.
  */
+export async function restoreWith(deps) {
+  const remote = await pullSettings(deps)
+  if (!remote) return null
+  const { store, pubkey } = deps
+  const dirty = dirtyKeys(store, pubkey)
+  if (!dirty.length) {
+    if (!remoteWins(localSettings(store, pubkey), remote)) return null
+    return applySettings(remote, { store, pubkey, doc: deps.doc })
+  }
+  const take = { ...remote }
+  for (const k of dirty) take[k] = null
+  // This device's own time stays: its changes are newer than the copy's.
+  let ts = null
+  try { ts = store?.getItem?.(TS_PREFIX + pubkey) } catch {}
+  const changed = applySettings(take, { store, pubkey, doc: deps.doc })
+  try { if (ts != null) store?.setItem?.(TS_PREFIX + pubkey, ts) } catch {}
+  return changed
+}
+
 export async function restoreSettings() {
   const deps = await widgetOrNull()
   if (!deps) return null
   try {
-    if (dirtyKeys(deps.store, deps.pubkey).length) {
-      await pushSettings(deps)
-      return null
-    }
-    const remote = await pullSettings(deps)
-    const local = localSettings(deps.store, deps.pubkey)
-    if (!remoteWins(local, remote)) return null
-    return applySettings(remote, { store: deps.store, pubkey: deps.pubkey })
+    return await restoreWith({ ...deps, doc: document })
   } catch (err) {
     console.warn('[settings] restore failed', err)
     return null
@@ -375,7 +400,7 @@ export function initAccountSettings() {
     if (e.target?.closest?.('.nav-theme-toggle')) noteSettingsChange('theme')
   })
   // The boost window's Edit (the widget writes this device's copy first).
-  window.addEventListener(BOOST_AMOUNTS_EVENT, () => noteSettingsChange('boostAmounts'))
+  window.addEventListener(BOOST_AMOUNTS_EVENT, () => noteSettingsChange('boostAmounts', { immediate: true }))
   window.addEventListener('lb:session-change', () => { restoreSettings() })
   if (window.LBLogin?.getUser?.()?.pubkey) restoreSettings()
 }

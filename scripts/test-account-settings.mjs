@@ -177,7 +177,7 @@ await check('the controller wires it: restore on login, push on the theme toggle
   for (const caller of ['const r = await syncWithMode(change, base)', 'const r = await syncWithMode(changes, baseDeps(deps))']) assert.ok(ui.includes(caller), caller)
   assert.match(src, /window\.addEventListener\('lb:session-change', \(\) => \{ restoreSettings\(\) \}\)/)
   assert.match(src, /closest\?\.\('\.nav-theme-toggle'\)\) noteSettingsChange\('theme'\)/)
-  assert.match(src, /window\.addEventListener\(BOOST_AMOUNTS_EVENT, \(\) => noteSettingsChange\('boostAmounts'\)\)/)
+  assert.match(src, /window\.addEventListener\(BOOST_AMOUNTS_EVENT, \(\) => noteSettingsChange\('boostAmounts', \{ immediate: true \}\)\)/)
   assert.doesNotMatch(src.split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n'), /nip04/i)
 })
 
@@ -328,11 +328,29 @@ await check('a push past the gates refuses a copy the gate refuses, rather than 
   assert.equal(w.relays['wss://a'].published.length, 0)
 })
 
-await check('a login with changes waiting pushes them; without, the newer copy comes down', () => {
-  assert.match(src, /if \(dirtyKeys\(deps\.store, deps\.pubkey\)\.length\) \{\s*await pushSettings\(deps\)/)
-  const store = makeStore()
-  A.markChanged(store, pk, () => 1000, 'boostAmounts'); A.markChanged(store, pk, () => 1000, 'theme')
-  assert.deepEqual(A.dirtyKeys(store, pk).sort(), ['boostAmounts', 'theme'])
+await check('a login never signs: with changes waiting it takes the copy\'s other keys and keeps the changed ones', async () => {
+  const w = world(); const store = makeStore(); const d = doc()
+  const app = await sealed({ theme: 'light', boostAmounts: [1000, 5000], updatedAt: 900 }, 900)
+  w.relays['wss://a'].hold(app); w.relays['wss://b'].hold(app)
+  d.documentElement.setAttribute('data-theme', 'dark'); store.setItem('ob-theme', 'dark')
+  A.markChanged(store, pk, () => 990_000, 'theme')
+  let asked = 0
+  const spy = { encrypt: async () => { asked++; return 'x' }, sign: async () => { asked++; throw new Error('no') }, doc: d }
+  await A.restoreWith(deps(w, store, spy))
+  assert.equal(asked, 0, 'neither encrypt nor sign: a page load never asks the signer')
+  assert.equal(w.relays['wss://a'].published.length, 0)
+  assert.equal(store.getItem(BA.boostAmountsKey(pk)), '[1000,5000]', 'a key not changed here comes down')
+  assert.equal(d.documentElement.getAttribute('data-theme'), 'dark', 'the key changed here stays')
+  assert.deepEqual(A.dirtyKeys(store, pk), ['theme'], 'and waits for the next change')
+  assert.equal(store.getItem('ob-settings-ts:' + pk), '990', 'this device keeps its own time')
+  // Nothing waiting: the newer copy comes down whole.
+  const fresh = makeStore(); const d2 = doc(); d2.documentElement.setAttribute('data-theme', 'dark')
+  const changed = await A.restoreWith(deps(w, fresh, { doc: d2 }))
+  assert.deepEqual(changed, { theme: 'light', boostAmounts: [1000, 5000] })
+  // Only a press writes; the boost window's Save goes at once.
+  assert.match(src, /export async function restoreSettings\(\) \{[\s\S]*?return await restoreWith\(\{ \.\.\.deps, doc: document \}\)/)
+  assert.doesNotMatch(src.slice(src.indexOf('export async function restoreWith'), src.indexOf('export function initAccountSettings')), /pushSettings\(/, 'nothing on the login path pushes')
+  assert.match(src, /noteSettingsChange\('boostAmounts', \{ immediate: true \}\)/)
   const all = makeStore(); A.markChanged(all, pk, () => 1000)
   assert.deepEqual(A.dirtyKeys(all, pk).sort(), ['boostAmounts', 'favoritesMode', 'theme'], 'an unnamed change claims every key')
 })
