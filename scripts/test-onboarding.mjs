@@ -630,6 +630,14 @@ await test('the nudge bar: a key this website holds first, then the starter wall
   const line = bar.slice(bar.indexOf('{LINES['), bar.indexOf('</p>', bar.indexOf('{LINES[')))
   assert.ok(line.indexOf('Why?') > 0 && line.indexOf('Not now') > line.indexOf('Why?'), 'Not now sits in the same line, right after Why?')
   assert.match(line, /onClick=\{onSnooze\}/, 'and it is the snooze')
+  // Reed, the same round: "Why?" read bigger than its sentence. The widget has
+  // no preflight, so a button keeps the browser's font unless told to inherit.
+  const buttons = [...line.matchAll(/<button[\s\S]*?className="([^"]*)"/g)].map((m) => m[1])
+  assert.equal(buttons.length, 2, 'Why? and Not now')
+  for (const c of buttons) {
+    assert.match(c, /\[font:inherit\]/, 'the line\'s own font')
+    assert.doesNotMatch(c, /font-(semibold|bold|medium)|text-(xs|sm|base)|decoration-2/, 'no weight, size or heavy underline of its own')
+  }
   assert.match(bar, /Your account was created here, so your key is saved in this browser and not with OnlyBoosts\./)
   assert.match(bar, /Copy your key from the account menu under your name, and import it into the signer\./)
   assert.match(bar, /Sign out here, which removes the key from this browser/)

@@ -49,10 +49,14 @@ export default function NudgeBar({ kind, held, onSnooze, onConnectWallet }) {
           <p className="flex-1 min-w-0 m-0 text-[13px] leading-snug text-[var(--ink,#0f2733)]">
             {LINES[saved ? 'signerSaved' : kind]}{' '}
             <span className="whitespace-nowrap">
+              {/* ⚠️ [font:inherit]: the widget has no preflight, so a button
+                  keeps the browser's own font (13.33px, another family) and
+                  "Why?" read bigger than its sentence (Reed, 2026-12-12). Same
+                  size and weight as the line; the underline says it is a link. */}
               <button
                 type="button"
                 onClick={() => setHowOpen(true)}
-                className="bg-transparent p-0 font-semibold text-[var(--ink,#0f2733)] underline decoration-[color:var(--brand-d,#068ace)] decoration-2 underline-offset-2 hover:decoration-[color:var(--ink,#0f2733)]"
+                className="bg-transparent p-0 [font:inherit] text-[var(--ink,#0f2733)] underline decoration-[color:var(--brand-d,#068ace)] underline-offset-2 hover:decoration-[color:var(--ink,#0f2733)]"
               >
                 Why?
               </button>
@@ -61,7 +65,7 @@ export default function NudgeBar({ kind, held, onSnooze, onConnectWallet }) {
                 type="button"
                 onClick={onSnooze}
                 title={`Hide this for ${NUDGE_SNOOZE_DAYS} days`}
-                className="bg-transparent p-0 font-medium text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] transition-colors"
+                className="bg-transparent p-0 [font:inherit] text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] transition-colors"
               >
                 Not now
               </button>
