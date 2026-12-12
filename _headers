@@ -25,9 +25,13 @@
 # preview subdomain serve full copies of the site; noindex keeps them out of
 # search so Google indexes onlyboosts.social alone (the SEO audit, 2026-12-12).
 # ⚠️ LIKE EVERYTHING HERE, THIS REACHES STATIC FILES ONLY. The Function pages
-# on those hosts (the homepage, the chart and detail pages) are covered by the
-# dashboard: a Bulk Redirect from onlyboosts.pages.dev to the apex, and a zone
-# rule setting the same header on preview.onlyboosts.social.
+# (the homepage, the chart and detail pages) are covered in the Cloudflare
+# dashboard, set up 2026-12-12: the account's Bulk Redirect list
+# `pages_dev_to_apex` 301s the bare onlyboosts.pages.dev to the apex (path and
+# query kept; subdomains NOT included, so branch aliases still serve), and the
+# zone's response header transform rule sets the same header on
+# preview.onlyboosts.social. A branch alias's Function pages are not covered;
+# nothing links to those addresses.
 https://:project.pages.dev/*
   X-Robots-Tag: noindex
 
