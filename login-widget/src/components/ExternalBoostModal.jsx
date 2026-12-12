@@ -58,7 +58,7 @@ import { mintSummaryReceipt, publishReceipt } from '../lib/summaryReceipt.js'
 import { ingestBoostNote } from '../lib/siteIngest.js'
 import { setBoostModalProgressVisible } from '../lib/boostModalSignal.js'
 import { fireConfetti } from '../lib/confetti.js'
-import { DEFAULT_BOOST_AMOUNTS, BOOST_AMOUNTS_EVENT, BOOST_AMOUNTS_MAX_COUNT, loadBoostAmounts, storeBoostAmounts, parseAmountInputs } from '../../../assets/js/boost-amounts.js'
+import { DEFAULT_BOOST_AMOUNTS, BOOST_AMOUNTS_EVENT, cleanBoostAmounts, loadBoostAmounts, storeBoostAmounts, addBoostAmount, removeBoostAmount } from '../../../assets/js/boost-amounts.js'
 import ConfirmLeaveOverlay from './ConfirmLeaveOverlay.jsx'
 import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
@@ -84,7 +84,7 @@ const DEFAULT_SENDER_NAME = 'onlyboosts.social user'
 // able to set their own"), from the small Edit beside "Amount (sats)", and
 // follow the account (assets/js/boost-amounts.js, account-settings.js). A
 // signed-out visitor, or a member who never set any, gets
-// DEFAULT_BOOST_AMOUNTS, which are the four this row always had. A preset
+// DEFAULT_BOOST_AMOUNTS: the four this row always had, and 100 and 333. A preset
 // still only fills the field.
 const safeStorage = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null } catch { return null } }
 
@@ -542,6 +542,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   const [presets, setPresets] = useState(() => loadBoostAmounts(user?.pubkey, safeStorage()))
   const [editingPresets, setEditingPresets] = useState(false)
   const [presetDraft, setPresetDraft] = useState([])
+  const [presetNew, setPresetNew] = useState('')
   const [presetError, setPresetError] = useState('')
   const [message, setMessage] = useState('')
   /**
@@ -1901,7 +1902,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                         only: they are saved with the account. */}
                     {signedIn && user?.pubkey && !editingPresets && (
                       <button type="button"
-                        onClick={() => { setPresetDraft(presets.map(String)); setPresetError(''); setEditingPresets(true) }}
+                        onClick={() => { setPresetDraft([...presets]); setPresetNew(''); setPresetError(''); setEditingPresets(true) }}
                         className="bg-transparent p-0 text-xs font-medium text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] hover:decoration-[color:var(--ink,#0f2733)]">
                         Edit
                       </button>
@@ -1912,23 +1913,54 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       pressed preset stays lit, so the row doubles as the
                       current-value readout for the common case. */}
                   {editingPresets ? (
-                    /* Three boxes a row on a phone, six from sm up: a
-                       seven-digit amount at 16px (the size that keeps iOS from
-                       zooming into a box) needs a third of a phone's width. */
+                    /* ADD ONE, REMOVE ONE (Reed, 2026-12-12, after a grid of
+                       twelve boxes: "how about it just lets you add one").
+                       The amounts as the row shows them, smallest first, each
+                       with its ×; one field to add another. The limit is said
+                       only when someone reaches it. The field is 16px on a
+                       phone so iOS does not zoom into it. */
                     <div className="mb-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] p-2.5 space-y-2">
-                      <p className="m-0 text-xs text-[var(--muted,#5a7488)] leading-snug">Your amounts, up to {BOOST_AMOUNTS_MAX_COUNT}. Leave a box empty to show fewer.</p>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                        {Array.from({ length: BOOST_AMOUNTS_MAX_COUNT }, (_, i) => (
-                          <input key={i} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
-                            aria-label={`Amount ${i + 1}`}
-                            value={presetDraft[i] ?? ''}
-                            onChange={(e) => { const next = [...presetDraft]; next[i] = e.target.value.replace(/[^0-9]/g, ''); setPresetDraft(next); setPresetError('') }}
-                            className="min-w-0 w-full bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-md px-2 py-2 text-base sm:text-xs text-center tabular-nums text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]" />
+                      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+                        {presetDraft.map((n) => (
+                          <span key={n} className="inline-flex items-center pl-1.5 text-sm font-semibold tabular-nums text-[var(--ink,#0f2733)]">
+                            {n.toLocaleString()}
+                            <button type="button" aria-label={`Remove ${n.toLocaleString()}`}
+                              onClick={() => { setPresetDraft(removeBoostAmount(presetDraft, n)); setPresetError('') }}
+                              className="ml-0.5 inline-flex items-center justify-center w-6 h-6 rounded bg-transparent text-[var(--muted,#5a7488)] hover:text-[var(--danger,#b3261e)]">
+                              ×
+                            </button>
+                          </span>
                         ))}
+                        {!presetDraft.length && <span className="text-xs text-[var(--muted,#5a7488)]">No amounts. Add one below.</span>}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+                          aria-label="Add an amount" placeholder="Add an amount"
+                          value={presetNew}
+                          onChange={(e) => { setPresetNew(e.target.value.replace(/[^0-9]/g, '')); setPresetError('') }}
+                          onKeyDown={(e) => {
+                            // Enter adds to the list here and does nothing else: there is
+                            // no form, so it cannot reach the boost.
+                            if (e.key !== 'Enter') return
+                            e.preventDefault()
+                            const r = addBoostAmount(presetDraft, presetNew)
+                            if (r.error) { setPresetError(r.error); return }
+                            setPresetDraft(r.amounts); setPresetNew(''); setPresetError('')
+                          }}
+                          className="min-w-0 flex-1 bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-md px-2.5 py-2 text-base sm:text-sm tabular-nums text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]" />
+                        <button type="button"
+                          onClick={() => {
+                            const r = addBoostAmount(presetDraft, presetNew)
+                            if (r.error) { setPresetError(r.error); return }
+                            setPresetDraft(r.amounts); setPresetNew(''); setPresetError('')
+                          }}
+                          className="shrink-0 px-3 py-2 rounded-md border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-field,#ffffff)] text-xs font-semibold text-[var(--ink,#0f2733)] hover:border-[var(--brand,#00aff0)]">
+                          Add
+                        </button>
                       </div>
                       {presetError && <p role="alert" className="m-0 text-xs text-[var(--danger,#b3261e)]">{presetError}</p>}
                       <div className="flex items-center gap-2 flex-wrap">
-                        <button type="button" onClick={() => { setPresetDraft(DEFAULT_BOOST_AMOUNTS.map(String)); setPresetError('') }}
+                        <button type="button" onClick={() => { setPresetDraft([...DEFAULT_BOOST_AMOUNTS]); setPresetNew(''); setPresetError('') }}
                           className="mr-auto bg-transparent p-0 py-2 text-xs text-[var(--muted,#5a7488)] underline underline-offset-2 hover:text-[var(--ink,#0f2733)]">
                           Use the defaults
                         </button>
@@ -1938,10 +1970,10 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                         </button>
                         <button type="button"
                           onClick={() => {
-                            const r = parseAmountInputs(presetDraft)
-                            if (r.error) { setPresetError(r.error); return }
-                            const saved = storeBoostAmounts(user?.pubkey, r.amounts, safeStorage())
-                            setPresets(saved || r.amounts)
+                            const amounts = cleanBoostAmounts(presetDraft)
+                            if (!amounts) { setPresetError('Add at least one amount.'); return }
+                            const saved = storeBoostAmounts(user?.pubkey, amounts, safeStorage())
+                            setPresets(saved || amounts)
                             setEditingPresets(false)
                             setPresetError('')
                             // The page carries them to the account's settings event.

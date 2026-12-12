@@ -909,7 +909,11 @@ by accident (**since 2026-12-12 the presets are the member's own**, Reed's
 (sats)" for a signed-in member, one to twelve whole amounts from 21 to
 5,000,000, the window's own `MIN_SATS` and `MAX_SATS`, kept in the account's
 settings event so they follow the account and reach the OnlyBoosts app;
-signed out, or never set, the four above. **They are little numbers, not
+signed out, or never set, those four with 100 and 333 before them (Reed,
+the same day: the little numbers take so much less room). The editor adds
+one amount at a time and removes one with its ×, always smallest first, and
+mentions the limit only when someone reaches it ("12 is the max. Remove one
+to add another."), after a grid of twelve boxes did not suit him. **They are little numbers, not
 buttons** (Reed, the same day, after trying four big buttons: "little numbers
 that everybody knows are sat totals", as Wisp shows them): plain figures that
 wrap, the picked one filled `--brand-dd` with white. A preset still only fills

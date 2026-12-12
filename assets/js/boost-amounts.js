@@ -21,7 +21,9 @@
  * the window would refuse.
  */
 
-export const DEFAULT_BOOST_AMOUNTS = Object.freeze([420, 2100, 3333, 6969])
+/* The four the window always had, and since 2026-12-12 100 and 333 before
+ * them (Reed: little numbers take so much less space than the buttons did). */
+export const DEFAULT_BOOST_AMOUNTS = Object.freeze([100, 333, 420, 2100, 3333, 6969])
 export const BOOST_AMOUNT_MIN = 21
 export const BOOST_AMOUNT_MAX = 5_000_000
 export const BOOST_AMOUNTS_MAX_COUNT = 12
@@ -67,21 +69,23 @@ export function storeBoostAmounts(pubkey, amounts, storage) {
 }
 
 /**
- * What the editor's boxes say, as amounts, or the reason they cannot be.
- * Empty boxes are left out (three presets is a fine choice); commas, spaces
- * and a "k" are not guessed at, so "2,100" is refused rather than read.
+ * The editor adds one amount at a time (Reed, 2026-12-12: no grid of boxes,
+ * "just lets you add one"): the list with `text` added, smallest first, or
+ * the reason it cannot be. The limit is only mentioned at the moment it is
+ * reached. Digits only: "2,100" is refused rather than guessed at.
  */
-export function parseAmountInputs(texts) {
-  const filled = (texts || []).map((t) => String(t ?? '').trim()).filter(Boolean)
-  if (!filled.length) return { error: 'Enter at least one amount.' }
-  const nums = []
-  for (const t of filled) {
-    if (!/^\d+$/.test(t)) return { error: `"${t}" is not a whole number of sats.` }
-    const n = Number(t)
-    if (n < BOOST_AMOUNT_MIN) return { error: `Each amount must be at least ${BOOST_AMOUNT_MIN} sats.` }
-    if (n > BOOST_AMOUNT_MAX) return { error: `Each amount must be at most ${BOOST_AMOUNT_MAX.toLocaleString('en-US')} sats.` }
-    nums.push(n)
-  }
-  const amounts = cleanBoostAmounts(nums)
-  return amounts ? { amounts } : { error: `Enter up to ${BOOST_AMOUNTS_MAX_COUNT} amounts.` }
+export function addBoostAmount(list, text) {
+  const cur = Array.isArray(list) ? list : []
+  const t = String(text ?? '').trim()
+  if (!t) return { error: 'Type an amount to add.' }
+  if (cur.length >= BOOST_AMOUNTS_MAX_COUNT) return { error: `${BOOST_AMOUNTS_MAX_COUNT} is the max. Remove one to add another.` }
+  if (!/^\d+$/.test(t)) return { error: `"${t}" is not a whole number of sats.` }
+  const n = Number(t)
+  if (n < BOOST_AMOUNT_MIN) return { error: `Each amount must be at least ${BOOST_AMOUNT_MIN} sats.` }
+  if (n > BOOST_AMOUNT_MAX) return { error: `Each amount must be at most ${BOOST_AMOUNT_MAX.toLocaleString('en-US')} sats.` }
+  if (cur.includes(n)) return { error: `${n.toLocaleString('en-US')} is already on your list.` }
+  return { amounts: [...cur, n].sort((a, b) => a - b) }
 }
+
+/** The list without `n`. */
+export const removeBoostAmount = (list, n) => (Array.isArray(list) ? list : []).filter((x) => x !== n)
