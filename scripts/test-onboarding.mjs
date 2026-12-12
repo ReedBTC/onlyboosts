@@ -582,14 +582,17 @@ await test("a copy is not a backup: only I've saved it, the locked sheet or Driv
   assert.match(src, /noteBackedUp\('drive'\)/)
 })
 
-await test('the nudge bar: a pasted key first, then the starter wallet, each snoozed for a week (2026-12-12)', async () => {
+await test('the nudge bar: a key this website holds first, then the starter wallet, each snoozed for a week (2026-12-12)', async () => {
   const n = await import('../login-widget/src/lib/nudges.js')
   const none = () => false
-  assert.equal(n.nudgeFor({ pubkey: null, keyPasted: true, starterPaying: true, snoozed: none }), null, 'nobody signed in, no bar')
-  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: true, starterPaying: true, snoozed: none }), 'signer')
-  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: false, starterPaying: true, snoozed: none }), 'wallet')
-  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: true, starterPaying: true, snoozed: (k) => k === 'signer' }), 'wallet', 'a snoozed key line lets the wallet line through')
-  assert.equal(n.nudgeFor({ pubkey: 'a', keyPasted: false, starterPaying: false, snoozed: none }), null)
+  assert.equal(n.nudgeFor({ pubkey: null, keyHeld: 'pasted', starterPaying: true, snoozed: none }), null, 'nobody signed in, no bar')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'pasted', starterPaying: true, snoozed: none }), 'signer')
+  // Reed, 2026-12-12: an account created here is told too ("no matter where you created it").
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'saved', starterPaying: true, snoozed: none }), 'signer', 'a created account gets the key line')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: null, starterPaying: true, snoozed: none }), 'wallet')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'saved', starterPaying: true, snoozed: (k) => k === 'signer' }), 'wallet', 'a snoozed key line lets the wallet line through')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: null, starterPaying: false, snoozed: none }), null)
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'something', starterPaying: false, snoozed: none }), null, 'only the two known cases')
   const storage = memoryStorage()
   const t0 = Date.UTC(2026, 11, 12)
   assert.equal(n.isSnoozed('wallet', 'a', { now: t0, storage }), false)
@@ -598,11 +601,13 @@ await test('the nudge bar: a pasted key first, then the starter wallet, each sno
   assert.equal(n.isSnoozed('wallet', 'b', { now: t0 + 1000, storage }), false, 'per account')
   assert.equal(n.isSnoozed('signer', 'a', { now: t0 + 1000, storage }), false, 'per line')
   assert.equal(n.isSnoozed('wallet', 'a', { now: t0 + n.NUDGE_SNOOZE_DAYS * 86400000 + 1, storage }), false, 'it comes back')
-  // The host: a created account is never told to move its key; the pasted key is.
+  // The host: a created account is 'saved', any other key-held signer 'pasted', and both reach the bar.
   const idx = read('login-widget/src/index.jsx')
-  const host = idx.slice(idx.indexOf('function keyPastedFor('), idx.indexOf('let mounted = false'))
-  assert.match(host, /saved\?\.method === 'local' && saved\.pubkey === pk\) return false/)
-  assert.match(host, /s instanceof NDKPrivateKeySigner && s\.pubkey === pk/)
+  const host = idx.slice(idx.indexOf('function keyHeldFor('), idx.indexOf('let mounted = false'))
+  assert.match(host, /saved\?\.method === 'local' && saved\.pubkey === pk\) return 'saved'/)
+  assert.match(host, /s instanceof NDKPrivateKeySigner && s\.pubkey === pk \? 'pasted' : null/)
+  assert.match(host, /keyHeld,\n/, 'the host hands keyHeld to nudgeFor')
+  assert.match(host, /held=\{keyHeld\}/, 'the bar is told which words to use')
   // Above the site's bar, the slim notice Reed pointed at (2026-12-12).
   assert.ok(idx.includes("topNav.before(nudgeEl)") && idx.includes("nudgeEl.className = 'lb-w'"), 'mounted above the bar, in the widget scope')
   assert.ok(!idx.includes('topNav.after(nudgeEl)'))
@@ -611,7 +616,13 @@ await test('the nudge bar: a pasted key first, then the starter wallet, each sno
   assert.match(bar, /Your secret key \(nsec\) is not a password; it&rsquo;s what protects your Nostr identity/)
   assert.match(bar, /The more secure and convenient best practice is to use a signer app/)
   // A pasted key is held by the open tab and never saved (Reed's correction, 2026-12-12).
-  assert.match(bar, /Your key is currently held in this browser tab and not with\s+OnlyBoosts/)
+  assert.match(bar, /Your key is currently held in this browser tab and not with OnlyBoosts, so you will need to paste it again each visit/)
+  // A created account's key is saved in this browser, and signing out removes it.
+  assert.match(bar, /signerSaved: 'Your secret key is saved in this browser; a signer app is more secure and convenient\.'/)
+  assert.match(bar, /Your account was created here, so your key is saved in this browser and not with OnlyBoosts\./)
+  assert.match(bar, /Copy your key from the account menu under your name, and import it into the signer\./)
+  assert.match(bar, /Sign out here, which removes the key from this browser/)
+  assert.match(bar, /LINES\[saved \? 'signerSaved' : kind\]/)
   assert.ok(!/stored in your browser/.test(bar))
   assert.match(bar, /not to your login method/)
   assert.match(bar, /The starter wallet built into OnlyBoosts is easy to set up but is not easy to use outside of\s+OnlyBoosts/)
@@ -620,7 +631,7 @@ await test('the nudge bar: a pasted key first, then the starter wallet, each sno
   const strip = bar.slice(bar.indexOf('role="region"'), bar.indexOf('{howOpen &&'))
   assert.ok(!/text-\[var\(--brand-dd/.test(strip), 'no --brand-dd text in the strip')
   const built = read('assets/widgets/login-widget.js')
-  for (const s of ['lb-nudge-host', 'lb_nudge_v1', 'Move to a Standalone Wallet', 'Show me how', 'saved it', 'Run a Node: Most Compatible', 'No Node Solutions: Less Compatible']) assert.ok(built.includes(s), s)
+  for (const s of ['lb-nudge-host', 'lb_nudge_v1', 'Move to a Standalone Wallet', 'Show me how', 'saved it', 'Run a Node: Most Compatible', 'No Node Solutions: Less Compatible', 'Your secret key is saved in this browser', 'which removes the key from this browser']) assert.ok(built.includes(s), s)
 })
 
 await test('a Lightning address on the bio step, and only a real one (Reed, 2026-12-12)', async () => {

@@ -347,12 +347,21 @@ tint is the accent at low strength, so it stays in the palette in both themes;
 the text is `--ink`, because `--brand-dd` as text fails on the dark ground.
 "Show me how" opens a window whose opening paragraphs are Reed's words.
 
-- **A pasted key** (an nsec pasted at login: a key-held signer on a session
-  not saved as `local`) gets "Show me how": the signer apps for the device
-  from `signersFor`, and three steps (get one, import the same nsec, sign
-  out and log in with Nostr Connect or the extension). An account **created
-  here** is not nudged: it saw the signer apps at its backup step, and this
-  browser keeps its key by design.
+- **A key this website holds** gets "Show me how": the signer apps for the
+  device from `signersFor`, and three steps. **Every such account is nudged,
+  however it began** (Reed, 2026-12-12: "everyone, if you put your NSEC into
+  the website, you should get it, no matter where you created it"); until
+  then an account created here was left out. The words follow where the key
+  is (`keyHeld` in `lib/nudges.js`):
+  - **pasted** (an nsec pasted at login: a key-held signer on a session not
+    saved as `local`): the tab holds it and it is pasted again each visit;
+    the steps are get a signer, import the same nsec, sign out and log in
+    with Nostr Connect or the extension.
+  - **saved** (an account created here, the session saved as `local`): this
+    browser keeps the key; the steps are get a signer, copy the key from the
+    account menu and import it, then sign out, **which removes the key from
+    this browser** (the menu's own sign-out confirms first and says whether
+    a backup exists), and log in with the signer.
 - **The starter wallet paying** (the account menu's own test for "Switch to a
   standalone wallet") gets Reed's paragraph, three steps, the wallet groups
   Connect Wallet shows (`WalletGroups`) and "Connect a standalone wallet",

@@ -2,12 +2,16 @@
 // keeps reminding two kinds of member of the better setup the onboarding
 // recommends, because after the onboarding that advice is otherwise lost.
 //
-//   'signer'  the member logged in by pasting a secret key (nsec). The site
-//             holds the key in memory for the tab and never stores it, so
-//             they paste it again each visit. A signer app or extension keeps
-//             it out of every website. An account CREATED here is not nudged:
-//             it saw the signer apps at its backup step, and its key is kept
-//             by this browser on purpose (docs/onboarding.md).
+//   'signer'  this website holds the member's secret key, however the account
+//             began (Reed, 2026-12-12: "everyone, if you put your NSEC into the
+//             website, you should get it, no matter where you created it").
+//             Two cases, told apart by `keyHeld` because the words differ:
+//               'pasted'  logged in by pasting an nsec; the tab holds it in
+//                         memory and never stores it, so it is pasted again
+//                         each visit.
+//               'saved'   an account created here; this browser keeps its key
+//                         (docs/onboarding.md) until it signs out.
+//             A signer app or extension keeps the key out of every website.
 //   'wallet'  the starter wallet is the account's paying wallet. It cannot pay
 //             a split sent to a node address (Spark cannot keysend), and a
 //             standalone wallet works in every app. The account menu says the
@@ -24,12 +28,12 @@ const SNOOZE_KEY = (kind, pk) => `lb_nudge_v1:${kind}:${pk}`
 
 /**
  * Which line to show, or null.
- * @param {{ pubkey?: string|null, keyPasted?: boolean, starterPaying?: boolean,
+ * @param {{ pubkey?: string|null, keyHeld?: 'pasted'|'saved'|null, starterPaying?: boolean,
  *           snoozed?: (kind: string) => boolean }} s
  */
-export function nudgeFor({ pubkey, keyPasted = false, starterPaying = false, snoozed = () => false }) {
+export function nudgeFor({ pubkey, keyHeld = null, starterPaying = false, snoozed = () => false }) {
   if (!pubkey) return null
-  if (keyPasted && !snoozed('signer')) return 'signer'
+  if ((keyHeld === 'pasted' || keyHeld === 'saved') && !snoozed('signer')) return 'signer'
   if (starterPaying && !snoozed('wallet')) return 'wallet'
   return null
 }

@@ -26,10 +26,13 @@ import { StoreList, WalletGroups } from './AppRows.jsx'
 
 const LINES = {
   signer: 'You logged in by pasting your secret key; a signer app is more secure and convenient.',
+  // An account created here: its key is kept by this browser, not pasted.
+  signerSaved: 'Your secret key is saved in this browser; a signer app is more secure and convenient.',
   wallet: 'You are boosting from the starter wallet; a standalone wallet works with other apps too.',
 }
 
-export default function NudgeBar({ kind, onSnooze, onConnectWallet }) {
+export default function NudgeBar({ kind, held, onSnooze, onConnectWallet }) {
+  const saved = kind === 'signer' && held === 'saved'
   const [howOpen, setHowOpen] = useState(false)
   if (!kind) return null
   return (
@@ -38,7 +41,7 @@ export default function NudgeBar({ kind, onSnooze, onConnectWallet }) {
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-2.5">
           <svg className="shrink-0 text-[var(--brand-d,#068ace)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5" /><path d="M12 7.6v.01" /></svg>
           <p className="flex-1 min-w-0 m-0 text-[13px] leading-snug text-[var(--ink,#0f2733)]">
-            {LINES[kind]}{' '}
+            {LINES[saved ? 'signerSaved' : kind]}{' '}
             <button
               type="button"
               onClick={() => setHowOpen(true)}
@@ -59,7 +62,7 @@ export default function NudgeBar({ kind, onSnooze, onConnectWallet }) {
       </div>
       {howOpen && createPortal(
         <div className="lb-w">
-          <HowModal kind={kind} onClose={() => setHowOpen(false)} onConnectWallet={onConnectWallet} />
+          <HowModal kind={kind} saved={saved} onClose={() => setHowOpen(false)} onConnectWallet={onConnectWallet} />
         </div>,
         document.body,
       )}
@@ -67,7 +70,7 @@ export default function NudgeBar({ kind, onSnooze, onConnectWallet }) {
   )
 }
 
-function HowModal({ kind, onClose, onConnectWallet }) {
+function HowModal({ kind, saved, onClose, onConnectWallet }) {
   const { visible, requestClose } = useModalTransition(onClose)
   const [platform] = useState(() => detectPlatform())
   useEffect(() => {
@@ -109,8 +112,10 @@ function HowModal({ kind, onClose, onConnectWallet }) {
                 {/* Reed's words, 2026-12-12. */}
                 <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
                   Your secret key (nsec) is not a password; it&rsquo;s what protects your Nostr identity, and it
-                  cannot be changed or revoked. Your key is currently held in this browser tab and not with
-                  OnlyBoosts, so you will need to paste it again each visit.
+                  cannot be changed or revoked.{' '}
+                  {saved
+                    ? 'Your account was created here, so your key is saved in this browser and not with OnlyBoosts.'
+                    : 'Your key is currently held in this browser tab and not with OnlyBoosts, so you will need to paste it again each visit.'}
                 </p>
                 <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
                   The more secure and convenient best practice is to use a signer app to store your secret key,
@@ -118,7 +123,13 @@ function HowModal({ kind, onClose, onConnectWallet }) {
                   favorites are all tied to the key, not to your login method.
                 </p>
                 <Steps
-                  items={[
+                  items={saved ? [
+                    phone ? 'Get a signer app for this phone.' : 'Add a signer extension to this browser.',
+                    'Copy your key from the account menu under your name, and import it into the signer.',
+                    phone
+                      ? 'Sign out here, which removes the key from this browser, then log in with Nostr Connect. The signer app approves it.'
+                      : 'Sign out here, which removes the key from this browser, then log in with the browser extension.',
+                  ] : [
                     phone ? 'Get a signer app for this phone.' : 'Add a signer extension to this browser.',
                     'Add your existing key to it: each one has an option to import a key (nsec).',
                     phone

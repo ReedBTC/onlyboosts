@@ -838,18 +838,20 @@ function ProfileEditHost() {
 }
 
 // ── Nudge bar host ───────────────────────────────────────────────────────
-// Mounted right before #top-nav (lib/nudges.js has the rules). A pasted key is
-// a key-held signer on a session this browser did not save as `local`: the
-// nsec paste is never persisted, and an account created here always is.
-function keyPastedFor(u) {
+// Mounted right before #top-nav (lib/nudges.js has the rules). Where this
+// website holds the key: 'saved' for an account created here (this browser
+// keeps it, the session saved as `local`), 'pasted' for a key-held signer on
+// any other session (the nsec paste is never persisted). Both get the signer
+// line since 2026-12-12 (Reed); only the words differ.
+function keyHeldFor(u) {
   try {
     const pk = u?.pubkey
-    if (!pk || isStubUser(u)) return false
+    if (!pk || isStubUser(u)) return null
     const saved = loadSession()
-    if (saved?.method === 'local' && saved.pubkey === pk) return false
+    if (saved?.method === 'local' && saved.pubkey === pk) return 'saved'
     const s = getNDK()?.signer
-    return s instanceof NDKPrivateKeySigner && s.pubkey === pk
-  } catch { return false }
+    return s instanceof NDKPrivateKeySigner && s.pubkey === pk ? 'pasted' : null
+  } catch { return null }
 }
 
 function NudgeHost() {
@@ -860,15 +862,17 @@ function NudgeHost() {
   const pk = user && user !== undefined ? user.pubkey : null
   // The same test the account menu uses to offer "Switch to a standalone wallet".
   const starterPaying = (walletStatus.kind || (walletStatus.remembered ? walletStatus.rememberedKind : null)) === 'spark'
+  const keyHeld = keyHeldFor(user)
   const kind = nudgeFor({
     pubkey: pk,
-    keyPasted: keyPastedFor(user),
+    keyHeld,
     starterPaying,
     snoozed: (k) => isSnoozed(k, pk),
   })
   return (
     <NudgeBar
       kind={kind}
+      held={keyHeld}
       onSnooze={() => { snooze(kind, pk); setTick((n) => n + 1) }}
       onConnectWallet={() => api.openWalletConnect()}
     />
