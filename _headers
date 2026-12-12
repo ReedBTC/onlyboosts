@@ -20,3 +20,19 @@
 /.well-known/nostr.json
   Access-Control-Allow-Origin: *
   Content-Type: application/json
+
+# Not the site's address. The free Pages address, every branch alias and the
+# preview subdomain serve full copies of the site; noindex keeps them out of
+# search so Google indexes onlyboosts.social alone (the SEO audit, 2026-12-12).
+# ⚠️ LIKE EVERYTHING HERE, THIS REACHES STATIC FILES ONLY. The Function pages
+# on those hosts (the homepage, the chart and detail pages) are covered by the
+# dashboard: a Bulk Redirect from onlyboosts.pages.dev to the apex, and a zone
+# rule setting the same header on preview.onlyboosts.social.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://preview.onlyboosts.social/*
+  X-Robots-Tag: noindex
