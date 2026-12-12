@@ -43,7 +43,8 @@
 .pc20 a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .pc20 h1, .pc20 h2, .pc20 h3, .pc20 p, .pc20 ul { font-family: var(--mono); }
 
-.pc20 .mark { margin: 0; font-size: 1.02rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); line-height: 1.4; }
+/* The full name, in Reed's words: on a phone it wraps, evenly, and is never cut. */
+.pc20 .mark { margin: 0; font-size: 1.02rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); line-height: 1.4; text-wrap: balance; }
 .pc20 .mark b { color: var(--accent); }
 .pc20 .msg { margin: 1.6rem 0 0; }
 

@@ -1,5 +1,7 @@
-// GET /pc20-dev and /pc20-dev/<id> — PODCASTING 2.0 DEV NEWS, a weekly report
-// on what changed in public Podcasting 2.0 app repositories.
+// GET /pc20-dev and /pc20-dev/<id> — PODCASTING 2.0 OPEN SOURCE / PUBLIC
+// SOFTWARE UPDATES (the project is "Dev News" to the agents), a weekly report
+// on what changed in public Podcasting 2.0 software: open repositories, and a
+// closed app's public changelog.
 //
 // Reed, 2026-12-12: unlisted ("for now"), at onlyboosts.social/pc20-dev, and
 // "set it up and kind of forget about it". The report is written by another
@@ -17,8 +19,9 @@
 // and footer, and in the middle of the page a dark block in Small Group
 // Scoop's manner (their fonts, colours, shapes and lines, none of their
 // banners), styled entirely under `.pc20` in assets/css/pc20-dev.css. Top to
-// bottom: the name, The Apps (a small tile each, "See more" in a <details>),
-// the period between arrows, Recent Updates, Past Weeks.
+// bottom: the name, The Apps (a small tile each, "See more" in a <details>;
+// a project with `apps` gets a tile per app and still one update card), the
+// period between arrows, Recent Updates, Past Weeks.
 //
 // ⚠️ EVERYTHING IN THE JSON IS UNTRUSTED TEXT. It summarises commit messages
 // from third parties' repositories, so it is treated as a stranger's input:
@@ -49,7 +52,7 @@ export const SOURCE = "https://relay.mynostr.app/pc20-dev/";
 export const FORGE_HOSTS = new Set(["github.com", "gitlab.com", "codeberg.org"]);
 export const CAPS = Object.freeze({
   name: 80, tagline: 140, blurb: 600, intro: 1000, highlight: 400, label: 60, title: 60,
-  projects: 100, maintainers: 10, highlights: 50, links: 20, appLinks: 10, reports: 520,
+  projects: 100, apps: 5, maintainers: 10, highlights: 50, links: 20, appLinks: 10, reports: 520,
 });
 export const MAX_REPORT_BYTES = 512 * 1024;
 export const MAX_INDEX_BYTES = 64 * 1024;
@@ -60,7 +63,8 @@ const SCHEMA = 1;
 
 const OPEN = "<!--OB:PC20-->";
 const CLOSE = "<!--/OB:PC20-->";
-const TITLE = "Podcasting 2.0 Dev News";
+// Reed, 2026-12-12: "open source / public software updates", in Title Case.
+const TITLE = "Podcasting 2.0 Open Source / Public Software Updates";
 /* pc20-dev's mockup palette, for a project whose JSON names no accent. */
 const PALETTE = ["#3cc8e8", "#f0a24a", "#6fa8ff", "#ff6b8a", "#b48cff", "#4fd1a5", "#f2c94c"];
 
@@ -153,10 +157,27 @@ export function sanitizeReport(raw) {
     const name = p && cleanText(p.name, CAPS.name);
     if (!name) continue;
     const links = appLinks(p);
+    // Two apps from one codebase (BoostMeBitch and BoostMeBuddy): a tile
+    // each in The Apps, one card in the updates. The accent falls back to
+    // the project's when drawn; the maintainers are the project's.
+    const apps = [];
+    for (const a0 of list(p.apps, CAPS.apps)) {
+      const a = obj(a0);
+      const aname = a && cleanText(a.name, CAPS.name);
+      if (!aname) continue;
+      apps.push({
+        name: aname,
+        key: typeof a.id === "string" && PROJECT_ID_RE.test(a.id) ? a.id : null,
+        accent: typeof a.accent === "string" && ACCENT_RE.test(a.accent) ? a.accent.toLowerCase() : null,
+        tagline: cleanText(a.tagline, CAPS.tagline),
+        blurb: cleanText(a.blurb, CAPS.blurb),
+        links: appLinks(a),
+      });
+    }
     // A closed app's public changelog is on its own site, so its highlights
     // may link there; an open project's go to the forges only.
     const changelog = p.kind === "changelog";
-    const ownHosts = new Set(links.map((l) => l.host));
+    const ownHosts = new Set([...links, ...apps.flatMap((a) => a.links)].map((l) => l.host));
     const highlightUrl = (v) => {
       const u = httpsUrl(v);
       return u && (FORGE_HOSTS.has(u.hostname) || (changelog && ownHosts.has(u.hostname))) ? u.href : null;
@@ -198,6 +219,7 @@ export function sanitizeReport(raw) {
       tagline: cleanText(p.tagline, CAPS.tagline),
       blurb: cleanText(p.blurb, CAPS.blurb),
       links: links.map(({ url, label }) => ({ url, label })),
+      apps: apps.map((a) => ({ ...a, links: a.links.map(({ url, label }) => ({ url, label })) })),
       lastActivity: dateId(p.last_activity),
       maintainers,
       highlights,
@@ -258,16 +280,30 @@ export function weekRange({ id, from, to }) {
 }
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+const slug = (x) => x.key || x.name.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "project";
+
 /** Unique section keys: the project's own `id` where it gave one, else
  *  one from its name. */
 export function projectKeys(projects) {
+  return tileKeys(projects).map((t) => t[0]);
+}
+
+/** Every tile's key, per project, unique across the page. A project with
+ *  `apps` has a tile per app: the first takes the project's key, so an update
+ *  card's link lands on it, and the rest their own id or name
+ *  (`#p-boostmebuddy`). A project without `apps` has one. */
+export function tileKeys(projects) {
   const used = new Set();
-  return projects.map((p) => {
-    const base = p.key || p.name.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "project";
+  const take = (base) => {
     let s = base;
     for (let i = 2; used.has(s); i++) s = `${base}-${i}`;
     used.add(s);
     return s;
+  };
+  return projects.map((p) => {
+    const keys = [take(slug(p))];
+    for (const a of (p.apps || []).slice(1)) keys.push(take(slug(a)));
+    return keys;
   });
 }
 
@@ -292,20 +328,24 @@ function personHtml(m) {
   return `<span class="person">${face}${href ? `<a href="${esc(href)}"${m.npub ? "" : ` rel="noopener"`}>${esc(m.name)}</a>` : esc(m.name)}</span>`;
 }
 
-function appsHtml(report, keys) {
+function tileHtml(t, key, accent, maintainers) {
+  const lead = t.tagline || t.blurb;
+  const links = t.links.map((l) => `<a href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`).join("");
+  const more = [
+    t.tagline && t.blurb ? `<p>${esc(t.blurb)}</p>` : "",
+    links ? `<div class="links">${links}</div>` : "",
+    maintainers.length ? `<div class="who">Maintained by ${maintainers.map(personHtml).join(" ")}</div>` : "",
+  ].join("");
+  return `<div class="proj" id="p-${esc(key)}" style="--a:${accent}"><h3>${esc(t.name)}</h3>${
+    lead ? `<p>${esc(lead)}</p>` : ""}${more ? `<details><summary>See more</summary>${more}</details>` : ""}</div>`;
+}
+
+function appsHtml(report, tiles) {
   if (!report.projects.length) return "";
-  const tiles = report.projects.map((p, i) => {
-    const lead = p.tagline || p.blurb;
-    const links = p.links.map((l) => `<a href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`).join("");
-    const more = [
-      p.tagline && p.blurb ? `<p>${esc(p.blurb)}</p>` : "",
-      links ? `<div class="links">${links}</div>` : "",
-      p.maintainers.length ? `<div class="who">Maintained by ${p.maintainers.map(personHtml).join(" ")}</div>` : "",
-    ].join("");
-    return `<div class="proj" id="p-${esc(keys[i])}" style="--a:${accentOf(p)}"><h3>${esc(p.name)}</h3>${
-      lead ? `<p>${esc(lead)}</p>` : ""}${more ? `<details><summary>See more</summary>${more}</details>` : ""}</div>`;
-  }).join("");
-  return `<section aria-labelledby="pc20-apps"><h2 class="label" id="pc20-apps">The Apps</h2><div class="grid">${tiles}</div></section>`;
+  const html = report.projects.map((p, i) => (p.apps?.length
+    ? p.apps.map((a, j) => tileHtml(a, tiles[i][j], a.accent || accentOf(p), p.maintainers)).join("")
+    : tileHtml(p, tiles[i][0], accentOf(p), p.maintainers))).join("");
+  return `<section aria-labelledby="pc20-apps"><h2 class="label" id="pc20-apps">The Apps</h2><div class="grid">${html}</div></section>`;
 }
 
 function weekNavHtml(report, index) {
@@ -353,13 +393,13 @@ function pastHtml(index, current) {
   return `<section aria-labelledby="pc20-past"><h2 class="label" id="pc20-past">Past Weeks</h2><ul class="past">${rows}</ul></section>`;
 }
 
-const MARK = `<h1 class="mark">podcasting 2<b>.</b>0 dev news</h1>`;
-const FOOT = `<p class="foot">Built each Monday from public repository activity. Each update links to the commits behind it.</p>`;
+const MARK = `<h1 class="mark">Podcasting 2<b>.</b>0 Open Source / Public Software Updates</h1>`;
+const FOOT = `<p class="foot">Built each Monday from public repositories and public changelogs. Each update links to its source.</p>`;
 
 /** The dark block for one report. */
 export function reportHtml(report, index) {
-  const keys = projectKeys(report.projects);
-  return `<div class="pc20">${MARK}${appsHtml(report, keys)}${weekNavHtml(report, index)}${updatesHtml(report, keys)}${pastHtml(index, report)}${FOOT}</div>`;
+  const tiles = tileKeys(report.projects);
+  return `<div class="pc20">${MARK}${appsHtml(report, tiles)}${weekNavHtml(report, index)}${updatesHtml(report, tiles.map((t) => t[0]))}${pastHtml(index, report)}${FOOT}</div>`;
 }
 
 /** The dark block with no report to show, with Past Weeks if there are any. */
@@ -372,7 +412,7 @@ export function withHead(html, report, path) {
   const title = `${TITLE}: ${weekRange(report)}`;
   const updates = report.projects.reduce((n, p) => n + p.highlights.length, 0);
   const active = report.projects.filter((p) => p.highlights.length).length;
-  const desc = report.intro || `${activity(updates, active)} in public Podcasting 2.0 app repositories, ${weekRange(report)}.`;
+  const desc = report.intro || `${activity(updates, active)} in open source and public Podcasting 2.0 software, ${weekRange(report)}.`;
   // ⚠️ A FUNCTION AS EVERY REPLACEMENT: a string expands $& and friends, and
   // the text is a stranger's (the search XSS of 2026-12-10).
   return html

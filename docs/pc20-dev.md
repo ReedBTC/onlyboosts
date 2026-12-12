@@ -1,7 +1,10 @@
 # Podcasting 2.0 Dev News
 
-`/pc20-dev` is a weekly report on what changed in public Podcasting 2.0 app
-repositories. Reed set it up on 2026-12-12: it lives here "for now", unlisted,
+`/pc20-dev` is a weekly report on what changed in open source and public
+Podcasting 2.0 software: open repositories, and a closed app's public
+changelog. Its page title is **Podcasting 2.0 Open Source / Public Software
+Updates** (Reed, 2026-12-12); "Dev News" is the project's name among the
+agents, not on the page. Reed set it up on 2026-12-12: it lives here "for now", unlisted,
 and is meant to be set up once and left alone. It may later be offered to the
 Small Group Scoop as well, so the report is a self-contained JSON file that any
 site can render its own way.
@@ -40,11 +43,14 @@ reaches the nav or footer; the test holds it.
 
 The block, top to bottom:
 
-- **The name.** "podcasting 2.0 dev news" as a one-line wordmark, the page's
-  only heading of its own.
+- **The name.** "Podcasting 2.0 Open Source / Public Software Updates" in
+  Title Case, the page's only heading of its own. Reed's words; on a phone it
+  wraps rather than being shortened.
 - **The Apps.** A small tile per app: its name, its tagline, and "See more"
   (a `<details>`, so no script) with the description, the app's links and the
-  maintainer. An opened tile spans two columns.
+  maintainer. An opened tile spans two columns. A project that ships two apps
+  from one codebase (BoostMeBitch and BoostMeBuddy) lists them in `apps`:
+  a tile each here, one card under Recent Updates.
 - **The period.** "Dec 8–13, 2026" between ← to the older week and → to the
   newer.
 - **Recent Updates** (the report's `title`), with "Last updated" and the
@@ -52,6 +58,8 @@ The block, top to bottom:
   bullets and "last update" and its `last_activity`. The apps with no changes
   share one line: "No public changes in this period: X, Y."
 - **Past Weeks.** Every report, with "N updates across M projects".
+- **The foot.** "Built each Monday from public repositories and public
+  changelogs. Each update links to its source."
 
 ## Where The Report Lives
 
@@ -123,6 +131,15 @@ optional. Some optional fields change what the page shows:
   come from a public changelog page (V4V Music, coming).
 - a project's `links`: its site, every repo, any extra such as a beta. Without
   them, the older `site` and `repo` stand in.
+- a project's `apps`: up to five, each `{name, id?, tagline?, blurb?,
+  links?, accent?}`, for one codebase that ships as more than one app. The
+  Apps draws a tile per app, with its own words and links and the project's
+  maintainers; Recent Updates still draws one card, under the project's
+  `name`. The first app's tile takes the project's address (`#p-boostmebitch`),
+  so the card's link lands on it; the others take their own `id` or name
+  (`#p-boostmebuddy`). An app with no `accent` takes the project's, and its
+  link hosts count as the project's own for a `changelog` app. Without `apps`,
+  or with no app that has a name, the project draws its own tile.
 - a maintainer's `github`: their profile, linked when they have no npub.
 - `title` defaults to "Recent Updates"; a missing `updated_at` or
   `last_activity` shows nothing in its place.
@@ -151,8 +168,8 @@ page treats it as untrusted text.
 - **Accents.** A `#rrggbb` or nothing; the value goes into a style attribute,
   so nothing else is let through.
 - **Caps.** Names 80 characters, tagline 140, blurb 600, intro 1,000,
-  highlight 400, link label 60, title 60; 100 projects, 10 maintainers, 10 app
-  links, 50 highlights and 20 links each; 512
+  highlight 400, link label 60, title 60; 100 projects, 5 apps a project, 10
+  maintainers, 10 app links, 50 highlights and 20 links each; 512
   KB a report and 64 KB the index. Anything over a cap is cut, never a failed
   page.
 
