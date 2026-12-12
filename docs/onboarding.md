@@ -329,8 +329,10 @@ card frames keep their own stricter policy.
 4. While unverified, add test users (the Audience page) or publish; Google's
    brand verification wants a privacy policy page on the domain, linked from
    the homepage, and a homepage line saying what the Google access is for.
-   `/privacy` exists since 2026-12-12 (linked from every page's footer) and
-   carries Google's Limited Use statement.
+   `/privacy` was written on 2026-12-12 and carries Google's Limited Use
+   statement; it waits on branch `google-drive` (Reed, the same day: the page
+   describes the Drive backup, so it ships with it), with its footer link and
+   sitemap entry.
 5. Put the client id in `GOOGLE_CLIENT_ID`, rebuild the widget.
 
 ## The Nudge Bar
@@ -598,4 +600,5 @@ that is already there gives an attacker nothing new. `lib/nwcBackup.js`:
   Today a pasted nsec there lasts one page.
 - The starter wallet (decided above, not built).
 - Camera scanning of the sheet's QR on the restore screen.
-- A `/privacy` page, which Google's verification needs before Drive is public.
+- A `/privacy` page, which Google's verification needs before Drive is public:
+  written, waiting with the Drive work on branch `google-drive`.

@@ -18,12 +18,12 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v419'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v419'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v419'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v419'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v419'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v419'
+import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v422'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v422'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v422'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v422'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v422'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v422'
 
 const API = '/api/v1/charts'
 const ROWS = 10
