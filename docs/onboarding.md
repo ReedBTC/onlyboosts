@@ -104,6 +104,15 @@ carries the name. Five steps.
    configured; locked keys only) and Copy locked key. This is the only thing
    on the screen that makes a file.
 
+   **⚠️ A COPY IS NOT A BACKUP** (the Coordinator's finding of 2026-12-10;
+   Reed, 2026-12-12). Copy puts the key on the clipboard, which the next copy
+   overwrites, so Copy alone no longer marks the account backed up (which
+   silences the menu's reminder and the sign-out warning). Copying or showing
+   a key brings up **I've saved it** beside that key, and the same press
+   stands in for "Stay and back up" in the skip warning once a key was
+   taken. That press, the locked sheet and Drive are the three things that
+   set `backedUpAt`.
+
 5. **Connect a Wallet.** A newcomer is here to boost, and a boost needs a
    wallet (Reed, 2026-11-28). **First and open, in the accent-bordered box:
    Connect a Standalone Wallet** (Reed, 2026-11-29, after trying it on his
@@ -306,8 +315,33 @@ card frames keep their own stricter policy.
 4. While unverified, add test users (the Audience page) or publish; Google's
    brand verification wants a privacy policy page on the domain, linked from
    the homepage, and a homepage line saying what the Google access is for.
-   OnlyBoosts has no `/privacy` page yet.
+   `/privacy` exists since 2026-12-12 (linked from every page's footer) and
+   carries Google's Limited Use statement.
 5. Put the client id in `GOOGLE_CLIENT_ID`, rebuild the widget.
+
+## The Nudge Bar
+
+Reed, 2026-12-12: the onboarding's advice (a signer app for the key, a
+standalone wallet for the sats) is lost on anyone who never sees it, or who
+moves on from it. So one quiet line sits under the site's bar on every page
+(`NudgeBar.jsx`, rules in `lib/nudges.js`), in the page's flow, on the page's
+own ground with a hairline and the accent only on its button. Not a warning.
+
+- **A pasted key** (an nsec pasted at login: a key-held signer on a session
+  not saved as `local`) gets "Show me how": the signer apps for the device
+  from `signersFor`, and three steps (get one, import the same nsec, sign
+  out and log in with Nostr Connect or the extension). An account **created
+  here** is not nudged: it saw the signer apps at its backup step, and this
+  browser keeps its key by design.
+- **The starter wallet paying** (the account menu's own test for "Switch to a
+  standalone wallet") gets the NWC wallets, split as Connect Wallet splits
+  them, with the keysend fact (58% of a boost's sats on the top 40 podcasts
+  go to node splits, measured 2026-11-28) and "Connect a standalone wallet",
+  which opens the existing Connect Wallet and its retire-and-move.
+
+One line at a time, the key first. "Not now" hides that line for that account
+for 7 days (`NUDGE_SNOOZE_DAYS`, this browser only), then it returns. The menu's
+35,000-sat line is unchanged.
 
 ## The Account Menu
 
