@@ -240,6 +240,19 @@ await check('/episode?show=: Podcast Index down is a 503 that is never cached', 
   globalThis.fetch = quiet503
 })
 
+await check('/episode with no ?show= but a boost under a show D1 cannot name yet asks Podcast Index under that show (the Coordinator, 2026-12-12)', async () => {
+  globalThis.fetch = piStub()
+  const db = makeDb()
+  const cols = db.prepare('PRAGMA table_info(boosts)').all().map((c) => c.name)
+  const row = { event_id: 'f'.repeat(64), booster_pubkey: BOOSTER_HEX, created_at: 1796000100, sats: 21, podcast_guid: 'pi-show', item_guid: 'pi-ep' }
+  const keys = Object.keys(row).filter((k) => cols.includes(k))
+  db.prepare(`INSERT INTO boosts(${keys.join(',')}) VALUES(${keys.map(() => '?').join(',')})`).run(...keys.map((k) => row[k]))
+  const r = await episodePage.onRequestGet(ctx(piEnv(db), '/episode/pi-ep', { guid: 'pi-ep' }))
+  assert.equal(r.status, 200, 'the first boost\u2019s note link 404s until the collector catches up')
+  assert.ok(has(await r.text(), /<h1>An Unboosted Episode<\/h1>/))
+  globalThis.fetch = quiet503
+})
+
 // Last among these: the catalogue layer remembers the list for five minutes.
 await check('an excluded show or episode is a 404, and Podcast Index is never asked for it', async () => {
   globalThis.fetch = piStub()

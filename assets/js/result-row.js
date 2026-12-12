@@ -14,6 +14,11 @@
  * TWO-SIDED: functions/search.js renders the rows at the edge, and nothing
  * here touches the DOM or the clock (fmtDate is pinned to en-US in UTC).
  *
+ * A DEAD COVER falls back to `data-art2`, then to the row's glyph
+ * (`data-glyph`), wired by search-page.js through detail-page.js#wireArt2;
+ * the hosts behind Podcast Index's records do go away (the Coordinator,
+ * 2026-12-12: 6 of 211 rows on one search).
+ *
  * THE VERBS. The Favorite / Follow button is favorite-button.js's, revealed
  * and handled by favorites-ui.js on every page. The Boost button ships hidden
  * with the attributes the card handlers read off their card
@@ -23,12 +28,12 @@
  * one money path, not a second. A row whose show is unknown or synthetic
  * carries neither verb (show-link.js#isSyntheticGuid).
  */
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v407'
-import { fmtDate } from './boost-list.js?v=ob-v407'
-import { episodeBoostLink } from './episode-link.js?v=ob-v407'
-import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v407'
-import { boosterPageHref } from './booster-link.js?v=ob-v407'
-import { isSafeUrl } from './nostr-text.js?v=ob-v407'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v408'
+import { fmtDate } from './boost-list.js?v=ob-v408'
+import { episodeBoostLink } from './episode-link.js?v=ob-v408'
+import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v408'
+import { boosterPageHref } from './booster-link.js?v=ob-v408'
+import { isSafeUrl } from './nostr-text.js?v=ob-v408'
 
 function esc(s) {
   return String(s ?? '')
@@ -51,7 +56,7 @@ export function resultRowHtml({ href, title, sub = '', img = null, art2 = null, 
   const second = isSafeUrl(art2) && art2 !== art ? art2 : null
   const cls = `cs-art${round ? ' cs-art--round' : ''}`
   const media = art
-    ? `<img class="${cls}" src="${esc(art)}"${second ? ` data-art2="${esc(second)}"` : ''} alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
+    ? `<img class="${cls}" src="${esc(art)}"${second ? ` data-art2="${esc(second)}"` : ''} data-glyph="${glyph}" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
     : `<span class="${cls} cs-art--blank" aria-hidden="true">${glyph}</span>`
   const inner = `${media}<span class="cs-main"><span class="cs-title">${esc(title)}</span>${sub ? `<span class="cs-meta">${esc(sub)}</span>` : ''}</span>`
   const link = href

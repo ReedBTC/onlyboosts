@@ -14,12 +14,13 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v407'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v407'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v407'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v407'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v407'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v407'
+import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v408'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v408'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v408'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v408'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v408'
+import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v408'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v408'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document
@@ -36,10 +37,16 @@ if (main.querySelector?.('[data-episode-card], [data-show-card], [data-rr-boost]
  * onBoostClick. Revealed together and resolved on click, as the community
  * drawer's rows are: probing fifty rows' value blocks on load would be fifty
  * lookups, and a row with none says so in a toast. */
-function revealRowBoosts(root) {
+/* The rows' verbs, and their artwork's fallback: a dead cover tries the
+ * row's second one, then becomes the row's glyph, never a broken-image icon
+ * (result-row.js). Run on the page's rows and again on rows loaded in place. */
+function wireRows(root) {
   for (const b of root.querySelectorAll?.('[data-rr-boost]') || []) b.hidden = false
+  for (const img of root.querySelectorAll?.('.cs-row img.cs-art') || []) {
+    wireArt2(img, () => blankTile(img, 'span', `${img.className} cs-art--blank`, img.dataset.glyph || '🎙'))
+  }
 }
-revealRowBoosts(main)
+wireRows(main)
 // Delegated, and attached whatever the page holds now: the Podcast Index
 // rows arrive later, in place (below).
 main.addEventListener?.('click', (e) => {
@@ -83,7 +90,7 @@ main.addEventListener?.('click', async (e) => {
     const fresh = tpl.content.firstElementChild
     if (!fresh) throw new Error('empty section')
     section.replaceWith(fresh)
-    revealRowBoosts(fresh)
+    wireRows(fresh)
     const here = new URL(location.href)
     here.searchParams.set('pi', '1')
     here.hash = ''

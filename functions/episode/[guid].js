@@ -446,22 +446,22 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v407" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v407" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v407" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v407" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v408" />
   <!-- The hero, the community wall and the boost list are the show page's, so
        this page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v407" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v407" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v408" />
   <!-- The episode card, for the community-episodes section: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v407" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v408" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar. Only this page's community section needs them; /show does not. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v407" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v407" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v407" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v408" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v408" />
 </head>
 <body data-episode-guid="${htmlEscape(ep.item_guid)}"${ep.podcast_guid ? ` data-show-guid="${htmlEscape(ep.podcast_guid)}"` : ""}${piOnly ? " data-pi-only" : ""}>
 
@@ -885,12 +885,12 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
 
 <script type="application/json" id="episode-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v407" defer></script>
-<script src="/assets/js/episode-page.js?v=ob-v407" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v408" defer></script>
+<script src="/assets/js/episode-page.js?v=ob-v408" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v407"></script>
-<script src="/assets/js/sw-register.js?v=ob-v407" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v408"></script>
+<script src="/assets/js/sw-register.js?v=ob-v408" defer></script>
 </body>
 </html>`;
 }
@@ -1257,12 +1257,33 @@ async function noEpisodePage(env, guid, context, show = null) {
     console.warn("[episode] show fallback lookup failed", err);
   }
 
-  // ⚠️ NO BOOST, SO ASK PODCAST INDEX (Reed, 2026-12-11), when the link named
-  // the show. The order matters: an episode with boosts in D1 but no row yet
-  // is the collector's to repair and still goes to its show above, because a
-  // Podcast Index page here would show none of the boosts it has.
-  if (!row?.guid && show) {
-    const page = await catalogueEpisodePage(context, guid, show);
+  // ⚠️ NO PAGE FROM D1, SO ASK PODCAST INDEX (Reed, 2026-12-11), when the link
+  // named the show. The order matters: an episode with boosts in D1 under a
+  // titled show but no row yet is the collector's to repair and still goes to
+  // its show above, because a Podcast Index page here would show none of the
+  // boosts it has.
+  //
+  // ⚠️ AND WHEN IT DID NOT, A BOOST MAY NAME THE SHOW (the Coordinator,
+  // 2026-12-12). A boost note links /episode/<item-guid> with no ?show=, and
+  // the first boost of an episode whose show is not in D1 yet lands at the
+  // edge before the collector names either: the join above finds no titled
+  // show, and the link 404'd until the collector caught up. The boost row
+  // carries the show's guid, which is all Podcast Index needs. One more
+  // indexed read, on this miss path only. The published note is unchanged.
+  let showGuid = show;
+  if (!row?.guid && !showGuid) {
+    try {
+      const b = await env.DB.prepare(
+        `SELECT b.podcast_guid AS guid FROM ${CREDITED} b
+         WHERE b.item_guid = ? AND b.podcast_guid IS NOT NULL LIMIT 1`
+      ).bind(guid).first();
+      showGuid = b?.guid || null;
+    } catch (err) {
+      console.warn("[episode] boost show lookup failed", err);
+    }
+  }
+  if (!row?.guid && showGuid) {
+    const page = await catalogueEpisodePage(context, guid, showGuid);
     if (page) return page;
   }
 

@@ -346,10 +346,13 @@ its buttons, "This show doesn't accept boosts yet", revealed by the same
 `/episodes/byguid` needs the show, so a link to an episode that may have no
 boost carries it: `/episode/<item-guid>?show=<podcast-guid>`
 (`show-link.js#episodePageHref`'s third argument). The D1 page ignores the
-parameter. Without it a miss behaves as before. **The order on a miss is**:
-a boost in D1 for the item still 302s to its show (that skew is the
-collector's to repair, and a Podcast Index page would hide the boosts it
-has); otherwise `?show=` asks Podcast Index; otherwise 404.
+parameter. **The order on a miss is**: a boost in D1 for the item, under a
+show D1 names, still 302s to that show (that skew is the collector's to
+repair, and a Podcast Index page would hide the boosts it has); otherwise
+`?show=` asks Podcast Index; otherwise a boost row's show guid does, which is
+what a boost note's link (no `?show=`) needs in the minutes after the first
+boost of a show nobody had boosted, before the collector names it (the
+Coordinator, 2026-12-12); otherwise 404. The published note is unchanged.
 
 **⚠️ Noindex until boosted, and out of the sitemap.** Both pages send
 `<meta name="robots" content="noindex, nofollow">` and the same
