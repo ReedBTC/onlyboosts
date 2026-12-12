@@ -1,0 +1,8 @@
+# Everything the pipeline writes: data, picture cache, built pages, screenshots.
+*.json
+!package.json
+*.html
+!page_template.html
+!bmb_head.html
+!overview_page.html
+*.png

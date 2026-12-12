@@ -1,0 +1,170 @@
+<title>OnlyBoosts.social Boosters</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+/* Layout: one reading column; summary figures, then the ranked list, the one-boost group, every booster, and the weekly chart. Palette borrowed from onlyboosts.social. */
+:root {
+  --bg: #e2eef7; --surface: #ffffff; --ink: #0f2733; --muted: #5a7488;
+  --line: rgba(15, 39, 51, 0.12); --brand: #00aff0; --brand-dd: #0a6fa8; --anon: #9fb4c3;
+  --tint: rgba(0, 175, 240, 0.12);
+  --display: 'Source Serif 4', Georgia, serif;
+  --sans: 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111417; --surface: #15181c; --ink: #e4e8ec; --muted: #939ca4;
+  --line: rgba(228, 232, 236, 0.12); --brand: #00aff0; --brand-dd: #3cc0f5; --anon: #4f5d68;
+  --tint: rgba(0, 175, 240, 0.14); color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #111417; --surface: #15181c; --ink: #e4e8ec; --muted: #939ca4;
+  --line: rgba(228, 232, 236, 0.12); --brand: #00aff0; --brand-dd: #3cc0f5; --anon: #4f5d68;
+  --tint: rgba(0, 175, 240, 0.14); color-scheme: dark; }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 44px; }
+h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; }
+h2 { font-size: 22px; }
+p { margin: 0; max-width: 65ch; }
+.muted { color: var(--muted); }
+.eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+header { display: grid; gap: 10px; }
+section { display: grid; gap: 16px; }
+.figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line);
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.fig { background: var(--surface); padding: 16px; display: grid; gap: 4px; align-content: start; }
+.fig b { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.fig span { font-size: 13px; color: var(--muted); }
+@media (max-width: 620px) { .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pfp { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--tint); flex: none;
+  display: grid; place-items: center; font-weight: 600; color: var(--brand-dd); font-size: 16px; }
+.who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.who a { color: var(--ink); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+.who a:hover, .who a:focus-visible { color: var(--brand-dd); text-decoration: underline; }
+.who small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.table { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+th { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td.rank { width: 2.5em; color: var(--muted); font-weight: 600; }
+.bar { height: 6px; border-radius: 3px; background: var(--brand); margin-top: 6px; }
+.chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--tint); color: var(--brand-dd); font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.card .n { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 12px 8px; overflow-x: auto; }
+.chart svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.chart text { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+.chart .val { fill: var(--ink); font-weight: 600; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+ul.notes { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 70ch; color: var(--muted); font-size: 14px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Boosts sent from onlyboosts.social</div>
+    <h1>OnlyBoosts.social Boosters</h1>
+    <p class="muted" id="asof"></p>
+  </header>
+
+  <div class="figs" id="figs"></div>
+
+  <section>
+    <h2>Top Boosters by Boosts Sent</h2>
+    <p class="muted" id="topnote"></p>
+    <div class="table"><table id="top"><thead><tr><th>#</th><th>Booster</th><th class="num">Boosts</th><th class="num">Sats</th><th class="num">Last boost</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Boosters With Exactly One Boost</h2>
+    <p id="onenote"></p>
+    <div class="table"><table id="ones"><thead><tr><th>Booster</th><th class="num">Sats</th><th class="num">Boosted</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Every Booster</h2>
+    <div class="grid" id="all"></div>
+  </section>
+
+  <section>
+    <h2>Boosts per Week Since August</h2>
+    <div class="legend"><span><i style="background:var(--brand)"></i>Signed by the booster's npub</span><span><i style="background:var(--anon)"></i>Anonymous, signed by the site's bot</span></div>
+    <div class="chart" id="chart"></div>
+    <p class="muted" id="chartnote"></p>
+  </section>
+
+  <section>
+    <h2>Method and Limitations</h2>
+    <ul class="notes">
+      <li>A boost counts when its public note was signed by the booster's own key and carries the onlyboosts.social client tag. That is the only way to tie a boost from the site to an npub.</li>
+      <li>Anonymous boosts are published by the site's bot key and carry no npub, so they appear in the weekly chart but in none of the lists.</li>
+      <li>A Private Boost publishes no note, and the collector cannot see it; such boosts are missing from every figure here. The same is true of any boost whose note failed to publish.</li>
+      <li>Notes from the OnlyBoosts Boostbot, which relays boosts made in other apps such as Fountain and Pod Monster, are excluded even though the bot key signs them.</li>
+      <li>Three test boosts to the OB-000 practice episode are included; they are hidden from the public site by the exclusion list, but they were real payments from the site.</li>
+      <li>Weeks start on Monday (UTC). The last week is incomplete.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const DATA = __DATA__;
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString('en-US');
+const day = (ts) => new Date(ts * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const short = (npub) => npub.slice(0, 12) + '…' + npub.slice(-6);
+function who(p) {
+  const name = p.name || short(p.npub);
+  const pic = p.pic ? `<img class="pfp" src="${p.pic}" alt="">` : `<span class="pfp" aria-hidden="true">${esc([...name][0] || '?')}</span>`;
+  const sub = p.nip05 ? p.nip05.replace(/^_@/, '') : short(p.npub);
+  return `<div class="who">${pic}<div style="min-width:0"><a href="https://onlyboosts.social/booster/${p.npub}" target="_blank" rel="noopener">${esc(name)}</a><small>${esc(sub)}</small></div></div>`;
+}
+const P = DATA.people;
+const totalSigned = P.reduce((a, p) => a + p.n, 0);
+const ones = P.filter((p) => p.n === 1).sort((a, b) => b.last - a.last);
+$('asof').textContent = `Counted from the OnlyBoosts collector's index on ${DATA.asof}. Every figure counts from August 3, 2026.`;
+$('figs').innerHTML = [
+  [P.length, 'npubs have sent a boost'],
+  [totalSigned, 'boosts signed by those npubs'],
+  [ones.length, 'npubs with exactly one boost'],
+  [DATA.anon, 'anonymous boosts, no npub'],
+].map(([v, l]) => `<div class="fig"><b>${fmt(v)}</b><span>${l}</span></div>`).join('');
+
+// Competition ranks (1-2-2-4), ties broken for display by sats.
+let rank = 0; const ranked = P.map((p, i) => { if (i === 0 || p.n !== P[i - 1].n) rank = i + 1; return { ...p, rank }; });
+const multi = ranked.filter((p) => p.n > 1);
+const max = P[0].n;
+$('top').tBodies[0].innerHTML = multi.map((p) => `<tr><td class="rank">${p.rank}</td><td>${who(p)}<div class="bar" style="width:${(p.n / max * 100).toFixed(1)}%"></div></td><td class="num">${fmt(p.n)}</td><td class="num">${fmt(p.sats)}</td><td class="num">${day(p.last)}</td></tr>`).join('');
+$('topnote').textContent = `Only ${P.length} npubs have boosted from the site, so a top ten covers nearly everyone. The ${multi.length} below sent more than one boost; the other ${ones.length} are tied at one boost each and are listed in the next section.`;
+
+const latest = ones[0];
+$('onenote').innerHTML = `${ones.length} of ${P.length} npubs have sent exactly one boost. The most recent of those single boosts was sent by <strong>${esc(latest.name || short(latest.npub))}</strong> on ${day(latest.last)}.`;
+$('ones').tBodies[0].innerHTML = ones.map((p) => `<tr><td>${who(p)}</td><td class="num">${fmt(p.sats)}</td><td class="num">${day(p.last)}${p === latest ? ' <span class="chip">Latest</span>' : ''}</td></tr>`).join('');
+
+$('all').innerHTML = P.map((p) => `<div class="card">${who(p)}<span class="n">${fmt(p.n)}</span></div>`).join('');
+
+// Weekly stacked bars, one scale for bars, ticks and labels.
+(function chart() {
+  const W = DATA.weeks, w = 760, h = 280, L = 34, R = 8, T = 18, B = 46;
+  const top = Math.max(...W.map((x) => x.signed + x.anon));
+  const step = top > 20 ? 5 : 2, ymax = Math.ceil(top / step) * step;
+  const iw = w - L - R, ih = h - T - B, bw = iw / W.length, y = (v) => T + ih - (v / ymax) * ih;
+  let s = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Boosts per week from onlyboosts.social since August 2026">`;
+  for (let v = 0; v <= ymax; v += step) s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  W.forEach((x, i) => {
+    const bx = L + i * bw + bw * 0.16, bwid = bw * 0.68, tot = x.signed + x.anon;
+    if (x.signed) s += `<rect x="${bx}" y="${y(x.signed)}" width="${bwid}" height="${y(0) - y(x.signed)}" fill="var(--brand)" rx="2"><title>Week of ${x.start}: ${x.signed} signed</title></rect>`;
+    if (x.anon) s += `<rect x="${bx}" y="${y(tot)}" width="${bwid}" height="${y(x.signed) - y(tot)}" fill="var(--anon)" rx="2"><title>Week of ${x.start}: ${x.anon} anonymous</title></rect>`;
+    if (tot) s += `<text class="val" x="${bx + bwid / 2}" y="${y(tot) - 5}" text-anchor="middle">${tot}</text>`;
+    const d = new Date(x.start + 'T00:00:00Z');
+    if (i % 2 === 0) s += `<text x="${bx + bwid / 2}" y="${h - B + 16}" text-anchor="middle">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</text>`;
+  });
+  s += `<text x="${L}" y="${h - 8}">Week starting (Monday, UTC)</text></svg>`;
+  $('chart').innerHTML = s;
+  const inChart = W.reduce((a, x) => a + x.signed + x.anon, 0);
+  $('chartnote').textContent = `${fmt(inChart)} boosts since August 3, ${fmt(W.reduce((a, x) => a + x.sats, 0))} sats. ${fmt(DATA.before_aug)} earlier boosts, sent in July while the site was being built, are not counted anywhere here.`;
+})();
+</script>

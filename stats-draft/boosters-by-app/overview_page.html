@@ -1,0 +1,71 @@
+<style></style>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Every app on the 2026 charts' app list, and Fountain</div>
+    <h1>All Apps</h1>
+    <p class="muted" id="asof"></p>
+  </header>
+  <div class="figs" id="figs"></div>
+  <section>
+    <h2>The Apps Side by Side</h2>
+    <p class="muted" id="ovnote"></p>
+    <div class="table"><table id="apps"><thead><tr><th>App</th><th class="num">npubs</th><th class="num">Boosts by an npub</th><th class="num">Boosts with no npub</th><th class="num">Sats</th><th class="num">npubs with one boost</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section>
+    <h2>Boosts per Week Since August</h2>
+    <div class="legend"><span><i style="background:var(--brand)"></i>Fountain</span><span><i style="background:var(--buddy)"></i>Every other app here</span></div>
+    <div class="chart" id="chart"></div>
+    <p class="muted" id="chartnote"></p>
+  </section>
+  <section>
+    <h2>Method and Limitations</h2>
+    <ul class="notes">
+      <li>Each app's tab explains what it counts. In short, a boost counts toward an npub when its note was signed by the booster's own key and names the app as its client.</li>
+      <li>Boosts with no npub are the notes BoostMeBitch, Local Bitcoiners and OnlyBoosts publish from their own accounts for boosts made on their sites without a signed-in booster.</li>
+      <li>Fountain is by far the largest Nostr boost client, so it gets its own series in the chart; every other app is summed in the second.</li>
+      <li>Boosts that never produced a Nostr note, which is most boosts from apps that do not publish to Nostr, cannot be counted here.</li>
+      <li>Weeks start on Monday (UTC). The last week is incomplete.</li>
+    </ul>
+  </section>
+</div>
+<script type="application/json" id="report-data">__DATA__</script>
+<script>
+const DATA = JSON.parse(document.getElementById('report-data').textContent);
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString('en-US');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const R = DATA.rows;
+$('asof').textContent = `Counted from the OnlyBoosts collector's index on ${DATA.asof}. Every figure counts from August 3, 2026.`;
+$('figs').innerHTML = [
+  [DATA.distinct, 'npubs boosted from at least one of these apps'],
+  [R.reduce((a, r) => a + r.signed + r.unsigned, 0), 'boosts in all'],
+  [R.length, 'apps with a boost since August 3'],
+  [DATA.multi, 'npubs boosted from more than one app'],
+].map(([v, l]) => `<div class="fig"><b>${fmt(v)}</b><span>${l}</span></div>`).join('');
+$('ovnote').textContent = `Each row counts its own app, so the npub column adds up to more than ${fmt(DATA.distinct)}: ${fmt(DATA.multi)} npubs used more than one app. Select an app to open its tab.`;
+$('apps').tBodies[0].innerHTML = R.map((r) => `<tr><td><a href="#${r.tab}" style="color:var(--ink);font-weight:500">${esc(r.app)}</a></td><td class="num">${fmt(r.npubs)}</td><td class="num">${fmt(r.signed)}</td><td class="num">${r.unsigned ? fmt(r.unsigned) : '<span class="muted">0</span>'}</td><td class="num">${fmt(r.sats)}</td><td class="num">${fmt(r.ones)}</td></tr>`).join('');
+(function chart() {
+  const W = DATA.weeks, w = 760, h = 300, L = 40, R2 = 8, T = 18, B = 46;
+  const SER = [['fountain', '--brand', 'Fountain'], ['apps', '--buddy', 'other apps']];
+  const topv = Math.max(...W.map((x) => x.fountain + x.apps));
+  const step = topv > 200 ? 50 : topv > 80 ? 20 : 10, ymax = Math.ceil(topv / step) * step;
+  const iw = w - L - R2, ih = h - T - B, bw = iw / W.length, y = (v) => T + ih - (v / ymax) * ih;
+  let s = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Boosts per week by app since August 2026">`;
+  for (let v = 0; v <= ymax; v += step) s += `<line x1="${L}" x2="${w - R2}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  W.forEach((x, i) => {
+    const bx = L + i * bw + bw * 0.16, bwid = bw * 0.68; let acc = 0;
+    for (const [k, color, label] of SER) {
+      if (!x[k]) continue;
+      s += `<rect x="${bx}" y="${y(acc + x[k])}" width="${bwid}" height="${y(acc) - y(acc + x[k])}" fill="var(${color})"><title>Week of ${x.start}: ${x[k]} ${label}</title></rect>`;
+      acc += x[k];
+    }
+    if (acc) s += `<text class="val" x="${bx + bwid / 2}" y="${y(acc) - 5}" text-anchor="middle">${acc}</text>`;
+    const d = new Date(x.start + 'T00:00:00Z');
+    if (i % 2 === 0) s += `<text x="${bx + bwid / 2}" y="${h - B + 16}" text-anchor="middle">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</text>`;
+  });
+  s += `<text x="${L}" y="${h - 8}">Week starting (Monday, UTC)</text></svg>`;
+  $('chart').innerHTML = s;
+  const sum = (k) => W.reduce((a, x) => a + x[k], 0);
+  $('chartnote').textContent = `${fmt(sum('fountain') + sum('apps'))} boosts since August 3: ${fmt(sum('fountain'))} from Fountain and ${fmt(sum('apps'))} from the other apps, ${fmt(sum('sats'))} sats in all.`;
+})();
+</script>
