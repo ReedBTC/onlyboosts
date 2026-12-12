@@ -109,7 +109,7 @@ function HowModal({ kind, onClose, onConnectWallet }) {
                 {/* Reed's words, 2026-12-12. */}
                 <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">
                   Your secret key (nsec) is not a password; it&rsquo;s what protects your Nostr identity, and it
-                  cannot be changed or revoked. Your key is currently stored in your browser locally and not with
+                  cannot be changed or revoked. Your key is currently held in this browser tab and not with
                   OnlyBoosts, so you will need to paste it again each visit.
                 </p>
                 <p className="text-sm text-[var(--ink,#0f2733)] leading-relaxed">

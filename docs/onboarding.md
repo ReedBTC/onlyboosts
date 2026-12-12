@@ -133,7 +133,7 @@ carries the name. Five steps.
    (still commonly used by podcasters and musicians), but can connect to other
    Nostr apps and are available for Lightning payments." The headings before
    were "Pays Every Split", which Reed said is not true, and "Quick to Start".
-   Coinos is the one in that group never measured for keysend. The step's
+   None of that group keysends (Coinos on Reed's word, 2026-12-12). The step's
    lead and the folded starter wallet's lines are Reed's words too ("easy to
    set up but is not easy to use outside of OnlyBoosts"; "a standalone
    Lightning wallet with Nostr Wallet Connect (NWC) is the recommended good

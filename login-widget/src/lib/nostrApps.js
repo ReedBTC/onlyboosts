@@ -124,7 +124,7 @@ export const MORE_APPS = [
 // Alby Hub keysends (it is a node; Rizful's developer points keysend users
 // to it). Rizful does not (its developer, on Nostr). Primal's wallet runs on
 // Spark, which cannot; Minibits and Cashu.me are Cashu wallets, whose mints
-// pay invoices only. Coinos was never measured. Alby Go is not a wallet: it
+// pay invoices only. Coinos cannot either (Reed, 2026-12-12). Alby Go is not a wallet: it
 // spends from one (Alby Hub) over NWC, so it rides in Alby Hub's line.
 export const WALLETS_RUN_A_NODE = [
   { name: 'Alby Hub', href: 'https://albyhub.com', icon: icon('albyhub.png'), kind: 'Your own node, or hosted on Alby Cloud', action: 'Get', note: 'Pays node addresses too. Pair it with Alby Go on your phone.' },

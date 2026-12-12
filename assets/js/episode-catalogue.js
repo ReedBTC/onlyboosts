@@ -44,9 +44,9 @@
  * feed) and reaches the page only as a text node or an attribute set through
  * the DOM — no innerHTML anywhere in this file.
  */
-import { fmtDate, fmtDuration } from '/assets/js/boost-list.js?v=ob-v413'
-import { episodePageHref } from '/assets/js/show-link.js?v=ob-v413'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v413'
+import { fmtDate, fmtDuration } from '/assets/js/boost-list.js?v=ob-v414'
+import { episodePageHref } from '/assets/js/show-link.js?v=ob-v414'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v414'
 
 const API = '/api/catalogue'
 

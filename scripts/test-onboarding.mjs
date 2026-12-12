@@ -610,6 +610,9 @@ await test('the nudge bar: a pasted key first, then the starter wallet, each sno
   // Reed's words in "Show me how", both cases.
   assert.match(bar, /Your secret key \(nsec\) is not a password; it&rsquo;s what protects your Nostr identity/)
   assert.match(bar, /The more secure and convenient best practice is to use a signer app/)
+  // A pasted key is held by the open tab and never saved (Reed's correction, 2026-12-12).
+  assert.match(bar, /Your key is currently held in this browser tab and not with\s+OnlyBoosts/)
+  assert.ok(!/stored in your browser/.test(bar))
   assert.match(bar, /not to your login method/)
   assert.match(bar, /The starter wallet built into OnlyBoosts is easy to set up but is not easy to use outside of\s+OnlyBoosts/)
   assert.match(bar, /<WalletGroups \/>/, 'the wallets come from the one shared list')
