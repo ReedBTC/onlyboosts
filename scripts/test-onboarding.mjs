@@ -351,8 +351,12 @@ await test('the signer list follows the device (Clave first on an iPhone); the a
   assert.deepEqual(apps.signersFor('android').map((a) => a.name), ['Amber', 'Zapstore'])
   assert.match(apps.signersFor('android')[0].href, /^https:\/\/zapstore\.dev\/apps\/com\.greenart7c3\.nostrsigner$/)
   assert.deepEqual(apps.signersFor('ios').map((a) => a.name), ['Clave', 'Primal'])
+  // Sidecar is leaving Mozilla's add-on store (Reed, 2026-12-12): Firefox gets nos2x-fox alone.
+  assert.deepEqual(apps.signersFor('firefox').map((a) => a.name), ['nos2x-fox'])
   assert.match(apps.signersFor('firefox')[0].href, /addons\.mozilla\.org/)
-  assert.equal(apps.signersFor('firefox')[1].name, 'nos2x-fox')
+  for (const p of ['android', 'ios', 'firefox', 'chromium', 'safari', 'other']) {
+    assert.ok(!apps.signersFor(p).some((a) => a.name === 'Sidecar' && /mozilla/.test(a.href)), `no Firefox Sidecar on ${p}`)
+  }
   assert.match(apps.signersFor('chromium')[0].href, /chromewebstore\.google\.com/)
   assert.equal(apps.signersFor('chromium')[1].name, 'nos2x')
   // The PC 2.0 Favorites apps: Boost Me Bitch everywhere, Boost Me Buddy
@@ -612,13 +616,20 @@ await test('the nudge bar: a key this website holds first, then the starter wall
   assert.ok(idx.includes("topNav.before(nudgeEl)") && idx.includes("nudgeEl.className = 'lb-w'"), 'mounted above the bar, in the widget scope')
   assert.ok(!idx.includes('topNav.after(nudgeEl)'))
   const bar = read('login-widget/src/components/NudgeBar.jsx')
-  // Reed's words in "Show me how", both cases.
+  // Reed's words in the "Why?" window, both cases.
   assert.match(bar, /Your secret key \(nsec\) is not a password; it&rsquo;s what protects your Nostr identity/)
   assert.match(bar, /The more secure and convenient best practice is to use a signer app/)
   // A pasted key is held by the open tab and never saved (Reed's correction, 2026-12-12).
   assert.match(bar, /Your key is currently held in this browser tab and not with OnlyBoosts, so you will need to paste it again each visit/)
   // A created account's key is saved in this browser, and signing out removes it.
-  assert.match(bar, /signerSaved: 'Your secret key is saved in this browser; a signer app is more secure and convenient\.'/)
+  // Round two (Reed, 2026-12-12): what to consider, then "Why? · Not now" together.
+  assert.match(bar, /signer: 'You logged in by pasting your secret key; consider using a signer app\.'/)
+  assert.match(bar, /signerSaved: 'Your secret key is saved in this browser; consider using a signer app\.'/)
+  assert.match(bar, /wallet: 'You are boosting from the starter wallet; consider using a standalone wallet\.'/)
+  assert.doesNotMatch(bar, />\s*Show me how\s*</, 'the link reads Why?')
+  const line = bar.slice(bar.indexOf('{LINES['), bar.indexOf('</p>', bar.indexOf('{LINES[')))
+  assert.ok(line.indexOf('Why?') > 0 && line.indexOf('Not now') > line.indexOf('Why?'), 'Not now sits in the same line, right after Why?')
+  assert.match(line, /onClick=\{onSnooze\}/, 'and it is the snooze')
   assert.match(bar, /Your account was created here, so your key is saved in this browser and not with OnlyBoosts\./)
   assert.match(bar, /Copy your key from the account menu under your name, and import it into the signer\./)
   assert.match(bar, /Sign out here, which removes the key from this browser/)
@@ -631,7 +642,7 @@ await test('the nudge bar: a key this website holds first, then the starter wall
   const strip = bar.slice(bar.indexOf('role="region"'), bar.indexOf('{howOpen &&'))
   assert.ok(!/text-\[var\(--brand-dd/.test(strip), 'no --brand-dd text in the strip')
   const built = read('assets/widgets/login-widget.js')
-  for (const s of ['lb-nudge-host', 'lb_nudge_v1', 'Move to a Standalone Wallet', 'Show me how', 'saved it', 'Run a Node: Most Compatible', 'No Node Solutions: Less Compatible', 'Your secret key is saved in this browser', 'which removes the key from this browser']) assert.ok(built.includes(s), s)
+  for (const s of ['lb-nudge-host', 'lb_nudge_v1', 'Move to a Standalone Wallet', 'Why?', 'consider using a signer app', 'consider using a standalone wallet', 'saved it', 'Run a Node: Most Compatible', 'No Node Solutions: Less Compatible', 'Your secret key is saved in this browser', 'which removes the key from this browser']) assert.ok(built.includes(s), s)
 })
 
 await test('a Lightning address on the bio step, and only a real one (Reed, 2026-12-12)', async () => {

@@ -85,7 +85,7 @@ export function WalletsDrawer({ defaultOpen = false }) {
 /**
  * The wallets, in Reed's two groups and order (lib/nostrApps.js,
  * WALLET_GROUPS): the onboarding's drawer, Connect Wallet's and the nudge
- * bar's "Show me how" all draw this one list.
+ * bar's "Why?" all draw this one list.
  */
 export function WalletGroups() {
   return (

@@ -8,7 +8,9 @@
 // shown at the backup step and chosen by device: Amber on Android, Clave on
 // iPhone (Reed: "lead with Clave, not Primal"; Clave is a TestFlight beta,
 // which the copy says), Sidecar on a desktop browser that has it, nos2x as
-// the small alternative.
+// the small alternative. Sidecar is not offered for Firefox since 2026-12-12
+// (Reed: it is being removed from Mozilla's add-on store); nos2x-fox is the
+// Firefox signer.
 //
 // FAVORITES APPS share the member's favorites list with OnlyBoosts, the PC 2.0
 // Favorites list (kind 10333, docs/favorites.md): Boost Me Bitch, and on
@@ -62,7 +64,6 @@ const ZAPSTORE = { name: 'Zapstore', href: 'https://zapstore.dev/download', icon
 const CLAVE = { name: 'Clave', href: 'https://clave.casa', icon: icon('clave.png'), kind: 'iPhone app, in beta on TestFlight', action: 'Get' }
 const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'A Nostr social app that also approves logins.' }
 const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', icon: icon('sidecar.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get' }
-const SIDECAR_FIREFOX = { name: 'Sidecar', href: 'https://addons.mozilla.org/firefox/addon/sidecar-a-classy-nostr-signer/', icon: icon('sidecar.png'), kind: 'Firefox add-on', action: 'Get' }
 const NOS2X = { name: 'nos2x', href: 'https://chromewebstore.google.com/detail/nos2x/kpgefcfmnafjgpblomihpgmejjdanjjp', icon: icon('nos2x.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'A minimal signer.' }
 const NOS2X_FOX = { name: 'nos2x-fox', href: 'https://addons.mozilla.org/firefox/addon/nos2x-fox/', icon: icon('nos2x-fox.png'), kind: 'Firefox add-on', action: 'Get', note: 'A minimal signer.' }
 
@@ -71,11 +72,11 @@ export function signersFor(platform) {
   switch (platform) {
     case 'android': return [AMBER, ZAPSTORE]
     case 'ios': return [CLAVE, PRIMAL_SIGNER]
-    case 'firefox': return [SIDECAR_FIREFOX, NOS2X_FOX]
+    case 'firefox': return [NOS2X_FOX]
     case 'chromium': return [SIDECAR_CHROME, NOS2X]
     // Desktop Safari has neither extension; name the browsers that do.
-    case 'safari': return [SIDECAR_CHROME, SIDECAR_FIREFOX]
-    default: return [SIDECAR_CHROME, SIDECAR_FIREFOX, AMBER, CLAVE]
+    case 'safari': return [SIDECAR_CHROME, NOS2X_FOX]
+    default: return [SIDECAR_CHROME, NOS2X_FOX, AMBER, CLAVE]
   }
 }
 

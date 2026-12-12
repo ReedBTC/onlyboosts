@@ -125,7 +125,7 @@ carries the name. Five steps.
    (the new account's signer is already on the NDK, so the connection is
    encrypted to the account and kept like any other), and **Wallets you can
    connect**, a full-width row with a strip of their icons (`AppRows.jsx`,
-   also in Connect Wallet and the nudge bar's "Show me how"), in Reed's two
+   also in Connect Wallet and the nudge bar's "Why?"), in Reed's two
    groups and order (2026-12-12, `WALLET_GROUPS` in `lib/nostrApps.js`):
    Alby Hub under **"Run a Node: Most Compatible"** (it keysends), and
    Minibits, Cashu.me, Primal, Coinos and Rizful under **"No Node Solutions:
@@ -249,8 +249,8 @@ built in memory and downloaded.
 | Android | Amber, on its Zapstore page (no longer on Google Play, which answered 404), then Zapstore's own download for anyone who must install the store first (Reed's pick) |
 | iPhone, iPad | Clave (clave.casa; a TestFlight beta, and the copy says so), then Primal. Reed: lead with Clave |
 | Chrome, Brave, Edge | Sidecar (Chrome Web Store), nos2x |
-| Firefox | Sidecar (Firefox Add-ons), nos2x-fox |
-| Desktop Safari | Sidecar for Chrome and for Firefox, since Safari has neither |
+| Firefox | nos2x-fox (Sidecar left out since 2026-12-12: Reed heard it is being removed from Mozilla's add-on store) |
+| Desktop Safari | Sidecar for Chrome and nos2x-fox for Firefox, since Safari has neither |
 
 Every app the onboarding names, the signers included, is a row like an app
 store's (Reed, 2026-11-28): a rounded-square icon, the name, what it is
@@ -344,12 +344,19 @@ moves on from it. So one slim line sits **above** the site's bar on every page
 away and the bar stays the only sticky thing. **The shape is the account
 notice Slack, Discord and Gmail use** (Reed, the same day, with a screenshot,
 after a first version under the bar read too large): a brand-tinted strip, an
-info mark, one sentence, "Show me how" inline and "Not now" at the end. The
-tint is the accent at low strength, so it stays in the palette in both themes;
-the text is `--ink`, because `--brand-dd` as text fails on the dark ground.
-"Show me how" opens a window whose opening paragraphs are Reed's words.
+info mark, one sentence, then **"Why? · Not now"** inline. The sentence names
+what to consider, in Reed's words of the second round (the same day): *"You
+logged in by pasting your secret key; consider using a signer app"*, *"Your
+secret key is saved in this browser; consider using a signer app"* for an
+account created here, and *"You are boosting from the starter wallet;
+consider using a standalone wallet"*. "Not now" sits beside "Why?" because at
+the strip's far end it was too far away to dismiss easily. The tint is the
+accent at low strength, so it stays in the palette in both themes; the text is
+`--ink`, because `--brand-dd` as text fails on the dark ground. "Why?" opens a
+window that explains why and then shows how; its opening paragraphs are
+Reed's words.
 
-- **A key this website holds** gets "Show me how": the signer apps for the
+- **A key this website holds** gets "Why?": the signer apps for the
   device from `signersFor`, and three steps. **Every such account is nudged,
   however it began** (Reed, 2026-12-12: "everyone, if you put your NSEC into
   the website, you should get it, no matter where you created it"); until

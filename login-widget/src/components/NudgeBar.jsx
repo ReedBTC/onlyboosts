@@ -6,12 +6,14 @@
  * ⚠️ THE SHAPE IS REED'S (2026-12-12): the slim account notice Slack, Discord
  * and Gmail put above their bar, after the first version (a fuller line under
  * the bar) read too large. A brand-tinted strip, an info mark, one sentence,
- * "Show me how" inline and "Not now" at the end. The tint is the one accent at
+ * then "Why? · Not now" inline (round two, the same day: the sentence says
+ * what to consider, and "Not now" at the strip's far end was too far away to
+ * dismiss easily). The tint is the one accent at
  * low strength, so it stays inside the site's palette in both themes; the text
  * is --ink, because --brand-dd as text fails on a dark ground.
  *
- * "Show me how" opens the onboarding's own advice for that case, in Reed's
- * words; "Not now" hides the line for a week.
+ * "Why?" opens the onboarding's own advice for that case, in Reed's words:
+ * why, then how, in one window; "Not now" hides the line for a week.
  *
  * Mounted into a host placed right before #top-nav, so it sits in the page's
  * flow and scrolls away; the bar stays the only sticky thing.
@@ -24,11 +26,13 @@ import { detectPlatform, signersFor } from '../lib/nostrApps.js'
 import { NUDGE_SNOOZE_DAYS } from '../lib/nudges.js'
 import { StoreList, WalletGroups } from './AppRows.jsx'
 
+// Reed's words, 2026-12-12 (second round): the line says what to consider,
+// and "Why?" opens the window that explains it and shows how.
 const LINES = {
-  signer: 'You logged in by pasting your secret key; a signer app is more secure and convenient.',
+  signer: 'You logged in by pasting your secret key; consider using a signer app.',
   // An account created here: its key is kept by this browser, not pasted.
-  signerSaved: 'Your secret key is saved in this browser; a signer app is more secure and convenient.',
-  wallet: 'You are boosting from the starter wallet; a standalone wallet works with other apps too.',
+  signerSaved: 'Your secret key is saved in this browser; consider using a signer app.',
+  wallet: 'You are boosting from the starter wallet; consider using a standalone wallet.',
 }
 
 export default function NudgeBar({ kind, held, onSnooze, onConnectWallet }) {
@@ -40,24 +44,29 @@ export default function NudgeBar({ kind, held, onSnooze, onConnectWallet }) {
       <div className="bg-[var(--brand-tint,rgba(0,175,240,0.12))] border-b border-[var(--border,#cfe2ee)]" role="region" aria-label={kind === 'signer' ? 'Your secret key' : 'Your wallet'}>
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-2.5">
           <svg className="shrink-0 text-[var(--brand-d,#068ace)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5" /><path d="M12 7.6v.01" /></svg>
+          {/* "Not now" sits right after "Why?" (Reed, 2026-12-12: at the
+              far end of the strip it was too far away to dismiss easily). */}
           <p className="flex-1 min-w-0 m-0 text-[13px] leading-snug text-[var(--ink,#0f2733)]">
             {LINES[saved ? 'signerSaved' : kind]}{' '}
-            <button
-              type="button"
-              onClick={() => setHowOpen(true)}
-              className="bg-transparent p-0 font-semibold text-[var(--ink,#0f2733)] underline decoration-[color:var(--brand-d,#068ace)] decoration-2 underline-offset-2 hover:decoration-[color:var(--ink,#0f2733)] whitespace-nowrap"
-            >
-              Show me how
-            </button>
+            <span className="whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => setHowOpen(true)}
+                className="bg-transparent p-0 font-semibold text-[var(--ink,#0f2733)] underline decoration-[color:var(--brand-d,#068ace)] decoration-2 underline-offset-2 hover:decoration-[color:var(--ink,#0f2733)]"
+              >
+                Why?
+              </button>
+              <span className="text-[var(--muted,#5a7488)]" aria-hidden="true"> · </span>
+              <button
+                type="button"
+                onClick={onSnooze}
+                title={`Hide this for ${NUDGE_SNOOZE_DAYS} days`}
+                className="bg-transparent p-0 font-medium text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] transition-colors"
+              >
+                Not now
+              </button>
+            </span>
           </p>
-          <button
-            type="button"
-            onClick={onSnooze}
-            title={`Hide this for ${NUDGE_SNOOZE_DAYS} days`}
-            className="shrink-0 bg-transparent px-1.5 py-0.5 text-xs font-medium text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)] transition-colors whitespace-nowrap"
-          >
-            Not now
-          </button>
         </div>
       </div>
       {howOpen && createPortal(
