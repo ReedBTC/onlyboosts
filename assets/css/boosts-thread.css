@@ -53,6 +53,9 @@
 .note-author .author-name {
   font-weight: 700;
   color: var(--navy);
+  /* A kind-0 name is whatever the profile says, a hex pubkey included; it
+     wraps inside the card rather than running past it. */
+  overflow-wrap: anywhere;
 }
 /* The name is an <a> to /booster/<npub> now. It keeps the weight and colour it
    had as a span — a row of blue underlined names would read as a list of links

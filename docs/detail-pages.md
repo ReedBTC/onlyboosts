@@ -310,6 +310,101 @@ in particular cannot.
 `--accent` / `--tint` supply those controls need lives on `.show-main`, not on any
 one drawer.
 
+### Pages From Podcast Index
+
+**Reed's call, 2026-12-11: OnlyBoosts serves every show and episode Podcast
+Index has, the way Boost Me Bitch does.** D1 keeps its scope (boosted things
+only) and its special treatment (figures, charts, the Nostr Community, fast
+search). What changed is the miss: a `/show` or `/episode` that D1 cannot
+answer asks Podcast Index before it 404s, and renders the same page with
+Podcast Index's facts and none of ours. The trigger was Adam's second video
+(2026-12-10): followed shows listed as bare guids, and Latest From Podcasts
+You Follow tiles that 404'd, both because the site had no page for anything
+unboosted. Boosting and following already worked for any feed (`/api/value`
+reads the show's RSS; a follow is a guid on a kind-10333 list); only the
+pages did not.
+
+**The same URL, upgraded by the first boost.** `/show/<podcast-guid>` and
+`/episode/<item-guid>` are the addresses either way. Once a boost lands in D1
+the next render is the full page; nothing redirects and no link changes.
+
+**What a Podcast Index page carries.** The hero (art, title, credit, the
+publisher's description), Boost when the show has a value block, Follow or
+the heart, RSS, Share, and the catalogue drawer, shipped open because it is
+the one thing on the page to read (`catalogueShowPage`). An episode page
+carries the player card with its chapters and songs, which the browser fetches
+as it does on every episode page (`catalogueEpisodePage`). The podroll
+sections stay on a show page (D1's, two indexed reads). **No stat tiles, no
+Nostr Community, no community rollup, no boost list, and never "0 sats"**: a
+show nobody has boosted has none of those, and a zero would be a claim about
+the show where the truth is a statement about the index. The header line says
+"No Nostr boosts yet". A show with no value block gets one plain line under
+its buttons, "This show doesn't accept boosts yet", revealed by the same
+`/api/value` probe that decides the Boost button, so the two cannot disagree.
+
+**⚠️ An episode is found only under its show.** Podcast Index's
+`/episodes/byguid` needs the show, so a link to an episode that may have no
+boost carries it: `/episode/<item-guid>?show=<podcast-guid>`
+(`show-link.js#episodePageHref`'s third argument). The D1 page ignores the
+parameter. **The order on a miss is**: a boost in D1 for the item, under a
+show D1 names, still 302s to that show (that skew is the collector's to
+repair, and a Podcast Index page would hide the boosts it has); otherwise
+`?show=` asks Podcast Index; otherwise a boost row's show guid does, which is
+what a boost note's link (no `?show=`) needs in the minutes after the first
+boost of a show nobody had boosted, before the collector names it (the
+Coordinator, 2026-12-12); otherwise 404. The published note is unchanged.
+
+**⚠️ Noindex until boosted, and out of the sitemap.** Both pages send
+`<meta name="robots" content="noindex, nofollow">` and the same
+`X-Robots-Tag`; the sitemap reads D1. Podcast Index lists millions of feeds,
+and crawlers were 70% of page views in September; walking Podcast Index
+through this site would spend the Podcast Index key's rate limit and the
+Functions budget on pages no reader asked for. The Podcast Index search's
+links are `rel="nofollow"` for the same reason.
+
+**⚠️ "Podcast Index did not answer" is a 503, never a 404, and never cached**
+(`unreachable()` on both pages, `Cache-Control: no-store`). A 404 is reserved
+for Podcast Index answering that it has no such feed or episode.
+
+**The three rules for asking Podcast Index** live at the foot of
+`functions/_shared/podcast-index.js` ("The Catalogue Layer"): a few at a time
+(`PI_FANOUT = 4`, the collector's number; Boost Me Bitch measured an
+unbounded burst resolving "4 of 228, the SAME 4 every session"); ask once
+(each answer kept in the colo's cache a day, a "no such feed" six hours, at
+no cost: the Cache API, not KV or D1); and three states for every lookup
+(the record, `null` for "Podcast Index has none", `undefined` for "could not
+ask"), of which only `null` may be cached or shown as a miss. `piGet` keeps
+only 2xx answers since the same day; a bare `cacheTtl` kept a 429 for an hour.
+
+**Lists use the batch lookup.** `POST /podcasts/batch/byguid` names up to 25
+shows a call (Boost Me Bitch measured the cap: 30, 50 and 100 all stopped at
+26), so a 200-show follow list is 8 calls once and none for the next day
+(`piShowsByGuid`). A guid the batch does not name is asked singly, because
+only the single lookup's "nothing under this guid" is trusted as a miss.
+The favorites resolver, OPML export and Latest From Podcasts You Follow all
+read through it; until this date the resolver spent a fixed budget of 8 on
+the same first 8 unknown shows every request, which is why Adam's rows never
+filled in.
+
+**Search is ours first.** `/search` searches D1 as before; under the results
+one button reads "Search Podcast Index" (a deeper search, presented as a
+primary action, never as an error note; Reed, 2026-12-11). It is a link to
+`&pi=1`, and with JavaScript the answer loads in place instead, from
+`/api/search-pi` (the same section the page renders), so nothing above it
+moves and folded drawers stay folded. The answer is a "From Podcast Index"
+drawer of the same rows our results use
+(`result-row.js`), with Follow, and Boost unless Podcast Index says the feed
+has no value block: `/search/byterm` and `/search/music/byterm` side by side
+(the first has no medium parameter), shows and albums only, since Podcast
+Index has no keyword search for single episodes. Reed, 2026-12-11: the
+fallback, never the default, because Podcast Index's keyword search is weaker
+than ours.
+
+**Not yet:** `/artist` for a publisher nobody has boosted;
+`/discover/podroll`'s unindexed targets are still unlinked. (A boosted
+album's drawer lists every track since 2026-12-12, as a Podcast Index album
+page does.)
+
 ### `/show/<guid>`
 
 Five sections beyond the shared chrome. The spec is the authority; five things

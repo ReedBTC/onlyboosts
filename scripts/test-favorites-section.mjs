@@ -52,19 +52,35 @@ const env = {
   PODCAST_INDEX_SECRET: 's',
 }
 
-// ---- fetch stubbed: Podcast Index answers for two guids and 404s the rest
+// ---- fetch stubbed: Podcast Index answers for two guids and 404s the rest.
+// The batch lookup names pi-show alone; `dead` is a clean "no such feed" from
+// the single lookup, and anything else is a 404, which is "could not ask".
 const piCalls = []
-globalThis.fetch = async (url) => {
+const PI_SHOW = { podcastGuid: 'pi-show', title: 'PI Show', image: 'https://pi/i.jpg', artwork: 'https://pi/a.jpg', medium: 'music', author: 'PI Artist' }
+globalThis.fetch = async (url, init = {}) => {
   const u = String(url)
   piCalls.push(u)
   const ok = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  if (u.includes('/podcasts/byguid?guid=pi-show')) return ok({ feed: { title: 'PI Show', image: 'https://pi/i.jpg', artwork: 'https://pi/a.jpg', medium: 'music', author: 'PI Artist' } })
+  if (u.endsWith('/podcasts/batch/byguid') && init.method === 'POST') {
+    const asked = JSON.parse(init.body)
+    return ok({ status: 'true', feeds: asked.includes('pi-show') ? [PI_SHOW] : [] })
+  }
+  if (u.includes('/podcasts/byguid?guid=pi-show')) return ok({ feed: PI_SHOW })
   if (u.includes('/episodes/byguid?guid=pi-ep&podcastguid=pi-show')) return ok({ episode: { title: 'PI Episode', image: 'https://pi/e.jpg' } })
   if (u.includes('/podcasts/byguid?guid=dead')) return ok({ status: 'false', feed: [] })
   return new Response('nope', { status: 404 })
 }
 
-const { onRequestPost, onRequestOptions, PI_MAX, MAX_FEEDS } = await import(pathToFileURL(join(ROOT, 'functions/api/v1/favorites/resolve.js')).href)
+// The colo cache (the Cache API) as a Map, so the catalogue layer's memory is
+// under test: what Podcast Index named is not asked again, what it could not
+// answer is.
+const cacheStore = new Map()
+globalThis.caches = { default: {
+  match: async (req) => (cacheStore.has(req.url) ? new Response(cacheStore.get(req.url)) : undefined),
+  put: async (req, res) => { cacheStore.set(req.url, await res.text()) },
+} }
+
+const { onRequestPost, onRequestOptions, MAX_FEEDS } = await import(pathToFileURL(join(ROOT, 'functions/api/v1/favorites/resolve.js')).href)
 const post = async (body, e = env) => {
   const req = new Request('https://ob.invalid/api/v1/favorites/resolve', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://onlyboosts.social' },
@@ -90,31 +106,42 @@ await check('an item is the PAIR: the same item guid under another feed is not t
   assert.equal(body.items['show-1|ep-2'], undefined)
 })
 
-await check('an untitled indexed show links to BMB, not to a page here', async () => {
+await check('an untitled indexed show is asked of Podcast Index, and has no link when nobody can name it', async () => {
   const { body } = await post({ feeds: ['untitled-1'] })
-  assert.equal(body.feeds['untitled-1'].href, 'https://boostmebitch.com/?podcast=untitled-1')
+  assert.equal(body.feeds['untitled-1'].href, null)
   assert.equal(body.feeds['untitled-1'].indexed, true)
 })
 
-await check('an unknown feed and item pair go to Podcast Index, bounded, and link to BMB', async () => {
+await check('an unknown feed and item pair go to Podcast Index and link to the pages here', async () => {
   piCalls.length = 0
   const { body } = await post({ feeds: ['pi-show', 'dead', 'nobody'], items: [['pi-show', 'pi-ep']] })
-  assert.deepEqual(body.feeds['pi-show'], { title: 'PI Show', image: 'https://pi/i.jpg', artwork: 'https://pi/a.jpg', medium: 'music', author: 'PI Artist', feed: null, href: 'https://boostmebitch.com/?podcast=pi-show', indexed: false })
+  assert.deepEqual(body.feeds['pi-show'], { title: 'PI Show', image: 'https://pi/i.jpg', artwork: 'https://pi/a.jpg', medium: 'music', author: 'PI Artist', feed: null, href: '/show/pi-show', indexed: false })
   assert.equal(body.feeds['dead'], undefined, 'a PI miss is simply absent')
   assert.equal(body.feeds['nobody'], undefined)
-  assert.deepEqual(body.items['pi-show|pi-ep'], { title: 'PI Episode', image: 'https://pi/e.jpg', href: 'https://boostmebitch.com/?podcast=pi-show&episode=pi-ep', indexed: false })
-  assert.equal(piCalls.length, 4, 'three feed lookups and one episode lookup')
+  assert.deepEqual(body.items['pi-show|pi-ep'], { title: 'PI Episode', image: 'https://pi/e.jpg', href: '/episode/pi-ep?show=pi-show', indexed: false })
+  assert.equal(piCalls.filter((u) => u.endsWith('/podcasts/batch/byguid')).length, 1, 'one batch call for the three shows')
+  assert.equal(piCalls.length, 4, 'the batch, two single lookups for the two it did not name, and the episode')
 })
 
-await check(`Podcast Index is asked at most ${PI_MAX} times per request`, async () => {
+await check('a second request asks nothing of what Podcast Index named or ruled out, and asks again what it could not answer', async () => {
   piCalls.length = 0
-  const feeds = Array.from({ length: 30 }, (_, i) => `unknown-${i}`)
+  const { body } = await post({ feeds: ['pi-show', 'dead', 'nobody'], items: [['pi-show', 'pi-ep']] })
+  assert.equal(body.feeds['pi-show'].title, 'PI Show', 'served from the cache')
+  assert.deepEqual(piCalls.map((u) => u.replace(/^.*\/api\/1\.0/, '')), ['/podcasts/batch/byguid', '/podcasts/byguid?guid=nobody'],
+    'only the guid that drew a failure is asked again')
+})
+
+await check('a long list goes in batches of 25 and never as one lookup per show (Adam\u2019s same-8 bug)', async () => {
+  piCalls.length = 0
+  const feeds = Array.from({ length: 60 }, (_, i) => `unknown-${i}`)
   await post({ feeds })
-  assert.equal(piCalls.length, PI_MAX)
+  assert.equal(piCalls.filter((u) => u.endsWith('/podcasts/batch/byguid')).length, 3, '60 shows, three batches')
+  assert.ok(piCalls.length <= 3 + 24, `single lookups are bounded (${piCalls.length} calls)`)
 })
 
 await check('without PI credentials the index still answers and PI is never asked', async () => {
   piCalls.length = 0
+  cacheStore.clear()
   const { status, body } = await post({ feeds: ['show-1', 'pi-show'] }, { DB: env.DB })
   assert.equal(status, 200)
   assert.equal(body.feeds['show-1'].title, 'A Podcast')
@@ -189,7 +216,7 @@ await check('grouping: the resolved medium wins, the hint fills in, unknown file
   assert.deepEqual(S.groupEntries([], resolved), [])
 })
 
-await check('rows: page links here, BMB links out, a nameless entry shows its guid and is never dropped', () => {
+await check('rows: every link is a page here (2026-12-11), a nameless entry shows its guid and is never dropped', () => {
   const groups = S.groupEntries(entries, resolved)
   const shows = groups.find((g) => g.key === 'shows')
   const known = S.rowHtml(shows.rows[0], shows)
@@ -197,7 +224,7 @@ await check('rows: page links here, BMB links out, a nameless entry shows its gu
   assert.match(known, /<span class="cs-title">A Podcast<\/span><span class="cs-meta">Host<\/span>/)
   assert.doesNotMatch(known, /data-fav=/, 'a visitor sees no heart')
   const unknown = S.rowHtml(shows.rows[1], shows)
-  assert.match(unknown, /class="cs-link cs-link--external" href="https:\/\/boostmebitch.com\/\?podcast=unknown-x" target="_blank" rel="noopener noreferrer"/)
+  assert.match(unknown, /<a class="cs-link" href="\/show\/unknown-x">/, 'an unnamed show still links its page, which asks Podcast Index again')
   assert.match(unknown, /<span class="fav-guid">unknown-x<\/span>/)
   assert.match(unknown, /Not in the index yet/)
   const owned = S.rowHtml(shows.rows[0], shows, { owner: true })

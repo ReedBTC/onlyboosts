@@ -119,6 +119,16 @@
   margin-top: 0.9rem;
 }
 
+/* Where the Boost button would be, on a show with no value block: the plain
+   line the probe reveals (2026-12-11). The sub-line's voice, under the
+   buttons. */
+.show-novalue {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.show-novalue[hidden] { display: none; }
+
 /* ── Buttons ──────────────────────────────────────────────────────────── */
 
 .show-main .btn {
@@ -1036,38 +1046,10 @@ a.boost-who:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px
 }
 .cs-controls[hidden] { display: none; }
 
-/* The episode drawer's band carries a second control at its left end, linking
-   out to the show's full catalogue. The two are pinned to opposite ends by the
-   sort's own margin (auto margins resolve before justify-content, so flex-end
-   above still puts a lone sort on the right when there is no link beside it),
-   and the band wraps rather than overflowing: two pills plus their labels do not
-   fit one line on a narrow phone, and the sort dropping beneath is better than
-   either of them being squeezed. */
+/* The sort sits at the right end of its band by its own margin. The album
+   drawer's "See All Tracks" link sat at the left end until 2026-12-12, when the
+   drawer became the album's whole track list. */
 .cs-controls .pcast-sort { margin-left: auto; }
-
-/* Deliberately the same pill as .pcast-sort-btn beside it — they are two
-   controls on one band, and a link styled as a link would read as a stray piece
-   of body text sitting in a toolbar. The arrow is the only difference, and it
-   carries the one thing the sort doesn't do: leave the site. */
-.cs-allitems {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  flex-shrink: 0;
-  padding: 0.3rem 0.7rem;
-  font: 600 0.78rem/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: var(--text);
-  background: var(--white);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: border-color 0.12s, background 0.12s, color 0.12s;
-}
-.cs-allitems:hover { border-color: var(--accent); background: var(--tint); color: var(--accent-d); }
-.cs-allitems:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.cs-allitems-arrow { color: var(--muted); font-size: 0.9em; }
-.cs-allitems:hover .cs-allitems-arrow { color: var(--accent-d); }
 
 /* The row is the link plus a boost button beside it, so the border that used
    to sit on the link moves out to the row. */

@@ -22,23 +22,23 @@
  * That module is shared with the structurally identical section on
  * /booster/<npub>.
  */
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v401'
-import { fromApiValue, applyExternalOverrides, combineTimeSplit } from '/assets/js/value-block.js?v=ob-v401'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v401'
-import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v401'
-import { initEpisodeSection } from '/assets/js/episode-section.js?v=ob-v401'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v409'
+import { fromApiValue, applyExternalOverrides, combineTimeSplit } from '/assets/js/value-block.js?v=ob-v409'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v409'
+import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v409'
+import { initEpisodeSection } from '/assets/js/episode-section.js?v=ob-v409'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v401'
+} from '/assets/js/detail-page.js?v=ob-v409'
 // The reaction bar and ⋮ on the server-rendered boost notes at the foot of
 // this page. The community cards above them carry their own, through the feed
 // renderer they are built by.
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v401'
-import { initBoostSection, BOOST_SORTS } from '/assets/js/boost-section.js?v=ob-v401'
-import { mountPlayer, chaptersBesideSongs } from '/assets/js/player.js?v=ob-v401'
-import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v401'
-import { boostButton, withBoostBusy } from '/assets/js/boost-button.js?v=ob-v401'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v409'
+import { initBoostSection, BOOST_SORTS } from '/assets/js/boost-section.js?v=ob-v409'
+import { mountPlayer, chaptersBesideSongs } from '/assets/js/player.js?v=ob-v409'
+import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v409'
+import { boostButton, withBoostBusy } from '/assets/js/boost-button.js?v=ob-v409'
 
 const VALUE_API = '/api/value'
 
@@ -248,7 +248,12 @@ async function initBoosting() {
   if (!btn || !EPISODE || (!EPISODE.guid && !EPISODE.feed)) return
 
   const probe = await resolveValue(EPISODE, EPISODE.itemGuid)
-  if (!probe || probe.error) return
+  if (!probe || probe.error) {
+    // A clean "no value block" says so under the buttons; an outage says
+    // nothing, because it is not a fact about the show.
+    if (!probe) document.querySelector('[data-no-value]')?.removeAttribute('hidden')
+    return
+  }
 
   btn.hidden = false
   btn.addEventListener('click', async () => {

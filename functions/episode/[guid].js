@@ -38,6 +38,8 @@ import { headOf } from "../_shared/head.js";
 import { detailNotFound } from "../_shared/not-found.js";
 import { CREDITED, CREDIT_ROW_COLS, CREDIT_ROW_JOINS } from "../_shared/credited.js";
 import { PAGE_HEADERS } from "../_shared/page-headers.js";
+import { piCreds, piEpisodeByGuid, piShowByGuid } from "../_shared/podcast-index.js";
+import { parseNotes } from "../_shared/rich-text.js";
 const SITE_ORIGIN = "https://onlyboosts.social";
 
 // ⚠️ EVERY SECTION id ON THIS PAGE IS A PUBLIC URL, exactly as on /show/<guid>:
@@ -75,7 +77,7 @@ const GUID_MAX = 400;
 const BOOSTS_CAP = 500;
 
 export async function onRequestGet(context) {
-  const { env, params } = context;
+  const { env, params, request } = context;
   let guid = params.guid;
   if (Array.isArray(guid)) guid = guid[0];
   try { guid = decodeURIComponent(guid); } catch { /* keep the raw form */ }
@@ -106,7 +108,7 @@ export async function onRequestGet(context) {
   // guid, and the page degrades cleanly: no eyebrow link, no boost button, and
   // the community sections work unchanged because they are keyed on the
   // episode.
-  if (!ep || !ep.title) return await noEpisodePage(env, guid, context);
+  if (!ep || !ep.title) return await noEpisodePage(env, guid, context, showParam(request));
 
   /* ⚠️ THE COMMUNITY CORPUS IS FETCHED HERE NOW, inside the same Promise.all as
    * everything else, because #community-episodes is SERVER-RENDERED. It used to
@@ -298,11 +300,14 @@ function usableAuthor(ep) {
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
-function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, names, community, ranks }) {
+function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, names, community, ranks, piOnly = false }) {
   const copy = copyFor(ep.p_medium);
   const title = ep.title;
   const showTitle = ep.p_title || "";
-  const pageUrl = `${SITE_ORIGIN}/episode/${encodeURIComponent(ep.item_guid)}`;
+  // A Podcast Index page's address carries its show, because that is the only
+  // way Podcast Index can find the episode; see catalogueEpisodePage.
+  const pageUrl = `${SITE_ORIGIN}/episode/${encodeURIComponent(ep.item_guid)}` +
+    (piOnly && ep.podcast_guid ? `?show=${encodeURIComponent(ep.podcast_guid)}` : "");
   const showUrl = ep.podcast_guid ? `/show/${encodeURIComponent(ep.podcast_guid)}` : null;
 
   // The art chain, which is one link longer than the show page's. An episode
@@ -336,7 +341,9 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
   // bare "3 boosters have sent…" reads as a verdict on the episode's whole
   // audience. Don't trim it.
   const one = boosterCount === 1;
-  const ogDesc = boosterCount
+  const ogDesc = piOnly
+    ? (notesExcerpt(ep.description, 200) || `Listen to ${title}${showTitle ? ` from ${showTitle}` : ""} and send its first Nostr boost on OnlyBoosts.`)
+    : boosterCount
     ? `${num(boosterCount)} Nostr booster${one ? " has" : "s have"} sent ` +
       `${num(ep.total_sats)} sats to ${title}${showTitle ? ` (${showTitle})` : ""} across ` +
       `${num(ep.boost_count)} boost${ep.boost_count === 1 ? "" : "s"}. Counts cover only ` +
@@ -394,7 +401,10 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
 
   <title>${htmlEscape(ogTitle)}</title>
   <meta name="description" content="${htmlEscape(ogDesc)}" />
-  <link rel="canonical" href="${htmlEscape(pageUrl)}" />
+${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index show page;
+       see the note there (functions/show/[guid].js). -->
+  <meta name="robots" content="noindex, nofollow" />
+` : ""}  <link rel="canonical" href="${htmlEscape(pageUrl)}" />
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
 
   <link rel="manifest" href="/manifest.webmanifest" />
@@ -436,24 +446,24 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v401" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v409" />
   <!-- The hero, the community wall and the boost list are the show page's, so
        this page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v401" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v409" />
   <!-- The episode card, for the community-episodes section: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v401" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v409" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar. Only this page's community section needs them; /show does not. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v401" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v401" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v409" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v409" />
 </head>
-<body data-episode-guid="${htmlEscape(ep.item_guid)}"${ep.podcast_guid ? ` data-show-guid="${htmlEscape(ep.podcast_guid)}"` : ""}>
+<body data-episode-guid="${htmlEscape(ep.item_guid)}"${ep.podcast_guid ? ` data-show-guid="${htmlEscape(ep.podcast_guid)}"` : ""}${piOnly ? " data-pi-only" : ""}>
 
 <!-- NAV:START (generated by scripts/sync-partials.js — edit the partial) -->
 <!-- ══════════════════════════════ NAV ══════════════════════════════
@@ -783,18 +793,18 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
     <span class="show-back-arrow" aria-hidden="true">←</span><span data-back-label>${copy.backLabel}</span>
   </a>
 
-  ${renderHeader(ep, { art, art2, art3, copy, showTitle, showUrl, boosterCount, latestTs, ranks })}
+  ${renderHeader(ep, { art, art2, art3, copy, showTitle, showUrl, boosterCount, latestTs, ranks, piOnly })}
 
-  ${renderSupporters(supporters, {
+  ${piOnly ? "" : renderSupporters(supporters, {
     sub: `Everyone who has boosted ${htmlEscape(truncate(title, 90))} on Nostr, ranked by sats sent, all time.`,
     empty: `No boosters recorded for this ${copy.noun} yet.`,
   })}
 
   <!-- Below the wall since 2026-09-03 (Reed's call), the same order /show
        takes: the wall names the community, this says what else it boosts. -->
-  ${renderCommunityEpisodes(copy, community)}
+  ${piOnly ? "" : renderCommunityEpisodes(copy, community)}
 
-  ${renderBoosts(boosts, names, {
+  ${piOnly ? "" : renderBoosts(boosts, names, {
     heading: copy.boostsHeading,
     // "Every", not "the most recent": this list is not truncated in practice.
     // The busiest episode in the index carries 55 boosts against a cap of 500.
@@ -875,12 +885,12 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
 
 <script type="application/json" id="episode-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v401" defer></script>
-<script src="/assets/js/episode-page.js?v=ob-v401" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v409" defer></script>
+<script src="/assets/js/episode-page.js?v=ob-v409" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v401"></script>
-<script src="/assets/js/sw-register.js?v=ob-v401" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v409"></script>
+<script src="/assets/js/sw-register.js?v=ob-v409" defer></script>
 </body>
 </html>`;
 }
@@ -891,7 +901,7 @@ function creditLine(ep, copy) {
   return `<p class="show-credit"><span class="show-credit-label">${htmlEscape(copy.credit)}</span> ${htmlEscape(truncate(author, 120))}</p>`;
 }
 
-function renderHeader(ep, { art, art2, art3, copy, showTitle, showUrl, boosterCount, latestTs, ranks }) {
+function renderHeader(ep, { art, art2, art3, copy, showTitle, showUrl, boosterCount, latestTs, ranks, piOnly = false }) {
   // The same three tiles as the show page, scoped to this episode, under the
   // same heading. THE STAT HEADING IS THIS PAGE'S QUALIFIER: "Nostr Boost Stats"
   // with the link carrying what the numbers exclude, rather than a caveat
@@ -928,7 +938,7 @@ function renderHeader(ep, { art, art2, art3, copy, showTitle, showUrl, boosterCo
   const bits = [
     ep.published ? `${copy.dated} ${fmtDate(ep.published)}` : null,
     fmtDuration(ep.duration) || null,
-    latestTs ? `Last boosted ${relTime(latestTs)}` : null,
+    latestTs ? `Last boosted ${relTime(latestTs)}` : piOnly ? "No Nostr boosts yet" : null,
   ].filter(Boolean);
 
   // Native controls, no preload until played, and no JavaScript involved — an
@@ -957,7 +967,7 @@ function renderHeader(ep, { art, art2, art3, copy, showTitle, showUrl, boosterCo
         <p class="show-eyebrow">${eyebrow}</p>
         <h1>${htmlEscape(ep.title)}</h1>
         ${creditLine(ep, copy)}
-        <p class="show-sub">${bits.map(htmlEscape).join(" · ") || "No boosts recorded yet"}</p>
+        <p class="show-sub">${bits.map(htmlEscape).join(" · ") || "No Nostr boosts yet"}</p>
         <div class="show-actions">
           <button type="button" class="btn btn-boost" data-episode-boost hidden>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="14" height="14"><path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clip-rule="evenodd"/></svg>
@@ -969,16 +979,19 @@ function renderHeader(ep, { art, art2, art3, copy, showTitle, showUrl, boosterCo
             : ""}
           <button type="button" class="btn btn-quiet" data-share-page>Share</button>
         </div>
+        <!-- Revealed by episode-page.js when /api/value finds no value block,
+             the probe that decides the Boost button (2026-12-11). -->
+        <p class="show-novalue" data-no-value hidden>This ${copy.noun} doesn’t accept boosts yet.</p>
       </div>
     </div>
     ${audio}
     ${renderChaptersDrawer(ep)}
     ${renderNotesDrawer(ep, copy)}
-    </div>
+    </div>${piOnly ? "" : `
     <h2 class="show-stats-title">
       <a href="/about#keysend">Nostr Boost</a> Stats
     </h2>
-    ${renderStatTiles(stats, ranks, copy)}
+    ${renderStatTiles(stats, ranks, copy)}`}
   </header>`;
 }
 
@@ -1223,7 +1236,7 @@ function renderCommunityEpisodes(copy, community) {
  * show's episode drawer, and the drawer is built from the same `episodes` table
  * that just missed, so it is precisely the list this episode is NOT in.
  */
-async function noEpisodePage(env, guid, context) {
+async function noEpisodePage(env, guid, context, show = null) {
   // One indexed lookup through idx_boosts_item, and only on the miss path. The
   // join to `podcasts` is what makes this a redirect rather than a guess: it
   // confirms the show has a title, which is exactly the rule /show/<guid>
@@ -1244,6 +1257,36 @@ async function noEpisodePage(env, guid, context) {
     console.warn("[episode] show fallback lookup failed", err);
   }
 
+  // ⚠️ NO PAGE FROM D1, SO ASK PODCAST INDEX (Reed, 2026-12-11), when the link
+  // named the show. The order matters: an episode with boosts in D1 under a
+  // titled show but no row yet is the collector's to repair and still goes to
+  // its show above, because a Podcast Index page here would show none of the
+  // boosts it has.
+  //
+  // ⚠️ AND WHEN IT DID NOT, A BOOST MAY NAME THE SHOW (the Coordinator,
+  // 2026-12-12). A boost note links /episode/<item-guid> with no ?show=, and
+  // the first boost of an episode whose show is not in D1 yet lands at the
+  // edge before the collector names either: the join above finds no titled
+  // show, and the link 404'd until the collector caught up. The boost row
+  // carries the show's guid, which is all Podcast Index needs. One more
+  // indexed read, on this miss path only. The published note is unchanged.
+  let showGuid = show;
+  if (!row?.guid && !showGuid) {
+    try {
+      const b = await env.DB.prepare(
+        `SELECT b.podcast_guid AS guid FROM ${CREDITED} b
+         WHERE b.item_guid = ? AND b.podcast_guid IS NOT NULL LIMIT 1`
+      ).bind(guid).first();
+      showGuid = b?.guid || null;
+    } catch (err) {
+      console.warn("[episode] boost show lookup failed", err);
+    }
+  }
+  if (!row?.guid && showGuid) {
+    const page = await catalogueEpisodePage(context, guid, showGuid);
+    if (page) return page;
+  }
+
   if (!row?.guid) return notFound(context, guid);
 
   return new Response(null, {
@@ -1257,11 +1300,111 @@ async function noEpisodePage(env, guid, context) {
   });
 }
 
+// The `?show=` a link to an episode nobody has boosted carries, or null.
+function showParam(request) {
+  let v = null;
+  try { v = new URL(request.url).searchParams.get("show"); } catch { /* none */ }
+  v = typeof v === "string" ? v.trim() : "";
+  return v && v.length <= 200 ? v : null;
+}
+
+/* ── An episode nobody has boosted yet ───────────────────────────────────────
+ *
+ * The /show counterpart of the same name (Reed, 2026-12-11): the player card
+ * with Podcast Index's facts (title, art, date, length, audio, notes, and the
+ * chapters and songs the browser fetches as it does for every episode), Boost
+ * when the show has a value block, Favorite, View Show and Share. No figures,
+ * no stat tiles, no Nostr Community and no boost list; see the note over
+ * catalogueShowPage in functions/show/[guid].js.
+ *
+ * Podcast Index finds an episode only under its show, so the link carries the
+ * show (`/episode/<item-guid>?show=<podcast-guid>`). The show's own facts come
+ * from D1 when the show has boosts (one primary-key read) and from Podcast
+ * Index when it has none.
+ *
+ * Answers the page, or a 503 when Podcast Index could not be asked, or null
+ * when it answered and has no such episode (the caller's 404).
+ */
+async function catalogueEpisodePage(context, guid, showGuid) {
+  const { env } = context;
+  let d1Show = null;
+  try {
+    d1Show = await env.DB.prepare(
+      `SELECT podcast_guid, title, image, artwork, feed_url, medium, author
+       FROM podcasts WHERE podcast_guid = ?`
+    ).bind(showGuid).first();
+  } catch { /* Podcast Index below */ }
+  const [pe, ps] = await Promise.all([
+    piEpisodeByGuid(env, guid, showGuid),
+    d1Show?.title ? Promise.resolve(null) : piShowByGuid(env, showGuid),
+  ]);
+  if (pe === undefined) return piCreds(env) ? unreachable(context, guid) : null;
+  if (!pe) return null;
+  const show = d1Show?.title ? d1Show : ps || null;
+
+  const notes = parseNotes(pe.description);
+  const ep = {
+    ...pe,
+    item_guid: guid,
+    podcast_guid: show?.podcast_guid || showGuid,
+    // The notes drawer's no-JavaScript reading: the paragraphs as plain text,
+    // which renderNotesDrawer linkifies. episode-page.js replaces them with the
+    // publisher's own paragraphs from /api/episode-meta, as on every page.
+    description: notes.map((p) => p.map((t) => String(t?.v ?? "")).join("")).join(" ").replace(/\s+/g, " ").trim() || null,
+    boost_count: 0,
+    total_sats: 0,
+    booster_count: 0,
+    p_title: show?.title || null,
+    p_image: show?.image || null,
+    p_artwork: show?.artwork || null,
+    p_feed: show?.feed_url || null,
+    p_medium: show?.medium || null,
+    p_author: show?.author || null,
+  };
+
+  const html = renderEpisodePage({
+    ep, supporters: [], boosts: [], boosterCount: 0, latestTs: null,
+    names: new Map(), community: null, ranks: null, piOnly: true,
+  });
+  return new Response(html, {
+    status: 200,
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "public, max-age=120",
+    },
+  });
+}
+
+// The share card's line for a Podcast Index episode: the notes' first `max`
+// characters, cut at a word.
+function notesExcerpt(text, max) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s.,;:]+$/, "") + "…";
+}
+
+// Podcast Index did not answer: unknown, not absent. A 503, never cached.
+function unreachable(context, guid) {
+  return detailNotFound(context, {
+    status: 503,
+    cache: "no-store",
+    title: "Episode Unavailable",
+    line: `Podcast Index didn't answer just now, so <code>${htmlEscape(truncate(guid || "", 80))}</code> couldn't be loaded.`,
+    card: `<p>Episodes nobody has boosted yet are loaded from Podcast Index when the
+         page is opened. Try again in a minute.</p>
+      <p><a href="/podcasts/episodes">Browse all episodes →</a></p>`,
+  });
+}
+
 // A miss: the site's 404 page with this page's wording (_shared/not-found.js).
 function notFound(context, guid) {
   return detailNotFound(context, {
     title: "Episode Not Found",
-    line: `No indexed episode matches <code>${htmlEscape(truncate(guid || "", 80))}</code>.`,
+    line: `No episode matches <code>${htmlEscape(truncate(guid || "", 80))}</code>.`,
     card: `<p>Some boosts in the index carry an episode identifier that Podcast Index
          doesn't recognise, so the episode has no title, artwork or air date and
          therefore no page of its own. Those boosts still appear in the feeds.</p>

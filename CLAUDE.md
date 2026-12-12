@@ -375,12 +375,17 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `/artist`: `#albums` `#community-artists`. So are `/about#membership`,
   `/about#bots`, `/about#charts`, `/about#recommendations`.
 - **The hash spy uses `replaceState`, never `pushState`.**
-- **Every drawer opens on "Overall"**, except the podcast `/show` drawer, which is
-  the show's whole catalogue from Podcast Index and opens on Latest episode.
+- **Every drawer opens on "Overall"**, except the `/show` drawer, which is the show's
+  or album's whole catalogue from Podcast Index and opens on Latest (albums since 2026-12-12).
 - **⚠️ ALL FOUR DETAIL-PAGE BOOST QUERIES SELECT `b.client_id`.**
 - **`/booster` passes `#boosts` to `hydrateProfiles`**; the other pages pass nothing.
 - **`/episode` 302s to the show on a miss**; the fix for a stale episode field
   belongs in the collector, never a repair at the edge.
+- **⚠️ A D1 MISS ASKS PODCAST INDEX BEFORE IT 404s** (Reed, 2026-12-11): `/show/<guid>`
+  and `/episode/<item>?show=<podcast-guid>` render Podcast Index's facts with no figures,
+  noindex until the first boost; "could not ask" is a 503, never a 404 or a cached miss.
+  Every Podcast Index call goes through the catalogue layer's three rules at the foot of
+  `_shared/podcast-index.js` (`docs/detail-pages.md`, Pages From Podcast Index).
 - **`/show` and `/api/v1/podcasts/<guid>` 301 a merged guid** to its show, read
   from the collector's `podcast_aliases` on a miss only (`_shared/podcast-alias.js`).
 - **The `/episode` player is `player.js`**: it docks while playing, never follows across pages, and a

@@ -9,8 +9,16 @@
  *   200    { episodes: [row], shows, source: 'pi' | 'index' }
  *
  * A row is { guid, title, img, date, duration, show: { guid, title, img, art2 } },
- * newest first. `shows` is how many of the guids are podcasts the index
- * knows; music feeds are left out (an album favorite has no new episodes).
+ * newest first. `shows` is how many of the guids are podcasts; music feeds are
+ * left out (an album favorite has no new episodes).
+ *
+ * ⚠️ A FOLLOWED SHOW NOBODY HAS BOOSTED COUNTS TOO (2026-12-11). Until then
+ * only shows in D1 were read, so a member's rail left out exactly the shows
+ * the site could not name; those are named now by the catalogue layer's batch
+ * lookup (_shared/podcast-index.js), which also hands over their feed id and
+ * newest-episode date, so they cost no per-show lookup here. The rows link
+ * /episode/<item-guid>?show=<podcast-guid> (rail-tile.js#latestTile), the page
+ * Podcast Index fills when the episode has no boost.
  *
  * ⚠️ D1 HOLDS BOOSTED EPISODES ONLY, so the newest episode of a followed show
  * is usually not in it. The rail asks Podcast Index: one `podcasts/byfeedurl`
@@ -30,7 +38,7 @@
  * POST and `no-store`: a follow list is personal. Nothing is stored per member.
  */
 import { json, preflight, corsHeaders } from "../_common.js";
-import { piHeaders, piGet } from "../../../_shared/podcast-index.js";
+import { piHeaders, piGet, piCreds, piShowsByGuid } from "../../../_shared/podcast-index.js";
 
 export const SHOWS_MAX = 40;
 export const FEEDS_MAX = 500;
@@ -43,7 +51,7 @@ const GUID_RE = /^[\x21-\x7e]{1,128}$/;
 
 export async function onRequestOptions({ request }) { return preflight(request); }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   let body;
   try { body = await request.json(); } catch { return json(request, { error: "bad json" }, { status: 400, cache: 0 }); }
   if (!body || typeof body !== "object" || !Array.isArray(body.feeds)) return json(request, { error: "feeds required" }, { status: 400, cache: 0 });
@@ -57,7 +65,7 @@ export async function onRequestPost({ request, env }) {
   });
   if (!feeds.length) return answer({ episodes: [], shows: 0, source: "index" });
 
-  const shows = await followedPodcasts(env, feeds);
+  const shows = await followedPodcasts(env, feeds, typeof waitUntil === "function" ? waitUntil : undefined);
   if (!shows.length) return answer({ episodes: [], shows: 0, source: "index" });
   const byGuid = new Map(shows.map((s) => [s.guid, s]));
 
@@ -80,29 +88,55 @@ export async function onRequestPost({ request, env }) {
   return answer({ episodes: rows, shows: shows.length, source: "index" });
 }
 
-/** The followed guids that are podcasts the index knows, newest episode first. */
-async function followedPodcasts(env, feeds) {
+/** The followed guids that are podcasts, newest episode first: the index's
+ *  first, then Podcast Index's for the ones nobody has boosted. */
+async function followedPodcasts(env, feeds, waitUntil) {
   const bound = JSON.stringify(feeds);
-  const base = `SELECT podcast_guid, title, image, artwork, feed_url{COL} FROM podcasts
-     WHERE podcast_guid IN (SELECT value FROM json_each(?1)) AND COALESCE(medium, 'podcast') != 'music'`;
+  // Every followed row D1 holds, music included, so an album is known to be
+  // one and is not asked of Podcast Index below; the music filter is applied
+  // after.
+  const base = `SELECT podcast_guid, title, image, artwork, feed_url, medium{COL} FROM podcasts
+     WHERE podcast_guid IN (SELECT value FROM json_each(?1))`;
   let results;
   try {
-    ({ results } = await env.DB.prepare(base.replace("{COL}", ", newest_item_ts") + " ORDER BY newest_item_ts IS NULL, newest_item_ts DESC").bind(bound).all());
+    ({ results } = await env.DB.prepare(base.replace("{COL}", ", newest_item_ts")).bind(bound).all());
   } catch (e) {
     if (!/no such column/i.test(String(e?.message || e))) throw e;
     ({ results } = await env.DB.prepare(base.replace("{COL}", "")).bind(bound).all());
   }
-  return (results ?? []).map((r) => ({
-    guid: r.podcast_guid, title: r.title || null, img: r.image || null, art2: r.artwork || null,
-    feed: r.feed_url || null, newest: r.newest_item_ts ?? null,
-  }));
+  const known = new Set();
+  const list = [];
+  for (const r of results ?? []) {
+    known.add(r.podcast_guid);
+    if ((r.medium || "podcast") === "music") continue;
+    list.push({
+      guid: r.podcast_guid, title: r.title || null, img: r.image || null, art2: r.artwork || null,
+      feed: r.feed_url || null, newest: r.newest_item_ts ?? null, piId: null,
+    });
+  }
+  const unknown = feeds.filter((g) => !known.has(g));
+  if (unknown.length && piCreds(env)) {
+    const named = await piShowsByGuid(env, unknown, { ua: "OnlyBoosts-Follows/1.0", waitUntil });
+    for (const g of unknown) {
+      const r = named.get(g);
+      if (!r || r.medium === "music") continue;
+      list.push({
+        guid: g, title: r.title, img: r.image, art2: r.artwork,
+        feed: r.feed_url, newest: r.newest_item_ts, piId: r.pi_id,
+      });
+    }
+  }
+  // Newest episode first, undated last; the order SHOWS_MAX cuts by.
+  return list.sort((a, b) => (b.newest ?? -1) - (a.newest ?? -1));
 }
 
 async function fromPodcastIndex(shows, key, secret, limit) {
   const headers = await piHeaders(key, secret, "OnlyBoosts-Follows/1.0");
   const idOpts = { timeoutMs: 5000, cacheTtl: ID_TTL, maxBytes: PI_BYTES };
   const byFeedId = new Map();
-  const queue = shows.slice();
+  // A show Podcast Index named in the batch lookup came with its feed id.
+  for (const s of shows) if (Number.isInteger(s.piId) && s.piId > 0) byFeedId.set(s.piId, s);
+  const queue = shows.filter((s) => !(Number.isInteger(s.piId) && s.piId > 0));
   const worker = async () => {
     while (queue.length) {
       const s = queue.shift();
