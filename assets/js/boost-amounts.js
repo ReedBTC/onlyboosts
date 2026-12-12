@@ -12,9 +12,11 @@
  * the account to other devices and to the OnlyBoosts app). No imports here,
  * so the widget's bundle takes nothing else with it.
  *
- * THE RULES, shared with the app (agreed with OB-app, 2026-12-12): one to four
- * distinct whole numbers of sats, from 21 to 5,000,000, kept in ascending
- * order. 5,000,000 is the boost window's own cap (MAX_SATS), which is the
+ * THE RULES, shared with the app (agreed with OB-app, 2026-12-12): one to
+ * twelve distinct whole numbers of sats, from 21 to 5,000,000, kept in
+ * ascending order. Twelve since the same day (Reed, after trying four big
+ * buttons: "little numbers that everybody knows are sat totals", as Wisp
+ * shows them, and room for more of them). 5,000,000 is the boost window's own cap (MAX_SATS), which is the
  * signing oracle's (CLAUDE.md, Money Paths), so a preset is never an amount
  * the window would refuse.
  */
@@ -22,7 +24,7 @@
 export const DEFAULT_BOOST_AMOUNTS = Object.freeze([420, 2100, 3333, 6969])
 export const BOOST_AMOUNT_MIN = 21
 export const BOOST_AMOUNT_MAX = 5_000_000
-export const BOOST_AMOUNTS_MAX_COUNT = 4
+export const BOOST_AMOUNTS_MAX_COUNT = 12
 
 /** This device's copy for one account, as JSON; the settings event carries it between devices. */
 export const boostAmountsKey = (pubkey) => `ob-boost-amounts:${pubkey}`
@@ -81,5 +83,5 @@ export function parseAmountInputs(texts) {
     nums.push(n)
   }
   const amounts = cleanBoostAmounts(nums)
-  return amounts ? { amounts } : { error: 'Enter up to four amounts.' }
+  return amounts ? { amounts } : { error: `Enter up to ${BOOST_AMOUNTS_MAX_COUNT} amounts.` }
 }

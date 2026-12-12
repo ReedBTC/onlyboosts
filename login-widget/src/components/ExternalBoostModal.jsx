@@ -58,7 +58,7 @@ import { mintSummaryReceipt, publishReceipt } from '../lib/summaryReceipt.js'
 import { ingestBoostNote } from '../lib/siteIngest.js'
 import { setBoostModalProgressVisible } from '../lib/boostModalSignal.js'
 import { fireConfetti } from '../lib/confetti.js'
-import { DEFAULT_BOOST_AMOUNTS, BOOST_AMOUNTS_EVENT, loadBoostAmounts, storeBoostAmounts, parseAmountInputs } from '../../../assets/js/boost-amounts.js'
+import { DEFAULT_BOOST_AMOUNTS, BOOST_AMOUNTS_EVENT, BOOST_AMOUNTS_MAX_COUNT, loadBoostAmounts, storeBoostAmounts, parseAmountInputs } from '../../../assets/js/boost-amounts.js'
 import ConfirmLeaveOverlay from './ConfirmLeaveOverlay.jsx'
 import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
@@ -1912,15 +1912,15 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       pressed preset stays lit, so the row doubles as the
                       current-value readout for the common case. */}
                   {editingPresets ? (
-                    /* Two boxes a row on a phone, four from sm up: a seven-digit
-                       amount at 16px (the size that keeps iOS from zooming into
-                       a box) does not fit a quarter of a phone's width. */
+                    /* Three boxes a row on a phone, six from sm up: a
+                       seven-digit amount at 16px (the size that keeps iOS from
+                       zooming into a box) needs a third of a phone's width. */
                     <div className="mb-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] p-2.5 space-y-2">
-                      <p className="m-0 text-xs text-[var(--muted,#5a7488)] leading-snug">Your amount buttons, up to four. Leave a box empty to show fewer.</p>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {[0, 1, 2, 3].map((i) => (
+                      <p className="m-0 text-xs text-[var(--muted,#5a7488)] leading-snug">Your amounts, up to {BOOST_AMOUNTS_MAX_COUNT}. Leave a box empty to show fewer.</p>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                        {Array.from({ length: BOOST_AMOUNTS_MAX_COUNT }, (_, i) => (
                           <input key={i} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
-                            aria-label={`Amount button ${i + 1}`}
+                            aria-label={`Amount ${i + 1}`}
                             value={presetDraft[i] ?? ''}
                             onChange={(e) => { const next = [...presetDraft]; next[i] = e.target.value.replace(/[^0-9]/g, ''); setPresetDraft(next); setPresetError('') }}
                             className="min-w-0 w-full bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-md px-2 py-2 text-base sm:text-xs text-center tabular-nums text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]" />
@@ -1953,36 +1953,28 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                       </div>
                     </div>
                   ) : (
-                  <div className="flex gap-1.5 mb-2">
+                  /* LITTLE NUMBERS, NOT BUTTONS (Reed, 2026-12-12, after
+                     trying four big buttons: "little numbers that everybody
+                     knows are sat totals", as Wisp shows them, and up to
+                     twelve of them). Plain figures that wrap; a press fills
+                     the field and does nothing else.
+
+                     ⚠️ THE PICKED ONE IS FILLED --brand-dd WITH WHITE, NOT A
+                     TINT AND NOT --brand. White on --brand is 2.50:1; Reed
+                     called the picked amount "basically invisible" at that,
+                     twice (here and the wallet menu's log-in button in
+                     `b7cba03`). --brand-dd is 5.45:1 and reads as pressed.
+                     Unpicked figures are --ink, underlined, so they read as
+                     links on the panel in both themes. */
+                  <div className="flex flex-wrap items-center gap-x-1 gap-y-1 mb-2" role="group" aria-label="Amounts">
                     {presets.map((n) => {
                       const active = amount === String(n)
                       return (
                         <button key={n} type="button" onClick={() => { setAmount(String(n)); setError('') }}
                           aria-pressed={active}
-                          className={`flex-1 py-2 rounded-lg border text-xs font-semibold tabular-nums transition-colors ${active
-                            /* ⚠️ --brand-dd, NOT --brand, AND THIS IS THE SECOND
-                               TIME. White on --brand is a contrast ratio of
-                               2.50:1 — Reed reported the picked amount as
-                               "basically invisible", the same words the wallet
-                               menu's log-in button drew in `b7cba03`, which was
-                               white on the same fill. --brand-dd takes it to
-                               5.45:1, and a DARKER fill also reads as pressed
-                               where a lighter one reads as disabled. Ink on
-                               --brand measures higher still (6.18:1) and was not
-                               used: the unpicked state is already dark-on-tint,
-                               so it would say "more of the same" rather than
-                               "this one". Any new filled control in this widget
-                               is the same trap. */
-                            ? 'bg-[var(--brand-dd,#0a6fa8)] border-[var(--brand-dd,#0a6fa8)] text-white shadow-[0_1px_0_rgba(11,58,82,0.10)]'
-                            /* ⚠️ Tinted, not white. Unset they were a white
-                               button on a near-white panel with a hairline
-                               border, which is the same thing as no button.
-                               The tint is what makes the row read as four
-                               choices before anything is pressed. */
-                            /* The hover carried the identical fault: it swapped
-                               to white on --brand, so the label thinned out at
-                               the moment the pointer was on it. */
-                            : 'bg-[var(--brand-tint,rgba(0,175,240,0.12))] border-[rgba(0,175,240,0.45)] text-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-dd,#0a6fa8)] hover:border-[var(--brand-dd,#0a6fa8)] hover:text-white'}`}>
+                          className={`px-1.5 py-1 rounded-md text-sm font-semibold tabular-nums transition-colors ${active
+                            ? 'bg-[var(--brand-dd,#0a6fa8)] text-white'
+                            : 'bg-transparent text-[var(--ink,#0f2733)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-4 hover:decoration-[color:var(--brand-d,#068ace)] hover:decoration-2'}`}>
                           {n.toLocaleString()}
                         </button>
                       )

@@ -68,7 +68,7 @@ export function checkSiteSignTemplate(template) {
 
 /** The settings plaintext: a JSON object of the settings keys and nothing
  *  else. `theme`, `favoritesMode` and `updatedAt`, each a short string or a
- *  number; `boostAmounts`, a short list of numbers; and `web` and `app`,
+ *  number; `boostAmounts`, a list of up to 16 numbers (twelve are kept); and `web` and `app`,
  *  plain objects one client keeps for itself (the event is shared with the
  *  OnlyBoosts app since 2026-12-12, assets/js/account-settings.js). The
  *  wallet backups never pass: one is words, the other `{ uri }`. And since a
@@ -83,7 +83,7 @@ export function isOwnSettingsPlaintext(text) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return false
   return Object.entries(p).every(([k, v]) => {
     if (k === 'theme' || k === 'favoritesMode' || k === 'updatedAt') return typeof v === 'string' ? v.length <= 32 : Number.isFinite(v)
-    if (k === 'boostAmounts') return Array.isArray(v) && v.length <= 8 && v.every((n) => Number.isFinite(n))
+    if (k === 'boostAmounts') return Array.isArray(v) && v.length <= 16 && v.every((n) => Number.isFinite(n))
     if (k === 'web' || k === 'app') return !!v && typeof v === 'object' && !Array.isArray(v)
     return false
   })

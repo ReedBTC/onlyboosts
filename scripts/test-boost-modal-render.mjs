@@ -601,7 +601,8 @@ console.log('\nThe themed classes emit real CSS:')
 
 // The member's own preset amounts (Reed, 2026-12-12): an Edit beside
 // "Amount (sats)" for a signed-in member, an editor that works on a phone,
-// and a preset that still only fills the field.
+// and a preset that still only fills the field. Round two the same day:
+// little numbers, not big buttons, and up to twelve.
 {
   const src = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
   assert.ok(!/\bPRESETS\b/.test(src.replace(/\/\/.*$/gm, '')), 'the fixed list is gone; the row reads the member\'s')
@@ -609,8 +610,14 @@ console.log('\nThe themed classes emit real CSS:')
   assert.match(src, /\{presets\.map\(\(n\) => \{/)
   assert.match(src, /onClick=\{\(\) => \{ setAmount\(String\(n\)\); setError\(''\) \}\}/, 'a preset fills the field and does nothing else')
   assert.match(src, /\{signedIn && user\?\.pubkey && !editingPresets && \(/, 'Edit for a signed-in member only: the amounts are saved with the account')
-  // A phone: two boxes a row below sm, and 16px text so iOS does not zoom into the box.
-  assert.match(src, /className="grid grid-cols-2 sm:grid-cols-4 gap-1\.5"/)
+  // A phone: three boxes a row below sm, six from sm, 16px text so iOS does not zoom into the box.
+  assert.match(src, /className="grid grid-cols-3 sm:grid-cols-6 gap-1\.5"/)
+  assert.match(src, /\{Array\.from\(\{ length: BOOST_AMOUNTS_MAX_COUNT \}, \(_, i\) => \(/, 'a box for each of the twelve')
+  // Little numbers: a wrapping row of plain figures, the picked one filled --brand-dd with white.
+  const row = src.slice(src.indexOf('{presets.map((n) => {'), src.indexOf('<input id="ob-boost-amount"'))
+  assert.match(src, /<div className="flex flex-wrap items-center gap-x-1 gap-y-1 mb-2" role="group" aria-label="Amounts">\s*\{presets\.map/)
+  assert.ok(!/flex-1|rounded-lg border|bg-\[var\(--brand-tint/.test(row), 'no big buttons in the row')
+  assert.match(row, /\? 'bg-\[var\(--brand-dd,#0a6fa8\)\] text-white'/, 'the picked one is filled, never a faint tint')
   assert.match(src, /type="text" inputMode="numeric" pattern="\[0-9\]\*"/)
   assert.match(src, /text-base sm:text-xs text-center tabular-nums/)
   assert.match(src, /const r = parseAmountInputs\(presetDraft\)\s*\n\s*if \(r\.error\) \{ setPresetError\(r\.error\); return \}/, 'nothing is saved past an error')

@@ -243,11 +243,15 @@ await check('the page wiring hands pullSettings the settings gate, never the fav
 const sealed = async (obj, created_at, key = sk) => finalizeEvent({ kind: 30078, created_at, tags: [['d', 'onlyboosts:settings']], content: await encrypt(JSON.stringify(obj)) }, key)
 const openPublished = async (w) => JSON.parse(await decrypt(w.relays['wss://a'].published.at(-1).content))
 
-await check('boost amounts: one to four distinct whole sats from 21 to 5,000,000, ascending; the editor\'s boxes say why not', () => {
+await check('boost amounts: one to twelve distinct whole sats from 21 to 5,000,000, ascending; the editor\'s boxes say why not', () => {
   assert.deepEqual([...BA.DEFAULT_BOOST_AMOUNTS], [420, 2100, 3333, 6969], 'the four the window always had')
   assert.deepEqual(BA.cleanBoostAmounts([6969, 21, 21]), [21, 6969])
   assert.deepEqual(BA.cleanBoostAmounts([5_000_000]), [5_000_000])
-  for (const bad of [[], [20], [5_000_001], [1.5], ['100'], [1, 2, 3, 4, 5].map((n) => n * 100), null, 'x']) assert.equal(BA.cleanBoostAmounts(bad), null, JSON.stringify(bad))
+  assert.equal(BA.BOOST_AMOUNTS_MAX_COUNT, 12, 'twelve (Reed, 2026-12-12)')
+  const twelve = Array.from({ length: 12 }, (_, i) => (i + 1) * 100)
+  assert.deepEqual(BA.cleanBoostAmounts([...twelve].reverse()), twelve)
+  for (const bad of [[], [20], [5_000_001], [1.5], ['100'], [...twelve, 1300], null, 'x']) assert.equal(BA.cleanBoostAmounts(bad), null, JSON.stringify(bad))
+  assert.match(BA.parseAmountInputs([...twelve, 1300].map(String)).error, /up to 12/)
   assert.deepEqual(BA.parseAmountInputs(['100', '', ' 2100 ', '']), { amounts: [100, 2100] }, 'empty boxes show fewer')
   assert.match(BA.parseAmountInputs(['', '']).error, /at least one/)
   assert.match(BA.parseAmountInputs(['2,100']).error, /not a whole number/)
@@ -374,7 +378,8 @@ await check('the widened gate opens the shared settings and still refuses anythi
   assert.equal(SA.isOwnSettingsPlaintext('{"uri":"x"}'), false, 'the NWC backup\'s shape')
   assert.equal(SA.isOwnSettingsPlaintext('{"theme":"dark","other":1}'), false, 'an unknown key')
   assert.equal(SA.isOwnSettingsPlaintext('{"boostAmounts":"420"}'), false)
-  assert.equal(SA.isOwnSettingsPlaintext('{"boostAmounts":[1,2,3,4,5,6,7,8,9]}'), false)
+  assert.equal(SA.isOwnSettingsPlaintext(JSON.stringify({ boostAmounts: Array.from({ length: 12 }, (_, i) => (i + 1) * 100) })), true, 'twelve amounts open')
+  assert.equal(SA.isOwnSettingsPlaintext(JSON.stringify({ boostAmounts: Array.from({ length: 17 }, (_, i) => i + 21) })), false, 'a list past 16 does not')
   assert.equal(SA.isOwnSettingsPlaintext('{"app":[1]}'), false)
   assert.equal(SA.isOwnSettingsPlaintext('{"app":{"x":"' + 'a'.repeat(9000) + '"}}'), false, 'too long')
   assert.equal(SA.isOwnSettingsPlaintext('abandon ability able about above absent absorb abstract absurd abuse access accident'), false, 'the starter wallet\'s words')

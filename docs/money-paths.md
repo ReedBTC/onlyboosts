@@ -906,11 +906,14 @@ amount **ships empty** with four presets (420 / 2100 / 3333 / 6969) rather than
 prefilled at 1000, which is a number nobody chose and a donor in a hurry sends
 by accident (**since 2026-12-12 the presets are the member's own**, Reed's
 "users should be able to set their own": a small **Edit** beside "Amount
-(sats)" for a signed-in member, one to four whole amounts from 21 to
+(sats)" for a signed-in member, one to twelve whole amounts from 21 to
 5,000,000, the window's own `MIN_SATS` and `MAX_SATS`, kept in the account's
 settings event so they follow the account and reach the OnlyBoosts app;
-signed out, or never set, the four above. A preset still only fills the
-field, which still ships empty: `assets/js/boost-amounts.js`); the note checkbox reads **Private Boost** / *Do not share to
+signed out, or never set, the four above. **They are little numbers, not
+buttons** (Reed, the same day, after trying four big buttons: "little numbers
+that everybody knows are sat totals", as Wisp shows them): plain figures that
+wrap, the picked one filled `--brand-dd` with white. A preset still only fills
+the field, which still ships empty: `assets/js/boost-amounts.js`); the note checkbox reads **Private Boost** / *Do not share to
 Nostr*; and the `From` field carries **five password-manager opt-out
 attributes**, because `autoComplete="off"` is not one — LastPass ignores it
 outright and was offering to fill it, and several managers match on the token in
