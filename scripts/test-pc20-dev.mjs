@@ -20,7 +20,8 @@
  *     script source, noindex, PAGE_HEADERS
  *   - a missing file is "not published", a host that is down is a 503 never
  *     cached, and a kept copy keeps serving while the host is down
- *   - SOURCE is the static host (a preview's sample must not reach main)
+ *   - SOURCE is pc20-dev's GitHub repository (a preview's sample must not
+ *     reach main)
  *
  * Run: node scripts/test-pc20-dev.mjs
  */
@@ -407,18 +408,19 @@ await check('the index: newest first, one per id, bad rows and bad counts droppe
 
 console.log('\nThe page')
 
-/* A stand-in for the Pages runtime: fetch() is the static host and
-   caches.default is a Map. */
+/* A stand-in for the Pages runtime: fetch() is raw.githubusercontent.com as
+   measured on 2026-12-12 (a missing file is a 404, every file is text/plain)
+   and caches.default is a Map. */
 function harness({ host = {}, fail = false, cache = null } = {}) {
   const calls = []
   globalThis.fetch = async (url) => {
     calls.push(String(url))
     if (fail) throw new Error('connect failed')
     const path = String(url).slice(SOURCE.length)
-    if (!(path in host)) return new Response('not a nostr file', { status: 200, headers: { 'content-type': 'text/plain' } })
+    if (!(path in host)) return new Response('404: Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
     const v = host[path]
     if (v instanceof Response) return v
-    return new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=300' } })
   }
   if (cache) globalThis.caches = { default: cache }
   else delete globalThis.caches
@@ -483,7 +485,7 @@ await check('an address that is not a date asks the host nothing and is a 404', 
   assert.equal(h.calls.length, 0)
 })
 
-await check('nothing uploaded yet (the host answers text for a missing file): a plain page, not an error', async () => {
+await check('nothing pushed yet (the repository answers 404): a plain page, not an error', async () => {
   const r = await harness({ host: {} }).get('/pc20-dev')
   assert.equal(r.status, 200)
   assert.ok(r.body.includes('No report has been published yet.'))
@@ -501,6 +503,25 @@ await check('a report over the byte cap is refused, not read', async () => {
   const big = new Response('{}', { status: 200, headers: { 'content-type': 'application/json', 'content-length': String(MAX_REPORT_BYTES + 1) } })
   const r = await harness({ host: { 'index.json': INDEX, 'reports/2026-12-15.json': big } }).get('/pc20-dev')
   assert.equal(r.status, 503)
+})
+
+await check("a 200 that is not JSON is a failure, never a miss: 503 with nothing kept, and a kept copy is not dropped", async () => {
+  const junk = () => new Response('<html>rate limited</html>', { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+  const r = await harness({ host: { 'index.json': junk() } }).get('/pc20-dev')
+  assert.equal(r.status, 503)
+  assert.ok(!r.body.includes('No report has been published yet.'), 'junk read as nothing published')
+  const cache = mapCache()
+  assert.equal((await harness({ host: host(), cache }).get('/pc20-dev')).status, 200)
+  for (const [k, v] of cache.m) {
+    const hdr = new Headers(v.headers); hdr.set('X-PC20-Fetched', '0')
+    cache.m.set(k, new Response(await v.clone().text(), { headers: hdr }))
+  }
+  const sizeBefore = cache.m.size
+  const bad = harness({ host: { 'index.json': junk(), 'reports/2026-12-15.json': junk() }, cache })
+  const kept = await bad.get('/pc20-dev')
+  assert.equal(kept.status, 200, 'the kept copy did not serve')
+  await new Promise((res) => setTimeout(res, 10))
+  assert.equal(cache.m.size, sizeBefore, 'a junk answer dropped a kept copy')
 })
 
 await check('a kept copy serves while the host is down, and a fresh one is not asked for again', async () => {
@@ -534,8 +555,9 @@ await check("a preview's own sample is cached per deploy, so a new deploy never 
 
 console.log('\nGuards')
 
-await check('SOURCE is the static host; no preview sample is in the tree', () => {
-  assert.equal(SOURCE, 'https://relay.mynostr.app/pc20-dev/', 'SOURCE points somewhere else: a preview-only commit must not reach main')
+await check("SOURCE is pc20-dev's repository; no preview sample is in the tree", () => {
+  // Reed, 2026-12-12: off relay.mynostr.app, onto GitHub.
+  assert.equal(SOURCE, 'https://raw.githubusercontent.com/ReedBTC/pc20-updates/main/', 'SOURCE points somewhere else: a preview-only commit must not reach main')
   assert.ok(!existsSync(join(ROOT, 'pc20-dev-sample')), 'pc20-dev-sample/ is a preview-only sample: revert that commit before merging')
 })
 

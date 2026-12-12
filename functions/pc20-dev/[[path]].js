@@ -8,9 +8,11 @@
 // agent, pc20-dev (/home/reed/pc20-dev), which owns the content; this site
 // owns the page. docs/pc20-dev.md has the arrangement.
 //
-// ⚠️ A NEW REPORT NEEDS NO DEPLOY. pc20-dev uploads JSON to SOURCE each week and
-// this Function renders whatever is there, so a weekly report never needs a
-// push to main (which needs Reed's go every time). Only the page's code deploys.
+// ⚠️ A NEW REPORT NEEDS NO DEPLOY. pc20-dev pushes JSON to its own public
+// GitHub repository (ReedBTC/pc20-updates) each week and this Function renders
+// whatever is there, so a weekly report never needs a push to main (which
+// needs Reed's go every time). Only the page's code deploys. Reed moved it off
+// relay.mynostr.app on 2026-12-12: that host may be taken down.
 //
 //   SOURCE/index.json            { schema, latest, reports: [{ id, period_from, period_to, projects, updates?, active_projects? }] }
 //   SOURCE/reports/<id>.json     one week; the shape is sanitizeReport's
@@ -32,12 +34,13 @@
 // Every list and string has a cap (CAPS); anything over it is cut, never a
 // failed page.
 //
-// ⚠️ THE STATIC HOST ANSWERS 200 FOR A FILE THAT IS NOT THERE (relay.mynostr.app
-// serves Nostr at the same origin; a missing path is 200 text/plain), so a
-// miss is any answer that is not JSON, exactly as /api/data/* reads it.
+// ⚠️ GITHUB SERVES EVERY FILE AS text/plain, so the body is parsed as JSON
+// whatever its type. A miss is a 404 and nothing else; a 200 that does not
+// parse is a failure, which keeps the last good copy rather than dropping it.
 //
 // CACHING: each JSON file is kept in the edge cache (caches.default) and is
-// fresh for FRESH_MS, so a new upload shows within about fifteen minutes.
+// fresh for FRESH_MS; GitHub's own cache adds up to five minutes, so a new
+// report shows within about twenty.
 // Past that, the kept copy is served at once and refreshed behind the response;
 // if the host is down, the last good copy keeps serving for STALE_SECS. A host
 // that is down with nothing kept is a 503, never cached.
@@ -48,7 +51,7 @@
 import { headOf, assetGet } from "../_shared/head.js";
 import { PAGE_HEADERS, withPageHeaders } from "../_shared/page-headers.js";
 
-export const SOURCE = "https://relay.mynostr.app/pc20-dev/";
+export const SOURCE = "https://raw.githubusercontent.com/ReedBTC/pc20-updates/main/";
 export const FORGE_HOSTS = new Set(["github.com", "gitlab.com", "codeberg.org"]);
 export const CAPS = Object.freeze({
   name: 80, tagline: 140, blurb: 600, intro: 1000, highlight: 400, label: 60, title: 60,
@@ -451,20 +454,21 @@ async function readCapped(resp, max) {
 
 /**
  * One JSON file from the source: { data } when it is there, { missing } when
- * the host says it is not (any answer that is not JSON), { failed } when the
- * host could not be asked or sent something unreadable.
+ * the host says it is not (a 404), { failed } when the host could not be
+ * asked or sent something unreadable.
  */
 export async function fetchSource(env, request, path, max, source = SOURCE) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     // A source that is a path is this deployment's own files (a preview's
-    // sample, local dev); otherwise the static host.
+    // sample, local dev); otherwise the repository.
     const resp = source.startsWith("/")
       ? await env.ASSETS.fetch(assetGet(request, source + path))
       : await fetch(source + path, { headers: { Accept: "application/json", "User-Agent": "OnlyBoosts-PC20/1.0" }, signal: ctrl.signal });
-    if (resp.status === 404 || (resp.ok && !(resp.headers.get("content-type") || "").includes("json"))) return { missing: true };
+    if (resp.status === 404) return { missing: true };
     if (!resp.ok) return { failed: `status ${resp.status}` };
+    // No content-type check: GitHub says text/plain for every file.
     const text = await readCapped(resp, max);
     if (text === null) return { failed: "too large" };
     try { return { data: JSON.parse(text) }; } catch { return { failed: "malformed JSON" }; }

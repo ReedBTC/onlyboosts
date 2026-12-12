@@ -12,14 +12,15 @@ site can render its own way.
 ## Who Does What
 
 - **The pc20-dev agent** (`/home/reed/pc20-dev`) owns the content. It reads the
-  repositories, writes one report a week and uploads it.
+  repositories, writes one report a week and pushes it to its own public
+  repository, `ReedBTC/pc20-updates`.
 - **This site** owns the page: the Function that renders it
   (`functions/pc20-dev/[[path]].js`) and its one stylesheet
   (`assets/css/pc20-dev.css`).
 
 A new report needs no deploy. A deploy is a push to main, which needs Reed's go
-every time, so the page reads the report from the static host on each request
-and only the page itself is ever deployed.
+every time, so the page reads the report from that repository and only the
+page itself is ever deployed.
 
 ## The Look
 
@@ -64,22 +65,23 @@ The block, top to bottom:
 ## Where The Report Lives
 
 ```
-https://relay.mynostr.app/pc20-dev/index.json
-https://relay.mynostr.app/pc20-dev/reports/<id>.json
+https://raw.githubusercontent.com/ReedBTC/pc20-updates/main/index.json
+https://raw.githubusercontent.com/ReedBTC/pc20-updates/main/reports/<id>.json
 ```
 
-The host is the one the collector uploads the site's data to (Caddy on the VPS).
-pc20-dev uploads with its own key, locked by rrsync to `pc20-dev/` alone. It
-never uses `relay_mynostr_ed25519`, which is shared by Local Bitcoiners and
-OnlyBoosts and can write their whole tree.
+A public GitHub repository of pc20-dev's own, since 2026-12-12. Reed moved it
+off `relay.mynostr.app` the day it was built: that host may be taken down, and
+the report has no business there. No upload key is involved; pc20-dev pushes
+with its own GitHub access.
 
 Upload rules:
 
-- The report first, then `index.json`, so the index never names a file that is
-  not there yet.
-- Never `--delete`; earlier weeks stay. A correction overwrites the same id.
-- The host answers 200 with text for a file that is not there, so the page
-  treats any answer that is not JSON as missing.
+- The report and `index.json` go in one commit, so the index never names a
+  file that is not there.
+- Earlier weeks stay. A correction overwrites the same id.
+- GitHub serves every file as `text/plain`, so the page parses the body as
+  JSON whatever its type. A 404 is a missing file; a 200 that does not parse
+  is a failure, and the last good copy keeps serving.
 
 ## The Files
 
@@ -175,8 +177,8 @@ page treats it as untrusted text.
 
 ## Freshness And Failure
 
-Each file is kept in the edge cache and is fresh for fifteen minutes, so an
-upload shows within about that. A stale copy is served at once and refreshed
+Each file is kept in the edge cache and is fresh for fifteen minutes;
+GitHub's own cache adds up to five, so a push shows within about twenty. A stale copy is served at once and refreshed
 behind the response. If the host is down, the last good copy keeps serving for
 thirty days. With nothing kept, a host that is down is a 503 that is never
 cached. Before the first upload the page says no report has been published.
@@ -186,7 +188,7 @@ cached. Before the first upload the page says no report has been published.
 The page is noindex (on the response and in the shell) and appears in no
 sitemap, nav or footer. It is deliberately not in `robots.txt`: a Disallow
 there would stop crawlers from reading the noindex. Anyone with the address can
-read the page, and the JSON on the static host is public.
+read the page, and the JSON is in a public repository.
 
 ## Limitations
 
