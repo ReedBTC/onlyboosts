@@ -229,8 +229,12 @@ export function toEpisodeShape(rows) {
   return { boosts, episodes, shows, profiles }
 }
 
-/** Short, human display name for a booster with the documented fallback. */
+/** Short, human display name for a booster with the documented fallback.
+ *  `display_name` before `name`, as every other surface prints it
+ *  (boost-list.js#displayName): a profile whose `name` is its own hex pubkey
+ *  and whose `display_name` is a word read as the hex here alone. */
 export function boosterLabel(booster) {
+  if (booster?.dname) return booster.dname
   if (booster?.name) return booster.name
   if (booster?.npub) return booster.npub.slice(0, 12) + '…'
   return (booster?.pk || '').slice(0, 8) + '…'

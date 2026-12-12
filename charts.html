@@ -680,7 +680,11 @@
        dropdown. Each panel is just its list. */
 
     /* Loading skeletons + states. */
-    .feed-list { display: grid; gap: 0.6rem; }
+    /* ⚠️ `minmax(0, 1fr)`, NOT THE IMPLICIT `auto` TRACK. An auto track is
+       never narrower than its widest card's min-content, so one unbreakable
+       string anywhere in the list (a 64-character hex name, 2026-12-10) widened
+       every card on the page past the panel on a phone. */
+    .feed-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
     /* The shared .embed-note card carries its own vertical margin; drop it
        inside a feed list so the grid gap is the only spacing between cards. */
     .feed-list .embed-note { margin: 0; }
