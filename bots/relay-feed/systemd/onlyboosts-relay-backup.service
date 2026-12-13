@@ -1,0 +1,20 @@
+[Unit]
+Description=onlyboosts — nightly export of relay.onlyboosts.social and relay.mynostr.app to ~/backups/relay-onlyboosts
+Documentation=file:///home/reed/onlyboosts/bots/relay-feed/README.md
+After=network-online.target
+Wants=network-online.target
+OnFailure=lb-bot-alert@%n.service
+
+[Service]
+Type=oneshot
+User=reed
+Environment=HOME=/home/reed
+WorkingDirectory=/home/reed/onlyboosts
+ExecStart=/usr/bin/python3 /home/reed/onlyboosts/bots/relay-feed/onlyboosts_relay_feed.py backup
+TimeoutStartSec=30min
+Nice=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

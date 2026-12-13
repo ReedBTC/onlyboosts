@@ -16,10 +16,12 @@ every indexed boost from the collector's database when it is present).
   (`t=boost`/`boostagram`/`value4value`, an `amount` tag, or a quoted event,
   which is how Fountain references its zap receipt). The one exception is bug
   reports, which need a `client` tag and that client's bug `t` tag.
-- **The collector does not pass through the policy.** It feeds the relay with
-  `strfry import` over SSH (import never runs the plugin), sending only what the
-  site publishes. NIP-42 cannot do this job: strfry 1.1.3 asks for AUTH only
-  when a client publishes its own protected (NIP-70) event.
+- **The collector does not pass through the policy.** `bots/relay-feed/` feeds
+  the relay every 2 minutes with `strfry import` over a forced-command SSH key
+  (`ingest.py`; import never runs the plugin), sending only what the site
+  publishes and deleting what the site stops publishing. NIP-42 cannot do this
+  job: strfry 1.1.3 asks for AUTH only when a client publishes its own
+  protected (NIP-70) event.
 - **Other kinds**: profiles, follows and relay lists (0, 3, 10002), deletions
   (5), PC 2.0 Favorites (10333), app data (30078) under `onlyboosts:` or
   `boostmebitch:` names, and Western Mass Bitcoin classifieds (30402, 10050)
@@ -42,8 +44,13 @@ Compose project shared with the old relay and Caddy:
 | `docker-compose.yaml` | service `onlyboosts-relay`, container `strfry-onlyboosts`, no published port |
 | `Caddyfile` | the `relay.onlyboosts.social` block proxies to `onlyboosts-relay:7777` |
 | `onlyboosts/strfry.conf` | copy of `relay/strfry.conf` |
-| `onlyboosts/policy/` | `policy.py` and `excludes.json`, mounted read-only as a directory |
+| `onlyboosts/policy/` | `policy.py` and `excludes.json`, mounted read-only as a directory; the feed replaces `excludes.json` when the repo's changes |
 | `onlyboosts/db/` | the LMDB database |
+| `onlyboosts/ingest.py` | copy of `relay/ingest.py`, the forced command for ai71's feed key (`~/.ssh/authorized_keys`, `restrict,command=…`) |
+
+Backups are pulled nightly to ai71 (`bots/relay-feed/`); nothing is kept on the
+VPS. The old relay's port 7777 is no longer published, so both relays are
+reached only through Caddy.
 
 The image `onlyboosts/strfry:1.1.3` is built from `relay/Dockerfile` on ai71
 (the VPS has one core and 1 GB, too little to compile strfry) and copied over:
@@ -55,7 +62,8 @@ docker save onlyboosts/strfry:1.1.3 | gzip -1 | ssh relay-vps 'gunzip | docker l
 
 ## Changing Things
 
-- **The policy**: `scp -p relay/policy/policy.py relay-vps:strfry/onlyboosts/policy/`.
+- **The policy**: `scp -p relay/policy/policy.py relay-vps:strfry/onlyboosts/policy/`;
+  the same for `ingest.py` into `strfry/onlyboosts/`.
   strfry reloads the plugin when its mtime changes; no restart.
 - **The config**: copy `strfry.conf` over, then
   `ssh relay-vps 'cd ~/strfry && docker compose restart onlyboosts-relay'`.
