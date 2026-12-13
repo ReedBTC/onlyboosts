@@ -422,6 +422,16 @@ so:
   a handle. A bio written elsewhere longer than the sign-up's 300 characters is
   never cut by opening it here. The replacement is dated one second past the
   base when the clock is behind it.
+- **⚠️ The read waits for the member's own write relays** (the Coordinator's
+  check, 2026-12-13). NDK ends a read once two relays and half of those
+  connected have answered, and the write relays added a moment before are
+  usually still connecting, so a newer profile kept only there (an edit made
+  in another app) was missed and Save wrote older fields back over it.
+  `fetchLatestProfile` now ends when every relay has answered, or when NDK's
+  quorum is in and each write relay has answered, or at 8 seconds.
+- **An existing Lightning address the rule refuses never holds Save.** Only an
+  address typed here is checked; an LNURL or host:port someone keeps in
+  `lud16` stays as it was while the other fields save.
 - **Nothing goes out over a profile that could not be found** unless the
   member presses "Start a new profile", under a line saying it replaces a
   profile kept in another app. A relay that did not answer looks exactly like
