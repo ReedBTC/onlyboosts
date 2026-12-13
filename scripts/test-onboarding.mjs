@@ -867,6 +867,10 @@ await test("OnlyBoosts' own relay takes a copy of every profile, and its OK alon
   const b = read('login-widget/src/lib/boostagram.js')
   assert.ok(b.includes('return { published: ackedWhereRead(ackd), relays }'), 'publishSignedEvent: boost notes, the new account’s 0 and 10002')
   assert.ok(b.includes('published = ackedWhereRead(ackd)'), 'publishBoostShareNote')
+  // A boost note is the exception: the collector's scan reads the relay, so
+  // its OK alone is enough for the edge ingest (CORE_RELAYS, 2026-12-13).
+  const one = b.slice(b.indexOf('export async function publishSignedKindOne('), b.indexOf('export async function publishSignedEvent('))
+  assert.ok(one.includes('return { published: r.relays.length > 0 }') && !/return \{ published: r\.published/.test(one), 'publishSignedKindOne counts any relay')
   assert.ok(!/ackd\.size > 0/.test(b), 'no bare count left')
   const m = read('login-widget/src/components/ProfileEditModal.jsx')
   assert.ok(m.includes('if (!ackedWhereRead(acks)) throw'), 'Save')

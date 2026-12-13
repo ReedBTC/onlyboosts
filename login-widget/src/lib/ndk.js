@@ -36,8 +36,10 @@ export const FALLBACK_RELAYS = [
 // ⚠️ NO APP READS PROFILES OR LISTS FROM IT YET, SO ITS OK ALONE IS NOT
 // "PUBLISHED" (`ackedWhereRead`). It takes a copy of everything it accepts, and
 // every outcome is otherwise what it was without it: a kind 0 only it took
-// stays queued for a retry, a note only it took reports as unpublished. Lift
-// that when a reader reads it, and measure first (docs/relay-sets.md).
+// stays queued for a retry. Lift that when a reader reads it, and measure
+// first (docs/relay-sets.md). The one reader it has is the collector's boost
+// scan (since 2026-12-13), so a BOOST NOTE it took counts
+// (boostagram.js, publishSignedKindOne).
 //
 // It refuses some of what goes through PUBLISH_RELAYS, and that is expected,
 // never a failure: a site donation note (no podcast `i` tag; FEED_GUID is

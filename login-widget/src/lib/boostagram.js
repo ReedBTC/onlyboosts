@@ -929,7 +929,13 @@ export async function signKindOneShareWithUser(template) {
  */
 export async function publishSignedKindOne(signedEvent) {
   const r = await publishSignedEvent(signedEvent)
-  return { published: r.published }
+  // ⚠️ ANY RELAY'S OK COUNTS FOR A BOOST NOTE, OnlyBoosts' own included. The
+  // answer gates the edge ingest, whose question is whether the collector will
+  // see the note, and since 2026-12-13 its scan reads that relay (CORE_RELAYS,
+  // second; OB-back). A profile is different (publishSignedEvent): no app
+  // reads one there yet. If the scan ever stops reading it, this goes back to
+  // `r.published`, or a note only it took is an orphan the sweep deletes.
+  return { published: r.relays.length > 0 }
 }
 
 /**

@@ -156,7 +156,10 @@ Where it is, and where it is deliberately not:
   took stays queued for a retry; a favorites publish only it took records no
   baseline, and the grace period starts on the first OK from a relay that is
   read. Every outcome is what it was without it. Lift this when a reader
-  reads it.
+  reads it. **The one reader so far is the collector's boost scan**
+  (`CORE_RELAYS`, second, from 16:33 UTC on 2026-12-13), so for a boost
+  note's edge ingest its OK counts (`publishSignedKindOne`); if the scan
+  stops reading it, that goes back.
 - **Refusals are expected and never a failure**: a site donation note (no
   podcast `i` tag; `FEED_GUID` is null), the bot's kind 9735 summary receipt,
   and any reply, like or repost (these go to NDK's pool; it refuses one only
