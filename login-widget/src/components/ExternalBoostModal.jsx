@@ -58,6 +58,7 @@ import { mintSummaryReceipt, publishReceipt } from '../lib/summaryReceipt.js'
 import { ingestBoostNote } from '../lib/siteIngest.js'
 import { setBoostModalProgressVisible } from '../lib/boostModalSignal.js'
 import { fireConfetti } from '../lib/confetti.js'
+import { DEFAULT_BOOST_AMOUNTS, BOOST_AMOUNTS_EVENT, cleanBoostAmounts, loadBoostAmounts, storeBoostAmounts, addBoostAmount, removeBoostAmount } from '../../../assets/js/boost-amounts.js'
 import ConfirmLeaveOverlay from './ConfirmLeaveOverlay.jsx'
 import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
@@ -78,7 +79,14 @@ const DEFAULT_SENDER_NAME = 'onlyboosts.social user'
 // number nobody chose and which a donor in a hurry sends by accident. The
 // presets are the fast path instead; the field stays free text, so any amount
 // is still one tap away.
-const PRESETS = [420, 2100, 3333, 6969]
+//
+// THE PRESETS ARE THE MEMBER'S OWN since 2026-12-12 (Reed: "users should be
+// able to set their own"), from the small Edit beside "Amount (sats)", and
+// follow the account (assets/js/boost-amounts.js, account-settings.js). A
+// signed-out visitor, or a member who never set any, gets
+// DEFAULT_BOOST_AMOUNTS: the four this row always had, and 100 and 333. A preset
+// still only fills the field.
+const safeStorage = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null } catch { return null } }
 
 const MIN_SATS = 21
 // ⚠️ `SITE_SIGN_MAX_SATS` IS THE SAME NUMBER AND IS MEANT TO BE. The signing
@@ -530,6 +538,12 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   const hasValue = recipients.length > 0 && totalWeight > 0
 
   const [amount, setAmount] = useState('')
+  // The member's preset amounts, read when the window opens, and the editor's state.
+  const [presets, setPresets] = useState(() => loadBoostAmounts(user?.pubkey, safeStorage()))
+  const [editingPresets, setEditingPresets] = useState(false)
+  const [presetDraft, setPresetDraft] = useState([])
+  const [presetNew, setPresetNew] = useState('')
+  const [presetError, setPresetError] = useState('')
   const [message, setMessage] = useState('')
   /**
    * @mentions. The field shows `@reed`; the note and the boostagram carry
@@ -1882,46 +1896,123 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
             {hasValue && phase === 'form' && (
               <>
                 <div>
-                  <label htmlFor="ob-boost-amount" className="block text-xs font-medium text-[var(--muted,#5a7488)] mb-1.5">Amount (sats)</label>
+                  <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                    <label htmlFor="ob-boost-amount" className="block text-xs font-medium text-[var(--muted,#5a7488)]">Amount (sats)</label>
+                    {/* The member's own presets (Reed, 2026-12-12). Signed in
+                        only: they are saved with the account. */}
+                    {signedIn && user?.pubkey && !editingPresets && (
+                      <button type="button"
+                        onClick={() => { setPresetDraft([...presets]); setPresetNew(''); setPresetError(''); setEditingPresets(true) }}
+                        className="bg-transparent p-0 text-xs font-medium text-[var(--muted,#5a7488)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-2 hover:text-[var(--ink,#0f2733)] hover:decoration-[color:var(--ink,#0f2733)]">
+                        Edit
+                      </button>
+                    )}
+                  </div>
                   {/* The presets come first because they are the fast path and
                       the field is the fallback, not the other way round. A
                       pressed preset stays lit, so the row doubles as the
                       current-value readout for the common case. */}
-                  <div className="flex gap-1.5 mb-2">
-                    {PRESETS.map((n) => {
+                  {editingPresets ? (
+                    /* ADD ONE, REMOVE ONE (Reed, 2026-12-12, after a grid of
+                       twelve boxes: "how about it just lets you add one").
+                       The amounts as the row shows them, smallest first, each
+                       with its ×; one field to add another. The limit is said
+                       only when someone reaches it. The field is 16px on a
+                       phone so iOS does not zoom into it. */
+                    <div className="mb-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-inset,#e6f1f9)] p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+                        {presetDraft.map((n) => (
+                          <span key={n} className="inline-flex items-center pl-1.5 text-sm font-semibold tabular-nums text-[var(--ink,#0f2733)]">
+                            {n.toLocaleString()}
+                            <button type="button" aria-label={`Remove ${n.toLocaleString()}`}
+                              onClick={() => { setPresetDraft(removeBoostAmount(presetDraft, n)); setPresetError('') }}
+                              className="ml-0.5 inline-flex items-center justify-center w-6 h-6 rounded bg-transparent text-[var(--muted,#5a7488)] hover:text-[var(--danger,#b3261e)]">
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                        {!presetDraft.length && <span className="text-xs text-[var(--muted,#5a7488)]">No amounts. Add one below.</span>}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+                          aria-label="Add an amount" placeholder="Add an amount"
+                          value={presetNew}
+                          onChange={(e) => { setPresetNew(e.target.value.replace(/[^0-9]/g, '')); setPresetError('') }}
+                          onKeyDown={(e) => {
+                            // Enter adds to the list here and does nothing else: there is
+                            // no form, so it cannot reach the boost.
+                            if (e.key !== 'Enter') return
+                            e.preventDefault()
+                            const r = addBoostAmount(presetDraft, presetNew)
+                            if (r.error) { setPresetError(r.error); return }
+                            setPresetDraft(r.amounts); setPresetNew(''); setPresetError('')
+                          }}
+                          className="min-w-0 flex-1 bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-md px-2.5 py-2 text-base sm:text-sm tabular-nums text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]" />
+                        <button type="button"
+                          onClick={() => {
+                            const r = addBoostAmount(presetDraft, presetNew)
+                            if (r.error) { setPresetError(r.error); return }
+                            setPresetDraft(r.amounts); setPresetNew(''); setPresetError('')
+                          }}
+                          className="shrink-0 px-3 py-2 rounded-md border border-[var(--modal-line,#b9d4e6)] bg-[var(--modal-field,#ffffff)] text-xs font-semibold text-[var(--ink,#0f2733)] hover:border-[var(--brand,#00aff0)]">
+                          Add
+                        </button>
+                      </div>
+                      {presetError && <p role="alert" className="m-0 text-xs text-[var(--danger,#b3261e)]">{presetError}</p>}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button type="button" onClick={() => { setPresetDraft([...DEFAULT_BOOST_AMOUNTS]); setPresetNew(''); setPresetError('') }}
+                          className="mr-auto bg-transparent p-0 py-2 text-xs text-[var(--muted,#5a7488)] underline underline-offset-2 hover:text-[var(--ink,#0f2733)]">
+                          Use the defaults
+                        </button>
+                        <button type="button" onClick={() => { setEditingPresets(false); setPresetError('') }}
+                          className="bg-transparent px-3 py-2 text-xs font-medium text-[var(--muted,#5a7488)] hover:text-[var(--ink,#0f2733)]">
+                          Cancel
+                        </button>
+                        <button type="button"
+                          onClick={() => {
+                            const amounts = cleanBoostAmounts(presetDraft)
+                            if (!amounts) { setPresetError('Add at least one amount.'); return }
+                            const saved = storeBoostAmounts(user?.pubkey, amounts, safeStorage())
+                            setPresets(saved || amounts)
+                            setEditingPresets(false)
+                            setPresetError('')
+                            // The page carries them to the account's settings event.
+                            try { window.dispatchEvent(new CustomEvent(BOOST_AMOUNTS_EVENT, { detail: { pubkey: user?.pubkey } })) } catch {}
+                          }}
+                          className="px-4 py-2 rounded-md bg-[var(--brand-dd,#0a6fa8)] text-xs font-semibold text-white">
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                  /* LITTLE NUMBERS, NOT BUTTONS (Reed, 2026-12-12, after
+                     trying four big buttons: "little numbers that everybody
+                     knows are sat totals", as Wisp shows them, and up to
+                     twelve of them). Plain figures that wrap; a press fills
+                     the field and does nothing else.
+
+                     ⚠️ THE PICKED ONE IS FILLED --brand-dd WITH WHITE, NOT A
+                     TINT AND NOT --brand. White on --brand is 2.50:1; Reed
+                     called the picked amount "basically invisible" at that,
+                     twice (here and the wallet menu's log-in button in
+                     `b7cba03`). --brand-dd is 5.45:1 and reads as pressed.
+                     Unpicked figures are --ink, underlined, so they read as
+                     links on the panel in both themes. */
+                  <div className="flex flex-wrap items-center gap-x-1 gap-y-1 mb-2" role="group" aria-label="Amounts">
+                    {presets.map((n) => {
                       const active = amount === String(n)
                       return (
                         <button key={n} type="button" onClick={() => { setAmount(String(n)); setError('') }}
                           aria-pressed={active}
-                          className={`flex-1 py-2 rounded-lg border text-xs font-semibold tabular-nums transition-colors ${active
-                            /* ⚠️ --brand-dd, NOT --brand, AND THIS IS THE SECOND
-                               TIME. White on --brand is a contrast ratio of
-                               2.50:1 — Reed reported the picked amount as
-                               "basically invisible", the same words the wallet
-                               menu's log-in button drew in `b7cba03`, which was
-                               white on the same fill. --brand-dd takes it to
-                               5.45:1, and a DARKER fill also reads as pressed
-                               where a lighter one reads as disabled. Ink on
-                               --brand measures higher still (6.18:1) and was not
-                               used: the unpicked state is already dark-on-tint,
-                               so it would say "more of the same" rather than
-                               "this one". Any new filled control in this widget
-                               is the same trap. */
-                            ? 'bg-[var(--brand-dd,#0a6fa8)] border-[var(--brand-dd,#0a6fa8)] text-white shadow-[0_1px_0_rgba(11,58,82,0.10)]'
-                            /* ⚠️ Tinted, not white. Unset they were a white
-                               button on a near-white panel with a hairline
-                               border, which is the same thing as no button.
-                               The tint is what makes the row read as four
-                               choices before anything is pressed. */
-                            /* The hover carried the identical fault: it swapped
-                               to white on --brand, so the label thinned out at
-                               the moment the pointer was on it. */
-                            : 'bg-[var(--brand-tint,rgba(0,175,240,0.12))] border-[rgba(0,175,240,0.45)] text-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-dd,#0a6fa8)] hover:border-[var(--brand-dd,#0a6fa8)] hover:text-white'}`}>
+                          className={`px-1.5 py-1 rounded-md text-sm font-semibold tabular-nums transition-colors ${active
+                            ? 'bg-[var(--brand-dd,#0a6fa8)] text-white'
+                            : 'bg-transparent text-[var(--ink,#0f2733)] underline decoration-[color:var(--modal-line,#b9d4e6)] underline-offset-4 hover:decoration-[color:var(--brand-d,#068ace)] hover:decoration-2'}`}>
                           {n.toLocaleString()}
                         </button>
                       )
                     })}
                   </div>
+                  )}
                   <input id="ob-boost-amount" type="number" inputMode="numeric" min={MIN_SATS} max={MAX_SATS}
                     value={amount} onChange={(e) => setAmount(e.target.value)}
                     className="w-full bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-lg px-3 py-2.5 text-sm text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]"

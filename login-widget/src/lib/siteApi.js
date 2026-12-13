@@ -66,16 +66,27 @@ export function checkSiteSignTemplate(template) {
   if (!SITE_SIGN_KINDS.includes(template.kind)) throw new Error(`This site does not sign kind ${template.kind}`)
 }
 
-/** The settings plaintext: a JSON object holding only `theme`,
- *  `favoritesMode` and `updatedAt`, each a string or a number. The wallet
- *  backup's plaintext (a connection string, or words) never passes. */
+/** The settings plaintext: a JSON object of the settings keys and nothing
+ *  else. `theme`, `favoritesMode` and `updatedAt`, each a short string or a
+ *  number; `boostAmounts`, a list of up to 16 numbers (twelve are kept); and `web` and `app`,
+ *  plain objects one client keeps for itself (the event is shared with the
+ *  OnlyBoosts app since 2026-12-12, assets/js/account-settings.js). The
+ *  wallet backups never pass: one is words, the other `{ uri }`. And since a
+ *  client's own object could hold anything, a plaintext carrying a wallet
+ *  connection or a secret key anywhere is refused whole. */
+const SETTINGS_TEXT_MAX = 8192
 export function isOwnSettingsPlaintext(text) {
-  if (typeof text !== 'string') return false
+  if (typeof text !== 'string' || text.length > SETTINGS_TEXT_MAX) return false
+  if (/nostr\+walletconnect|nsec1/i.test(text)) return false
   let p
   try { p = JSON.parse(text) } catch { return false }
   if (!p || typeof p !== 'object' || Array.isArray(p)) return false
-  return Object.entries(p).every(([k, v]) => ['theme', 'favoritesMode', 'updatedAt'].includes(k) &&
-    (typeof v === 'string' ? v.length <= 32 : Number.isFinite(v)))
+  return Object.entries(p).every(([k, v]) => {
+    if (k === 'theme' || k === 'favoritesMode' || k === 'updatedAt') return typeof v === 'string' ? v.length <= 32 : Number.isFinite(v)
+    if (k === 'boostAmounts') return Array.isArray(v) && v.length <= 16 && v.every((n) => Number.isFinite(n))
+    if (k === 'web' || k === 'app') return !!v && typeof v === 'object' && !Array.isArray(v)
+    return false
+  })
 }
 
 /** The settings event the page asks to open: this member's own kind 30078

@@ -370,7 +370,7 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
                     : starterSnap.state === 'retired'
                       ? 'Your starter wallet is still here; reopen it to boost from it again.'
                       : localAccount
-                        ? 'A starter wallet lives in OnlyBoosts and is ready in seconds. It pays most splits; a split sent to a node address needs your own node, or Alby Hub.'
+                        ? 'The starter wallet built into OnlyBoosts is easy to set up but is not easy to use outside of OnlyBoosts. It will not pay keysend splits, still commonly used by podcasters and musicians.'
                         : 'A standalone wallet is better: it works with every app you use, not just this site. A starter wallet lives in OnlyBoosts and will do for getting going.'}
                 </p>
                 {starter.starterAvailable() ? (

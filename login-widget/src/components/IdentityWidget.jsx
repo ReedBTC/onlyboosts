@@ -24,7 +24,10 @@ import { onIdentityOpenRequest } from '../lib/identitySignal.js'
 export default function IdentityWidget({
   user,                 // null = logged out, undefined = restoring, object = logged in
   account,              // { local, backedUp }: an account this site created, and its backup
+  nudges,               // { signer, wallet }: the nudge bar's lines, kept in the menu for good
+  onWhy,                // (kind) => open the bar's "Why?" window
   onBackup,
+  onEditProfile,
   walletStatus,         // { connected, alias }
   onSignInClick,
   onConnectWallet,
@@ -192,7 +195,10 @@ export default function IdentityWidget({
           triggerRef={triggerRef}
           user={user}
           account={account}
+          nudges={nudges}
+          onWhy={onWhy}
           onBackup={onBackup}
+          onEditProfile={onEditProfile}
           walletStatus={walletStatus || { connected: false }}
           onConnectWallet={onConnectWallet}
           onDisconnectWallet={onDisconnectWallet}

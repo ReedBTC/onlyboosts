@@ -52,7 +52,7 @@ import { uploadToBlossom } from '../lib/blossom.js'
 import { squareAvatar } from '../lib/squareImage.js'
 import {
   newAccountKey, backupCodeOf, decodeBackupCode, unlockKey, lockKey, keepAccountKey,
-  saveAccountMeta, markBackedUp, isBackedUp, cleanName, cleanAbout, signNewAccountEvents,
+  saveAccountMeta, markBackedUp, isBackedUp, cleanName, cleanAbout, cleanLud16, signNewAccountEvents,
   queueUnpublished, backupFileName, MAX_NAME_CHARS, MAX_ABOUT_CHARS, MIN_PASSWORD_CHARS,
 } from '../lib/localAccount.js'
 import { buildBackupSheet, qrFromSvg, groupCode, downloadBytes } from '../lib/backupSheet.js'
@@ -94,6 +94,12 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const [step, setStep] = useState(startAt === 'backup' ? 'save' : startAt)
   const [nameText, setNameText] = useState(() => cleanName(suggestedName))
   const [about, setAbout] = useState('')
+  // The Lightning address, on the bio step (Reed, 2026-12-12). Optional; a
+  // mistyped one holds Create account until it is fixed or cleared.
+  const [lud16, setLud16] = useState('')
+  const lud16Bad = cleanLud16(lud16) === null
+  // Said once the field is left, never while an address is half typed.
+  const [lud16Left, setLud16Left] = useState(false)
   const [picture, setPicture] = useState('')
   const [preview, setPreview] = useState('')
   const [uploading, setUploading] = useState(false)
@@ -119,6 +125,12 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
   const [showCode, setShowCode] = useState(false)
   const [showPlain, setShowPlain] = useState(false)
   const [copied, setCopied] = useState('')
+  // ⚠️ A COPY IS NOT A BACKUP (the Coordinator, 2026-12-10; Reed, 2026-12-12).
+  // Copy puts the key on the clipboard, and the clipboard is overwritten by the
+  // next copy; the member says the key is somewhere safe with "I've saved it",
+  // and only that press, the locked sheet or Drive marks the account backed up.
+  // Which key was copied or shown ('plain' | 'code'), so the press sits by it.
+  const [keyTaken, setKeyTaken] = useState('')
   const [saved, setSaved] = useState({ sheet: false, drive: false })
   const [driveBusy, setDriveBusy] = useState(false)
   const [confirmSkip, setConfirmSkip] = useState(false)
@@ -232,6 +244,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     if (!n) { setStep('name'); return }
     const key = accountKey()
     const a = cleanAbout(about)
+    const l = cleanLud16(lud16) || ''
     setStep('creating')
     setBusyLine('Creating your Nostr key…')
     let storage
@@ -252,7 +265,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     // first publish, never the account: whatever no relay took is queued
     // and goes out on the next page load.
     setBusyLine('Publishing your Nostr profile…')
-    const events = signNewAccountEvents(key.secret, { name: n, picture, about: a })
+    const events = signNewAccountEvents(key.secret, { name: n, picture, about: a, lud16: l })
     let user = null
     try {
       resetNDK()
@@ -270,7 +283,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       if (!ndk.signer) ndk.signer = new NDKPrivateKeySigner(key.secret)
       user = ndk.getUser({ pubkey: key.pubkey })
     }
-    user.profile = { name: n, displayName: n, image: picture, about: a }
+    user.profile = { name: n, displayName: n, image: picture, about: a, ...(l ? { lud16: l } : {}) }
     setAccount({ user, pubkey: key.pubkey, npub: key.npub, secret: key.secret, name: n, createdAt: Date.now(), storage })
     setBusyLine('')
     setStep('save')
@@ -336,10 +349,11 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       await navigator.clipboard.writeText(text)
       setCopied(which)
       setTimeout(() => setCopied(''), 2500)
-      noteBackedUp()
+      setKeyTaken(which)
     } catch {
       if (which === 'plain') setShowPlain(true)
       else setShowCode(true)
+      setKeyTaken(which)
       setError('Copying is blocked here. The key is shown below; select it and copy it by hand.')
     }
   }
@@ -755,7 +769,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       {progress()}
       <div className="space-y-2">
         <h2 className={headingClass}>About You</h2>
-        <p className={leadClass}>Optional. A line or two for your profile, such as the shows you never miss.</p>
+        <p className={leadClass}>Optional. A line or two for your profile, such as the shows you never miss, and your Lightning address if you have one.</p>
       </div>
       <div className="space-y-1">
         <label htmlFor="ob-signup-about" className="block text-sm text-[var(--muted,#5a7488)]">Bio</label>
@@ -769,18 +783,42 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
         />
         <p className="text-[11px] text-[var(--muted,#5a7488)] text-right">{about.length} / {MAX_ABOUT_CHARS}</p>
       </div>
+      <div className="space-y-1">
+        <label htmlFor="ob-signup-lud16" className="block text-sm text-[var(--muted,#5a7488)]">Lightning address</label>
+        <input
+          id="ob-signup-lud16"
+          type="text"
+          inputMode="email"
+          value={lud16}
+          maxLength={320}
+          onChange={(e) => setLud16(e.target.value)}
+          onBlur={() => setLud16Left(true)}
+          placeholder="name@wallet.com"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-invalid={lud16Bad && lud16Left}
+          className={inputClass}
+        />
+        {lud16Bad && lud16Left ? (
+          <p className="text-xs text-[var(--danger,#b3261e)]">That is not a Lightning address; it looks like an email address, such as name@wallet.com.</p>
+        ) : (
+          <p className="text-[11px] text-[var(--muted,#5a7488)] leading-snug">People can send you sats to it from other Nostr apps. Your wallet shows it; you can add it later from the account menu.</p>
+        )}
+      </div>
       <div className="flex items-center gap-3 rounded-lg bg-[var(--modal-inset,#e6f1f9)] px-3 py-3">
         {avatar(preview, nameText, 44)}
         <div className="min-w-0">
           <p className="font-semibold text-[var(--ink,#0f2733)] truncate">{cleanName(nameText)}</p>
           <p className="text-xs text-[var(--muted,#5a7488)] truncate">{cleanAbout(about) || 'No bio yet'}</p>
+          {cleanLud16(lud16) && <p className="text-xs text-[var(--muted,#5a7488)] truncate">⚡ {cleanLud16(lud16)}</p>}
         </div>
       </div>
       <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
-        Your name, photo and bio make up your public Nostr profile, and the boosts you send are public too.
+        Your name, photo, bio and Lightning address make up your public Nostr profile, and the boosts you send are public too.
       </p>
       {errorLine()}
-      {backRow(() => setStep('photo'), 'Create account', createAccount)}
+      {backRow(() => setStep('photo'), 'Create account', createAccount, { disabled: lud16Bad })}
     </div>
   )
 
@@ -808,6 +846,24 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
     </>
   )
 
+  // The press that marks the backup taken, beside the key that was copied or shown.
+  const confirmSaved = (which) => keyTaken === which && !backedUp && (
+    <div className="flex items-center gap-3 rounded-lg bg-[var(--modal-inset,#e6f1f9)] px-3 py-3">
+      <p className="flex-1 min-w-0 text-sm text-[var(--ink,#0f2733)] leading-snug">
+        {which === 'plain'
+          ? 'Once the key is in your password manager or written down, confirm it here.'
+          : 'Once the locked key and its password are both kept, confirm it here.'}
+      </p>
+      <button
+        type="button"
+        onClick={() => noteBackedUp()}
+        className="shrink-0 py-2 px-3.5 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] text-white text-sm font-semibold transition-colors"
+      >
+        I&rsquo;ve saved it
+      </button>
+    </div>
+  )
+
   const renderSave = () => (
     <div className="space-y-4">
       {progress()}
@@ -829,7 +885,7 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
         <button type="button" onClick={() => copyText(plainCode, 'plain')} className={`${primaryClass} flex-1`}>
           {copied === 'plain' ? 'Copied' : 'Copy secret key'}
         </button>
-        <button type="button" onClick={() => setShowPlain((v) => !v)} className={ghostClass}>
+        <button type="button" onClick={() => { if (!showPlain) setKeyTaken('plain'); setShowPlain((v) => !v) }} className={ghostClass}>
           {showPlain ? 'Hide' : 'Show'}
         </button>
       </div>
@@ -839,12 +895,14 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
           {codeBlock(plainCode)}
         </>
       )}
+      {confirmSaved('plain')}
       {backedUp && !saved.sheet && !saved.drive && checkLine('Backup taken. Keep it somewhere only you can reach.')}
 
       <div className="space-y-2 pt-4 border-t border-[var(--modal-line,#b9d4e6)]">
         <p className="text-xs text-[var(--muted,#5a7488)] leading-relaxed">
           <strong className="font-semibold text-[var(--ink,#0f2733)]">Keep Your Key in a Signer App.</strong>{' '}
-          It holds your key and logs you in to other Nostr apps without pasting it. For this device:
+          The more secure and convenient best practice is to use a signer app to store your secret key,
+          and they can be used for other Nostr apps. For this device:
         </p>
         {storeList(signersFor(platform))}
       </div>
@@ -912,11 +970,12 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
                   <button type="button" onClick={() => copyText(lockedKey, 'code')} className={`${ghostClass} flex-1 py-2.5 text-sm`}>
                     {copied === 'code' ? 'Copied' : 'Copy locked key'}
                   </button>
-                  <button type="button" onClick={() => setShowCode((v) => !v)} className={`${ghostClass} py-2.5 text-sm`}>
+                  <button type="button" onClick={() => { if (!showCode) setKeyTaken('code'); setShowCode((v) => !v) }} className={`${ghostClass} py-2.5 text-sm`}>
                     {showCode ? 'Hide' : 'Show'}
                   </button>
                 </div>
                 {showCode && codeBlock(lockedKey)}
+                {confirmSaved('code')}
                 {saved.sheet && checkLine('Locked backup sheet downloaded.')}
                 {saved.drive && checkLine('Saved to Google Drive, in a hidden app folder that only OnlyBoosts can open.')}
               </>
@@ -933,7 +992,13 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
             account for good, with its boosts and favorites. You can back up later from your account menu.
           </p>
           <div className="flex gap-3">
-            <button type="button" onClick={() => setConfirmSkip(false)} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Stay and back up</button>
+            {/* A key already copied or shown: the member may have saved it and
+                not said so, and this is the last place to say it. */}
+            {keyTaken ? (
+              <button type="button" onClick={() => noteBackedUp()} className={`${primaryClass} flex-1 py-2.5 text-sm`}>I&rsquo;ve saved it</button>
+            ) : (
+              <button type="button" onClick={() => setConfirmSkip(false)} className={`${primaryClass} flex-1 py-2.5 text-sm`}>Stay and back up</button>
+            )}
             <button type="button" onClick={() => setStep('wallet')} className={`${ghostClass} py-2.5 text-sm`}>Skip anyway</button>
           </div>
         </div>
@@ -997,7 +1062,9 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
       <div className="space-y-1.5">
         <h2 className={headingClass}>Connect a Wallet</h2>
         <p className={leadClass}>
-          Boosts are paid from a Lightning wallet. A standalone wallet is best: it works with every app you use.
+          Boosts are paid from a Lightning wallet. A standalone Lightning wallet with Nostr Wallet Connect
+          (NWC) is the recommended good practice; it can be connected to other Nostr apps and is available
+          for other Lightning payments.
         </p>
       </div>
 
@@ -1032,9 +1099,9 @@ export default function OnboardingModal({ startAt = 'name', suggestedName = '', 
                 ) : (
                   <>
                     {checkList([
-                      'Ready in seconds, inside OnlyBoosts. Your backup sheet recovers it.',
-                      'Pays most splits. A split sent to a node address needs your own node, or Alby Hub.',
-                      'Move your sats to a standalone wallet whenever you are ready.',
+                      'Easy to set up, inside OnlyBoosts, but not easy to use outside of OnlyBoosts.',
+                      'It will not pay keysend splits, still commonly used by podcasters and musicians.',
+                      'Your secret key recovers it. Move your sats to a standalone wallet whenever you are ready.',
                     ])}
                     {starter.starterAvailable() ? (
                       <button type="button" onClick={makeStarterHere} disabled={starterBusy || walletBusy} className={secondaryClass}>

@@ -8,7 +8,9 @@
 // shown at the backup step and chosen by device: Amber on Android, Clave on
 // iPhone (Reed: "lead with Clave, not Primal"; Clave is a TestFlight beta,
 // which the copy says), Sidecar on a desktop browser that has it, nos2x as
-// the small alternative.
+// the small alternative. Sidecar is not offered for Firefox since 2026-12-12
+// (Reed: it is being removed from Mozilla's add-on store); nos2x-fox is the
+// Firefox signer.
 //
 // FAVORITES APPS share the member's favorites list with OnlyBoosts, the PC 2.0
 // Favorites list (kind 10333, docs/favorites.md): Boost Me Bitch, and on
@@ -62,7 +64,6 @@ const ZAPSTORE = { name: 'Zapstore', href: 'https://zapstore.dev/download', icon
 const CLAVE = { name: 'Clave', href: 'https://clave.casa', icon: icon('clave.png'), kind: 'iPhone app, in beta on TestFlight', action: 'Get' }
 const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'A Nostr social app that also approves logins.' }
 const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', icon: icon('sidecar.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get' }
-const SIDECAR_FIREFOX = { name: 'Sidecar', href: 'https://addons.mozilla.org/firefox/addon/sidecar-a-classy-nostr-signer/', icon: icon('sidecar.png'), kind: 'Firefox add-on', action: 'Get' }
 const NOS2X = { name: 'nos2x', href: 'https://chromewebstore.google.com/detail/nos2x/kpgefcfmnafjgpblomihpgmejjdanjjp', icon: icon('nos2x.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'A minimal signer.' }
 const NOS2X_FOX = { name: 'nos2x-fox', href: 'https://addons.mozilla.org/firefox/addon/nos2x-fox/', icon: icon('nos2x-fox.png'), kind: 'Firefox add-on', action: 'Get', note: 'A minimal signer.' }
 
@@ -71,11 +72,11 @@ export function signersFor(platform) {
   switch (platform) {
     case 'android': return [AMBER, ZAPSTORE]
     case 'ios': return [CLAVE, PRIMAL_SIGNER]
-    case 'firefox': return [SIDECAR_FIREFOX, NOS2X_FOX]
+    case 'firefox': return [NOS2X_FOX]
     case 'chromium': return [SIDECAR_CHROME, NOS2X]
     // Desktop Safari has neither extension; name the browsers that do.
-    case 'safari': return [SIDECAR_CHROME, SIDECAR_FIREFOX]
-    default: return [SIDECAR_CHROME, SIDECAR_FIREFOX, AMBER, CLAVE]
+    case 'safari': return [SIDECAR_CHROME, NOS2X_FOX]
+    default: return [SIDECAR_CHROME, NOS2X_FOX, AMBER, CLAVE]
   }
 }
 
@@ -110,23 +111,39 @@ export const MORE_APPS = [
 ]
 
 // Wallets that hand out a Nostr Wallet Connect string, for the onboarding's
-// wallet step (Reed, 2026-11-28; he named Alby Hub, Alby Go, Minibits and
-// Primal). Split by the one thing that decides a boost: whether the wallet
-// can pay a split addressed to a node (keysend). On the top 40 podcasts 58%
-// of a boost by sats goes to node addresses (measured 2026-11-28).
+// wallet step, Connect Wallet and the nudge bar (Reed, 2026-11-28; he named
+// Alby Hub, Alby Go, Minibits and Primal). Split by the one thing that decides
+// a boost: whether the wallet can pay a split addressed to a node (keysend).
+// On the top 40 podcasts 58% of a boost by sats goes to node addresses
+// (measured 2026-11-28).
+//
+// ⚠️ THE GROUP NAMES, THEIR LINE AND THE ORDER ARE REED'S (2026-12-12): "Run a
+// Node: Most Compatible" replaced "Pays Every Split", which he said is not
+// true, and "No Node Solutions: Less Compatible" replaced "Quick to Start",
+// in the order Minibits, Cashu.me, Primal, Coinos, Rizful.
 //
 // Alby Hub keysends (it is a node; Rizful's developer points keysend users
 // to it). Rizful does not (its developer, on Nostr). Primal's wallet runs on
-// Spark, which cannot. The rest were not measured, so their group says
-// "may not" rather than "cannot". Alby Go is not a wallet: it spends from
-// one (Alby Hub) over NWC, so it rides in Alby Hub's line.
-export const WALLETS_EVERY_SPLIT = [
+// Spark, which cannot; Minibits and Cashu.me are Cashu wallets, whose mints
+// pay invoices only. Coinos cannot either (Reed, 2026-12-12). Alby Go is not a wallet: it
+// spends from one (Alby Hub) over NWC, so it rides in Alby Hub's line.
+export const WALLETS_RUN_A_NODE = [
   { name: 'Alby Hub', href: 'https://albyhub.com', icon: icon('albyhub.png'), kind: 'Your own node, or hosted on Alby Cloud', action: 'Get', note: 'Pays node addresses too. Pair it with Alby Go on your phone.' },
 ]
-export const WALLETS_QUICK_START = [
-  { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'The wallet inside the Primal app.' },
-  { name: 'Rizful', href: 'https://rizful.com', icon: icon('rizful.png'), kind: 'Website', action: 'Open', note: 'A wallet you sign up for on the web.' },
-  { name: 'Coinos', href: 'https://coinos.io', icon: icon('coinos.png'), kind: 'Website', action: 'Open', note: 'Custodial: Coinos holds the sats.' },
+export const WALLETS_NO_NODE = [
   { name: 'Minibits', href: 'https://www.minibits.cash', icon: icon('minibits.png'), kind: 'Phone app, Cashu ecash', action: 'Get', note: 'Ecash: a mint holds the sats.' },
   { name: 'Cashu.me', href: 'https://cashu.me', icon: icon('cashu.png'), kind: 'Web app, Cashu ecash', action: 'Open', note: 'Ecash: a mint holds the sats.' },
+  { name: 'Primal', href: 'https://primal.net/downloads', icon: icon('primal.png'), kind: 'iPhone and Android app', action: 'Get', note: 'The wallet inside the Primal app.' },
+  { name: 'Coinos', href: 'https://coinos.io', icon: icon('coinos.png'), kind: 'Website', action: 'Open', note: 'Custodial: Coinos holds the sats.' },
+  { name: 'Rizful', href: 'https://rizful.com', icon: icon('rizful.png'), kind: 'Website', action: 'Open', note: 'A wallet you sign up for on the web.' },
+]
+
+/** The two groups as every wallet list draws them: a heading, a line, the rows. */
+export const WALLET_GROUPS = [
+  { title: 'Run a Node: Most Compatible', note: '', apps: WALLETS_RUN_A_NODE },
+  {
+    title: 'No Node Solutions: Less Compatible',
+    note: 'These will not pay keysend splits (still commonly used by podcasters and musicians), but can connect to other Nostr apps and are available for Lightning payments.',
+    apps: WALLETS_NO_NODE,
+  },
 ]

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import AvatarPill from './AvatarPill.jsx'
 import LoginButton from './LoginButton.jsx'
 import { getInFlight, onInFlightChange } from '../lib/boostQueue.js'
+import { WhyLink } from './NudgeBar.jsx'
 
 /**
  * Dropdown menu anchored to the IdentityWidget trigger button.
@@ -43,7 +44,10 @@ export default function IdentityDropdown({
   onSignIn,             // only used on the signed-out branch
   onSignOut,
   account,              // { local, backedUp } — see the backup section below
+  nudges,               // { signer, wallet }: the nudge bar's lines (see below)
+  onWhy,                // (kind) => the bar's "Why?" window
   onBackup,
+  onEditProfile,       // Edit Profile (Reed, 2026-12-12), any signed-in member
   onClose,
 }) {
   const menuRef = useRef(null)
@@ -150,6 +154,41 @@ export default function IdentityDropdown({
           </div>
           <span className="text-[var(--muted,#5a7488)] text-xs" aria-hidden="true">›</span>
         </a>
+      )}
+      {!signedOut && onEditProfile && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => { onClose(); onEditProfile() }}
+          className="w-full flex items-center gap-2 px-4 py-2.5 border-b border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors text-left"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16.86 3.49a2.1 2.1 0 0 1 2.97 2.97L8.5 17.8 4 19l1.2-4.5L16.86 3.49Z" /></svg>
+          Edit profile
+        </button>
+      )}
+
+      {/* ⚠️ THE NUDGE BAR'S LINES STAY HERE FOR GOOD (Reed, 2026-12-12): the
+          bar can be put off with "Not now", but whoever is ready to move
+          finds the line and its "Why?" in the menu at any moment. Both in
+          one band under Edit profile, the key line first and the wallet
+          line under it (Reed, the same day: "stacked up where you have the
+          nsec warning"), each its own sentence with its own "Why?". Same
+          words as the bar, same window. */}
+      {!signedOut && (nudges?.signer || nudges?.wallet) && (
+        <div className="px-4 py-2.5 border-b border-[var(--modal-line,#b9d4e6)] bg-[var(--brand-tint,rgba(0,175,240,0.12))] flex flex-col gap-2">
+          {nudges.signer && (
+            <p className="m-0 text-xs leading-snug text-[var(--ink,#0f2733)]">
+              {nudges.signer}{' '}
+              <WhyLink onClick={() => { onClose(); onWhy?.('signer') }} />
+            </p>
+          )}
+          {nudges.wallet && (
+            <p className="m-0 text-xs leading-snug text-[var(--ink,#0f2733)]">
+              {nudges.wallet}{' '}
+              <WhyLink onClick={() => { onClose(); onWhy?.('wallet') }} />
+            </p>
+          )}
+        </div>
       )}
 
       {/* ⚠️ A CREATED ACCOUNT'S BACKUP LIVES HERE (2026-11-28,

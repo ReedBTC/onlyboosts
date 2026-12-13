@@ -12,9 +12,12 @@ import WalletConnectModal from './components/WalletConnectModal.jsx'
 import StarterWalletModal from './components/StarterWalletModal.jsx'
 import ToastHost from './components/ToastHost.jsx'
 import BoostProgressBanner from './components/BoostProgressBanner.jsx'
+import NudgeBar, { NudgeHowWindow, nudgeLine } from './components/NudgeBar.jsx'
+import { nudgeFor, isSnoozed, snooze } from './lib/nudges.js'
 import BugReportModal from './components/BugReportModal.jsx'
 import OnboardingModal from './components/OnboardingModal.jsx'
 import PayConfirmModal from './components/PayConfirmModal.jsx'
+import ProfileEditModal from './components/ProfileEditModal.jsx'
 import {
   loadSession, restoreSession, clearSession,
   saveProfile, loadCachedProfile, clearProfile,
@@ -27,7 +30,7 @@ import * as starter from './lib/starterWallet.js'
 import { bolt11PaymentHash, bolt11AmountMsats, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
 import { checkSiteSignTemplate, isOwnListPlaintext, isOwnSettingsPlaintext, isOwnSettingsEvent, payLabel, plainEvent, publicUser } from './lib/siteApi.js'
 import {
-  readAccountKey, accountMeta, isBackedUp, forgetAccountKey,
+  readAccountKey, accountMeta, saveAccountMeta, isBackedUp, forgetAccountKey,
   unpublishedFor, clearUnpublished,
 } from './lib/localAccount.js'
 import { isCleanPaymentDecline } from './lib/utils.js'
@@ -761,12 +764,24 @@ function IdentityHost() {
     return () => window.removeEventListener('lb:local-backup', fn)
   }, [])
   const account = api.getAccountInfo()
+  // The bar's two lines stay in the account menu for good, whatever "Not
+  // now" said (Reed, 2026-12-12), each in its own section: the key line at
+  // the key, the wallet line in the wallet. Their "Why?" opens the bar's
+  // own window, through the nudge host.
+  const keyHeld = keyHeldFor(user)
+  const nudges = {
+    signer: keyHeld ? nudgeLine('signer', keyHeld) : null,
+    wallet: starterPayingOf(walletStatus) ? nudgeLine('wallet') : null,
+  }
 
   return (
     <IdentityWidget
       user={user}
       account={account}
+      nudges={nudges}
+      onWhy={(kind) => openNudgeHow(kind)}
       onBackup={() => api.openAccountBackup()}
+      onEditProfile={() => api.openProfileEdit()}
       walletStatus={walletStatus}
       onSignInClick={() => api.requestLogin()}
       onConnectWallet={() => api.openWalletConnect()}
@@ -777,6 +792,127 @@ function IdentityHost() {
   )
 }
 
+
+// ── Edit profile host ────────────────────────────────────────────────────
+// lib/profileEdit.js has the rules. Open for the signed-in pubkey only; a
+// sign-out or account switch while it is open closes it.
+const profileEditListeners = new Set()
+let profileEditFor = null
+function setProfileEditFor(pk) {
+  profileEditFor = pk || null
+  for (const fn of profileEditListeners) {
+    try { fn(profileEditFor) } catch {}
+  }
+}
+
+function ProfileEditHost() {
+  const user = useSharedUser()
+  const [pk, setPk] = useState(profileEditFor)
+  useEffect(() => {
+    profileEditListeners.add(setPk)
+    return () => { profileEditListeners.delete(setPk) }
+  }, [])
+  if (!pk || !user || isStubUser(user) || user.pubkey !== pk) return null
+  const saved = loadSession()
+  const local = saved?.method === 'local' && saved.pubkey === pk
+  return createPortal(
+    <div className="lb-w"><ModalErrorBoundary label="ProfileEditModal" onClose={() => setProfileEditFor(null)}>
+      <ProfileEditModal
+        key={pk}
+        pubkey={pk}
+        localMeta={local ? accountMeta(pk) : null}
+        onClose={() => setProfileEditFor(null)}
+        onSaved={(content, changed) => {
+          // The menu, the boost modal and the cached pill read user.profile;
+          // a new user object is what makes every host re-render.
+          if (currentUser?.pubkey !== pk) return
+          const next = getNDK().getUser({ pubkey: pk })
+          const profile = { ...(currentUser.profile || {}) }
+          if (changed.includes('name')) { profile.displayName = content.display_name; profile.name = content.name }
+          if (changed.includes('picture')) profile.image = content.picture || ''
+          if (changed.includes('about')) profile.about = content.about || ''
+          if (changed.includes('lud16')) profile.lud16 = content.lud16 || ''
+          next.profile = profile
+          if (local) {
+            saveAccountMeta(pk, { name: content.display_name || content.name || '', picture: content.picture || '', about: content.about || '' })
+          }
+          // An older kind 0 still queued from the sign-up would go out on the
+          // next page load; the saved one supersedes it.
+          clearUnpublished(unpublishedFor(pk).filter((e) => e.kind === 0).map((e) => e.id))
+          setUser(next)
+          try { pushToast({ kind: 'info', message: 'Profile saved.' }) } catch {}
+        }}
+      />
+    </ModalErrorBoundary></div>,
+    document.body,
+  )
+}
+
+// ── Nudge bar host ───────────────────────────────────────────────────────
+// Mounted right before #top-nav (lib/nudges.js has the rules). Where this
+// website holds the key: 'saved' for an account created here (this browser
+// keeps it, the session saved as `local`), 'pasted' for a key-held signer on
+// any other session (the nsec paste is never persisted). Both get the signer
+// line since 2026-12-12 (Reed); only the words differ.
+function keyHeldFor(u) {
+  try {
+    const pk = u?.pubkey
+    if (!pk || isStubUser(u)) return null
+    const saved = loadSession()
+    if (saved?.method === 'local' && saved.pubkey === pk) return 'saved'
+    const s = getNDK()?.signer
+    return s instanceof NDKPrivateKeySigner && s.pubkey === pk ? 'pasted' : null
+  } catch { return null }
+}
+
+// The same test the account menu uses to offer "Switch to a standalone wallet".
+function starterPayingOf(walletStatus) {
+  return (walletStatus?.kind || (walletStatus?.remembered ? walletStatus.rememberedKind : null)) === 'spark'
+}
+
+// The "Why?" window is opened from the bar and from the account menu; the
+// host below owns it, so it opens whether or not the bar is showing.
+const nudgeHowListeners = new Set()
+function openNudgeHow(kind) { for (const fn of nudgeHowListeners) { try { fn(kind) } catch {} } }
+
+function NudgeHost() {
+  const user = useSharedUser()
+  const [walletStatus, setWalletStatus] = useState(() => wallet.getStatus())
+  useEffect(() => wallet.onChange(setWalletStatus), [])
+  const [, setTick] = useState(0)
+  const [how, setHow] = useState(null)
+  useEffect(() => {
+    nudgeHowListeners.add(setHow)
+    return () => { nudgeHowListeners.delete(setHow) }
+  }, [])
+  const pk = user && user !== undefined ? user.pubkey : null
+  const starterPaying = starterPayingOf(walletStatus)
+  const keyHeld = keyHeldFor(user)
+  const kind = nudgeFor({
+    pubkey: pk,
+    keyHeld,
+    starterPaying,
+    snoozed: (k) => isSnoozed(k, pk),
+  })
+  return (
+    <>
+      <NudgeBar
+        kind={kind}
+        held={keyHeld}
+        onSnooze={() => { snooze(kind, pk); setTick((n) => n + 1) }}
+        onWhy={() => setHow(kind)}
+      />
+      {how && (
+        <NudgeHowWindow
+          kind={how}
+          saved={how === 'signer' && keyHeld === 'saved'}
+          onClose={() => setHow(null)}
+          onConnectWallet={() => api.openWalletConnect()}
+        />
+      )}
+    </>
+  )
+}
 
 let mounted = false
 
@@ -845,6 +981,19 @@ const api = {
       createRoot(identityEl).render(<IdentityHost />)
     }
 
+    // The nudge bar, in the page's flow above the site's bar (Reed,
+    // 2026-12-12: the slim notice Slack and Gmail put at the very top). It
+    // scrolls away and the bar, sticky at top 0, stays. Pages without the
+    // bar (the share-card frames) get none.
+    const topNav = document.getElementById('top-nav')
+    if (topNav) {
+      const nudgeEl = document.createElement('div')
+      nudgeEl.id = 'lb-nudge-host'
+      nudgeEl.className = 'lb-w'
+      topNav.before(nudgeEl)
+      createRoot(nudgeEl).render(<NudgeHost />)
+    }
+
     // Always-mounted hosts for portal modals. We attach hidden divs
     // to the body so they work even on pages that don't have the
     // boost slot or identity slot.
@@ -866,6 +1015,7 @@ const api = {
     createRoot(makeHost('lb-onboarding-host')).render(<OnboardingHost />)
     createRoot(makeHost('lb-bug-report-host')).render(<BugReportHost />)
     createRoot(makeHost('lb-pay-confirm-host')).render(<PayConfirmHost />)
+    createRoot(makeHost('lb-profile-edit-host')).render(<ProfileEditHost />)
     createRoot(makeHost('lb-toast-host')).render(<ToastHost />)
     createRoot(makeHost('lb-boost-progress-host')).render(<BoostProgressBanner />)
 
@@ -1046,6 +1196,12 @@ const api = {
       return { local: false, backedUp: false }
     }
     return { local: true, backedUp: isBackedUp(saved.pubkey) }
+  },
+
+  /** Open Edit Profile for the signed-in member (lib/profileEdit.js). */
+  openProfileEdit() {
+    if (!currentUser?.pubkey || isStubUser(currentUser)) return
+    setProfileEditFor(currentUser.pubkey)
   },
 
   /** Open the backup step for the signed-in created account. */

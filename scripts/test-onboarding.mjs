@@ -351,8 +351,12 @@ await test('the signer list follows the device (Clave first on an iPhone); the a
   assert.deepEqual(apps.signersFor('android').map((a) => a.name), ['Amber', 'Zapstore'])
   assert.match(apps.signersFor('android')[0].href, /^https:\/\/zapstore\.dev\/apps\/com\.greenart7c3\.nostrsigner$/)
   assert.deepEqual(apps.signersFor('ios').map((a) => a.name), ['Clave', 'Primal'])
+  // Sidecar is leaving Mozilla's add-on store (Reed, 2026-12-12): Firefox gets nos2x-fox alone.
+  assert.deepEqual(apps.signersFor('firefox').map((a) => a.name), ['nos2x-fox'])
   assert.match(apps.signersFor('firefox')[0].href, /addons\.mozilla\.org/)
-  assert.equal(apps.signersFor('firefox')[1].name, 'nos2x-fox')
+  for (const p of ['android', 'ios', 'firefox', 'chromium', 'safari', 'other']) {
+    assert.ok(!apps.signersFor(p).some((a) => a.name === 'Sidecar' && /mozilla/.test(a.href)), `no Firefox Sidecar on ${p}`)
+  }
   assert.match(apps.signersFor('chromium')[0].href, /chromewebstore\.google\.com/)
   assert.equal(apps.signersFor('chromium')[1].name, 'nos2x')
   // The PC 2.0 Favorites apps: Boost Me Bitch everywhere, Boost Me Buddy
@@ -372,13 +376,23 @@ await test('the signer list follows the device (Clave first on an iPhone); the a
   // Every store row has an https link, a kind, a button word, and an icon
   // that is a real PNG on disk (a missing one renders a broken image).
   const signers = ['android', 'ios', 'firefox', 'chromium', 'safari', 'other'].flatMap((p) => apps.signersFor(p))
-  // The wallet step's lists: only a wallet that keysends sits under "Pays
-  // Every Split", and Alby Hub is the one measured to.
-  assert.deepEqual(apps.WALLETS_EVERY_SPLIT.map((a) => a.name), ['Alby Hub'])
-  assert.ok(apps.WALLETS_QUICK_START.some((a) => a.name === 'Primal'), 'Primal named by Reed')
-  assert.ok(apps.WALLETS_QUICK_START.some((a) => a.name === 'Minibits'), 'Minibits named by Reed')
-  assert.ok(!apps.WALLETS_QUICK_START.some((a) => /Alby/.test(a.name)), 'Alby Hub keysends; it belongs in the other list')
-  for (const a of [...apps.favoritesAppsFor('android'), ...apps.MORE_APPS, ...signers, ...apps.WALLETS_EVERY_SPLIT, ...apps.WALLETS_QUICK_START]) {
+  // The wallet lists: Reed's two groups, their line and his order
+  // (2026-12-12). Only a wallet that keysends sits under "Run a Node", and
+  // Alby Hub is the one measured to.
+  assert.deepEqual(apps.WALLETS_RUN_A_NODE.map((a) => a.name), ['Alby Hub'])
+  assert.deepEqual(apps.WALLETS_NO_NODE.map((a) => a.name), ['Minibits', 'Cashu.me', 'Primal', 'Coinos', 'Rizful'], "Reed's order")
+  assert.deepEqual(apps.WALLET_GROUPS.map((g) => g.title), ['Run a Node: Most Compatible', 'No Node Solutions: Less Compatible'])
+  assert.equal(apps.WALLET_GROUPS[0].apps, apps.WALLETS_RUN_A_NODE)
+  assert.equal(apps.WALLET_GROUPS[1].apps, apps.WALLETS_NO_NODE)
+  assert.equal(apps.WALLET_GROUPS[1].note, 'These will not pay keysend splits (still commonly used by podcasters and musicians), but can connect to other Nostr apps and are available for Lightning payments.')
+  // "Pays Every Split" is not true (Reed); neither old heading survives anywhere.
+  for (const f of ['components/AppRows.jsx', 'components/NudgeBar.jsx', 'components/OnboardingModal.jsx', 'components/WalletConnectModal.jsx', 'lib/nostrApps.js']) {
+    const text = read(`login-widget/src/${f}`).replace(/^\s*\/\/.*$/gm, '')
+    assert.ok(!/Pays Every Split|Quick to Start|WALLETS_EVERY_SPLIT|WALLETS_QUICK_START/.test(text), `${f}: an old wallet heading`)
+  }
+  const builtApps = read('assets/widgets/login-widget.js')
+  assert.ok(!/Pays Every Split|Quick to Start/.test(builtApps), 'the built widget still carries an old wallet heading')
+  for (const a of [...apps.favoritesAppsFor('android'), ...apps.MORE_APPS, ...signers, ...apps.WALLETS_RUN_A_NODE, ...apps.WALLETS_NO_NODE]) {
     assert.match(a.href, /^https:\/\//)
     assert.ok(a.kind && /^(Open|Get)$/.test(a.action), `${a.name}: kind and action`)
     assert.match(a.icon, /^\/assets\/apps\/[a-z0-9-]+\.png$/, `${a.name}: icon path`)
@@ -459,7 +473,8 @@ await test('the sign-up ends on a wallet step, after the backup and before the f
   const render = step.slice(step.indexOf('const renderWallet = () => ('))
   assert.ok(render.indexOf('Connect a Standalone Wallet') > 0 && render.indexOf('Connect a Standalone Wallet') < render.indexOf('use a starter wallet'))
   assert.match(src, /const \[starterOpen, setStarterOpen\] = useState\(false\)/, 'the starter wallet starts folded')
-  assert.match(step, /A split sent to a node address needs your own node, or Alby Hub/)
+  // What it cannot do, in Reed's words (2026-12-12).
+  assert.match(step, /It will not pay keysend splits, still commonly used by podcasters and musicians/)
   assert.match(step, /starter\.starterAvailable\(\)/, 'Firefox is told, not tried')
   // Never "a wallet of your own": the starter wallet is theirs too.
   for (const f of ['OnboardingModal.jsx', 'WalletConnectModal.jsx', 'StarterWalletModal.jsx', 'StarterWalletPanel.jsx', 'IdentityDropdown.jsx']) {
@@ -550,6 +565,214 @@ await test("an iPhone gets Open in Clave, through Clave's own link (Reed, 2026-1
   assert.match(src, /const \[onIos\] = useState\(\(\) => detectPlatform\(\) === 'ios'\)/)
   assert.ok(src.indexOf("const [onIos]") < src.indexOf('{qrUri && onIos && claveConnectLink(qrUri) && ('), 'declared above its first read')
   assert.ok(src.includes('Open in Clave'))
+})
+
+await test("a copy is not a backup: only I've saved it, the locked sheet or Drive marks it (2026-12-12)", () => {
+  const src = read('login-widget/src/components/OnboardingModal.jsx')
+  const copy = src.slice(src.indexOf('async function copyText'), src.indexOf('async function backupToDrive'))
+  assert.ok(!copy.includes('noteBackedUp'), 'Copy alone must not mark the account backed up')
+  assert.match(copy, /setKeyTaken\(which\)/)
+  // The press exists beside each key, and it is what marks it.
+  const confirm = src.slice(src.indexOf('const confirmSaved = '), src.indexOf('const renderSave = () => ('))
+  assert.ok(confirm.includes('onClick={() => noteBackedUp()}') && confirm.includes('I&rsquo;ve saved it'))
+  assert.ok(confirm.includes('!backedUp'), 'the press goes once the backup is taken')
+  const save = src.slice(src.indexOf('const renderSave = () => ('), src.indexOf('const walletSaved = '))
+  assert.ok(save.includes("{confirmSaved('plain')}") && save.includes("{confirmSaved('code')}"))
+  // Declared above their first read (no linter here; see test-boost-modal-render.mjs).
+  assert.ok(src.indexOf("const [keyTaken, setKeyTaken] = useState('')") < src.indexOf('setKeyTaken(which)'))
+  assert.ok(src.indexOf('const confirmSaved = ') < src.indexOf("{confirmSaved('plain')}"))
+  // The sheet and Drive still count: each is a kept copy.
+  assert.match(src, /noteBackedUp\('sheet'\)/)
+  assert.match(src, /noteBackedUp\('drive'\)/)
+})
+
+await test('the nudge bar: a key this website holds first, then the starter wallet, each snoozed for a week (2026-12-12)', async () => {
+  const n = await import('../login-widget/src/lib/nudges.js')
+  const none = () => false
+  assert.equal(n.nudgeFor({ pubkey: null, keyHeld: 'pasted', starterPaying: true, snoozed: none }), null, 'nobody signed in, no bar')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'pasted', starterPaying: true, snoozed: none }), 'signer')
+  // Reed, 2026-12-12: an account created here is told too ("no matter where you created it").
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'saved', starterPaying: true, snoozed: none }), 'signer', 'a created account gets the key line')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: null, starterPaying: true, snoozed: none }), 'wallet')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'saved', starterPaying: true, snoozed: (k) => k === 'signer' }), 'wallet', 'a snoozed key line lets the wallet line through')
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: null, starterPaying: false, snoozed: none }), null)
+  assert.equal(n.nudgeFor({ pubkey: 'a', keyHeld: 'something', starterPaying: false, snoozed: none }), null, 'only the two known cases')
+  const storage = memoryStorage()
+  const t0 = Date.UTC(2026, 11, 12)
+  assert.equal(n.isSnoozed('wallet', 'a', { now: t0, storage }), false)
+  n.snooze('wallet', 'a', { now: t0, storage })
+  assert.equal(n.isSnoozed('wallet', 'a', { now: t0 + 1000, storage }), true)
+  assert.equal(n.isSnoozed('wallet', 'b', { now: t0 + 1000, storage }), false, 'per account')
+  assert.equal(n.isSnoozed('signer', 'a', { now: t0 + 1000, storage }), false, 'per line')
+  assert.equal(n.isSnoozed('wallet', 'a', { now: t0 + n.NUDGE_SNOOZE_DAYS * 86400000 + 1, storage }), false, 'it comes back')
+  // The host: a created account is 'saved', any other key-held signer 'pasted', and both reach the bar.
+  const idx = read('login-widget/src/index.jsx')
+  const host = idx.slice(idx.indexOf('function keyHeldFor('), idx.indexOf('let mounted = false'))
+  assert.match(host, /saved\?\.method === 'local' && saved\.pubkey === pk\) return 'saved'/)
+  assert.match(host, /s instanceof NDKPrivateKeySigner && s\.pubkey === pk \? 'pasted' : null/)
+  assert.match(host, /keyHeld,\n/, 'the host hands keyHeld to nudgeFor')
+  assert.match(host, /held=\{keyHeld\}/, 'the bar is told which words to use')
+  // Above the site's bar, the slim notice Reed pointed at (2026-12-12).
+  assert.ok(idx.includes("topNav.before(nudgeEl)") && idx.includes("nudgeEl.className = 'lb-w'"), 'mounted above the bar, in the widget scope')
+  assert.ok(!idx.includes('topNav.after(nudgeEl)'))
+  const bar = read('login-widget/src/components/NudgeBar.jsx')
+  // Reed's words in the "Why?" window, both cases.
+  assert.match(bar, /Your secret key \(nsec\) is not a password; it&rsquo;s what protects your Nostr identity/)
+  assert.match(bar, /The more secure and convenient best practice is to use a signer app/)
+  // A pasted key is held by the open tab and never saved (Reed's correction, 2026-12-12).
+  assert.match(bar, /Your key is currently held in this browser tab and not with OnlyBoosts, so you will need to paste it again each visit/)
+  // A created account's key is saved in this browser, and signing out removes it.
+  // Round two (Reed, 2026-12-12): what to consider, then "Why? · Not now" together.
+  assert.match(bar, /signer: 'You logged in by pasting your secret key; consider using a signer app\.'/)
+  assert.match(bar, /signerSaved: 'Your secret key is saved in this browser; consider using a signer app\.'/)
+  assert.match(bar, /wallet: 'You are boosting from the starter wallet; consider using a standalone wallet\.'/)
+  assert.doesNotMatch(bar, />\s*Show me how\s*</, 'the link reads Why?')
+  const line = bar.slice(bar.indexOf('{nudgeLine(kind, held)}'), bar.indexOf('</p>', bar.indexOf('{nudgeLine(kind, held)}')))
+  assert.ok(line.indexOf('<WhyLink onClick={onWhy} />') > 0 && line.indexOf('Not now') > line.indexOf('<WhyLink'), 'Not now sits in the same line, right after Why?')
+  assert.match(line, /onClick=\{onSnooze\}/, 'and it is the snooze')
+  // Reed, the same round: "Why?" read bigger than its sentence. The widget has
+  // no preflight, so a button keeps the browser's font unless told to inherit.
+  const why = bar.slice(bar.indexOf('export function WhyLink('), bar.indexOf('export default function NudgeBar('))
+  const buttons = [...line.matchAll(/<button[\s\S]*?className="([^"]*)"/g), ...why.matchAll(/<button[\s\S]*?className="([^"]*)"/g)].map((m) => m[1])
+  assert.equal(buttons.length, 2, 'Why? and Not now')
+  assert.match(why, />\s*Why\?\s*</)
+  for (const c of buttons) {
+    assert.match(c, /\[font:inherit\]/, 'the line\'s own font')
+    assert.doesNotMatch(c, /font-(semibold|bold|medium)|text-(xs|sm|base)|decoration-2/, 'no weight, size or heavy underline of its own')
+  }
+  // Round three (Reed, 2026-12-12): the strip's line is centred.
+  const barFn = bar.slice(bar.indexOf('export default function NudgeBar('), bar.indexOf('export function NudgeHowWindow('))
+  assert.match(barFn, /py-1\.5 flex items-center justify-center gap-2\.5/)
+  assert.match(barFn, /<p className="min-w-0 m-0 text-center /)
+  assert.doesNotMatch(barFn, /flex-1/, 'nothing pushes the line to one side')
+  // And the two lines stay in the account menu for good, one each where it
+  // belongs, their "Why?" opening the bar's window through the host, which
+  // owns it, so it opens after "Not now" too.
+  const widgetIdx = read('login-widget/src/index.jsx')
+  assert.match(widgetIdx, /const nudges = \{\s*signer: keyHeld \? nudgeLine\('signer', keyHeld\) : null,\s*wallet: starterPayingOf\(walletStatus\) \? nudgeLine\('wallet'\) : null,\s*\}/)
+  assert.match(widgetIdx, /nudges=\{nudges\}\s*onWhy=\{\(kind\) => openNudgeHow\(kind\)\}/)
+  const nh = widgetIdx.slice(widgetIdx.indexOf('function NudgeHost('), widgetIdx.indexOf('let mounted = false'))
+  assert.match(nh, /nudgeHowListeners\.add\(setHow\)/)
+  assert.match(nh, /onWhy=\{\(\) => setHow\(kind\)\}/)
+  assert.match(nh, /\{how && \(\s*<NudgeHowWindow\s*kind=\{how\}\s*saved=\{how === 'signer' && keyHeld === 'saved'\}/, 'the window is the host\'s, not the bar\'s')
+  assert.doesNotMatch(barFn, /HowModal|howOpen/, 'the bar does not own it, so a snoozed bar cannot take it away')
+  const menu = read('login-widget/src/components/IdentityDropdown.jsx')
+  // Round five (Reed, the same day): both lines stacked in one band, "where
+  // you have the nsec warning", under Edit profile; the key line first.
+  const bandAt = menu.indexOf('{!signedOut && (nudges?.signer || nudges?.wallet) && (')
+  assert.ok(bandAt > menu.indexOf('Edit profile') && bandAt < menu.indexOf('{/* Wallet section */}'), 'the band sits under Edit profile, above the wallet section')
+  const band = menu.slice(bandAt, menu.indexOf('{/* ⚠️ A CREATED ACCOUNT'))
+  assert.match(band, /\{nudges\.signer && \(\s*<p [^>]*>\s*\{nudges\.signer\}\{' '\}\s*<WhyLink onClick=\{\(\) => \{ onClose\(\); onWhy\?\.\('signer'\) \}\} \/>/)
+  assert.match(band, /\{nudges\.wallet && \(\s*<p [^>]*>\s*\{nudges\.wallet\}\{' '\}\s*<WhyLink onClick=\{\(\) => \{ onClose\(\); onWhy\?\.\('wallet'\) \}\} \/>/)
+  assert.ok(band.indexOf('{nudges.signer}') < band.indexOf('{nudges.wallet}'), 'the key line first')
+  assert.ok(!menu.slice(menu.indexOf('{/* Wallet section */}')).includes('nudges'), 'the wallet section no longer has a copy')
+  assert.equal(menu.split('{nudges.wallet}').length - 1, 1, 'one wallet line in the menu')
+  assert.equal(menu.split('{nudges.signer}').length - 1, 1, 'one key line in the menu')
+  assert.doesNotMatch(band, /isSnoozed/, 'never hidden by Not now')
+  const widget = read('login-widget/src/components/IdentityWidget.jsx')
+  assert.match(widget, /nudges=\{nudges\}\s*onWhy=\{onWhy\}/)
+  assert.match(bar, /Your account was created here, so your key is saved in this browser and not with OnlyBoosts\./)
+  assert.match(bar, /Copy your key from the account menu under your name, and import it into the signer\./)
+  assert.match(bar, /Sign out here, which removes the key from this browser/)
+  assert.match(bar, /if \(kind === 'signer'\) return held === 'saved' \? LINES\.signerSaved : LINES\.signer/)
+  assert.ok(!/stored in your browser/.test(bar))
+  assert.match(bar, /not to your login method/)
+  assert.match(bar, /The starter wallet built into OnlyBoosts is easy to set up but is not easy to use outside of\s+OnlyBoosts/)
+  assert.match(bar, /<WalletGroups \/>/, 'the wallets come from the one shared list')
+  // A link coloured --brand-dd fails on the dark ground; the text is --ink.
+  const strip = bar.slice(bar.indexOf('role="region"'), bar.indexOf('export function NudgeHowWindow('))
+  assert.ok(strip.length > 200 && strip.length < 4000, 'the strip slice is the strip')
+  assert.ok(!/text-\[var\(--brand-dd/.test(strip), 'no --brand-dd text in the strip')
+  const built = read('assets/widgets/login-widget.js')
+  for (const s of ['lb-nudge-host', 'lb_nudge_v1', 'Move to a Standalone Wallet', 'Why?', 'consider using a signer app', 'consider using a standalone wallet', 'saved it', 'Run a Node: Most Compatible', 'No Node Solutions: Less Compatible', 'Your secret key is saved in this browser', 'which removes the key from this browser']) assert.ok(built.includes(s), s)
+})
+
+await test('a Lightning address on the bio step, and only a real one (Reed, 2026-12-12)', async () => {
+  assert.equal(acct.cleanLud16(''), '')
+  assert.equal(acct.cleanLud16('   '), '')
+  assert.equal(acct.cleanLud16(' Reed@GetAlby.com '), 'reed@getalby.com')
+  assert.equal(acct.cleanLud16('lightning:reed@getalby.com'), 'reed@getalby.com')
+  assert.equal(acct.cleanLud16('reed_1.b+x@my-wallet.co.uk'), 'reed_1.b+x@my-wallet.co.uk')
+  for (const bad of ['reed', 'reed@', '@getalby.com', 'reed@getalby', 'reed @getalby.com', 'lnurl1dp68gurn8ghj7', 'a@b@c.com']) {
+    assert.equal(acct.cleanLud16(bad), null, bad)
+  }
+  assert.equal(acct.profileContent({ name: 'A', lud16: 'A@B.com' }).lud16, 'a@b.com')
+  assert.ok(!('lud16' in acct.profileContent({ name: 'A', lud16: '' })), 'blank publishes nothing')
+  assert.ok(!('lud16' in acct.profileContent({ name: 'A', lud16: 'nope' })), 'a mistyped one publishes nothing')
+  const [k0] = acct.signNewAccountEvents(acct.newAccountKey().secret, { name: 'A', lud16: 'a@b.com' })
+  assert.equal(JSON.parse(k0.content).lud16, 'a@b.com')
+  const ob = read('login-widget/src/components/OnboardingModal.jsx')
+  assert.match(ob, /signNewAccountEvents\(key\.secret, \{ name: n, picture, about: a, lud16: l \}\)/)
+  assert.match(ob, /'Create account', createAccount, \{ disabled: lud16Bad \}\)/, 'a mistyped address holds Create account')
+  assert.ok(ob.indexOf('const lud16Bad') < ob.indexOf('const renderAbout'), 'declared above its first read')
+})
+
+await test('Edit profile writes only what moved, over the newest profile found (Reed, 2026-12-12)', async () => {
+  const pe = await import('../login-widget/src/lib/profileEdit.js')
+  const longAbout = 'Podcasts, music and sats. '.repeat(20).trim()   // longer than the sign-up's 300
+  const base = {
+    name: 'reed', display_name: 'Reed L', about: longAbout, picture: 'https://img.example/r.jpg',
+    banner: 'https://img.example/b.jpg', website: 'https://example.com', nip05: 'reed@example.com',
+    lud06: 'lnurl1xyz', lud16: 'reed@getalby.com', bot: false, custom: { nested: [1, 2] },
+  }
+  const initial = pe.formFromContent(base)
+  assert.deepEqual(initial, { name: 'Reed L', picture: 'https://img.example/r.jpg', about: longAbout, lud16: 'reed@getalby.com' })
+  // Nothing moved: nothing to write, and the content is the base exactly.
+  let r = pe.mergeProfile(base, initial, { ...initial })
+  assert.deepEqual(r.changed, [])
+  assert.equal(JSON.stringify(r.content), JSON.stringify(base))
+  // Typed and undone, or only spaces added: still nothing.
+  r = pe.mergeProfile(base, initial, { ...initial, name: ' Reed L ', about: longAbout + '  ' })
+  assert.deepEqual(r.changed, [])
+  // A new name: display_name moves; a `name` that was a handle stays.
+  r = pe.mergeProfile(base, initial, { ...initial, name: 'Reed LaBarge' })
+  assert.deepEqual(r.changed, ['name'])
+  assert.equal(r.content.display_name, 'Reed LaBarge')
+  assert.equal(r.content.name, 'reed', 'the handle is not the display name, so it stays')
+  for (const k of ['banner', 'website', 'nip05', 'lud06', 'lud16', 'about', 'picture', 'bot', 'custom']) {
+    assert.deepEqual(r.content[k], base[k], `${k} untouched`)
+  }
+  // Where `name` was the display name (as a sign-up here writes it), both move.
+  const same = { name: 'Ann', display_name: 'Ann', displayName: 'Ann' }
+  r = pe.mergeProfile(same, pe.formFromContent(same), { ...pe.formFromContent(same), name: 'Annie' })
+  assert.deepEqual([r.content.name, r.content.display_name, r.content.displayName], ['Annie', 'Annie', 'Annie'])
+  // A long bio written elsewhere is never cut by opening it here.
+  assert.ok(pe.editCaps(initial).about >= longAbout.length)
+  r = pe.mergeProfile(base, initial, { ...initial, lud16: 'new@wallet.com' })
+  assert.equal(r.content.about, longAbout)
+  assert.deepEqual(r.changed, ['lud16'])
+  // Cleared fields leave the profile; a mistyped address throws.
+  r = pe.mergeProfile(base, initial, { ...initial, lud16: '', picture: '', about: '' })
+  assert.deepEqual(r.changed.sort(), ['about', 'lud16', 'picture'])
+  assert.ok(!('lud16' in r.content) && !('picture' in r.content) && !('about' in r.content))
+  assert.equal(r.content.lud06, 'lnurl1xyz', 'the other payment field is not ours to remove')
+  assert.throws(() => pe.mergeProfile(base, initial, { ...initial, lud16: 'reed@' }))
+  // The newest event wins, the lowest id on a tie (NIP-01); a replacement is newer.
+  const ev = (id, t) => ({ id, created_at: t, kind: 0, content: '{}' })
+  assert.equal(pe.newestEvent([ev('b', 5), ev('c', 9), ev('a', 9)]).id, 'a')
+  assert.equal(pe.newestEvent([]), null)
+  assert.equal(pe.createdAtFor(5000, 100), 5001)
+  assert.equal(pe.createdAtFor(100, 5000), 5000)
+  assert.equal(pe.parseProfile({ content: '[1]' }), null)
+  assert.equal(pe.parseProfile({ content: 'not json' }), null)
+  // The modal: the base's tags go back out, the publish needs a relay's yes,
+  // and a blank base is the member's own press from the not-found screen.
+  const m = read('login-widget/src/components/ProfileEditModal.jsx')
+  assert.match(m, /tags: base\?\.tags \|\| \[\]/)
+  assert.match(m, /created_at: createdAtFor\(base\?\.created_at\)/)
+  assert.match(m, /acks\.size === 0\) throw/)
+  assert.match(m, /unpublishedFor\(pubkey\)\.filter\(\(e\) => e\.kind === 0\)/, 'a queued sign-up profile counts as found')
+  assert.equal((m.match(/onClick=\{startNew\}/g) || []).length, 1)
+  assert.ok(m.indexOf("phase === 'missing'") < m.indexOf('onClick={startNew}') && m.indexOf('onClick={startNew}') < m.indexOf("phase === 'form' || phase === 'saving'"), 'Start a new profile lives on the not-found screen only')
+  const idx = read('login-widget/src/index.jsx')
+  const host = idx.slice(idx.indexOf('function ProfileEditHost('), idx.indexOf('// ── Nudge bar host'))
+  assert.match(host, /getNDK\(\)\.getUser\(\{ pubkey: pk \}\)/, 'a new user object, so every host re-renders')
+  assert.match(host, /clearUnpublished\(unpublishedFor\(pk\)\.filter\(\(e\) => e\.kind === 0\)/)
+  assert.match(idx, /onEditProfile=\{\(\) => api\.openProfileEdit\(\)\}/)
+  assert.match(read('login-widget/src/components/IdentityWidget.jsx'), /onEditProfile=\{onEditProfile\}/)
+  assert.match(read('login-widget/src/components/IdentityDropdown.jsx'), /onClick=\{\(\) => \{ onClose\(\); onEditProfile\(\) \}\}/)
+  const built = read('assets/widgets/login-widget.js')
+  for (const s of ['lb-profile-edit-host', 'Finding your current profile', 'Start a new profile', 'Save profile']) assert.ok(built.includes(s), s)
 })
 
 console.log(`\n${passed} passed`)

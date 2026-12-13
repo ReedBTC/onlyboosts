@@ -42,11 +42,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v412'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v453'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v412'
+} from '/assets/js/favorites-merge.js?v=ob-v453'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -494,6 +494,27 @@ export function publishEvent(signed, relays, {
  * NIP-04 is never used here; the spec's private half is NIP-44 and a NIP-04
  * ciphertext would read as opaque to every other app.
  */
+/**
+ * True when `content` has the shape of a NIP-44 v2 payload: the standard
+ * alphabet with its padding, version byte 2, and at least 99 bytes once
+ * decoded (version, 32-byte nonce, the smallest padded message, 32-byte MAC).
+ *
+ * ⚠️ A SIGNER CAN ANSWER AN ENCRYPT WITH AN ERROR MESSAGE. Amber hands back
+ * "Could not decrypt the message" as the ciphertext when NIP-44 fails (the
+ * Coordinator's review, 2026-12-12); any non-empty string used to pass, so
+ * a list or a settings event could have been published with that text as
+ * its private half, unreadable everywhere after. Checked before signing, in
+ * both writers (this one and account-settings.js). Shape only: whether it
+ * opens is the signer's business.
+ */
+export function isNip44Payload(content) {
+  if (typeof content !== 'string' || content.length < 132 || content.length % 4 !== 0) return false
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return false
+  let head
+  try { head = atob(content.slice(0, 4)) } catch { return false }
+  return head.charCodeAt(0) === 2
+}
+
 export async function widgetDeps(LBLogin) {
   const user = LBLogin?.getUser?.()
   const pubkey = user?.pubkey ?? null
@@ -763,6 +784,8 @@ function relate(from, to) {
  *                  member's Public choice
  *   future-list    the newest list is dated past FUTURE_SLACK_S ahead
  *   unchanged      the bytes already say this; baseline recorded
+ *   encrypt-failed the signer's answer to an encrypt is not a NIP-44 payload
+ *                  (an error message in its place); nothing signed
  *   sign-failed    the signer refused, or returned an event under another key
  *   not-landed     signed, sent, no relay accepted it; baseline NOT recorded
  *   published      landed; baseline recorded
@@ -942,6 +965,7 @@ export async function syncFavorites(change, deps) {
       return e?.timeout ? { status: 'signer-timeout' } : { status: 'no-nip44', reason: String(e?.message ?? e) }
     }
     if (typeof content !== 'string' || !content) return { status: 'no-nip44' }
+    if (!isNip44Payload(content)) return { status: 'encrypt-failed' }
   }
 
   // The page gave up waiting on this cycle (its queue's ceiling) and may have

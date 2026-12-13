@@ -599,4 +599,43 @@ console.log('\nThe themed classes emit real CSS:')
   ok('the first pass, a Retry and the other-wallet invoice all carry one boost id and one total')
 }
 
+// The member's own preset amounts (Reed, 2026-12-12): an Edit beside
+// "Amount (sats)" for a signed-in member, an editor that works on a phone,
+// and a preset that still only fills the field. Round two the same day:
+// little numbers, not big buttons, and up to twelve.
+{
+  const src = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
+  assert.ok(!/\bPRESETS\b/.test(src.replace(/\/\/.*$/gm, '')), 'the fixed list is gone; the row reads the member\'s')
+  assert.match(src, /const \[presets, setPresets\] = useState\(\(\) => loadBoostAmounts\(user\?\.pubkey, safeStorage\(\)\)\)/)
+  assert.match(src, /\{presets\.map\(\(n\) => \{/)
+  assert.match(src, /onClick=\{\(\) => \{ setAmount\(String\(n\)\); setError\(''\) \}\}/, 'a preset fills the field and does nothing else')
+  assert.match(src, /\{signedIn && user\?\.pubkey && !editingPresets && \(/, 'Edit for a signed-in member only: the amounts are saved with the account')
+  // Add one, remove one (Reed, 2026-12-12: no grid of boxes): the list with a × each, one field, an Add.
+  assert.doesNotMatch(src, /grid-cols-\d+ sm:grid-cols-\d+ gap-1\.5"\>\s*\{Array\.from/, 'no grid of boxes')
+  assert.match(src, /\{presetDraft\.map\(\(n\) => \(/)
+  assert.match(src, /aria-label=\{`Remove \$\{n\.toLocaleString\(\)\}`\}\s*onClick=\{\(\) => \{ setPresetDraft\(removeBoostAmount\(presetDraft, n\)\)/)
+  assert.match(src, /aria-label="Add an amount" placeholder="Add an amount"/)
+  assert.match(src, /text-base sm:text-sm tabular-nums/, '16px on a phone, so iOS does not zoom')
+  // Enter in the add field adds and does nothing else; the window still has no form.
+  assert.ok(!/<form/.test(src), 'no form in the boost window')
+  const keydowns = [...src.matchAll(/onKeyDown=\{\(e\) => \{([\s\S]*?)\n\s*\}\}/g)].map((m) => m[1])
+  assert.equal(keydowns.length, 1, 'one key handler, on the add field')
+  assert.match(keydowns[0], /if \(e\.key !== 'Enter'\) return\s*e\.preventDefault\(\)\s*const r = addBoostAmount\(presetDraft, presetNew\)/)
+  assert.doesNotMatch(keydowns[0], /handlePay|startPay|setPhase|onSubmit/, 'Enter never reaches the boost')
+  assert.match(src, /const amounts = cleanBoostAmounts\(presetDraft\)\s*\n\s*if \(!amounts\) \{ setPresetError\('Add at least one amount\.'\); return \}/, 'nothing is saved past an error')
+  // Little numbers: a wrapping row of plain figures, the picked one filled --brand-dd with white.
+  const row = src.slice(src.indexOf('{presets.map((n) => {'), src.indexOf('<input id="ob-boost-amount"'))
+  assert.match(src, /<div className="flex flex-wrap items-center gap-x-1 gap-y-1 mb-2" role="group" aria-label="Amounts">\s*\{presets\.map/)
+  assert.ok(!/flex-1|rounded-lg border|bg-\[var\(--brand-tint/.test(row), 'no big buttons in the row')
+  assert.match(row, /\? 'bg-\[var\(--brand-dd,#0a6fa8\)\] text-white'/, 'the picked one is filled, never a faint tint')
+  assert.match(src, /type="text" inputMode="numeric" pattern="\[0-9\]\*"/)
+  assert.match(src, /window\.dispatchEvent\(new CustomEvent\(BOOST_AMOUNTS_EVENT/, 'the page is told, and carries them to the account')
+  assert.match(src, /from '\.\.\/\.\.\/\.\.\/assets\/js\/boost-amounts\.js'/, 'one module for the rules, shared with the page')
+  const at = (needle) => src.indexOf(needle)
+  assert.ok(at('const [presets, setPresets]') < at('{presets.map(') && at('const [presetDraft, setPresetDraft]') < at('{presetDraft.map(') && at('const [presetNew, setPresetNew]') < at('value={presetNew}'), 'declared above the first read')
+  const built = readFileSync(new URL('../assets/widgets/login-widget.js', import.meta.url), 'utf8')
+  for (const s of ['Use the defaults', 'ob:boost-amounts-change', 'ob-boost-amounts:', 'Add an amount', 'is the max. Remove one to add another.']) assert.ok(built.includes(s), `built: ${s}`)
+  ok('the presets are the member\'s, edited beside the amount, on a phone too')
+}
+
 console.log(`\n${passed} assertions passed.\n`)

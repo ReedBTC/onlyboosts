@@ -341,7 +341,7 @@ back. `getMode()` answers from the stored choice, else from the list itself
 back on its own after a login, so these should too). `account-settings.js`
 keeps them in a NIP-78 event, kind 30078, `d` = `onlyboosts:settings`,
 content NIP-44 encrypted to the member's own key: `{ theme, favoritesMode,
-updatedAt }`. The same pattern BoostMeBitch uses for its own preferences
+boostAmounts, updatedAt }`, plus whatever another client keeps there. The same pattern BoostMeBitch uses for its own preferences
 (`lib/nostr/settings-backup.ts`, `d` = `boostmebitch:settings`). Pushed,
 debounced, when the theme toggle is pressed or the favorites mode chosen,
 signed in with a NIP-44 signer; pulled on login and applied only when the
@@ -349,6 +349,30 @@ relay copy's `updatedAt` is later than this device's own last change, the
 theme through the nav's own toggle. The favorites mode on the event is the
 member's stored CHOICE, never something that flips a list on its own. A
 signer without NIP-44 keeps the settings on the device, silently.
+
+**The event is shared with the OnlyBoosts app since 2026-12-12** (agreed with
+OB-app). Keys both clients read sit at the top level, `boostAmounts` first
+(the boost window's presets, `assets/js/boost-amounts.js`); a key one client
+keeps for itself goes under `web` or `app`. **This site never writes what it
+has not read**: a push reads the newest copy first, waiting for every relay
+before it believes there is none (`waitWhenEmpty`), carries every key it does
+not know, and publishes nothing over a copy it could not read or open; until
+then it wrote its own three fields and would have erased the app's on every
+theme toggle. **Per key, the device that changed it wins**: each device
+remembers which settings it changed since its last landed push
+(`ob-settings-dirty:<pubkey>`), takes those from itself and every other known
+key from the newest copy, then brings that copy's values down. **A login
+never signs** (a signer app asks each time, and nothing on a page load may
+ask): it reads, takes the copy's values for the keys not changed here, and
+leaves the changed ones for the member's next press; the boost window's
+Save pushes at once. The widget's gate (`isOwnSettingsPlaintext`) opens a
+plaintext of `theme`, `favoritesMode`, `updatedAt`, `boostAmounts`, `web` and
+`app` only, refuses one carrying a wallet connection or a secret key
+anywhere, and caps it at 8 KB; **nothing secret ever goes in this event**.
+**⚠️ A NEW TOP-LEVEL KEY NEEDS THE SITE FIRST**: a key outside that list makes
+the gate refuse the whole event, and this site then neither reads nor writes
+the account's settings until a deploy widens it. Another client's own
+settings go under its `web` or `app` object, which the gate lets through.
 
 **The controller is loaded on every page by `nav.js`**, through a dynamic
 import at the end of its IIFE, lazily: a page with no hearts pays for the

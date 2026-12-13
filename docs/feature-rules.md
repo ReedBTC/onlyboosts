@@ -362,6 +362,11 @@ is a publish target (theforest refuses the write and is deliberately out).**
   `account-settings.js` pushes on change and pulls on login, newest wins
   with the tie to the device. The theme is applied by pressing the nav
   toggle; `favoritesMode` on the event is a stored choice, never a flip.
+  **⚠️ SHARED WITH THE ONLYBOOSTS APP SINCE 2026-12-12**, with the boost
+  window's preset amounts (`boostAmounts`) in it: a push reads the newest
+  copy first and carries every key it does not know, never writes over a
+  copy it could not read or open, and takes from this device only the keys
+  changed here (`docs/favorites.md`, The settings follow the account).
 - **Per-entry public/private is TABLED** (Reed, 2026-09-09): the spec is one
   mode per list; Reed takes NIP-51's per-entry model up with Chad first, and
   nothing goes to GitHub on it before that.
