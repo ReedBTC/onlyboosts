@@ -1,0 +1,76 @@
+# relay.onlyboosts.social
+
+A strfry relay holding every podcast and music boost OnlyBoosts has indexed, as
+originally signed, plus the OnlyBoosts sites' and app's own data. Built
+2026-12-13 to replace the relay half of `relay.mynostr.app` on the same VPS;
+the data-file half (Caddy serving `*.json` from `/home/deploy-lbboosts`) is
+unchanged and still answers at `relay.mynostr.app`.
+
+## What It Accepts
+
+`policy/policy.py` is the authority; its docstring lists the rules and
+`test_policy.py` holds them (`python3 relay/test_policy.py`, which also replays
+every indexed boost from the collector's database when it is present).
+
+- **Kind 1 is boosts only**: a NIP-73 podcast `i` tag plus a boost signal
+  (`t=boost`/`boostagram`/`value4value`, an `amount` tag, or a quoted event,
+  which is how Fountain references its zap receipt). The one exception is bug
+  reports, which need a `client` tag and that client's bug `t` tag.
+- **The collector does not pass through the policy.** It feeds the relay with
+  `strfry import` over SSH (import never runs the plugin), sending only what the
+  site publishes. NIP-42 cannot do this job: strfry 1.1.3 asks for AUTH only
+  when a client publishes its own protected (NIP-70) event.
+- **Other kinds**: profiles, follows and relay lists (0, 3, 10002), deletions
+  (5), PC 2.0 Favorites (10333), app data (30078) under `onlyboosts:` or
+  `boostmebitch:` names, and Western Mass Bitcoin classifieds (30402, 10050)
+  with `client=westernmassbitcoin`.
+- **`excludes.json` applies**, matched the way the collector matches it.
+
+## Known Gap
+
+13 indexed boosts are not on the relay: each carries a `p` tag that is not a
+64-character hex pubkey, and strfry refuses such events. They are signed, so
+they cannot be repaired.
+
+## Layout On The VPS
+
+`ssh relay-vps` (reed@199.119.137.69). Everything lives in `~/strfry`, a Docker
+Compose project shared with the old relay and Caddy:
+
+| Path | What |
+|---|---|
+| `docker-compose.yaml` | service `onlyboosts-relay`, container `strfry-onlyboosts`, no published port |
+| `Caddyfile` | the `relay.onlyboosts.social` block proxies to `onlyboosts-relay:7777` |
+| `onlyboosts/strfry.conf` | copy of `relay/strfry.conf` |
+| `onlyboosts/policy/` | `policy.py` and `excludes.json`, mounted read-only as a directory |
+| `onlyboosts/db/` | the LMDB database |
+
+The image `onlyboosts/strfry:1.1.3` is built from `relay/Dockerfile` on ai71
+(the VPS has one core and 1 GB, too little to compile strfry) and copied over:
+
+```
+docker build -t onlyboosts/strfry:1.1.3 relay/
+docker save onlyboosts/strfry:1.1.3 | gzip -1 | ssh relay-vps 'gunzip | docker load'
+```
+
+## Changing Things
+
+- **The policy**: `scp -p relay/policy/policy.py relay-vps:strfry/onlyboosts/policy/`.
+  strfry reloads the plugin when its mtime changes; no restart.
+- **The config**: copy `strfry.conf` over, then
+  `ssh relay-vps 'cd ~/strfry && docker compose restart onlyboosts-relay'`.
+- **The Caddyfile is mounted as a single file**, so overwrite it in place
+  (`cat new > Caddyfile`), never with a tool that replaces the file, or the
+  container keeps reading the old one. Then
+  `docker exec strfry-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
+- **A bulk load** bypasses the policy entirely (`strfry import` does not run
+  plugins), so filter what goes in yourself:
+  `… | ssh relay-vps 'docker exec -i strfry-onlyboosts strfry import'`.
+
+## Syncing Everything
+
+```
+strfry sync wss://relay.onlyboosts.social --dir down
+```
+
+Measured from ai71 on 2026-12-13: 45,694 events in 45 seconds.

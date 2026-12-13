@@ -35,6 +35,7 @@ finds the paragraph that used to explain any name.
 | The test scripts, one row each | `docs/tests.md` |
 | Show artwork and the share cards' images | `docs/show-artwork.md` |
 | The relay sets and their measurements | `docs/relay-sets.md` |
+| relay.onlyboosts.social (our strfry: what it accepts, the VPS, `python3 relay/test_policy.py`) | `relay/README.md` |
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
