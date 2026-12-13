@@ -81,6 +81,18 @@ const CONTENT_PREFIX = '⚡Just boosted '
 const ALLOWED_OPENINGS = [CONTENT_PREFIX, ...BOOST_BANNERS.map((b) => `${b}\n${CONTENT_PREFIX}`)]
 const MAX_CONTENT = 2000
 
+// ⚠️ THE BOOST LINE IS MATCHED WHOLE, AND ITS FIGURE IS THE `amount` TAG'S
+// (2026-12-13). Until then only its opening was checked, so the rest of the
+// line was free text: a caller could follow "⚡Just boosted " with a page of
+// its own words (measured: 1,054 characters signed), on the one line
+// `fitFreeText` leaves to this validator. That is the room the Coordinator's
+// post-worm review closed everywhere else. The line is now exactly what
+// `buildExternalNoteTemplate` writes: the figure en-US grouped (pinned there
+// since 2026-11-12), always whole (`resolveNoteFigure` floors it), and equal to
+// the `amount` tag, the one figure a note may state (CLAUDE.md, Money Paths).
+// Mirrors `DONATION_LINE_RE` below, stricter about the grouping.
+const BOOST_LINE_RE = /^⚡Just boosted ([1-9][0-9]{0,2}(?:,[0-9]{3}){0,4}) sats 📱 via onlyboosts\.social$/
+
 // ── The donation shape ───────────────────────────────────────────────────────
 //
 // ⚠️ A DONATION IS A SECOND TEMPLATE FAMILY, NOT A LOOSENING OF THE FIRST. Sats
@@ -435,6 +447,10 @@ export function validateBoostTemplate(body, { skewSecs, sitePubkey } = {}) {
     throw new Error('invalid content')
   }
   if (!ALLOWED_OPENINGS.some((p) => body.content.startsWith(p))) throw new Error('not a boost note')
+  const contentLines = body.content.split('\n')
+  const boostLine = BOOST_BANNERS.includes(contentLines[0]) ? contentLines[1] : contentLines[0]
+  const headline = BOOST_LINE_RE.exec(boostLine ?? '')
+  if (!headline) throw new Error('not a boost note')
 
   const tags = checkTagShape(body.tags, ALLOWED_TAGS)
 
@@ -482,6 +498,8 @@ export function validateBoostTemplate(body, { skewSecs, sitePubkey } = {}) {
   if (!Number.isInteger(msat) || msat <= 0 || msat > MAX_AMOUNT_MSAT) {
     throw new Error('invalid amount')
   }
+  // One figure: the boost line's and the tag's are the same number of sats.
+  if (Number(headline[1].replace(/,/g, '')) * 1000 !== msat) throw new Error('invalid amount')
 
   const createdAt = checkCreatedAt(body.created_at, skewSecs)
 
