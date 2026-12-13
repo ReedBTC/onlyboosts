@@ -23,7 +23,7 @@
  * old display name or missing, because elsewhere `name` is often a handle
  * ("reed") that the member did not ask to change.
  */
-import { NDKRelaySet } from '@nostr-dev-kit/ndk'
+import { NDKRelaySet, normalizeRelayUrl } from '@nostr-dev-kit/ndk'
 import { cleanName, cleanAbout, cleanLud16, MAX_NAME_CHARS, MAX_ABOUT_CHARS } from './localAccount.js'
 
 const str = (v) => (typeof v === 'string' ? v : '')
@@ -119,35 +119,59 @@ export function createdAtFor(baseCreatedAt, now = Math.floor(Date.now() / 1000))
 /**
  * The newest kind 0 the relays hold for `pubkey`, asked of `relayUrls` (the
  * read pool, the member's write relays and the publish set: everywhere this
- * form would write it). Resolves { event, complete }: `complete` is false when
- * the wait ran out before every relay answered.
+ * form would write it). Resolves { event, complete }: `complete` is true only
+ * when every relay answered.
+ *
+ * ⚠️ THE MEMBER'S OWN WRITE RELAYS ARE WAITED FOR (`mustHear`; the
+ * Coordinator's check, 2026-12-13). NDK's own end-of-results fires once two
+ * relays and half of those CONNECTED have answered, and the write relays
+ * `ensureUserWriteRelays` added a moment before are usually still connecting,
+ * so they were not counted. A newer profile that lives only there (an edit
+ * made in another app) was missed, and Save wrote the older copy's website,
+ * nip05 or banner back over it. So the read ends when every relay has
+ * answered; or once NDK's quorum is in AND each of `mustHear` has answered;
+ * or at `timeoutMs`. A dead write relay costs the wait, never a field.
  */
-export function fetchLatestProfile(ndk, pubkey, relayUrls, { timeoutMs = 8000 } = {}) {
+export function fetchLatestProfile(ndk, pubkey, relayUrls, { timeoutMs = 8000, mustHear = [], pollMs = 100 } = {}) {
   return new Promise((resolve) => {
     const seen = []
     let done = false
     let sub = null
     let timer = null
+    let poll = null
+    let quorum = false
+    const norm = (u) => { try { return normalizeRelayUrl(u) } catch { return null } }
+    const required = (Array.isArray(mustHear) ? mustHear : []).map(norm).filter(Boolean)
     const finish = (complete) => {
       if (done) return
       done = true
       clearTimeout(timer)
+      clearInterval(poll)
       try { sub?.stop() } catch {}
       resolve({ event: newestEvent(seen), complete })
+    }
+    const check = () => {
+      if (done || !sub) return
+      const answered = new Set([...(sub.eosesSeen || [])].map((r) => norm(r?.url)).filter(Boolean))
+      const asked = sub.relayFilters ? [...sub.relayFilters.keys()].map(norm).filter(Boolean) : []
+      if (asked.length > 0 && asked.every((u) => answered.has(u))) return finish(true)
+      if (quorum && required.every((u) => answered.has(u))) finish(false)
     }
     timer = setTimeout(() => finish(false), timeoutMs)
     try {
       sub = ndk.subscribe({ kinds: [0], authors: [pubkey] }, {
         relaySet: NDKRelaySet.fromRelayUrls(relayUrls, ndk, true),
-        closeOnEose: true,
+        // Open past NDK's quorum, so the relays still connecting can answer.
+        closeOnEose: false,
         groupable: false,
         cacheUsage: 'ONLY_RELAY',
         onEvent: (ev) => {
           const raw = typeof ev?.rawEvent === 'function' ? ev.rawEvent() : ev
           if (raw && raw.kind === 0 && raw.pubkey === pubkey) seen.push(raw)
         },
-        onEose: () => finish(true),
+        onEose: () => { quorum = true; check() },
       })
+      poll = setInterval(check, pollMs)
     } catch {
       finish(false)
     }

@@ -70,10 +70,12 @@ export default function ProfileEditModal({ pubkey, localMeta = null, onSaved, on
       setError('')
       const ndk = getNDK()
       await connectAndWait(ndk).catch(() => {})
-      await ensureUserWriteRelays(ndk, pubkey).catch(() => {})
+      const writeRelays = await ensureUserWriteRelays(ndk, pubkey).catch(() => [])
       const urls = new Set(PUBLISH_RELAYS)
       for (const u of ndk.pool?.relays?.keys() || []) if (typeof u === 'string' && /^wss:\/\//i.test(u)) urls.add(u)
-      const { event } = await fetchLatestProfile(ndk, pubkey, [...urls])
+      // The member's own write relays are waited for: a newer profile from
+      // another app may live only there (fetchLatestProfile's header).
+      const { event } = await fetchLatestProfile(ndk, pubkey, [...urls], { mustHear: writeRelays || [] })
       const queued = unpublishedFor(pubkey).filter((e) => e.kind === 0)
       const best = newestEvent([event, ...queued].filter(Boolean))
       const content = best ? parseProfile(best) : null
@@ -102,7 +104,11 @@ export default function ProfileEditModal({ pubkey, localMeta = null, onSaved, on
   }
 
   const caps = editCaps(initial)
-  const lud16Bad = cleanLud16(form.lud16) === null
+  // Only an address the member typed here is held to the rule (the
+  // Coordinator's check, 2026-12-13): a profile whose existing lud16 the rule
+  // refuses (an LNURL, host:port, a non-ASCII domain) still saves its other
+  // fields, and mergeProfile leaves that lud16 exactly as it was.
+  const lud16Bad = form.lud16 !== initial.lud16 && cleanLud16(form.lud16) === null
   const nameEmptied = !cleanName(form.name, caps.name) && !!initial.name
   let merged = { content: null, changed: [] }
   try { merged = mergeProfile(base?.content, initial, form) } catch {}

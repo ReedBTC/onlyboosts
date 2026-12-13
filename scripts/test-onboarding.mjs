@@ -775,4 +775,81 @@ await test('Edit profile writes only what moved, over the newest profile found (
   for (const s of ['lb-profile-edit-host', 'Finding your current profile', 'Start a new profile', 'Save profile']) assert.ok(built.includes(s), s)
 })
 
+await test('Edit profile waits for the member’s write relays, and an old lud16 never holds Save (the Coordinator, 2026-12-13)', async () => {
+  const pe = await import('../login-widget/src/lib/profileEdit.js')
+  // A pool of relays already connected (status 5), the way NDKRelaySet finds
+  // them, and a subscription the test drives: which relays have answered,
+  // and when NDK's own quorum end-of-results fires.
+  const fakeNdk = (urls) => {
+    const relays = new Map(urls.map((u) => [u, { url: u, status: 5 }]))
+    const quiet = Object.assign(() => {}, { extend: () => quiet })
+    const f = { pool: { relays }, debug: quiet }
+    f.subscribe = (filter, opts) => {
+      f.opts = opts
+      f.sub = { eosesSeen: new Set(), relayFilters: new Map(urls.map((u) => [u, [filter]])), stop() { f.stopped = true } }
+      return f.sub
+    }
+    f.answer = (u) => f.sub.eosesSeen.add(relays.get(u))
+    return f
+  }
+  const PK = 'a'.repeat(64)
+  const k0 = (id, t) => ({ id, kind: 0, pubkey: PK, created_at: t, content: '{}' })
+  const tick = (ms) => new Promise((r) => setTimeout(r, ms))
+  const R = ['wss://one.example/', 'wss://two.example/', 'wss://mine.example/']
+
+  // ⚠️ The case that reverted a field: the quorum is in from two relays, and
+  // the newer profile only lives on the member's own relay, still connecting.
+  let ndk = fakeNdk(R)
+  let p = pe.fetchLatestProfile(ndk, PK, R, { mustHear: ['wss://mine.example'], pollMs: 5, timeoutMs: 2000 })
+  ndk.opts.onEvent(k0('old', 100)); ndk.answer(R[0]); ndk.answer(R[1]); ndk.opts.onEose()
+  await tick(30)
+  ndk.opts.onEvent(k0('new', 200)); ndk.answer(R[2])
+  let r = await p
+  assert.equal(r.event.id, 'new', 'the write relay’s newer profile is read, not the quorum’s older one')
+  assert.equal(r.complete, true)
+  assert.ok(ndk.stopped, 'the subscription is closed')
+
+  // Every relay answered: done at once, without waiting on NDK's quorum.
+  ndk = fakeNdk(R)
+  p = pe.fetchLatestProfile(ndk, PK, R, { pollMs: 5, timeoutMs: 2000 })
+  for (const u of R) ndk.answer(u)
+  const t0 = Date.now()
+  r = await p
+  assert.ok(Date.now() - t0 < 500 && r.complete === true)
+
+  // No write relays known: the quorum alone ends it, as before.
+  ndk = fakeNdk(R)
+  p = pe.fetchLatestProfile(ndk, PK, R, { pollMs: 5, timeoutMs: 2000 })
+  ndk.opts.onEvent(k0('q', 50)); ndk.answer(R[0]); ndk.answer(R[1]); ndk.opts.onEose()
+  r = await p
+  assert.equal(r.event.id, 'q')
+  assert.equal(r.complete, false, 'not every relay answered')
+
+  // A write relay that never answers costs the wait, then the read ends with what it has.
+  ndk = fakeNdk(R)
+  p = pe.fetchLatestProfile(ndk, PK, R, { mustHear: ['wss://mine.example/'], pollMs: 5, timeoutMs: 120 })
+  ndk.opts.onEvent(k0('q', 50)); ndk.answer(R[0]); ndk.answer(R[1]); ndk.opts.onEose()
+  r = await p
+  assert.equal(r.event.id, 'q')
+  assert.equal(r.complete, false)
+
+  // The modal passes the write relays it just added, and NDK's quorum no longer closes the read.
+  const m = read('login-widget/src/components/ProfileEditModal.jsx')
+  assert.match(m, /const writeRelays = await ensureUserWriteRelays\(ndk, pubkey\)\.catch\(\(\) => \[\]\)/)
+  assert.match(m, /fetchLatestProfile\(ndk, pubkey, \[\.\.\.urls\], \{ mustHear: writeRelays \|\| \[\] \}\)/)
+  const src = read('login-widget/src/lib/profileEdit.js')
+  assert.match(src, /closeOnEose: false/)
+  assert.doesNotMatch(src, /onEose: \(\) => finish\(true\)/)
+
+  // An existing address the rule refuses (an LNURL in lud16) never holds Save,
+  // and is written back exactly as it was when another field changes.
+  const base = { name: 'Ann', display_name: 'Ann', lud16: 'LNURL1DP68GURN8GHJ7' }
+  const initial = pe.formFromContent(base)
+  const out = pe.mergeProfile(base, initial, { ...initial, name: 'Annie' })
+  assert.deepEqual(out.changed, ['name'])
+  assert.equal(out.content.lud16, base.lud16)
+  assert.match(m, /const lud16Bad = form\.lud16 !== initial\.lud16 && cleanLud16\(form\.lud16\) === null/)
+  assert.ok(m.indexOf('const lud16Bad') < m.indexOf('const canSave'), 'declared above its first read')
+})
+
 console.log(`\n${passed} passed`)
