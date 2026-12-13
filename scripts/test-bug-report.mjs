@@ -177,6 +177,13 @@ check('the site toast is styled on every page: its rules are in theme.css, not f
   assert.ok(!/\.pcast-toast \{/.test(read('assets/css/feed-cards.css')))
   for (const page of ['index.html', 'charts.html', 'about.html']) assert.ok(read(page).includes('/assets/css/theme.css?v='), page)
 })
+check('a report goes to OnlyBoosts’ own relay first and relay.mynostr.app second, and nowhere else', () => {
+  const src = read('login-widget/src/lib/bugReport.js')
+  assert.ok(src.includes("export const BUG_RELAYS = Object.freeze(['wss://relay.onlyboosts.social', 'wss://relay.mynostr.app'])"))
+  assert.ok(src.includes('NDKRelaySet.fromRelayUrls([...BUG_RELAYS], ndk, false)') && src.includes('ev.publish(relaySet)'), 'only the two, never the pool')
+  // Both relays' write policies admit a report by these two tags together.
+  assert.ok(src.includes("ev.tags    = [['t', BUG_TAG], ['client', 'onlyboosts']]") && src.includes("export const BUG_TAG   = 'onlyboosts-alpha'"))
+})
 check('the form lowers the nav like every other modal, sits above them by rank, and Escape closes it only while untouched', () => {
   const m = read('login-widget/src/components/BugReportModal.jsx')
   assert.ok(m.includes("import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'") && /useEffect\(\(\) => \{\n    lockBodyScroll\(\)\n    return \(\) => unlockBodyScroll\(\)\n  \}, \[\]\)/.test(m))

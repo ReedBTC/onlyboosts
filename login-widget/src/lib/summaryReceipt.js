@@ -32,7 +32,7 @@
  * `publishReceipt` puts it on the relays only when the pre-signed note is
  * about to publish, which is only when every leg paid the figure it names.
  */
-import { PUBLISH_RELAYS } from './ndk.js'
+import { PUBLISH_RELAYS, ONLYBOOSTS_RELAY } from './ndk.js'
 import { signKindOneShareWithUser, publishSignedEvent } from './boostagram.js'
 import { zapRequestTags, receiptQuote, BOOSTBOT_PUBKEY_HEX, SUMMARY_MAX_RELAYS } from '../../../assets/js/zap-receipt.js'
 
@@ -41,9 +41,10 @@ const TIMEOUT_MS = 12_000
 
 /** The relays the receipt is bound for: the widget's publish set, wss only,
  *  at most the oracle's eight. Named in the 9734 so a reader of the receipt
- *  knows where its author expected it to be. */
+ *  knows where its author expected it to be. Not OnlyBoosts' own relay: it
+ *  refuses kind 9735, so naming it would be untrue (ndk.js, ONLYBOOSTS_RELAY). */
 export function receiptRelays() {
-  return [...new Set(PUBLISH_RELAYS.filter((r) => typeof r === 'string' && r.startsWith('wss://')))].slice(0, SUMMARY_MAX_RELAYS)
+  return [...new Set(PUBLISH_RELAYS.filter((r) => typeof r === 'string' && r.startsWith('wss://') && r !== ONLYBOOSTS_RELAY))].slice(0, SUMMARY_MAX_RELAYS)
 }
 
 async function askOracle(payload) {

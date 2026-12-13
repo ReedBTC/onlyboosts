@@ -760,7 +760,7 @@ await test('Edit profile writes only what moved, over the newest profile found (
   const m = read('login-widget/src/components/ProfileEditModal.jsx')
   assert.match(m, /tags: base\?\.tags \|\| \[\]/)
   assert.match(m, /created_at: createdAtFor\(base\?\.created_at\)/)
-  assert.match(m, /acks\.size === 0\) throw/)
+  assert.match(m, /if \(!ackedWhereRead\(acks\)\) throw/, 'a relay other apps read said yes')
   assert.match(m, /unpublishedFor\(pubkey\)\.filter\(\(e\) => e\.kind === 0\)/, 'a queued sign-up profile counts as found')
   assert.equal((m.match(/onClick=\{startNew\}/g) || []).length, 1)
   assert.ok(m.indexOf("phase === 'missing'") < m.indexOf('onClick={startNew}') && m.indexOf('onClick={startNew}') < m.indexOf("phase === 'form' || phase === 'saving'"), 'Start a new profile lives on the not-found screen only')
@@ -850,6 +850,29 @@ await test('Edit profile waits for the member’s write relays, and an old lud16
   assert.equal(out.content.lud16, base.lud16)
   assert.match(m, /const lud16Bad = form\.lud16 !== initial\.lud16 && cleanLud16\(form\.lud16\) === null/)
   assert.ok(m.indexOf('const lud16Bad') < m.indexOf('const canSave'), 'declared above its first read')
+})
+
+await test("OnlyBoosts' own relay takes a copy of every profile, and its OK alone is not \"published\" (2026-12-13)", async () => {
+  const n = await import('../login-widget/src/lib/ndk.js')
+  assert.equal(n.PUBLISH_RELAYS[0], 'wss://relay.onlyboosts.social', 'first in the publish set')
+  for (const u of ['wss://relay.onlyboosts.social', 'wss://RELAY.onlyboosts.social/', ' wss://relay.onlyboosts.social// ']) assert.equal(n.isUnreadRelay(u), true, u)
+  for (const u of ['wss://nos.lol/', 'wss://relay.onlyboosts.social.example.com', 'nonsense', null]) assert.equal(n.isUnreadRelay(u), false, String(u))
+  // NDK hands back a Set of relays; one URL in either form.
+  assert.equal(n.ackedWhereRead(new Set([{ url: 'wss://relay.onlyboosts.social/' }])), false, 'its OK alone')
+  assert.equal(n.ackedWhereRead(new Set([{ url: 'wss://relay.onlyboosts.social/' }, { url: 'wss://nos.lol/' }])), true)
+  assert.equal(n.ackedWhereRead(['wss://relay.ditto.pub']), true)
+  assert.equal(n.ackedWhereRead(new Set()), false)
+  assert.equal(n.ackedWhereRead(undefined), false)
+  // Every path that reports "published" asks the same question.
+  const b = read('login-widget/src/lib/boostagram.js')
+  assert.ok(b.includes('return { published: ackedWhereRead(ackd), relays }'), 'publishSignedEvent: boost notes, the new account’s 0 and 10002')
+  assert.ok(b.includes('published = ackedWhereRead(ackd)'), 'publishBoostShareNote')
+  assert.ok(!/ackd\.size > 0/.test(b), 'no bare count left')
+  const m = read('login-widget/src/components/ProfileEditModal.jsx')
+  assert.ok(m.includes('if (!ackedWhereRead(acks)) throw'), 'Save')
+  // The read is not asked of it: empty and fast, it would count toward the quorum.
+  const del = m.indexOf('for (const u of [...urls]) if (isUnreadRelay(u)) urls.delete(u)')
+  assert.ok(del > m.indexOf('urls.add(u)') && del < m.indexOf('await fetchLatestProfile('), 'removed after the pool is added, before the read')
 })
 
 console.log(`\n${passed} passed`)

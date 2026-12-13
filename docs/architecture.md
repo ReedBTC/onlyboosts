@@ -401,7 +401,8 @@ brings it up at the moment it is relevant without dominating a bad moment.
   lines, never a library's logging. The person sees and can edit all of it
   before sending. Wrapping `console.warn`/`error` moves their DevTools
   source link to `bug-capture.js`; the caller is in the expandable stack.
-- **⚠️ REPORTS ARE PUBLIC** (a note on `relay.mynostr.app`, an issue on the
+- **⚠️ REPORTS ARE PUBLIC** (a note on `relay.onlyboosts.social` and
+  `relay.mynostr.app`, the second kept until it is shut down; an issue on the
   public repository), so every captured string goes through
   `scrubForReport`: wallet connection strings, signer links, private and
   encrypted keys, invoices, any run of 64 or more hex digits (after `0x`

@@ -28,7 +28,7 @@
 import { generateSecretKey, finalizeEvent, SimplePool } from 'nostr-tools'
 import { nip19 } from 'nostr-tools'
 import { NDKEvent } from '@nostr-dev-kit/ndk'
-import { getNDK, signWithTimeout, publishRelaySet } from './ndk.js'
+import { getNDK, signWithTimeout, publishRelaySet, ackedWhereRead } from './ndk.js'
 import { withTimeout } from './utils.js'
 
 // ─── Recipient constants ────────────────────────────────────────────────────
@@ -946,7 +946,9 @@ export async function publishSignedEvent(signedEvent) {
     const ackd = await ev.publish(publishRelaySet(ndk))
     const relays = []
     for (const r of ackd || []) if (typeof r?.url === 'string') relays.push(r.url)
-    return { published: !!(ackd && ackd.size > 0), relays }
+    // Published means a relay other apps read took it; OnlyBoosts' own relay
+    // keeps a copy but does not count alone (ndk.js, ONLYBOOSTS_RELAY).
+    return { published: ackedWhereRead(ackd), relays }
   } catch {
     return { published: false, relays: [] }
   }
@@ -1019,7 +1021,7 @@ export async function publishBoostShareNote({
   let published = false
   try {
     const ackd = await ev.publish(publishRelaySet(ndk))
-    published = ackd && ackd.size > 0
+    published = ackedWhereRead(ackd)
   } catch {
     published = false
   }

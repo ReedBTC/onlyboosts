@@ -69,7 +69,7 @@ const makeStore = () => {
 // ---- scripted relays. Each holds events by kind, answers REQs, and OKs
 // EVENTs (or refuses, or hangs, per its mode).
 class FakeRelay {
-  constructor(opts = {}) { this.held = new Map(); this.published = []; this.mode = opts.mode ?? 'ok'; this.reject = opts.reject ?? null }
+  constructor(opts = {}) { this.held = new Map(); this.published = []; this.mode = opts.mode ?? 'ok'; this.reject = opts.reject ?? null; this.okDelay = opts.okDelay ?? 0 }
   hold(ev) { this.held.set(ev.kind, ev) }
   socket() {
     const relay = this
@@ -95,7 +95,7 @@ class FakeRelay {
           relay.published.push(ev)
           const cur = relay.held.get(ev.kind)
           if (!cur || ev.created_at >= cur.created_at) relay.held.set(ev.kind, ev)
-          queue(() => ws.emit('message', { data: JSON.stringify(['OK', ev.id, true, '']) }))
+          setTimeout(() => { if (!ws.closed) ws.emit('message', { data: JSON.stringify(['OK', ev.id, true, '']) }) }, relay.okDelay)
         }
       },
       close() { this.closed = true },
@@ -1169,6 +1169,27 @@ await check('with no OK the publish still waits for every relay', async () => {
   assert.deepEqual(r.relays.map((x) => x.status), ['timeout', 'rejected'])
 })
 
+await check("OnlyBoosts' own relay: its OK alone lands nothing and starts no grace period", async () => {
+  // 2026-12-13: it answers in ~200ms, before the relays other apps read.
+  const OB = 'wss://relay.onlyboosts.social'
+  assert.deepEqual([...S.UNREAD_RELAYS], [OB])
+  // Only it took the event: not landed, so no baseline is recorded.
+  let w = world({ [OB]: new FakeRelay(), 'wss://b': new FakeRelay({ reject: 'no' }) })
+  let r = await S.publishEvent(list([['i', FEED]]), [OB, 'wss://b'], { connect: w.connect, timeoutMs: 200, graceMs: 10 })
+  assert.equal(r.landed, false)
+  assert.deepEqual(r.relays.map((x) => x.status), ['ok', 'rejected'], 'its OK is still reported')
+  // It answers first and a read relay answers past the grace period: the
+  // grace starts on the read relay's OK, so the publish lands.
+  w = world({ [OB]: new FakeRelay(), 'wss://b': new FakeRelay({ okDelay: 80 }) })
+  r = await S.publishEvent(list([['i', FEED]]), [OB, 'wss://b'], { connect: w.connect, timeoutMs: 2000, graceMs: 10 })
+  assert.equal(r.landed, true)
+  assert.deepEqual(r.relays.map((x) => x.status), ['ok', 'ok'])
+  // The same URL in another spelling (a member's NIP-65 entry) is still it.
+  w = world({ 'wss://Relay.OnlyBoosts.social/': new FakeRelay() })
+  r = await S.publishEvent(list([['i', FEED]]), ['wss://Relay.OnlyBoosts.social/'], { connect: w.connect, timeoutMs: 200, graceMs: 10 })
+  assert.equal(r.landed, false)
+})
+
 await check('applyChange: add and remove, feeds and items, never mutating the input', () => {
   const base = [{ id: FEED, medium: 'podcast', items: [ITEM], favorited: true }]
   const a = S.applyChange(base, removeFeed(FEED))
@@ -1190,7 +1211,7 @@ await check('the baseline store: malformed is empty, the mode is only ever publi
   assert.equal(S.loadMode(null, pk), null)
 })
 await check('the publish set covers every relay BMB and StableKraft read that accepts the kind, and nothing that refuses or mirrors', () => {
-  assert.deepEqual([...S.PUBLISH_RELAYS], ['wss://nos.lol', 'wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.snort.social'])
+  assert.deepEqual([...S.PUBLISH_RELAYS], ['wss://relay.onlyboosts.social', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.snort.social'])
   // BMB's DEFAULT_RELAYS less fountain, which refuses kind 10333, plus snort
   // from StableKraft's defaults (2026-10-03). A relay in either read set that
   // we never write is a stale copy waiting to win a race. theforest, the

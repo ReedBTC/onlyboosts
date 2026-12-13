@@ -25,6 +25,51 @@ export const FALLBACK_RELAYS = [
   'wss://relay.mostr.pub',
 ]
 
+// OnlyBoosts' own relay (OB-back's strfry, live 2026-12-13; its rules are
+// `relay/README.md` in the collector's repo). It keeps podcast boosts (a kind 1
+// with a NIP-73 podcast `i` tag and a boost signal), profiles and relay lists
+// (0, 3, 10002), deletions, kind 10333, and kind 30078 under an `onlyboosts:`
+// or `boostmebitch:` d tag, and answers `blocked:` to anything else. It already
+// holds every indexed boost (measured 2026-12-13: 375 of 375 asked for, from
+// July 2024 to that day).
+//
+// ⚠️ NO APP READS PROFILES OR LISTS FROM IT YET, SO ITS OK ALONE IS NOT
+// "PUBLISHED" (`ackedWhereRead`). It takes a copy of everything it accepts, and
+// every outcome is otherwise what it was without it: a kind 0 only it took
+// stays queued for a retry, a note only it took reports as unpublished. Lift
+// that when a reader reads it, and measure first (docs/relay-sets.md).
+//
+// It refuses some of what goes through PUBLISH_RELAYS, and that is expected,
+// never a failure: a site donation note (no podcast `i` tag; FEED_GUID is
+// null) and the bot's kind 9735 summary receipt, which is why
+// `receiptRelays()` leaves it out of the zap request's `relays` tag.
+export const ONLYBOOSTS_RELAY = 'wss://relay.onlyboosts.social'
+
+// One spelling per relay: NDK's own normalizer keeps the host's case, and a
+// member's relay list may write it in capitals or with a trailing slash.
+const relayKey = (url) => {
+  try {
+    const u = new URL(String(url).trim())
+    return (u.protocol + '//' + u.host + u.pathname).replace(/\/+$/, '').toLowerCase()
+  } catch { return null }
+}
+const UNREAD_RELAYS = new Set([relayKey(ONLYBOOSTS_RELAY)])
+
+/** True for a relay this site publishes to but no app reads yet. */
+export function isUnreadRelay(url) {
+  return typeof url === 'string' && UNREAD_RELAYS.has(relayKey(url))
+}
+
+/** Whether a publish reached a relay that other apps read: any acknowledging
+ *  relay (an NDKRelay or a URL) other than the unread ones. */
+export function ackedWhereRead(acked) {
+  for (const r of acked || []) {
+    const url = typeof r === 'string' ? r : r?.url
+    if (typeof url === 'string' && !isUnreadRelay(url)) return true
+  }
+  return false
+}
+
 // Where a kind-1 boost share note goes. Reach, not coverage — see the header.
 //
 // Three groups. The well-connected generals (ditto, nos.lol, mostr) are how a
@@ -42,6 +87,7 @@ export const FALLBACK_RELAYS = [
 // measure from outside, which is the asymmetry above. Don't cite it as
 // evidence that a low-scoring relay belongs in a READ set; it does not.
 export const PUBLISH_RELAYS = [
+  ONLYBOOSTS_RELAY,
   'wss://nos.lol',
   'wss://relay.ditto.pub',
   'wss://relay.mostr.pub',

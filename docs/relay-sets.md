@@ -47,10 +47,11 @@ target.** One list doing both jobs is the smell that produced the split.
 | `STATIC_RELAYS` | `assets/js/boosts-thread.js` | read 1 threads + 3 follows |
 | `FALLBACK_RELAYS` | `login-widget/src/lib/ndk.js` | **read** 0, 10002 |
 | `OUTBOX_RELAYS` | `login-widget/src/lib/ndk.js` | read 10002 only |
-| `PUBLISH_RELAYS` | `login-widget/src/lib/ndk.js` | **publish** 1 share notes |
+| `PUBLISH_RELAYS` | `login-widget/src/lib/ndk.js` | **publish** 1 boost notes; a new account's 0 and 10002; Edit profile's 0 |
+| `PUBLISH_RELAYS` | `assets/js/favorites-sync.js` | **publish** 10333; 30078 `onlyboosts:settings` |
 | `BOOSTAGRAM_RELAYS` | `login-widget/src/lib/boostagram.js` | publish 30078 |
 | `NC_RELAYS` | `login-widget/src/components/LoginScreen.jsx` | 24133 bunker transport |
-| `BUG_RELAY` | `login-widget/src/lib/bugReport.js` | 1, tag-gated, isolated |
+| `BUG_RELAYS` | `login-widget/src/lib/bugReport.js` | 1, tag-gated, isolated |
 | `BOOTSTRAP_RELAYS` | `bots/shared/nostr_utils.py` | 0, 3, 10002 |
 | `NOSTR_RELAYS` | `bots/shared/nostr_utils.py` | publish 1 |
 | `CORE_` / `PROFILE_` / `RECEIPT_RELAYS` | `bots/global-boost-scan/relays.py` | 1 / 0+10002 / 9735 |
@@ -100,6 +101,67 @@ Findings that outlive the numbers:
   `PUBLISH_RELAYS` on the read/publish asymmetry above, not on evidence.
 - **Fountain boosts are heavily `relay.fountain.fm`-only (~90%)**, which is why
   it is in `NOSTR_RELAYS` despite not being general-purpose. Don't prune it.
+
+## OnlyBoosts' Own Relay
+
+**`wss://relay.onlyboosts.social` went live on 2026-12-13**: OB-back's strfry
+1.1.3 on the old relay's VPS, its write policy in the collector's repository
+(`relay/README.md`, `relay/policy/policy.py`). It keeps a kind 1 only when it
+is a podcast boost (a NIP-73 `podcast:item:guid:` or `podcast:guid:` `i` tag
+plus `t=boost`, `boostagram` or `value4value`, an `amount` tag, or a quoted
+event) or a bug report (`client` plus that client's bug `t` tag); kinds 0, 3,
+10002, 5 and 10333 from anyone; kind 30078 only under an `onlyboosts:` or
+`boostmebitch:` d tag. Everything else is answered `blocked:`. The collector
+feeds it every indexed boost by `strfry import`.
+
+**Measured 2026-12-13, by id, against four 100-boost pages of `/api/v1/boosts`:**
+
+| Page | onlyboosts | fountain | primal | ditto | nos.lol |
+|---|---|---|---|---|---|
+| newest 100 | **100** | 100 | 100 | 100 | 37 |
+| to 2025-08-01 | **100** | 100 | 0 | 22 | 0 |
+| to 2025-01-01 | **100** | 95 | 0 | 97 | 0 |
+| to 2024-08-01 (75 rows) | **75** | 59 | 0 | 73 | 0 |
+
+It holds every boost asked for, by construction, and answered in 250 to
+600ms. It added **zero** beyond the union of the other four, so it is not yet
+an argument for any read set (`REPOST_LOOKUP_RELAYS` in `boost-actions.js`
+already reaches every one). It holds no profiles, lists or settings yet; those
+arrive as members publish.
+
+Where it is, and where it is deliberately not:
+
+- **In**: `ndk.js` `PUBLISH_RELAYS` (first), so boost notes, a new account's
+  kind 0 and 10002, and Edit profile reach it; `favorites-sync.js`
+  `PUBLISH_RELAYS` (first), for kind 10333 and `onlyboosts:settings`;
+  `BUG_RELAYS` (first, `relay.mynostr.app` second until it is shut down).
+- **⚠️ ITS OK ALONE IS NOT "PUBLISHED" OR "LANDED"** (`ackedWhereRead` and
+  `isUnreadRelay` in `ndk.js`, `UNREAD_RELAYS` in `favorites-sync.js`). No app
+  reads profiles or lists from it yet, and it answers first. A kind 0 only it
+  took stays queued for a retry; a favorites publish only it took records no
+  baseline, and the grace period starts on the first OK from a relay that is
+  read. Every outcome is what it was without it. Lift this when a reader
+  reads it.
+- **Refusals are expected and never a failure**: a site donation note (no
+  podcast `i` tag; `FEED_GUID` is null), the bot's kind 9735 summary receipt,
+  and any reply, like or repost (these go to NDK's pool; it refuses one only
+  when a boost a moment earlier left it connected there, and one refusal among
+  several relays is not a failure).
+  `receiptRelays()` leaves it out of the 9734's `relays` tag, which names the
+  same eight relays as before, because it refuses the receipt.
+- **Not in a read set**: `FALLBACK_RELAYS` (no profiles there yet, and the
+  pool is where replies and likes go), Edit profile's own read (filtered out:
+  empty and fast, it would count toward the quorum), `favorites-read.js`
+  `READ_RELAYS` (the same, in a quorum of two), `STATIC_RELAYS` (no replies or
+  kind 3 there).
+- **Not in `BOOSTAGRAM_RELAYS`**: those 30078s carry a payment hash or a boost
+  session as their d tag, which the policy refuses.
+- **Not in `ACCOUNT_RELAYS`**: a member's own relay list tells every app to
+  write their notes there, and it refuses ordinary notes.
+- **Not in `WALLET_BACKUP_RELAYS`**: that one list is the read and the write
+  for a funded wallet's backup; a change there is Reed's call.
+- **`/api/data/*` stays on `relay.mynostr.app`**, which keeps serving the
+  data files.
 
 **⚠️ `publishRelaySet()` in `ndk.js` unions `PUBLISH_RELAYS` with NDK's pool, and
 the union is load-bearing.** `ensureUserWriteRelays` seeds that pool with the

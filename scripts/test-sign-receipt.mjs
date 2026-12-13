@@ -341,6 +341,10 @@ ok('the client never throws and asks the bot’s own pubkey for the sender-signe
   const fn = client.slice(client.indexOf('export async function mintSummaryReceipt'))
   assert.ok(/^\s*try \{/m.test(fn) && fn.includes('return null'))
 })
+await okAsync('the 9734 names the same eight relays as before OnlyBoosts’ own relay, which refuses kind 9735', async () => {
+  const { receiptRelays } = await import('../login-widget/src/lib/summaryReceipt.js')
+  assert.deepEqual(receiptRelays(), ['wss://nos.lol', 'wss://relay.ditto.pub', 'wss://relay.mostr.pub', 'wss://relay.primal.net', 'wss://relay.fountain.fm', 'wss://chadf.nostr1.com', 'wss://podtards.com', 'wss://relay.wavlake.com'])
+})
 ok('the shared module imports nothing', () => {
   const src = readFileSync(join(ROOT, 'assets/js/zap-receipt.js'), 'utf8')
   assert.equal(/^import /m.test(src), false)

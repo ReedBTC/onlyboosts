@@ -450,6 +450,18 @@ copy we had never written to, so whenever primal answered first the stale copy
 won and our favorite was invisible there. The rule that falls out: **every
 relay another app reads that accepts the kind is in our publish set**, or a
 stale copy is waiting to win a race. Fountain refuses the kind and stays out.
+
+**`relay.onlyboosts.social`, OnlyBoosts' own relay, joined the publish set on
+2026-12-13 and is in no read set.** It keeps a copy of the list and of
+`onlyboosts:settings`, and nothing reads either there yet (not this site, BMB,
+StableKraft or OnlyBoosts Radio). It answers in about 200ms, so as an ordinary
+member its OK would land nearly every publish and start the grace period
+before the relays that are read had answered; a list only it held would then
+read back as shrunk. So **its OK alone does not land a publish**
+(`UNREAD_RELAYS` in `favorites-sync.js`): it is reported, its socket is kept,
+and every outcome is what it was without it. It joins a read set only once a
+reader reads it, measured; empty and fast, it would be one of the two answers
+a read trusts while holding nothing.
 Chad's own set includes fountain and he reports it fine; his apps have a local
 library to fall back on and this site does not.
 
