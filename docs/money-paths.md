@@ -1701,6 +1701,12 @@ Five rules, each of which decides something a change elsewhere could undo:
   Nostr. A note no relay accepted is not on Nostr, the collector would never
   see it, and its row would be an orphan: the boost would appear and then
   vanish when the sweep ran. `publishSignedKindOne`'s answer gates the call.
+  **Since 2026-12-13 OnlyBoosts' own relay (`relay.onlyboosts.social`)
+  takes a copy of every boost note and its OK alone does not count**
+  (`ackedWhereRead`, `ndk.js`): the collector feeds that relay, and a note
+  only it took is treated as unpublished, exactly as it was before the relay
+  existed. The share state never read this answer, so nothing signs a second
+  note (`docs/relay-sets.md`, OnlyBoosts' Own Relay).
 - **⚠️ THE ENDPOINT ACCEPTS ONLY WHAT THE ORACLE WOULD SIGN.** The signature
   has to verify, and the note has to pass `validateBoostTemplate` imported
   from `sign-boost.js` (not restated), with one widening: the clock window

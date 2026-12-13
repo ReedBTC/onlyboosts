@@ -129,6 +129,21 @@ an argument for any read set (`REPOST_LOOKUP_RELAYS` in `boost-actions.js`
 already reaches every one). It holds no profiles, lists or settings yet; those
 arrive as members publish.
 
+**The write policy, run on what the site builds** (2026-12-13: the shipped
+builders' templates fed to `decide()` from OB-back's `relay/policy/policy.py`,
+nothing signed or sent):
+
+| Accepted | Refused (`blocked:`) |
+|---|---|
+| episode, show-level and song boost notes, member-signed and on the bot route, at 90% landed or under | a site donation note |
+| a new account's kind 0 and 10002 | the bot's kind 9735 summary receipt |
+| kind 10333; 30078 `onlyboosts:settings` and `boostmebitch:wallet:spark` | the donation boostagram and boost receipt 30078s (d = payment hash, boost session) |
+| a bug report (`t=onlyboosts-alpha` with `client=onlyboosts`) | a reply, a like, a #40HPW share note |
+
+**⚠️ A MEMBER'S BUG REPORTS SIT BESIDE THEIR BOOSTS THERE.** Both are kind 1
+under the same key, so a future read of kind 1 by author from this relay has
+to filter on the boost tags, or it shows reports as boosts.
+
 Where it is, and where it is deliberately not:
 
 - **In**: `ndk.js` `PUBLISH_RELAYS` (first), so boost notes, a new account's

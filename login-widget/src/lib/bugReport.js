@@ -15,7 +15,9 @@
  * kind 1 notes signed by the user's logged-in key, published *only* to these
  * relays — never to outbox, never to the pool. Isolation is the whole point:
  * bug reports don't pollute the user's feed and don't land on third-party
- * indexers. One relay taking it is enough.
+ * indexers. One relay taking it is enough. relay.onlyboosts.social also holds
+ * boosts, under the same keys: a read of kind 1 by author there filters on the
+ * boost tags (docs/relay-sets.md).
  *
  * Anti-pattern reminders (don't break these):
  *   - DO NOT publish() through the pool. Use the explicit relay set.
