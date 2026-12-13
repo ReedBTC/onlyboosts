@@ -1405,6 +1405,18 @@ stripped, as the collector does. The widget publishes whatever comes back
 signed. Only `onRequestPost` does any of this; the ingest endpoint's reuse of
 the validator checks a signed note, which changing would break.
 
+**⚠️ THE BOOST LINE IS MATCHED WHOLE (2026-12-13).** `fitFreeText` leaves the
+headline to the validator, which checked only its opening, `⚡Just boosted `;
+everything after it was free text, and a 1,054-character line of a caller's
+own words was signed (measured on main that day). `BOOST_LINE_RE` now holds
+it to exactly what `buildExternalNoteTemplate` writes, `⚡Just boosted
+<en-US grouped figure> sats 📱 via onlyboosts.social`, and the figure must
+equal the `amount` tag's, the one figure a note states. The figure is always
+whole (`resolveNoteFigure` floors it) and en-US grouped since 2026-11-12, so
+no note the shipped widget builds is refused. Because ingest reuses the
+validator, a member-signed note held to the same line; a refusal there is
+silent and the collector still indexes the note on its next pass.
+
 **⚠️ IT CANNOT VERIFY THAT ANYTHING WAS PAID, AND NO CHEAP VERSION OF IT CAN.**
 Proof-of-payment was designed and rejected on 2026-08-19: a preimage proves only
 that someone *knows* the preimage, which is the payer **or whoever issued the

@@ -430,20 +430,45 @@ rejects('two amount tags', {
   ...realTemplate(),
   tags: [...realTemplate().tags, ['amount', '1']],
 }, /invalid amount/)
-rejects('an amount above the cap', {
-  ...realTemplate(),
-  tags: realTemplate().tags.map((t) => (t[0] === 'amount' ? ['amount', String(SITE_SIGN_MAX_SATS * 1000 + 1)] : t)),
-}, /invalid amount/)
+// Built by the shipped builder, so the boost line and the tag agree and the
+// cap is what refuses it (the line's figure must equal the tag's since
+// 2026-12-13; a tag swapped on its own is refused for that first).
+rejects('an amount above the cap', realTemplate({ paidSats: SITE_SIGN_MAX_SATS + 1 }), /invalid amount/)
 // ⚠️ THE ONE THING PINNING THE TWO COPIES OF THE CAP TOGETHER. The endpoint's
 // `MAX_AMOUNT_MSAT` and the widget's `SITE_SIGN_MAX_SATS` live in files that
 // cannot import each other, so this pair of assertions is the enforcement. If
 // it fails, the modal is either promising a note it cannot get signed or
 // refusing one it could.
 await ok('the widget\u2019s declared cap is exactly the endpoint\u2019s', () => {
-  validateBoostTemplate({
-    ...realTemplate(),
-    tags: realTemplate().tags.map((t) => (t[0] === 'amount' ? ['amount', String(SITE_SIGN_MAX_SATS * 1000)] : t)),
-  })
+  validateBoostTemplate(realTemplate({ paidSats: SITE_SIGN_MAX_SATS }))
+})
+
+// ⚠️ THE BOOST LINE IS MATCHED WHOLE (2026-12-13). Only its opening was
+// checked before, and a caller signed 1,054 characters of its own words on it.
+console.log('\nThe boost line is the builder\u2019s, whole, and states the tag\u2019s figure:')
+await ok('the shipped builder\u2019s line validates at every grouping', () => {
+  for (const sats of [21, 999, 1000, 2100, 69420, 1000000, SITE_SIGN_MAX_SATS]) validateBoostTemplate(realTemplate({ paidSats: sats }))
+})
+const withLine = (line) => {
+  const t = realTemplate()
+  const lines = t.content.split('\n')
+  lines[1] = line
+  return { ...t, content: lines.join('\n') }
+}
+rejects('⚠️ free text after the opening (the page a caller could sign)', withLine('⚡Just boosted ' + 'any words a caller likes, '.repeat(40)), /not a boost note/)
+rejects('words after the attribution', withLine('⚡Just boosted 1,000 sats 📱 via onlyboosts.social and vote for me'), /not a boost note/)
+rejects('another app named in the attribution', withLine('⚡Just boosted 1,000 sats 📱 via evil.example'), /not a boost note/)
+rejects('a figure grouped some other way', withLine('⚡Just boosted 1.000 sats 📱 via onlyboosts.social'), /not a boost note/)
+rejects('a figure with no grouping', withLine('⚡Just boosted 1000 sats 📱 via onlyboosts.social'), /not a boost note/)
+rejects('⚠️ a line that states a different figure from the tag', withLine('⚡Just boosted 5,000,000 sats 📱 via onlyboosts.social'), /invalid amount/)
+rejects('the tag changed alone', {
+  ...realTemplate(),
+  tags: realTemplate().tags.map((t) => (t[0] === 'amount' ? ['amount', '2000000'] : t)),
+}, /invalid amount/)
+await ok('the un-bannered line is held to the same shape', () => {
+  const bare = (t) => ({ ...t, content: t.content.split('\n').slice(1).join('\n') })
+  validateBoostTemplate(bare(realTemplate()))
+  assert.throws(() => validateBoostTemplate(bare(withLine('⚡Just boosted 1,000 sats 📱 via onlyboosts.social!'))), /not a boost note/)
 })
 
 rejects('a non-integer amount', {

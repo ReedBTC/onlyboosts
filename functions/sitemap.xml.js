@@ -87,7 +87,9 @@ export async function onRequest({ env }) {
 
   const urls = STATIC_URLS.map((u) => ({
     loc: `${SITE_ORIGIN}${u.loc}`,
-    lastmod: today,
+    // A page that changes monthly or less (/about) carries no lastmod: stamping
+    // it with today's date on every fetch teaches Google to ignore the field.
+    lastmod: u.changefreq === "monthly" || u.changefreq === "yearly" ? null : today,
     changefreq: u.changefreq,
     priority: u.priority,
   }));
@@ -152,21 +154,30 @@ export async function onRequest({ env }) {
     console.warn("[sitemap] episode enumeration failed", err);
   }
 
-  // The artist pages (functions/artist/[guid].js): one per titled publisher,
-  // ~182 today. The qualifying rule is the page's own — `title IS NOT NULL`
-  // drops the one bare row a stale link produced. Separate try for the same
-  // reason the episode one has its own: a failure must not cost the entries
-  // that already succeeded.
+  // The artist pages (functions/artist/[guid].js). The qualifying rule is the
+  // page's own: a titled publisher with at least one boost on one of its music
+  // feeds. Until 2026-12-12 this listed every titled publisher, and the seven
+  // with no boosts on a music feed were 404s in the sitemap (the SEO audit).
+  // The figures are the collector's precomputed all-time columns, one
+  // definition with the page's CREDITED count, so this reads the podcasts
+  // table and never scans boosts. lastmod is the newest boost, as for a show.
+  // Separate try for the same reason the episode one has its own: a failure
+  // must not cost the entries that already succeeded.
   try {
     const { results } = await env.DB.prepare(
-      `SELECT publisher_guid FROM publishers WHERE title IS NOT NULL LIMIT 5000`
+      `SELECT pu.publisher_guid, MAX(p.latest_ts) AS latest
+       FROM publishers pu
+       JOIN podcasts p ON p.publisher_guid = pu.publisher_guid
+       WHERE pu.title IS NOT NULL AND p.medium = 'music' AND p.boost_count > 0
+       GROUP BY pu.publisher_guid
+       LIMIT 5000`
     ).all();
 
     for (const r of results || []) {
       if (!r.publisher_guid) continue;
       urls.push({
         loc: `${SITE_ORIGIN}/artist/${encodeURIComponent(r.publisher_guid)}`,
-        lastmod: today,
+        lastmod: tsToDate(r.latest) || today,
         changefreq: "weekly",
         priority: "0.6",
       });
@@ -204,8 +215,7 @@ function renderSitemap(urls) {
     .map(
       (u) => `  <url>
     <loc>${xmlEscape(u.loc)}</loc>
-    <lastmod>${xmlEscape(u.lastmod)}</lastmod>
-    <changefreq>${xmlEscape(u.changefreq)}</changefreq>
+${u.lastmod ? `    <lastmod>${xmlEscape(u.lastmod)}</lastmod>\n` : ""}    <changefreq>${xmlEscape(u.changefreq)}</changefreq>
     <priority>${xmlEscape(u.priority)}</priority>
   </url>`
     )
