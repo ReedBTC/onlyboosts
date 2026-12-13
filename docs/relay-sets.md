@@ -170,7 +170,10 @@ Where it is, and where it is deliberately not:
   `READ_RELAYS` (the same, in a quorum of two), `STATIC_RELAYS` (no replies or
   kind 3 there).
 - **Not in `BOOSTAGRAM_RELAYS`**: those 30078s carry a payment hash or a boost
-  session as their d tag, which the policy refuses.
+  session as their d tag, which the policy refuses; and nothing live publishes
+  them (their only callers are LB's dead `payAllLegs.js` and `boostQueue.js`
+  paths, and neither `donation_boostagram` nor `boost_receipt` is in the built
+  widget).
 - **Not in `ACCOUNT_RELAYS`**: a member's own relay list tells every app to
   write their notes there, and it refuses ordinary notes.
 - **Not in `WALLET_BACKUP_RELAYS`**: that one list is the read and the write
