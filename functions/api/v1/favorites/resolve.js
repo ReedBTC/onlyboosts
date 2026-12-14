@@ -10,8 +10,12 @@
  *   body   { feeds: [guid], items: [[feedGuid, itemGuid]], publishers: [guid] }
  *   200    { feeds: {guid: row}, items: {"feedGuid|itemGuid": row}, publishers: {guid: row} }
  *
- * A row is { title, image, artwork, medium, feed, href, indexed } (`feed`,
- * the feed URL, since 2026-11-07, for the OPML export). `href` is the page
+ * A feed row is { title, image, artwork, medium, author, feed, href, indexed }
+ * (`feed`, the feed URL, since 2026-11-07, for the OPML export). ⚠️ `author`
+ * IS CONTRACT: OnlyBoosts Radio names an album's artist, and a song's through
+ * its feed row, off it (OB-app, 2026-12-14); tell the app before it changes
+ * or moves. An item row is { title, image, href, indexed } and a publisher
+ * row { title, image, artwork, medium, href, indexed }. `href` is the page
  * here: since 2026-12-11 every show and episode Podcast Index can name has
  * one (functions/show, functions/episode), so nothing here links to Boost Me
  * Bitch any more. `indexed` says which side answered. A guid nobody could name
