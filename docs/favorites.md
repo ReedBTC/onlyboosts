@@ -35,8 +35,9 @@ element count, and a `medium` tag that runs until the next one:
 |---|---|
 | `["i", "podcast:guid:F"]` | a feed favorite (a show or an album) |
 | `["i", "podcast:guid:F", "podcast:item:guid:X"]` | item X of feed F (an episode or a song); the feed is on the tag, so nothing above it means anything |
+| `["i", "podcast:item:guid:X", "", "podcast:guid:F"]` | **item-first**: item X of feed F, the same entry and key as the feed-first pair. Spec PR #59 (2026-12-13). Position 2 is `""`; a URL hint another writer put there is carried byte for byte. **Read and carried here, never written** (see The Item-First Item Tag) |
 | `["i", "podcast:publisher:guid:P"]` | an artist; belongs to no feed |
-| `["i", "podcast:item:guid:X"]` | **legacy**: an item whose feed is the entry above it. Every list published before 2026-09-07 holds these; neither app writes them any more, a reader must still accept them, and a writer rewrites one on its next publish |
+| `["i", "podcast:item:guid:X"]` | **legacy**, EXACTLY two elements: an item whose feed is the entry above it. A longer tag with an item at position 1 that names no feed at position 3 is carried whole, never filed under the entry above (vector 32). Every list published before 2026-09-07 holds these; neither app writes them any more, a reader must still accept them, and a writer rewrites one on its next publish |
 
 This is `<podcast:remoteItem>` as one tag, `feedGuid` first and `itemGuid`
 second, both carrying their NIP-73 prefix. It is the flat model Reed argued
@@ -86,13 +87,105 @@ revealed and written like show hearts; a legacy item on a list is rewritten on
 the next publish, as vector 27 requires. `test-favorites-sync.mjs` pins the
 three-element write and the rewrite.
 
+## The Item-First Item Tag, Read Since 2026-12-13
+
+Spec PR #59 (draft, on hold) adds a second form of the item entry:
+`["i", "podcast:item:guid:X", "", "podcast:guid:F"]`. NIP-73
+puts the identifier at position 1 and an optional URL hint at position 2, and
+relays index position 1 alone, so in the feed-first form every other Nostr app
+sees a show and a relay `#i` search for an episode finds nothing. The rollout
+(https://github.com/ChadFarrow/PC20-Nostr/pull/59, and Chad's plan for Chad
+and Reed): **every app READS the form before any app WRITES it.**
+
+**Before this re-vendor the site filed an item-first episode under the album
+above it**, and its next write put that wrong pair back, so the real show was
+lost. The served module failed vectors 5, 6, 26, 27, 32, 33 and 34 of
+e2313257. Now:
+
+- **Read**: `parseTags` files X under F, its OWN feed (position 3), never the
+  feed entry above it. It neither opens nor closes a legacy run. Every
+  consumer (`adoptLocal`, the hearts, the `/booster` drawers, the resolve
+  call) reads `entry.feed`, so the fix reaches them all.
+- **Write**: unchanged. This site originates the feed-first pair only
+  (`itemTag`). An item-first tag on the list is carried byte for byte by every
+  write path: a sync cycle (`mergeHalf` pushes a read tag whole), a move
+  between halves (the moving merge has `append: false`), and **Put back**,
+  which re-adds a ticked extra through the merge and so would originate it
+  feed-first: `carryItemFirst` in `favorites-sync.js` swaps the tag the list
+  held back in. **Originating item-first is step 4 of the rollout, after a
+  separate yes from Chad**, and after the served code of every app is checked.
+- **Letter case**: feed and publisher guids compare without it, an item guid
+  with it; `medium` runs compare without it (`musicL`, `musicl`). A tag read
+  off the wire keeps its own case; `keyOfChange`, `adoptLocal` and
+  `applyChange` compare through the merge's `normalId`.
+- **Which copy, and when**: the reader's `newest` and both writers'
+  `created_at` (`nextCreatedAt`) are the merge's own functions now, so vector
+  33 tests the code that ships. The reader's two-relay quorum is unchanged
+  (open decision 3 in the plan).
+
+`test-favorites-sync.mjs` pins each write path with the tag compared byte for
+byte; eleven of its twelve item-first cases fail on the served module.
+
+**No URL in the list** (5b705e1b): when a later version turns item-first
+writing on, a writer puts `""` at position 2, never a URL; an app looks each
+guid up with a Podcast Index API key. A hint another writer put there is still
+carried byte for byte, as above. Nothing changes here: this site writes no
+item-first tag, and its feed tags are two elements.
+
+**A size warning, not a rule** (5b705e1b): a private list of more than 40,960
+bytes of plaintext makes an event above 65,536 bytes, strfry's default event
+limit, and such a relay refuses it. The site's own refusal stays at the spec's
+60,000-byte cap (`too-large`).
+
+## The Old-Copy Rule, Since 2026-12-13
+
+Spec PR #59 at 5b705e1b (vector 35, the merge's `resend`): **when a read finds
+an older copy of the list on a relay it read, that relay is sent the newest
+event, unchanged**: the same signed event, so no new `created_at`, no new
+signature, no signer prompt. A relay replaces a copy only with a newer one, so
+the send cannot take an entry away. It is not a publish under rule 5: nothing
+is signed.
+
+- **Where**: `readList` in `favorites-sync.js`, after the guards, on every
+  read of the member's own list (the hearts, the `/booster` section for its
+  owner, a sync cycle, Put back's re-read). The reader returns `copies`, one
+  `{ relay, event }` per relay that sent a copy; the vendored `resend` decides,
+  so vector 35 runs on the code that ships. `publishEvent` sends the event
+  object exactly as the relay sent it.
+- **Only relays this read reached that held an older copy.** A relay that held
+  nothing, or a publish-only relay, is sent nothing, and the rule adds no read.
+- **⚠️ NOT ON A SHRUNK OR UNCHECKABLE LIST**, the gate the browser's copy
+  already has. There the older copy on the stale relay IS the evidence the card
+  counts and offers to download; sending the shorter list would replace it on
+  that relay. After the member's Keep the rule applies. Not on a list dated
+  past the slack, not on an untrusted read, not on a superseded cycle.
+- **⚠️ ONLY OVER A VERSION THE GUARDS COUNTED.** Guard 2 compares the newest
+  list with the version before it and with the older ones it can count for
+  free; an older version whose private half differs and is not the one before
+  is skipped, and raises nothing. So a relay is sent the list only when its
+  copy is one guard 2 compared (`counted`), or is older than this browser's
+  copy. On a fresh browser, 81 then a wipe to 2 then 3, all private, reads
+  clean (the 81 is never opened: a gap in guard 2 that predates this rule),
+  and the relay holding the 81 is sent nothing.
+- **Not when this browser's copy is newer than every relay** (`fromCopy`): no
+  relay holds the list the read stands on, and the next publish sends it.
+- **Not on someone else's list.** A `/booster` page read for a visitor has no
+  store, and sends nothing. The spec lets a reader do it; this site does not.
+- **Fire and forget.** The cycle does not wait on it. `OK false` (a size cap, a
+  paid relay) is not an error, is not shown and is not retried: an (event id,
+  relay) pair goes once per page session (`clearResent` for the test).
+
+The shrink gate holds the spec's rule back while a card is open: a deviation
+at the call site, not in the merge, and raised with Chad, who owns the spec.
+
 ## The Module
 
 `assets/js/favorites-merge.js` is the spec's `conformance/reference/favorites.mjs`
-at commit ca652a9 (first lifted at 0fc52c4, re-lifted 2026-10-03), with Chad's
+at commit 5b705e1b, spec PR #59's head (first lifted at 0fc52c4, re-lifted
+2026-10-03 at ca652a9, and 2026-12-13 at e2313257 and then 5b705e1b), with Chad's
 OK (via Reed, 2026-09-07). The reference's own header says it has never served
 traffic; what makes it the right base is that every rule in it cites the spec
-section it implements and the spec's 31 vectors run against it unchanged. Two
+section it implements and the spec's 35 vectors run against it unchanged. Two
 adaptations, and nothing else differs:
 
 - **No stand-in codec.** The reference seals the private half with reversible

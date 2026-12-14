@@ -2,7 +2,7 @@
  * The contract `vectors.test.mjs` drives.
  *
  * Two pure functions do the work, and a handful of small ones beside them.
- * Everything the 31 vectors need is expressible through them, and keeping them
+ * Everything the 35 vectors need is expressible through them, and keeping them
  * pure is what lets the suite run with no relay, no signer, no clock and no
  * network — so a failure is always your merge and never your test environment.
  *
@@ -14,6 +14,11 @@
 /** A kind:10333 event, or the parts of one this format cares about. */
 export interface FavoritesEvent {
   kind?: 10333;
+  /** Present on an event read off a relay. Vectors 33 and 35 read them. */
+  id?: string;
+  created_at?: number;
+  /** Present on an event read off a relay. Vector 35 checks it comes back unchanged. */
+  sig?: string;
   tags: string[][];
   /**
    * The encrypted entries, or ''. NEVER a literal on a republish — see rule 4.
@@ -189,21 +194,24 @@ export interface PlanResult {
 /** The parsed shape of one entry. Vectors 5, 6 and 7 read this. */
 export interface ParsedEntry {
   /**
-   * The full NIP-73 identifier, which for an ITEM is NOT what position 1 says.
+   * The full NIP-73 identifier, which for an ITEM is not always what position
+   * 1 says.
    *
-   * An item entry is
+   * A feed-first item entry is
    * `['i', 'podcast:guid:<feedGuid>', 'podcast:item:guid:<itemGuid>']`, so an
-   * item's identifier is position 2 and a feed's is position 1. Both positions
+   * item's identifier is position 2 and a feed's is position 1. An item-first
+   * entry, `['i', 'podcast:item:guid:<itemGuid>', <hint or ''>,
+   * 'podcast:guid:<feedGuid>']`, has it at position 1. Both positions
    * hold a full identifier, prefix included, so a baseline, a local group and
    * `itemClaim` are unchanged by the move — only the tag shape changed.
    */
   id: string;
   /**
-   * From the known-kinds table, never by splitting the string — and read off
-   * the entry's LAST identifier: position 2 when there is one, position 1
-   * otherwise. So a three-element `podcast:guid:` tag is an item entry and its
-   * kind is `podcast:item:guid`, which is what the trailing `k` tags must say
-   * or `#k` discovery stops finding items. A position 2 whose kind is not
+   * From the known-kinds table, never by splitting the string — and
+   * `podcast:item:guid` whenever the entry names an item, in either form. So a
+   * three-element `podcast:guid:` tag is an item entry, and so is an
+   * item-first tag whose last identifier is the feed; the trailing `k` tags
+   * must say `podcast:item:guid` or `#k` discovery stops finding items. A position 2 whose kind is not
    * `podcast:item:guid` makes the whole tag unreadable — carry it, do not read
    * it as a feed favorite.
    */
@@ -211,8 +219,9 @@ export interface ParsedEntry {
   /** The running `medium` value, or null when none preceded the entry. */
   medium: string | null;
   /**
-   * The BARE feed guid this item belongs to, read off position 1 of its own
-   * tag — the guid inside `podcast:guid:<feedGuid>`, not the entry above it.
+   * The BARE feed guid this item belongs to, read off its own tag — position
+   * 1 feed-first, position 3 item-first — the guid inside
+   * `podcast:guid:<feedGuid>`, never the entry above it.
    *
    * Null for a feed entry, for an artist, and for a legacy item that names no
    * feed and has no feed entry above it to borrow one from. An item guid alone
@@ -300,6 +309,30 @@ export interface FavoritesAdapter {
 
   /** One publish cycle, decided but not sent. */
   plan(input: PlanInput): PlanResult;
+
+  /**
+   * The copy that is the list, out of every copy the relays returned: the
+   * highest `created_at`, and on a tie the lowest `id`. Null for none.
+   * Vector 33.
+   */
+  newest(events: FavoritesEvent[]): FavoritesEvent | null;
+
+  /**
+   * The `created_at` to sign with: `max(now, read.created_at + 1)`, or `now`
+   * with nothing read. `now` is passed in, in seconds, so the suite needs no
+   * clock. Vector 33.
+   */
+  nextCreatedAt(read: FavoritesEvent | null, now: number): number;
+
+  /**
+   * The event to send back, and the relays to send it to, out of one row per
+   * relay the read reached that returned a copy. The event is the newest copy
+   * exactly as read — never re-stamped, re-signed or rebuilt. The relays are
+   * every relay whose copy is not that event. Vector 35.
+   */
+  resend(
+    copies: { relay: string; event: FavoritesEvent & { id: string; created_at: number } }[],
+  ): { event: FavoritesEvent | null; relays: string[] };
 
   /**
    * A private list decoded, or NULL when this writer cannot read the bytes.

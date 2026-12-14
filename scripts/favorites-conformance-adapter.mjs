@@ -27,6 +27,7 @@ export const {
   KIND, ALT, VISIBILITY, PRIVATE_PLAINTEXT_MAX,
   feedGuidOf, feedIdOf, itemIdOf, keyOf, itemClaim, kindOf, kindOfTag,
   parseTags, plaintextBytes, encodePlaintext, decodePlaintext, statedVisibility,
+  newest, nextCreatedAt, resend,
 } = M;
 export const parse = (event) => M.parse(event, decodePrivate(event?.content ?? ''));
 export const plan = (input) => M.plan({ ...input, codec });

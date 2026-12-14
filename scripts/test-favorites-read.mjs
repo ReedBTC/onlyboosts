@@ -20,9 +20,13 @@ const NT = pathToFileURL(path.join(root, 'login-widget/node_modules/nostr-tools/
 // Import the SHIPPED source with its bundle import repointed.
 const src = readFileSync(path.join(root, 'assets/js/favorites-read.js'), 'utf8')
 assert.match(src, /from '\/assets\/widgets\/nostr-tools\.js\?v=ob-v\d+'/, 'the bundle import is stamped')
-// A data: URL rather than a temp file: the module's only import is absolute,
+assert.match(src, /from '\/assets\/js\/favorites-merge\.js\?v=ob-v\d+'/, 'the merge import is stamped')
+// A data: URL rather than a temp file: the module's imports are absolute,
 // so nothing inside it needs a directory to resolve against.
-const rewritten = src.replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+const MERGE_URL = pathToFileURL(path.join(root, 'assets/js/favorites-merge.js')).href
+const rewritten = src
+  .replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+  .replace(/from '\/assets\/js\/favorites-merge\.js[^']*'/, `from '${MERGE_URL}'`)
 const R = await import('data:text/javascript;base64,' + Buffer.from(rewritten, 'utf8').toString('base64'))
 
 let failures = 0
@@ -39,6 +43,7 @@ const list = (created_at, tags = [['alt', 'PC 2.0 Favorites'], ['i', 'podcast:gu
   finalizeEvent({ kind: 10333, created_at, tags, content: '' }, sk)
 const NEW = list(2000)
 const OLD = list(1000)
+const FORGED_COPY = { ...list(3000), sig: '0'.repeat(128) }
 
 // ---- a scripted socket. Each URL maps to a script: a list of steps run after
 // 'open', or a mode that never opens. Steps: ['event', ev] ['eose'] ['closed', reason]
@@ -246,6 +251,17 @@ await check('seen: every distinct verified version, newest first', async () => {
     'wss://c': { steps: [['event', NEW], ['eose']] },
   })
   assert.deepEqual(r.seen.map((e) => e.id), [NEW.id, OLD.id])
+})
+
+await check('copies: one row per relay that sent a copy, its newest, exactly as read; none for a relay that held nothing (vector 35\'s input)', async () => {
+  const r = await read({
+    'wss://a': { steps: [['event', OLD], ['eose']] },
+    'wss://b': { steps: [['event', OLD], ['event', NEW], ['eose']] },
+    'wss://c': { steps: [['eose']] },
+    'wss://d': { steps: [['event', FORGED_COPY], ['eose']] },
+  })
+  assert.deepEqual(r.copies.map((c) => [c.relay, c.event.id]), [['wss://a', OLD.id], ['wss://b', NEW.id]])
+  assert.equal(JSON.stringify(r.copies[1].event), JSON.stringify(NEW), 'the event as the relay sent it, sig included')
 })
 
 await check('nothing reachable is not an empty library', async () => {

@@ -17,8 +17,10 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const NT = pathToFileURL(path.join(root, 'login-widget/node_modules/nostr-tools/lib/esm/index.js')).href
 const dataUrl = (src) => 'data:text/javascript;base64,' + Buffer.from(src, 'utf8').toString('base64')
-const READ_URL = dataUrl(readFileSync(path.join(root, 'assets/js/favorites-read.js'), 'utf8').replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`))
 const MERGE_URL = pathToFileURL(path.join(root, 'assets/js/favorites-merge.js')).href
+const READ_URL = dataUrl(readFileSync(path.join(root, 'assets/js/favorites-read.js'), 'utf8')
+  .replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+  .replace(/from '\/assets\/js\/favorites-merge\.js[^']*'/, `from '${MERGE_URL}'`))
 const SYNC_URL = dataUrl(readFileSync(path.join(root, 'assets/js/favorites-sync.js'), 'utf8')
   .replace(/from '\/assets\/js\/favorites-read\.js[^']*'/, `from '${READ_URL}'`)
   .replace(/from '\/assets\/js\/favorites-merge\.js[^']*'/, `from '${MERGE_URL}'`))
