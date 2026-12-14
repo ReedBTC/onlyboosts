@@ -42,11 +42,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v455'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v456'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
-  encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX, normalId, nextCreatedAt,
-} from '/assets/js/favorites-merge.js?v=ob-v455'
+  encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX, normalId, nextCreatedAt, resend,
+} from '/assets/js/favorites-merge.js?v=ob-v456'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -578,6 +578,9 @@ export async function fetchFavorites(pubkey, deps = {}) {
  *   signerTimedOut  a decrypt this read asked for was not answered in time
  *   copy        this browser's copy as loaded, `{ event, total }` or null
  *   relayEvent  what the relays alone answered, for the UI
+ *   resent      null, or `{ event, relays, done }` when the old-copy rule
+ *               sent the newest list back to relays holding an older one
+ *               (`resendOldCopies`); `done` is the send's promise, never awaited here
  *
  * The copy moves to the newest list only when that list is neither shrunk
  * nor uncheckable and is not dated past the slack; either finding leaves it
@@ -712,8 +715,46 @@ async function readList(pubkey, deps) {
   if (live && store && event && !fromCopy && event.id !== copy?.event.id && !shrunk && !uncheckable && notFuture(event)) {
     saveCopy(store, pubkey, event, now.cnt.total)
   }
+  // THE OLD-COPY RULE (spec, "Which copy is the list"; vector 35): a relay
+  // this read found holding an older copy is sent the newest event, as read.
+  // The same gate as the copy just above: never on a shrunk or uncheckable
+  // list, where the older copy IS the evidence the card counts and offers to
+  // download (a resend would replace it on that relay), and never on a list
+  // dated past the slack. Not when the copy won: no relay holds the list this
+  // read stands on, and the next publish sends it. Only on the member's own
+  // read (the one given this browser's store); a list read on someone else's
+  // /booster page is not sent anywhere.
+  const resent = live && store && event && !fromCopy && !shrunk && !uncheckable && notFuture(event)
+    ? resendOldCopies(r.copies, event, deps)
+    : null
 
-  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, signerTimedOut, total: now.cnt.total }
+  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, signerTimedOut, total: now.cnt.total, resent }
+}
+
+/* (event id, relay) pairs already sent this page session: a relay that
+   refuses the event (OK false: a size cap, a paid relay) is not sent it again
+   on every read. */
+const resentTo = new Set()
+export function clearResent() { resentTo.clear() }
+
+/**
+ * Send the newest list, UNCHANGED, to each relay of this read that returned
+ * an older copy: the merge's `resend` decides (vector 35 runs on it). The
+ * event goes out exactly as a relay sent it, so nothing is signed, re-dated
+ * or rebuilt, and there is no signer prompt; a relay replaces its copy only
+ * with a newer one, so the send cannot take an entry away. Relays that held
+ * no copy get nothing, and nothing is read for this. Fire and forget: an
+ * `OK false` or a timeout is not an error, is not shown, and is not retried.
+ */
+function resendOldCopies(copies, event, deps) {
+  const out = resend(copies)
+  if (!out.event || out.event.id !== event.id) return null
+  const relays = out.relays.filter((url) => !resentTo.has(out.event.id + ' ' + url))
+  if (!relays.length) return null
+  for (const url of relays) resentTo.add(out.event.id + ' ' + url)
+  const done = publishEvent(out.event, relays, { connect: deps.connect, now: deps.now, timeoutMs: deps.publishTimeoutMs })
+    .catch(() => null)
+  return { event: out.event, relays, done }
 }
 
 /**

@@ -2,7 +2,7 @@
  * The contract `vectors.test.mjs` drives.
  *
  * Two pure functions do the work, and a handful of small ones beside them.
- * Everything the 34 vectors need is expressible through them, and keeping them
+ * Everything the 35 vectors need is expressible through them, and keeping them
  * pure is what lets the suite run with no relay, no signer, no clock and no
  * network — so a failure is always your merge and never your test environment.
  *
@@ -14,9 +14,11 @@
 /** A kind:10333 event, or the parts of one this format cares about. */
 export interface FavoritesEvent {
   kind?: 10333;
-  /** Present on an event read off a relay. Vector 33 reads them. */
+  /** Present on an event read off a relay. Vectors 33 and 35 read them. */
   id?: string;
   created_at?: number;
+  /** Present on an event read off a relay. Vector 35 checks it comes back unchanged. */
+  sig?: string;
   tags: string[][];
   /**
    * The encrypted entries, or ''. NEVER a literal on a republish — see rule 4.
@@ -321,6 +323,16 @@ export interface FavoritesAdapter {
    * clock. Vector 33.
    */
   nextCreatedAt(read: FavoritesEvent | null, now: number): number;
+
+  /**
+   * The event to send back, and the relays to send it to, out of one row per
+   * relay the read reached that returned a copy. The event is the newest copy
+   * exactly as read — never re-stamped, re-signed or rebuilt. The relays are
+   * every relay whose copy is not that event. Vector 35.
+   */
+  resend(
+    copies: { relay: string; event: FavoritesEvent & { id: string; created_at: number } }[],
+  ): { event: FavoritesEvent | null; relays: string[] };
 
   /**
    * A private list decoded, or NULL when this writer cannot read the bytes.

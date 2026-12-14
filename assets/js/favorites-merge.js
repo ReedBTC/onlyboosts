@@ -3,14 +3,15 @@
  * own reference implementation, adapted for this site.
  *
  * SOURCE: https://github.com/ChadFarrow/PC20-Nostr conformance/reference/favorites.mjs
- * at commit e2313257 (PR #59, the item-first item tag, 2026-12-13; first
+ * at commit 5b705e1b (PR #59, the item-first item tag, 2026-12-13; first
  * lifted at 0fc52c4, PR #38, the fix for issue #37 this site reported;
  * re-lifted 2026-10-03 at ca652a9 to pick up #40, #47 and #49; re-lifted
  * 2026-12-13 at e2313257 to READ the item-first form, compare feed and
  * publisher guids and `medium` without letter case, and add `newest` and
- * `nextCreatedAt`), with Chad's OK (via Reed, 2026-09-07).
+ * `nextCreatedAt`; and again the same day at 5b705e1b to add `resend`, the
+ * old-copy rule, vector 35), with Chad's OK (via Reed, 2026-09-07).
  * Every rule below cites the section of pc20-favorites.md it comes from,
- * and the spec's 34 vectors run against THIS file: `node scripts/test-favorites-merge.mjs`
+ * and the spec's 35 vectors run against THIS file: `node scripts/test-favorites-merge.mjs`
  * (scripts/vendor/pc20-favorites/ holds the vectors and the SHA they came from).
  * A change here that the vectors do not cover is a change to the spec; raise it
  * upstream as an issue or PR before shipping it, that is the deal — issue #37
@@ -420,6 +421,26 @@ export function newest(events) {
     }
   }
   return best;
+}
+
+/**
+ * Which relays to send the list back to, and what to send them.
+ *
+ * `copies` is one row per relay the read reached that returned a copy:
+ * `{ relay, event }`. The event to send is the newest of them, exactly as
+ * read — the same signed event, so no new `created_at`, no new signature and
+ * no signer prompt. It goes to every relay whose copy is not that event, which
+ * is the same test as `newest`: an older `created_at`, or the same one with a
+ * higher `id`. A relay replaces a copy only with a newer one, so the send
+ * cannot lose an entry. A relay holding no copy is not in `copies`, and this
+ * says nothing about it. The event, "Which copy is the list".
+ */
+export function resend(copies) {
+  const rows = (copies ?? []).filter((c) => c && c.event);
+  const event = newest(rows.map((c) => c.event));
+  if (!event) return { event: null, relays: [] };
+  const relays = rows.filter((c) => c.event.id !== event.id).map((c) => c.relay);
+  return { event, relays: [...new Set(relays)] };
 }
 
 /**

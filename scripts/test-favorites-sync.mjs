@@ -37,6 +37,7 @@ const M = await import(MERGE_URL)
 let failures = 0
 const check = async (name, fn) => {
   S.clearOpenedHalves?.() // each case opens its own private halves
+  S.clearResent?.() // and starts with no (event, relay) already sent
   try { await fn(); console.log(`ok   ${name}`) }
   catch (e) { failures++; console.log(`FAIL ${name}\n     ${String(e.stack ?? e.message).split('\n').slice(0, 2).join(' / ')}`) }
 }
@@ -70,7 +71,7 @@ const makeStore = () => {
 // ---- scripted relays. Each holds events by kind, answers REQs, and OKs
 // EVENTs (or refuses, or hangs, per its mode).
 class FakeRelay {
-  constructor(opts = {}) { this.held = new Map(); this.published = []; this.mode = opts.mode ?? 'ok'; this.reject = opts.reject ?? null }
+  constructor(opts = {}) { this.held = new Map(); this.published = []; this.received = []; this.mode = opts.mode ?? 'ok'; this.reject = opts.reject ?? null }
   hold(ev) { this.held.set(ev.kind, ev) }
   socket() {
     const relay = this
@@ -88,14 +89,17 @@ class FakeRelay {
             const ev = relay.held.get(kind)
             if (ev && (filter.authors ?? []).includes(ev.pubkey)) queue(() => ws.emit('message', { data: JSON.stringify(['EVENT', sub, ev]) }))
           }
-          queue(() => ws.emit('message', { data: JSON.stringify(['EOSE', sub]) }))
+          // 'events-then-hang': sends what it holds, never EOSE (reached, not answered).
+          if (relay.mode !== 'events-then-hang') queue(() => ws.emit('message', { data: JSON.stringify(['EOSE', sub]) }))
         } else if (msg[0] === 'EVENT') {
           const ev = msg[1]
+          relay.received.push(s)
           if (relay.mode === 'hang-publish') return
           if (relay.reject) { queue(() => ws.emit('message', { data: JSON.stringify(['OK', ev.id, false, relay.reject]) })); return }
           relay.published.push(ev)
           const cur = relay.held.get(ev.kind)
-          if (!cur || ev.created_at >= cur.created_at) relay.held.set(ev.kind, ev)
+          // NIP-01 for a replaceable event: newer wins, a tie to the lower id.
+          if (!cur || ev.created_at > cur.created_at || (ev.created_at === cur.created_at && ev.id < cur.id)) relay.held.set(ev.kind, ev)
           queue(() => ws.emit('message', { data: JSON.stringify(['OK', ev.id, true, '']) }))
         }
       },
@@ -1604,6 +1608,149 @@ await check('isNip44Payload: real NIP-44 v2 passes; error text, another version,
   for (const bad of ['', 'Could not decrypt the message', null, undefined, 42, '?iv=abc']) assert.equal(S.isNip44Payload(bad), false, String(bad))
 })
 await check('no stand-in codec in the shipped writer', () => assert.doesNotMatch(src, /'T:'|base64/))
+
+// ---- the old-copy rule (spec PR #59 at 5b705e1b, vector 35): a relay the
+// read found holding an older copy is sent the newest event, unchanged. The
+// send is fire and forget, so each case waits a few ticks for it.
+const settle = () => new Promise((r) => setTimeout(r, 40))
+const countingSign = () => { const calls = []; return { calls, sign: async (t) => { calls.push(t); return sign(t) } } }
+
+await check('old copy: a stale relay is sent the newest event byte for byte, with no signature asked for', async () => {
+  const w = twoRelays()
+  const NEW = feedsList(range(1, 5), 2000)
+  const OLD = feedsList(range(1, 4), 1000)
+  w.relays['wss://a'].hold(NEW); w.relays['wss://b'].hold(OLD)
+  const sg = countingSign()
+  const r = await S.fetchFavorites(pk, deps(w, makeStore(), { sign: sg.sign }))
+  assert.equal(r.trusted, true)
+  await settle()
+  assert.equal(w.relays['wss://a'].received.length, 0, 'the current relay is sent nothing')
+  assert.equal(w.relays['wss://b'].received.length, 1, 'the stale relay is sent the list once')
+  assert.equal(w.relays['wss://b'].received[0], JSON.stringify(['EVENT', NEW]), 'the event as read: same id, created_at, sig, tags, content')
+  assert.equal(w.relays['wss://b'].held.get(10333).id, NEW.id, 'the stale relay now holds the newest list')
+  assert.equal(sg.calls.length, 0, 'nothing was signed')
+})
+
+await check('old copy: a tie on created_at goes to the lower id, and the relay holding the higher one is sent it', async () => {
+  const w = twoRelays()
+  const x = feedsList(range(1, 3), 3000)
+  const y = feedsList(range(2, 4), 3000)
+  const [lo, hi] = x.id < y.id ? [x, y] : [y, x]
+  w.relays['wss://a'].hold(hi); w.relays['wss://b'].hold(lo)
+  await S.fetchFavorites(pk, deps(w, makeStore()))
+  await settle()
+  assert.equal(w.relays['wss://b'].received.length, 0)
+  assert.equal(w.relays['wss://a'].received[0], JSON.stringify(['EVENT', lo]))
+  assert.equal(w.relays['wss://a'].held.get(10333).id, lo.id)
+})
+
+await check('old copy: every relay current, or no relay holding a list, sends nothing', async () => {
+  const w = twoRelays()
+  hold(w, feedsList(range(1, 3), 2000))
+  await S.fetchFavorites(pk, deps(w, makeStore()))
+  const w2 = twoRelays()
+  await S.fetchFavorites(pk, deps(w2, makeStore()))
+  await settle()
+  for (const r of [...Object.values(w.relays), ...Object.values(w2.relays)]) assert.equal(r.received.length, 0)
+})
+
+await check('old copy: a relay that held nothing is not sent the list (no read beyond the one made)', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  w.relays['wss://a'].hold(feedsList(range(1, 5), 2000)); w.relays['wss://b'].hold(feedsList(range(1, 4), 1000))
+  await S.fetchFavorites(pk, deps(w, makeStore(), { readRelays: ['wss://a', 'wss://b', 'wss://c'] }))
+  await settle()
+  assert.equal(w.relays['wss://b'].received.length, 1)
+  assert.equal(w.relays['wss://c'].received.length, 0, 'an empty relay is not a stale one')
+})
+
+await check('old copy: a shrunk list is NOT sent over the fuller copy, which stays the card\'s evidence; after Keep it is', async () => {
+  const before = feedsList(range(1, 20), 1000)
+  const wiped = feedsList([1], 2000)
+  const w = twoRelays()
+  w.relays['wss://a'].hold(before); w.relays['wss://b'].hold(wiped)
+  const r = await S.syncFavorites(addFeed(fid(30)), deps(w, makeStore()))
+  assert.equal(r.status, 'shrunk')
+  await settle()
+  assert.equal(w.relays['wss://a'].received.length, 0, 'the twenty stay on the stale relay')
+  assert.equal(w.relays['wss://a'].held.get(10333).id, before.id)
+  const k = await S.fetchFavorites(pk, deps(w, makeStore(), { keep: { kind: 'shrunk', id: wiped.id, from: 20 } }))
+  assert.equal(k.shrunk, null, 'the member kept the shorter list')
+  await settle()
+  assert.equal(w.relays['wss://a'].received[0], JSON.stringify(['EVENT', wiped]), 'kept: the rule applies')
+})
+
+await check('old copy: an uncheckable list is not sent', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  hold(w, feedsList(range(1, 8), 1000))
+  await visit(w, store)
+  const sealed = list([['alt', 'PC 2.0 Favorites'], ['i', fid(1)], ['i', fid(2)]], 'OPAQUE-not-ours', 2000)
+  w.relays['wss://b'].hold(sealed)
+  for (const r of Object.values(w.relays)) r.received.length = 0
+  const r = await S.syncFavorites(addFeed(fid(9)), deps(w, store))
+  assert.equal(r.status, 'uncheckable')
+  await settle()
+  assert.equal(w.relays['wss://a'].received.length, 0)
+})
+
+await check('old copy: an untrusted read sends nothing, even to a relay that showed an older copy', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay({ mode: 'events-then-hang' }) })
+  w.relays['wss://a'].hold(feedsList(range(1, 5), 2000)); w.relays['wss://b'].hold(feedsList(range(1, 4), 1000))
+  const r = await S.fetchFavorites(pk, deps(w, makeStore()))
+  assert.equal(r.trusted, false)
+  await settle()
+  assert.equal(w.relays['wss://b'].received.length, 0)
+})
+
+await check('old copy: a list dated past the slack is not spread', async () => {
+  const w = twoRelays()
+  w.relays['wss://a'].hold(feedsList(range(1, 5), clock + 86400)); w.relays['wss://b'].hold(feedsList(range(1, 4), 1000))
+  await S.fetchFavorites(pk, deps(w, makeStore()))
+  await settle()
+  assert.equal(w.relays['wss://b'].received.length, 0)
+})
+
+await check('old copy: someone else\'s list (a read with no store, the /booster page) is not sent anywhere', async () => {
+  const w = twoRelays()
+  w.relays['wss://a'].hold(feedsList(range(1, 5), 2000)); w.relays['wss://b'].hold(feedsList(range(1, 4), 1000))
+  await S.fetchFavorites(pk, deps(w, null))
+  await settle()
+  assert.equal(w.relays['wss://b'].received.length, 0)
+})
+
+await check('old copy: when this browser\'s copy is newer than every relay, the read sends nothing (the next publish does)', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  w.relays['wss://a'].hold(feedsList(range(1, 4), 1500)); w.relays['wss://b'].hold(feedsList(range(1, 3), 1000))
+  S.saveCopy(store, pk, feedsList(range(1, 6), 2000), 6)
+  const r = await S.fetchFavorites(pk, deps(w, store))
+  assert.equal(r.trusted, true)
+  await settle()
+  for (const x of Object.values(w.relays)) assert.equal(x.received.length, 0)
+})
+
+await check('old copy: a relay that refuses is not sent the same event again on the next read; OK false is no error', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay({ reject: 'blocked: too large' }) })
+  const NEW = feedsList(range(1, 5), 2000)
+  w.relays['wss://a'].hold(NEW); w.relays['wss://b'].hold(feedsList(range(1, 4), 1000))
+  const store = makeStore()
+  const r1 = await S.fetchFavorites(pk, deps(w, store))
+  await settle()
+  const r2 = await S.fetchFavorites(pk, deps(w, store))
+  await settle()
+  assert.equal(r1.trusted && r2.trusted, true)
+  assert.equal(w.relays['wss://b'].received.length, 1, 'sent once this page session')
+})
+
+await check('old copy: a heart on a list a stale relay holds still publishes, and every relay ends on the new list', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  w.relays['wss://a'].hold(feedsList(range(1, 5), 2000)); w.relays['wss://b'].hold(feedsList(range(1, 4), 1000))
+  const r = await S.syncFavorites(addFeed(fid(6)), deps(w, store))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  await settle()
+  for (const x of Object.values(w.relays)) assert.equal(x.held.get(10333).id, r.event.id)
+})
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')
 process.exit(failures ? 1 : 0)

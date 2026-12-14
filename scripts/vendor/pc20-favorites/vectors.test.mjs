@@ -1,10 +1,10 @@
 /**
- * The 34 test vectors of ../pc20-favorites.md, executable.
+ * The 35 test vectors of ../pc20-favorites.md, executable.
  *
  * The spec states them as behaviors "so they can be written against any test
  * runner". This is that, for one runner, driven through the pure functions
  * described in ./adapter.d.ts. Point ADAPTER at your own implementation and
- * the same 34 run against it.
+ * the same 35 run against it.
  *
  * Two ways to point it. Edit the import below, or leave this file alone and
  * set `PC20_FAVORITES_ADAPTER` to the path of your shim — which is what lets
@@ -39,6 +39,7 @@ const {
   itemClaim,
   newest,
   nextCreatedAt,
+  resend,
   capabilities = {},
 } = ADAPTER;
 
@@ -2452,4 +2453,58 @@ test('34. Letter case: a feed guid and a medium compare without it, an item guid
   assert.ok(music.publish, 'a new favorite must publish');
   const media = music.publish.tags.filter((t) => t[0] === 'medium');
   assert.deepEqual(media, [['medium', 'musicl']], 'a medium in another letter case opened a second run');
+});
+
+test('35. An older copy on a relay gets the newest event, unchanged', () => {
+  // A relay that was down when the list was published keeps its old copy, and
+  // an app that reads only that relay reads an old list. Send it the newest
+  // event you have: the same signed event, so nothing is signed again and the
+  // relay replaces its copy only because this one is newer.
+  const ID = (c) => c.repeat(64);
+  const oldest = { ...ev([ALT, ['i', FEED_A]]), id: ID('0'), created_at: 1_700_000_000, sig: 'a'.repeat(128) };
+  const tieHigh = { ...ev([ALT, ['i', FEED_B]]), id: ID('d'), created_at: 1_700_000_500, sig: 'b'.repeat(128) };
+  const best = {
+    ...ev([ALT, ['i', FEED_A], ['i', FEED_B]], 'PRIV1:opaque'),
+    id: ID('c'),
+    created_at: 1_700_000_500,
+    sig: 'c'.repeat(128),
+  };
+  const bytes = JSON.stringify(best);
+
+  assert.equal(typeof resend, 'function', 'the adapter exports no `resend`');
+  const out = resend([
+    { relay: 'wss://stale.example', event: oldest },
+    { relay: 'wss://current.example', event: best },
+    { relay: 'wss://tie.example', event: tieHigh },
+  ]);
+  assert.ok(out?.event, 'nothing was chosen to send');
+  // Unchanged: the read event itself, not a new one built from it.
+  assert.equal(out.event.id, best.id, 'an older copy was sent');
+  assert.equal(out.event.created_at, best.created_at, 'the event was re-stamped, so it must be signed again');
+  assert.equal(out.event.sig, best.sig, 'the event was signed again');
+  assert.deepEqual(out.event.tags, best.tags, 'the tags were rebuilt');
+  assert.equal(out.event.content, best.content, 'the content was rebuilt');
+  assert.equal(JSON.stringify(best), bytes, 'the read event was changed in place');
+  assert.deepEqual(
+    [...out.relays].sort(),
+    ['wss://stale.example', 'wss://tie.example'],
+    'the relays holding an older copy are not the ones sent to',
+  );
+
+  // The order the copies arrived in decides nothing.
+  const reversed = resend([
+    { relay: 'wss://tie.example', event: tieHigh },
+    { relay: 'wss://current.example', event: best },
+    { relay: 'wss://stale.example', event: oldest },
+  ]);
+  assert.equal(reversed.event.id, best.id, 'the first copy to arrive was sent');
+  assert.deepEqual([...reversed.relays].sort(), ['wss://stale.example', 'wss://tie.example']);
+
+  // Every relay current: nothing to send. No copy at all: nothing to send.
+  const agree = resend([
+    { relay: 'wss://one.example', event: best },
+    { relay: 'wss://two.example', event: { ...best } },
+  ]);
+  assert.deepEqual(agree.relays, [], 'a relay holding the newest event was sent it again');
+  assert.deepEqual(resend([]).relays, [], 'no copy, and yet something was sent');
 });

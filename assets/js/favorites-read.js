@@ -32,10 +32,10 @@
  * `connect` and `verify` are injectable so the test can script relays that
  * hang, refuse, forge and disagree; production takes the defaults.
  */
-import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v455'
+import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v456'
 /* The one definition of "which copy is the list": the spec's own, vendored in
  * the merge (vector 33), so the conformance suite tests the reader that ships. */
-import { newest } from '/assets/js/favorites-merge.js?v=ob-v455'
+import { newest } from '/assets/js/favorites-merge.js?v=ob-v456'
 
 /* Re-exported for the writer, which checks the browser's own copy of the
  * list with it (favorites-sync.js#loadCopy) and has no bundle import of its own. */
@@ -214,6 +214,10 @@ function readOne(url, pubkey, kind, { connect, verify, timeoutMs, now, dTag = nu
  *   relays    one row per relay: url, status, ms, createdAt of what it held
  *   holding   relays that hold the winning event; stale ones are in `relays`
  *   seen      every distinct verified version read, newest first
+ *   copies    one `{ relay, event }` per relay that returned a copy, the
+ *             newest it sent, exactly as read: what the merge's `resend`
+ *             takes (the old-copy rule, vector 35). A relay that held
+ *             nothing has no row.
  */
 export async function readFavorites(pubkey, options = {}) {
   return readNewestEvent(pubkey, FAVORITES_KIND, { waitWhenEmpty: true, ...options })
@@ -295,8 +299,10 @@ export async function readNewestEvent(pubkey, kind, {
   const answered = rows.filter((r) => r.status === 'answered').length
   const trusted = readIsTrustworthy({ reached, answered, minAnswers, relayCount: urls.length })
 
+  const copies = []
   const relaysOut = rows.map((r) => {
     const held = newest(r.events)
+    if (held) copies.push({ relay: r.url, event: held })
     return {
       url: r.url,
       status: r.status,
@@ -323,5 +329,6 @@ export async function readNewestEvent(pubkey, kind, {
     relays: relaysOut,
     holding,
     seen,
+    copies,
   }
 }
