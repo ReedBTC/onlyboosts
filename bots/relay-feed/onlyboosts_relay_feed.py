@@ -7,8 +7,13 @@ Keeps relay.onlyboosts.social in step with the collector's index, and backs it u
 
 feed, each run:
   1. new boosts: rows past the rowid watermark with excluded = 0 go to the relay
-     as originally signed (`strfry import`, which runs no write policy and
-     verifies every signature). rowid only grows: the collector never deletes.
+     as originally signed. rowid only grows: the collector never deletes.
+     One created inside LIVE_WINDOW is first sent as an ordinary EVENT over the
+     relay's websocket, so open subscriptions (the site's instant feed) get it
+     live; `strfry import` stores without telling anyone (Reed, 2026-12-14).
+     What the relay does not answer OK true for (the write policy's refusals,
+     its rate limits, a dead socket), and everything older, goes in by
+     `strfry import`, which runs no write policy and verifies every signature.
   2. the exclusion set: an id newly excluded is deleted from the relay; an id
      no longer excluded is imported. What the site hides, the relay drops.
   3. excludes.json: pushed when its hash changes, so the write policy refuses
@@ -34,6 +39,8 @@ import sys
 import time
 from datetime import datetime, timezone
 
+import websocket
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DB = os.path.join(REPO, "bots", "global-boost-scan", "data", "onlyboosts.db")
@@ -44,6 +51,10 @@ BACKUP_DIR = os.path.expanduser("~/backups/relay-onlyboosts")
 KEEP_DAYS = 14
 BATCH = 5000
 STALE_AFTER = 1800
+RELAY = "wss://relay.onlyboosts.social"
+LIVE_WINDOW = 3600       # older boosts are no one's live news; they skip the socket
+LIVE_MAX = 300           # the policy allows 600 events an hour from one address
+LIVE_WAIT = 30
 
 
 def log(msg):
@@ -75,6 +86,45 @@ def remote(verb, data=b"", timeout=300):
     return p.returncode == 0, err
 
 
+def send_live(events, timeout=LIVE_WAIT):
+    """Publish signed events over the relay's websocket; the set of ids the relay
+    answered OK true for (a duplicate is OK true too). Never raises: a socket
+    that fails leaves the rest unanswered, and those go in by import."""
+    ok, why = set(), {}
+    if not events:
+        return ok
+    deadline = time.monotonic() + timeout
+    try:
+        ws = websocket.create_connection(RELAY, timeout=15)
+    except Exception as e:
+        log(f"live: could not connect ({e.__class__.__name__}); importing instead")
+        return ok
+    try:
+        for ev in events:
+            ws.send(json.dumps(["EVENT", ev], separators=(",", ":")))
+        waiting = {ev["id"] for ev in events}
+        while waiting and time.monotonic() < deadline:
+            ws.settimeout(max(1, deadline - time.monotonic()))
+            msg = json.loads(ws.recv())
+            if msg[:1] == ["OK"] and len(msg) >= 3 and msg[1] in waiting:
+                waiting.discard(msg[1])
+                if msg[2] is True:
+                    ok.add(msg[1])
+                else:
+                    reason = str(msg[3] if len(msg) > 3 else "").split(":")[0] or "refused"
+                    why[reason] = why.get(reason, 0) + 1
+    except Exception as e:
+        log(f"live: socket ended early ({e.__class__.__name__})")
+    finally:
+        try:
+            ws.close()
+        except Exception:
+            pass
+    if why:
+        log("live: refused " + ", ".join(f"{n} {r}" for r, n in sorted(why.items())))
+    return ok
+
+
 def summary(err):
     """strfry's own counting line(s), without its log preamble."""
     keep = [l.split("| ", 1)[-1] for l in err.splitlines()
@@ -96,7 +146,7 @@ def feed(args):
     unexcluded = sorted(excluded_before - excluded_now)
 
     rows = conn.execute(
-        "SELECT rowid, raw_json FROM boosts WHERE rowid > ? AND excluded = 0 "
+        "SELECT rowid, raw_json, created_at FROM boosts WHERE rowid > ? AND excluded = 0 "
         "AND raw_json IS NOT NULL ORDER BY rowid LIMIT ?", (state["rowid"], BATCH)).fetchall()
     top = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM boosts").fetchone()[0]
     back = []
@@ -127,8 +177,10 @@ def feed(args):
         return check_stale(state, ok=True)
     log("to do: " + ", ".join(todo))
     if args.dry_run:
+        fresh = sum(1 for r in rows if r[2] >= int(time.time()) - LIVE_WINDOW)
+        log(f"  would send {min(fresh, LIVE_MAX)} live, import the rest")
         for r in rows[:3]:
-            log(f"  would import rowid {r[0]}")
+            log(f"  rowid {r[0]}")
         log(f"  would delete {newly_excluded[:5]}{' …' if len(newly_excluded) > 5 else ''}")
         return 0
 
@@ -157,9 +209,17 @@ def feed(args):
         excluded_before -= set(unexcluded)   # gone from the index: nothing to send
 
     if rows:
-        ok, err = remote("import", ("\n".join(r[1] for r in rows) + "\n").encode())
-        log(f"import {len(rows)} new (rowid {rows[0][0]}..{rows[-1][0]}): "
-            f"{'ok' if ok else 'FAILED'}: {summary(err)}")
+        cutoff = int(time.time()) - LIVE_WINDOW
+        fresh = [json.loads(r[1]) for r in rows if r[2] >= cutoff][-LIVE_MAX:]
+        live = send_live(fresh)
+        if fresh:
+            log(f"live: {len(live)} of {len(fresh)} sent as EVENTs")
+        rest = [r for r in rows if json.loads(r[1]).get("id") not in live]
+        ok, err = True, ""
+        if rest:
+            ok, err = remote("import", ("\n".join(r[1] for r in rest) + "\n").encode())
+            log(f"import {len(rest)} new (rowid {rows[0][0]}..{rows[-1][0]}): "
+                f"{'ok' if ok else 'FAILED'}: {summary(err)}")
         if ok:
             state["rowid"] = rows[-1][0] if len(rows) == BATCH else max(top, rows[-1][0])
         ok_all &= ok

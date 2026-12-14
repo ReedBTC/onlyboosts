@@ -30,12 +30,13 @@ with open(feed.EXCLUDES, "w") as f:
     f.write("{}")
 
 conn = sqlite3.connect(feed.DB)
-conn.execute("CREATE TABLE boosts (event_id TEXT PRIMARY KEY, excluded INTEGER NOT NULL DEFAULT 0, raw_json TEXT)")
+conn.execute("CREATE TABLE boosts (event_id TEXT PRIMARY KEY, excluded INTEGER NOT NULL DEFAULT 0, raw_json TEXT, created_at INTEGER)")
+NOW = int(feed.time.time())
 
 
-def add(eid, excluded=0, raw=True):
-    conn.execute("INSERT INTO boosts VALUES (?, ?, ?)",
-                 (eid, excluded, json.dumps({"id": eid, "kind": 1}) if raw else None))
+def add(eid, excluded=0, raw=True, age=7200):
+    conn.execute("INSERT INTO boosts VALUES (?, ?, ?, ?)",
+                 (eid, excluded, json.dumps({"id": eid, "kind": 1}) if raw else None, NOW - age))
     conn.commit()
 
 
@@ -49,11 +50,21 @@ def fake_remote(verb, data=b"", timeout=300):
 
 
 feed.remote = fake_remote
+live = {"accept": set(), "sent": []}
+
+
+def fake_live(events):
+    live["sent"].append([e["id"] for e in events])
+    return {e["id"] for e in events} & live["accept"]
+
+
+feed.send_live = fake_live
 ARGS = types.SimpleNamespace(dry_run=False)
 
 
 def run():
     calls.clear()
+    live["sent"].clear()
     return feed.feed(ARGS)
 
 
@@ -110,6 +121,29 @@ check("b" not in state()["excluded"], "a failed delete is retried next run")
 up["ok"] = True
 run()
 check(ids("delete") == ["b"], "and goes through")
+
+# live delivery: a fresh boost the relay accepts over the socket is not imported
+add("f", age=60); add("g", age=60); add("h")
+live["accept"] = {"f"}
+run()
+check(live["sent"] == [["f", "g"]], "only boosts inside LIVE_WINDOW are sent live")
+check(ids("import") == ["g", "h"], "what the relay refused live, and what is old, is imported")
+check(state()["rowid"] == 8, "and the watermark passes all three")
+
+add("i", age=60)
+live["accept"] = {"i"}
+run()
+check([v for v, _ in calls if v == "import"] == [], "a run whose every boost went live makes no import call")
+check(state()["rowid"] == 9, "and still advances")
+
+add("j", age=60)
+live["accept"] = set()
+up["ok"] = False
+run()
+check(state()["rowid"] == 9, "a live refusal plus a failed import keeps the watermark")
+up["ok"] = True
+run()
+check(ids("import") == ["j"] and state()["rowid"] == 10, "and the retry imports it")
 
 print(f"\n{'FAILED: ' + str(failures) if failures else 'all passed'}")
 sys.exit(1 if failures else 0)

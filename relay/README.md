@@ -16,10 +16,13 @@ every indexed boost from the collector's database when it is present).
   (`t=boost`/`boostagram`/`value4value`, an `amount` tag, or a quoted event,
   which is how Fountain references its zap receipt). The one exception is bug
   reports, which need a `client` tag and that client's bug `t` tag.
-- **The collector does not pass through the policy.** `bots/relay-feed/` feeds
-  the relay every 2 minutes with `strfry import` over a forced-command SSH key
-  (`ingest.py`; import never runs the plugin), sending only what the site
-  publishes and deleting what the site stops publishing. NIP-42 cannot do this
+- **The collector mostly passes through the policy.** `bots/relay-feed/` feeds
+  the relay every 2 minutes, sending only what the site publishes and deleting
+  what the site stops publishing. A boost created in the last hour is sent as
+  an ordinary `EVENT` over the websocket, so open subscriptions (the site's
+  instant feed) get it live; whatever the policy refuses, and everything older,
+  goes in by `strfry import` over a forced-command SSH key (`ingest.py`), which
+  never runs the plugin and never notifies a subscriber (tested 2026-12-14). NIP-42 cannot do this
   job: strfry 1.1.3 asks for AUTH only when a client publishes its own
   protected (NIP-70) event.
 - **Other kinds**: profiles, follows and relay lists (0, 3, 10002), deletions
