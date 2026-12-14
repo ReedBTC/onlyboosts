@@ -159,6 +159,14 @@ is signed.
   counts and offers to download; sending the shorter list would replace it on
   that relay. After the member's Keep the rule applies. Not on a list dated
   past the slack, not on an untrusted read, not on a superseded cycle.
+- **⚠️ ONLY OVER A VERSION THE GUARDS COUNTED.** Guard 2 compares the newest
+  list with the version before it and with the older ones it can count for
+  free; an older version whose private half differs and is not the one before
+  is skipped, and raises nothing. So a relay is sent the list only when its
+  copy is one guard 2 compared (`counted`), or is older than this browser's
+  copy. On a fresh browser, 81 then a wipe to 2 then 3, all private, reads
+  clean (the 81 is never opened: a gap in guard 2 that predates this rule),
+  and the relay holding the 81 is sent nothing.
 - **Not when this browser's copy is newer than every relay** (`fromCopy`): no
   relay holds the list the read stands on, and the next publish sends it.
 - **Not on someone else's list.** A `/booster` page read for a visitor has no

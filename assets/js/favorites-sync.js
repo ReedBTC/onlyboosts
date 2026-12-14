@@ -635,6 +635,9 @@ async function readList(pubkey, deps) {
   let shrunk = null
   let uncheckable = null
   let downloads = []
+  // The versions guard 2 compared with the newest list, by id: the old-copy
+  // rule below sends only over these.
+  const counted = new Set()
   if (event && !fromCopy) {
     const floorT = copy ? copy.event.created_at : -Infinity
     const older = (r.seen ?? []).filter((ev) =>
@@ -666,6 +669,7 @@ async function readList(pubkey, deps) {
       copyCand = { ev: copy.event, cnt }
       cands.push(copyCand)
     }
+    for (const c of cands) counted.add(c.ev.id)
     for (const c of cands) {
       const rel = relate(c, now)
       if (rel.unknown) { uncheckable = uncheckable || { reference: c.ev, current: event, fromAt: c.ev.created_at, at: event.created_at }; continue }
@@ -724,8 +728,17 @@ async function readList(pubkey, deps) {
   // read stands on, and the next publish sends it. Only on the member's own
   // read (the one given this browser's store); a list read on someone else's
   // /booster page is not sent anywhere.
+  //
+  // ⚠️ ONLY OVER A VERSION THE GUARDS COUNTED. Guard 2 skips an older version
+  // whose private half differs from the newest list's and is not the one
+  // before it (81, then a wipe to 2, then 3, all private: the 81 is never
+  // opened, so no card), so a relay holding one is not sent anything; nor is
+  // one holding a version this read did not compare. A version older than
+  // this browser's copy is history the member moved past, and may be.
+  const sendable = (r.copies ?? []).filter((c) =>
+    c.event.id === event?.id || counted.has(c.event.id) || (copy && c.event.created_at < copy.event.created_at))
   const resent = live && store && event && !fromCopy && !shrunk && !uncheckable && notFuture(event)
-    ? resendOldCopies(r.copies, event, deps)
+    ? resendOldCopies(sendable, event, deps)
     : null
 
   return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, signerTimedOut, total: now.cnt.total, resent }

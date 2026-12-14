@@ -1742,6 +1742,34 @@ await check('old copy: a relay that refuses is not sent the same event again on 
   assert.equal(w.relays['wss://b'].received.length, 1, 'sent once this page session')
 })
 
+await check('old copy: a version two back that the shrink check never counted is not overwritten (81, then 2, then 3, private, fresh browser)', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const priv = async (n, at) => list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private']],
+    await encrypt(M.encodePlaintext([['medium', 'podcast'], ...range(1, n).map((k) => ['i', fid(k)])])), at)
+  const v81 = await priv(81, 1000)
+  const v2 = await priv(2, 2000)
+  const v3 = await priv(3, 3000)
+  w.relays['wss://a'].hold(v81); w.relays['wss://b'].hold(v2); w.relays['wss://c'].hold(v3)
+  const r = await S.fetchFavorites(pk, deps(w, makeStore(), { readRelays: ['wss://a', 'wss://b', 'wss://c'] }))
+  assert.equal(r.trusted, true)
+  await settle()
+  assert.equal(w.relays['wss://a'].received.length, 0, 'the 81 stay on their relay')
+  assert.equal(w.relays['wss://a'].held.get(10333).id, v81.id)
+})
+
+await check('old copy: a relay holding a version older than this browser\'s copy is sent the newest list', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const store = makeStore()
+  const NEW = feedsList(range(1, 6), 3000)
+  S.saveCopy(store, pk, feedsList(range(1, 5), 2000), 5)
+  const sealedOld = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private']], await encrypt(M.encodePlaintext([['i', fid(1)]])), 1000)
+  w.relays['wss://a'].hold(NEW); w.relays['wss://b'].hold(NEW); w.relays['wss://c'].hold(sealedOld)
+  const r = await S.fetchFavorites(pk, deps(w, store, { readRelays: ['wss://a', 'wss://b', 'wss://c'] }))
+  assert.equal(r.trusted, true)
+  await settle()
+  assert.equal(w.relays['wss://c'].received[0], JSON.stringify(['EVENT', NEW]))
+})
+
 await check('old copy: a heart on a list a stale relay holds still publishes, and every relay ends on the new list', async () => {
   const w = twoRelays()
   const store = makeStore()
