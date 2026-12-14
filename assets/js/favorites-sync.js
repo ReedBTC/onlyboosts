@@ -42,11 +42,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v454'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v455'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
-  encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v454'
+  encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX, normalId, nextCreatedAt,
+} from '/assets/js/favorites-merge.js?v=ob-v455'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -284,9 +284,10 @@ function keysOf(tags) {
   ]
 }
 
-/** A change's entry key, in the form `keysOf` gives. */
+/** A change's entry key, in the form `keysOf` gives: a feed or publisher
+ *  guid without letter case, as the merge's keys compare (vector 34). */
 export function keyOfChange(c) {
-  return c.kind === 'item' ? itemClaim(c.itemId, feedGuidOf(c.feedId)) : c.id
+  return c.kind === 'item' ? itemClaim(c.itemId, feedGuidOf(c.feedId)) : normalId(c.id)
 }
 
 /** The private half plan() would publish, as tags: the new plaintext, the
@@ -348,12 +349,14 @@ export function missedChanges({ changes, publish, readContent, readPrivate, afte
  * because nothing claims it.
  */
 export function adoptLocal(parsed, parsedPrivate = null) {
+  // Grouped as the merge compares: a feed or publisher guid without letter
+  // case (vector 34). The group keeps the spelling it was first read in.
   const groups = new Map()
   const group = (id, medium) => {
-    let g = groups.get(id)
+    let g = groups.get(normalId(id))
     if (!g) {
       g = { id, medium: medium ?? null, items: [], favorited: false }
-      groups.set(id, g)
+      groups.set(normalId(id), g)
     }
     return g
   }
@@ -384,7 +387,7 @@ export function adoptLocal(parsed, parsedPrivate = null) {
  */
 export function applyChange(local, change) {
   const out = (local ?? []).map((g) => ({ ...g, items: [...(g.items ?? [])] }))
-  const find = (id) => out.find((g) => g.id === id)
+  const find = (id) => out.find((g) => normalId(g.id) === normalId(id))
   if (change.kind === 'feed' || change.kind === 'artist') {
     let g = find(change.id)
     if (change.op === 'add') {
@@ -952,7 +955,7 @@ export async function syncFavorites(change, deps) {
 
   // Guard 5: newer than anything read, so no relay keeps the old one instead.
   const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
-  const createdAt = Math.max(nowS, (L.event?.created_at ?? 0) + 1)
+  const createdAt = nextCreatedAt(L.event, nowS)
   if (createdAt - nowS > FUTURE_SLACK_S) return { status: 'future-list', at: L.event.created_at }
 
   const signerMs = deps.signerTimeoutMs ?? SIGNER_TIMEOUT_MS
@@ -1132,6 +1135,26 @@ export function compareLists(from, current) {
   return out
 }
 
+/* A ticked item that the list now holds in the ITEM-FIRST form
+ * (`['i', 'podcast:item:guid:X', <hint or ''>, 'podcast:guid:F']`, spec PR
+ * #59) goes back as that very tag. The merge originates every tick
+ * feed-first, and this site never converts another writer's item-first tag
+ * back (it reads the form and carries it; it does not write it yet). Same
+ * entry, same key, same band, same `k` tag: only the tag's shape is kept. */
+function carryItemFirst(tags, current, plus) {
+  const asRead = new Map()
+  for (const e of parseTags(current?.tags ?? []).entries) {
+    if (e.itemFirst) asRead.set(e.key, current.tags[e.index])
+  }
+  if (!asRead.size) return tags
+  const ticked = new Set(plus.filter((c) => c.kind === 'item').map(keyOfChange))
+  return tags.map((t) => {
+    if (t[0] !== 'i' || t.length !== 3 || kindOf(t[1]) !== 'podcast:guid') return t
+    const k = itemClaim(t[2], feedGuidOf(t[1]))
+    return ticked.has(k) && asRead.has(k) ? [...asRead.get(k)] : t
+  })
+}
+
 /**
  * Put `from` back over the list now on the relays, with the ticked `adds`
  * (changes from `extrasOf`) and without the unticked `removes` (entries of
@@ -1208,7 +1231,7 @@ export async function restoreFavorites({ from, expect, adds = [], removes = [] }
     const hydrate = plan({ ...common, local: adopted, baseline: EMPTY_BASELINE })
     const result = plan({ ...common, local: changes.reduce((acc, c) => applyChange(acc, c), adopted), baseline: hydrate.baselineIfLanded })
     if (!result.publish || result.publish.content !== '') return { status: 'not-applied', missed: changes.length }
-    tags = result.publish.tags
+    tags = carryItemFirst(result.publish.tags, current, plus)
     content = ''
     baselineIfLanded = result.baselineIfLanded
   }
@@ -1227,7 +1250,7 @@ export async function restoreFavorites({ from, expect, adds = [], removes = [] }
 
   // Newer than the list it replaces, so no relay keeps that one instead.
   const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
-  const createdAt = Math.max(nowS, current.created_at + 1)
+  const createdAt = nextCreatedAt(current, nowS)
   if (createdAt - nowS > FUTURE_SLACK_S) return { status: 'future-list', at: current.created_at }
 
   if (!live()) return { status: 'superseded' }

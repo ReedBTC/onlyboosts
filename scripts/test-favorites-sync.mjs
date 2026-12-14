@@ -19,10 +19,11 @@ const root = path.resolve(here, '..')
 const NT = pathToFileURL(path.join(root, 'login-widget/node_modules/nostr-tools/lib/esm/index.js')).href
 const dataUrl = (src) => 'data:text/javascript;base64,' + Buffer.from(src, 'utf8').toString('base64')
 
+const MERGE_URL = pathToFileURL(path.join(root, 'assets/js/favorites-merge.js')).href
 const readSrc = readFileSync(path.join(root, 'assets/js/favorites-read.js'), 'utf8')
   .replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+  .replace(/from '\/assets\/js\/favorites-merge\.js[^']*'/, `from '${MERGE_URL}'`)
 const READ_URL = dataUrl(readSrc)
-const MERGE_URL = pathToFileURL(path.join(root, 'assets/js/favorites-merge.js')).href
 const syncSrc = readFileSync(path.join(root, 'assets/js/favorites-sync.js'), 'utf8')
 assert.match(syncSrc, /from '\/assets\/js\/favorites-read\.js\?v=ob-v\d+'/, 'the reader import is stamped')
 assert.match(syncSrc, /from '\/assets\/js\/favorites-merge\.js\?v=ob-v\d+'/, 'the merge import is stamped')
@@ -257,6 +258,111 @@ await check('a list holding a legacy two-element item is rewritten on the next p
   const r = await S.syncFavorites(addFeed(), deps(w, makeStore()))
   assert.equal(r.status, 'published')
   assert.deepEqual(iTags(r.event), [['i', FEED2], ['i', FEED], ['i', FEED2, ITEM]], 'the legacy item is rewritten with its feed, in band 3')
+})
+
+// ---- the item-first item tag (spec PR #59): READ and CARRIED, never written.
+// `['i', 'podcast:item:guid:X', <URL hint or ''>, 'podcast:guid:F']` is item X
+// of feed F, filed under F (its OWN feed), never under the feed entry above it.
+// This site keeps writing the feed-first form, and carries an item-first tag
+// byte for byte; it never converts one back.
+const ALBUM = 'podcast:guid:dddddddd-0000-0000-0000-000000000004'
+const SHOW = 'podcast:guid:eeeeeeee-0000-0000-0000-000000000005'
+const EP = 'podcast:item:guid:eeeeeeee-1111-0000-0000-000000000005'
+const EP_FIRST = ['i', EP, '', SHOW]
+const EP_HINTED = ['i', EP, 'https://example.com/ep/5', SHOW]
+const holdBoth = (w, ev) => { for (const r of Object.values(w.relays)) r.hold(ev) }
+const itemFirstList = (extra = [], content = '', created_at = 1000) => list([
+  ['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['medium', 'music'], ['i', ALBUM], EP_FIRST, ...extra,
+  ['k', 'podcast:guid'], ['k', 'podcast:item:guid'],
+], content, created_at)
+
+await check('item-first: read under its OWN show, never the album above it', async () => {
+  const w = twoRelays()
+  holdBoth(w, itemFirstList())
+  const r = await S.fetchFavorites(pk, deps(w, makeStore()))
+  assert.equal(r.trusted, true)
+  const ep = r.entries.find((e) => e.id === EP)
+  assert.ok(ep, 'the episode is an entry')
+  assert.equal(ep.kind, 'podcast:item:guid')
+  assert.equal(ep.feed, M.feedGuidOf(SHOW), 'the feed is position 3, not the album above')
+  assert.notEqual(ep.feed, M.feedGuidOf(ALBUM))
+  const groups = S.adoptLocal(M.parseTags(itemFirstList().tags))
+  assert.deepEqual(groups.find((g) => g.id === SHOW)?.items, [EP])
+  assert.deepEqual(groups.find((g) => g.id === ALBUM)?.items, [])
+})
+await check('item-first: a new favorite beside it is written feed-first, and the item-first tag goes back byte for byte', async () => {
+  const w = twoRelays()
+  holdBoth(w, itemFirstList())
+  const r = await S.syncFavorites({ op: 'add', kind: 'item', feedId: FEED, itemId: ITEM, medium: 'podcast' }, deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.ok(iTags(r.event).some((t) => JSON.stringify(t) === JSON.stringify(EP_FIRST)), 'the item-first tag, as read')
+  assert.ok(iTags(r.event).some((t) => JSON.stringify(t) === JSON.stringify(['i', FEED, ITEM])), 'the new one feed-first')
+  assert.equal(iTags(r.event).filter((t) => t[1] === EP || t[2] === EP).length, 1, 'no feed-first twin of the item-first entry')
+  assert.ok(!iTags(r.event).some((t) => t[1] === ITEM), 'this site originates no item-first tag')
+})
+await check('item-first: a URL hint at position 2 is carried too', async () => {
+  const w = twoRelays()
+  const ev = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['medium', 'podcast'], EP_HINTED, ['k', 'podcast:item:guid']])
+  holdBoth(w, ev)
+  const r = await S.syncFavorites(addFeed(), deps(w, makeStore()))
+  assert.equal(r.status, 'published')
+  assert.ok(iTags(r.event).some((t) => JSON.stringify(t) === JSON.stringify(EP_HINTED)))
+})
+await check('item-first: favoriting the same episode again changes nothing; unfavoriting it removes the tag', async () => {
+  const w = twoRelays()
+  holdBoth(w, itemFirstList())
+  const again = await S.syncFavorites({ op: 'add', kind: 'item', feedId: SHOW, itemId: EP, medium: 'podcast' }, deps(w, makeStore()))
+  assert.notEqual(again.status, 'published', 'already on the list: nothing to publish')
+  assert.equal(w.relays['wss://a'].published.length, 0)
+  const off = await S.syncFavorites({ op: 'remove', kind: 'item', feedId: SHOW, itemId: EP }, deps(w, makeStore()))
+  assert.equal(off.status, 'published', JSON.stringify(off).slice(0, 200))
+  assert.deepEqual(iTags(off.event), [['i', ALBUM]], 'the episode is gone, the album stays')
+})
+await check('item-first: unfavoriting the ALBUM above it keeps the episode (it was never the album\'s)', async () => {
+  const w = twoRelays()
+  holdBoth(w, itemFirstList())
+  const r = await S.syncFavorites(removeFeed(ALBUM), deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(iTags(r.event), [EP_FIRST])
+})
+await check('item-first: both forms of one item on the list stay one favorite; nothing is converted', async () => {
+  const w = twoRelays()
+  holdBoth(w, itemFirstList([['i', SHOW, EP]]))
+  const p = M.parseTags(itemFirstList([['i', SHOW, EP]]).tags)
+  assert.equal(new Set(p.entries.filter((e) => e.id === EP).map((e) => e.key)).size, 1, 'one key for both forms')
+  const r = await S.syncFavorites(addFeed(), deps(w, makeStore()))
+  assert.equal(r.status, 'published')
+  assert.ok(iTags(r.event).some((t) => JSON.stringify(t) === JSON.stringify(EP_FIRST)), 'the item-first tag is still there')
+})
+await check('item-first in the PRIVATE half: carried byte for byte through decrypt and re-encrypt', async () => {
+  const w = twoRelays()
+  const inside = M.encodePlaintext([['medium', 'music'], ['i', ALBUM], EP_FIRST])
+  const ev = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private']], await encrypt(inside))
+  holdBoth(w, ev)
+  const r = await S.syncFavorites(addFeed(), deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(iTags(r.event), [], 'nothing disclosed into the public half')
+  const after = M.decodePlaintext(await decrypt(r.event.content)).filter((t) => t[0] === 'i')
+  assert.ok(after.some((t) => JSON.stringify(t) === JSON.stringify(EP_FIRST)), JSON.stringify(after))
+})
+await check('item-first: going private moves the tag whole, not re-written feed-first', async () => {
+  const w = twoRelays()
+  holdBoth(w, itemFirstList())
+  const r = await S.syncFavorites(addFeed(), deps(w, makeStore(), { mode: 'private', userChose: true }))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(iTags(r.event), [])
+  const after = M.decodePlaintext(await decrypt(r.event.content)).filter((t) => t[0] === 'i')
+  assert.ok(after.some((t) => JSON.stringify(t) === JSON.stringify(EP_FIRST)), JSON.stringify(after))
+  assert.ok(!after.some((t) => t[1] === SHOW && t[2] === EP), 'no feed-first copy')
+})
+await check('item-first: a feed guid in upper case on the list is the same favorite (keyOfChange compares as the merge does)', async () => {
+  const w = twoRelays()
+  const UP = 'podcast:guid:AAAAAAAA-0000-0000-0000-000000000001'
+  holdBoth(w, list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['medium', 'podcast'], ['i', UP], ['k', 'podcast:guid']]))
+  assert.equal(S.keyOfChange(addFeed(UP)), S.keyOfChange(addFeed(FEED)))
+  const r = await S.syncFavorites(removeFeed(FEED), deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(iTags(r.event), [], 'the upper-case tag is the favorite the member removed')
 })
 
 // ---- the private half
@@ -1234,6 +1340,23 @@ await check('put back: the card\'s earlier list goes back with the ticked entry,
   const next = await S.syncFavorites(addFeed(fid(50)), deps(w, store))
   assert.equal(next.status, 'published', 'no card after it: the next heart goes through')
   assert.equal(iTags(next.event).length, 22)
+})
+await check('put back: a ticked episode the wipe holds item-first goes back as that very tag (never converted to feed-first)', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const before = feedsList(range(1, 20), 1000)
+  hold(w, before)
+  await visit(w, store)
+  const wiped = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['medium', 'podcast'], ['i', fid(1)], ['i', ALBUM], EP_HINTED, ['k', 'podcast:guid'], ['k', 'podcast:item:guid']], '', 2000)
+  hold(w, wiped)
+  const card = await S.syncFavorites(addFeed(fid(50)), deps(w, store))
+  assert.equal(card.status, 'shrunk')
+  const { changes } = S.extrasOf(before, wiped)
+  assert.ok(changes.some((c) => c.kind === 'item' && c.itemId === EP && c.feedId === SHOW), 'offered under its own show')
+  const r = await S.restoreFavorites({ from: before, expect: wiped.id, adds: changes }, deps(w, store))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.ok(iTags(r.event).some((t) => JSON.stringify(t) === JSON.stringify(EP_HINTED)), 'the tag as the wipe held it')
+  assert.ok(!iTags(r.event).some((t) => t[1] === SHOW && t[2] === EP), 'no feed-first copy')
 })
 await check('put back with nothing ticked: the earlier tags and content byte for byte', async () => {
   const { w, store, before, wiped } = await wipeAndCard()

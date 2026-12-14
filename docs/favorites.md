@@ -35,8 +35,9 @@ element count, and a `medium` tag that runs until the next one:
 |---|---|
 | `["i", "podcast:guid:F"]` | a feed favorite (a show or an album) |
 | `["i", "podcast:guid:F", "podcast:item:guid:X"]` | item X of feed F (an episode or a song); the feed is on the tag, so nothing above it means anything |
+| `["i", "podcast:item:guid:X", "<URL hint or ''>", "podcast:guid:F"]` | **item-first**: item X of feed F, the same entry and key as the feed-first pair. Spec PR #59 (2026-12-13). **Read and carried here, never written** (see The Item-First Item Tag) |
 | `["i", "podcast:publisher:guid:P"]` | an artist; belongs to no feed |
-| `["i", "podcast:item:guid:X"]` | **legacy**: an item whose feed is the entry above it. Every list published before 2026-09-07 holds these; neither app writes them any more, a reader must still accept them, and a writer rewrites one on its next publish |
+| `["i", "podcast:item:guid:X"]` | **legacy**, EXACTLY two elements: an item whose feed is the entry above it. A longer tag with an item at position 1 that names no feed at position 3 is carried whole, never filed under the entry above (vector 32). Every list published before 2026-09-07 holds these; neither app writes them any more, a reader must still accept them, and a writer rewrites one on its next publish |
 
 This is `<podcast:remoteItem>` as one tag, `feedGuid` first and `itemGuid`
 second, both carrying their NIP-73 prefix. It is the flat model Reed argued
@@ -86,13 +87,53 @@ revealed and written like show hearts; a legacy item on a list is rewritten on
 the next publish, as vector 27 requires. `test-favorites-sync.mjs` pins the
 three-element write and the rewrite.
 
+## The Item-First Item Tag, Read Since 2026-12-13
+
+Spec PR #59 (draft, on hold) adds a second form of the item entry:
+`["i", "podcast:item:guid:X", "<URL hint or ''>", "podcast:guid:F"]`. NIP-73
+puts the identifier at position 1 and an optional URL hint at position 2, and
+relays index position 1 alone, so in the feed-first form every other Nostr app
+sees a show and a relay `#i` search for an episode finds nothing. The rollout
+(`agent-dispatcher/handoffs/pc20-favorites-for-reed-2026-12-13.md`, Chad's
+plan for Chad and Reed): **every app READS the form before any app WRITES it.**
+
+**Before this re-vendor the site filed an item-first episode under the album
+above it**, and its next write put that wrong pair back, so the real show was
+lost. The served module failed vectors 5, 6, 26, 27, 32, 33 and 34 of
+e2313257. Now:
+
+- **Read**: `parseTags` files X under F, its OWN feed (position 3), never the
+  feed entry above it. It neither opens nor closes a legacy run. Every
+  consumer (`adoptLocal`, the hearts, the `/booster` drawers, the resolve
+  call) reads `entry.feed`, so the fix reaches them all.
+- **Write**: unchanged. This site originates the feed-first pair only
+  (`itemTag`). An item-first tag on the list is carried byte for byte by every
+  write path: a sync cycle (`mergeHalf` pushes a read tag whole), a move
+  between halves (the moving merge has `append: false`), and **Put back**,
+  which re-adds a ticked extra through the merge and so would originate it
+  feed-first: `carryItemFirst` in `favorites-sync.js` swaps the tag the list
+  held back in. **Originating item-first is step 4 of the rollout, after a
+  separate yes from Chad**, and after the served code of every app is checked.
+- **Letter case**: feed and publisher guids compare without it, an item guid
+  with it; `medium` runs compare without it (`musicL`, `musicl`). A tag read
+  off the wire keeps its own case; `keyOfChange`, `adoptLocal` and
+  `applyChange` compare through the merge's `normalId`.
+- **Which copy, and when**: the reader's `newest` and both writers'
+  `created_at` (`nextCreatedAt`) are the merge's own functions now, so vector
+  33 tests the code that ships. The reader's two-relay quorum is unchanged
+  (open decision 3 in the plan).
+
+`test-favorites-sync.mjs` pins each write path with the tag compared byte for
+byte; nine of its ten item-first cases fail on the served module.
+
 ## The Module
 
 `assets/js/favorites-merge.js` is the spec's `conformance/reference/favorites.mjs`
-at commit ca652a9 (first lifted at 0fc52c4, re-lifted 2026-10-03), with Chad's
+at commit e2313257, spec PR #59's head (first lifted at 0fc52c4, re-lifted
+2026-10-03 at ca652a9 and 2026-12-13 at e2313257), with Chad's
 OK (via Reed, 2026-09-07). The reference's own header says it has never served
 traffic; what makes it the right base is that every rule in it cites the spec
-section it implements and the spec's 31 vectors run against it unchanged. Two
+section it implements and the spec's 34 vectors run against it unchanged. Two
 adaptations, and nothing else differs:
 
 - **No stand-in codec.** The reference seals the private half with reversible

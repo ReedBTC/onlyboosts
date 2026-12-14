@@ -20,9 +20,13 @@ const NT = pathToFileURL(path.join(root, 'login-widget/node_modules/nostr-tools/
 // Import the SHIPPED source with its bundle import repointed.
 const src = readFileSync(path.join(root, 'assets/js/favorites-read.js'), 'utf8')
 assert.match(src, /from '\/assets\/widgets\/nostr-tools\.js\?v=ob-v\d+'/, 'the bundle import is stamped')
-// A data: URL rather than a temp file: the module's only import is absolute,
+assert.match(src, /from '\/assets\/js\/favorites-merge\.js\?v=ob-v\d+'/, 'the merge import is stamped')
+// A data: URL rather than a temp file: the module's imports are absolute,
 // so nothing inside it needs a directory to resolve against.
-const rewritten = src.replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+const MERGE_URL = pathToFileURL(path.join(root, 'assets/js/favorites-merge.js')).href
+const rewritten = src
+  .replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+  .replace(/from '\/assets\/js\/favorites-merge\.js[^']*'/, `from '${MERGE_URL}'`)
 const R = await import('data:text/javascript;base64,' + Buffer.from(rewritten, 'utf8').toString('base64'))
 
 let failures = 0

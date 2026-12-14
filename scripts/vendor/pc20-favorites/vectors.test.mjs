@@ -1,10 +1,10 @@
 /**
- * The 31 test vectors of ../pc20-favorites.md, executable.
+ * The 34 test vectors of ../pc20-favorites.md, executable.
  *
  * The spec states them as behaviors "so they can be written against any test
  * runner". This is that, for one runner, driven through the pure functions
  * described in ./adapter.d.ts. Point ADAPTER at your own implementation and
- * the same 31 run against it.
+ * the same 34 run against it.
  *
  * Two ways to point it. Edit the import below, or leave this file alone and
  * set `PC20_FAVORITES_ADAPTER` to the path of your shim — which is what lets
@@ -37,6 +37,8 @@ const {
   decodePlaintext,
   seal,
   itemClaim,
+  newest,
+  nextCreatedAt,
   capabilities = {},
 } = ADAPTER;
 
@@ -86,6 +88,13 @@ const guidOf = (feedId) => feedId.slice('podcast:guid:'.length);
  * optional itemGuid, both written as full NIP-73 identifiers.
  */
 const item = (itemId, feedId) => ['i', feedId, itemId];
+
+/**
+ * The ITEM-FIRST form of the same entry: the item at position 1, a NIP-73 URL
+ * hint (or '') at position 2, the feed at position 3. Every reader reads it;
+ * no writer originates it yet, so it only ever arrives in a fixture's read.
+ */
+const itemFirst = (itemId, feedId, hint = '') => ['i', itemId, hint, feedId];
 
 /**
  * The full NIP-73 identifier an `i` tag names, whichever form it is in.
@@ -376,6 +385,25 @@ test('5. Placement', () => {
   // An entry with no `medium` above it is UNKNOWN, never defaulted to
   // 'podcast'. Defaulting turns an absence into a claim.
   assert.equal(by(FEED_C).medium, null, 'medium was defaulted, not left unknown');
+
+  // The writer's half. A new entry whose medium nobody declared goes BEFORE
+  // the first `medium` tag, the one place a reader reads as unknown. Appended
+  // at the end of the event it sits under the last run, and every reader
+  // gives it that run's medium.
+  const { publish } = plan({
+    read: ev([ALT, ['medium', 'podcast'], ['i', FEED_A], ['medium', 'music'], ['i', FEED_B], K_FEED]),
+    local: [feed(FEED_C, null, [], true)],
+    baseline: base(),
+    mode: 'public',
+  });
+  assert.ok(publish, 'a new favorite must publish');
+  const firstMedium = publish.tags.findIndex((t) => t[0] === 'medium');
+  assert.ok(
+    at(publish.tags, FEED_C) !== -1 && at(publish.tags, FEED_C) < firstMedium,
+    'an entry with no medium was placed under a run that names one',
+  );
+  const reread = parseTags(publish.tags).entries.find((e) => e.id === FEED_C);
+  assert.equal(reread.medium, null, 'the new entry reads back with a medium it never had');
 });
 
 test('6. A URL-shaped item guid does not corrupt its `k` tag', () => {
@@ -425,6 +453,23 @@ test('6. A URL-shaped item guid does not corrupt its `k` tag', () => {
     !legacyKinds.some((k) => k.includes('https')),
     `bad k tag: ${legacyKinds}`,
   );
+
+  // THE ITEM-FIRST FORM. Its LAST identifier is the feed, at position 3, so a
+  // reader that takes the kind from the last identifier calls a saved episode
+  // a feed. The kind is the item's, wherever the item sits.
+  const parsedFirst = parseTags([['medium', 'podcast'], itemFirst(urlItem, FEED_A)]);
+  assert.equal(parsedFirst.entries.length, 1, 'an item-first tag was not read as an entry');
+  assert.equal(parsedFirst.entries[0].kind, 'podcast:item:guid');
+  assert.equal(parsedFirst.entries[0].feed, guidOf(FEED_A));
+  const fromFirst = plan({
+    read: ev([ALT, ['medium', 'podcast'], itemFirst(urlItem, FEED_A), K_ITEM]),
+    local: [feed(FEED_C, 'podcast', [], true)],
+    baseline: base(),
+    mode: 'public',
+  });
+  const firstKinds = fromFirst.publish.tags.filter((t) => t[0] === 'k').map((t) => t[1]);
+  assert.ok(firstKinds.includes('podcast:item:guid'), `item-first lost its kind: ${firstKinds}`);
+  assert.ok(!firstKinds.some((k) => k.includes('https')), `bad k tag: ${firstKinds}`);
 });
 
 test('7. Both `k` layouts parse identically', () => {
@@ -1679,6 +1724,46 @@ test('26. Unfavoriting the feed keeps the item, and needs nothing to say so', ()
     !foreign.baselineIfLanded.public.includes(FEED_A),
     'carrying a feed favorite is not claiming it',
   );
+
+  // The same fixture with the item in the ITEM-FIRST form. It is the same
+  // entry — the pair (FEED_A, ITEM_A1) — so the same rows run on it. Drop the
+  // feed: the item stays, byte for byte. Drop the item: it goes, and the
+  // feed stays.
+  const firstRead = ev([
+    ALT,
+    ['medium', 'podcast'],
+    ['i', FEED_A],
+    itemFirst(ITEM_A1, FEED_A),
+    K_FEED,
+    K_ITEM,
+  ]);
+  const firstDropFeed = plan({
+    read: firstRead,
+    local: [feed(FEED_A, 'podcast', [ITEM_A1], false)],
+    baseline: base([FEED_A, claim(ITEM_A1, FEED_A)]),
+    mode: 'public',
+  });
+  assert.ok(firstDropFeed.publish, 'unfavoriting the feed must publish');
+  assert.deepEqual(ids(firstDropFeed.publish.tags), [ITEM_A1]);
+  assert.deepEqual(
+    tagFor(firstDropFeed.publish.tags, ITEM_A1),
+    itemFirst(ITEM_A1, FEED_A),
+    'an item-first item was rewritten when its feed entry was removed',
+  );
+  assert.deepEqual(firstDropFeed.baselineIfLanded.public, [claim(ITEM_A1, FEED_A)]);
+
+  const firstDropItem = plan({
+    read: firstRead,
+    local: [feed(FEED_A, 'podcast', [], true)],
+    baseline: base([FEED_A, claim(ITEM_A1, FEED_A)]),
+    mode: 'public',
+  });
+  assert.ok(firstDropItem.publish, 'removing an item-first item must publish');
+  assert.deepEqual(
+    ids(firstDropItem.publish.tags),
+    [FEED_A],
+    'a claimed item-first item survived its removal',
+  );
 });
 
 test('27. An entry is carried whole, and no writer invents a feed guid', () => {
@@ -1758,6 +1843,51 @@ test('27. An entry is carried whole, and no writer invents a feed guid', () => {
     mode: 'public',
   });
   assert.equal(again.publish, null, 'the migration republishes on every load');
+
+  // THE ITEM-FIRST FORM is not a migration target. A writer that reads one
+  // carries it whole — the URL hint at position 2 included — and never
+  // converts it back to feed-first, and it does not add a feed-first copy of a
+  // pair it already finds there. A new item is still written feed-first:
+  // no writer originates item-first in this version.
+  const HINT_URL = 'https://example.com/episodes/a2';
+  const firstRead = ev([
+    ALT,
+    ['medium', 'podcast'],
+    itemFirst(ITEM_A1, FEED_A),
+    itemFirst(ITEM_A2, FEED_A, HINT_URL),
+    K_ITEM,
+  ]);
+  const local = [feed(FEED_A, 'podcast', [ITEM_A1, ITEM_B1], false)];
+  const kept = plan({ read: firstRead, local, baseline: base(), mode: 'public' });
+  assert.ok(kept.publish, 'a new item must publish');
+  const has = (tags, tag) => tags.some((t) => JSON.stringify(t) === JSON.stringify(tag));
+  assert.ok(has(kept.publish.tags, itemFirst(ITEM_A1, FEED_A)), 'an item-first tag was not carried byte for byte');
+  assert.ok(
+    has(kept.publish.tags, itemFirst(ITEM_A2, FEED_A, HINT_URL)),
+    'an item-first tag lost its URL hint',
+  );
+  assert.ok(!has(kept.publish.tags, item(ITEM_A1, FEED_A)), 'an item-first tag was converted to feed-first');
+  assert.equal(
+    kept.publish.tags.filter((t) => t[0] === 'i' && entryId(t) === ITEM_A1).length,
+    1,
+    'a held pair found in the item-first form was appended again',
+  );
+  assert.deepEqual(
+    tagFor(kept.publish.tags, ITEM_B1),
+    item(ITEM_B1, FEED_A),
+    'a new item was not written in the feed-first form',
+  );
+  assert.ok(
+    kept.baselineIfLanded.public.includes(claim(ITEM_A1, FEED_A)),
+    'a held item-first entry was not claimed as the pair',
+  );
+  const keptAgain = plan({
+    read: kept.publish,
+    local,
+    baseline: kept.baselineIfLanded,
+    mode: 'public',
+  });
+  assert.equal(keptAgain.publish, null, 'a list holding item-first tags republishes on every load');
 });
 
 test('28. An artist entry is a favorite that belongs to no feed', () => {
@@ -2157,4 +2287,169 @@ test('31. A carried claim retires with the entry it names', () => {
     guarded.baselineIfLanded.private.includes(FEED_A),
     'we dropped the claim that stops us re-adding what another app removed',
   );
+});
+
+test('32. Legacy is exactly two elements', () => {
+  // A two-element `podcast:item:guid:` tag is legacy: its feed is the entry
+  // above it. A LONGER one is not, and filing it under that entry rewrites
+  // somebody else's tag with the wrong feed. NIP-73 puts an optional URL hint
+  // at position 2, so the first tag below is a valid NIP-73 tag that names no
+  // feed; the second names its own feed at position 3, which is the layout
+  // the 2026-11-29 review proposes (its finding 2), and every reader now reads
+  // as an item of the feed it names. Neither is legacy: both are carried byte
+  // for byte, never filed under the album above it.
+  const HINT = ['i', ITEM_B1, 'https://example.com/episodes/b1'];
+  const FIRST = ['i', ITEM_A2, '', FEED_B];
+  const read = ev([
+    ALT,
+    ['medium', 'music'],
+    ['i', FEED_A],
+    HINT,
+    FIRST,
+    K_FEED,
+    K_ITEM,
+  ]);
+
+  const out = plan({
+    read,
+    local: [feed(FEED_C, 'music', [], true)],
+    baseline: base(),
+    mode: 'public',
+  });
+  assert.ok(out.publish, 'adding a local favorite must produce a publish');
+  const has = (tag) => out.publish.tags.some((t) => JSON.stringify(t) === JSON.stringify(tag));
+  assert.ok(has(HINT), 'an item with a URL hint was not carried byte for byte');
+  assert.ok(has(FIRST), 'an item naming its own feed at position 3 was not carried byte for byte');
+  assert.ok(!has(item(ITEM_B1, FEED_A)), 'an item with a URL hint was filed under the album above it');
+  assert.ok(!has(item(ITEM_A2, FEED_A)), 'an item naming FEED_B was filed under the album above it');
+  for (const place of ['public', 'private']) {
+    assert.ok(!out.baselineIfLanded[place].includes(claim(ITEM_B1, FEED_A)), place + ': claimed the hinted item for the album above');
+    assert.ok(!out.baselineIfLanded[place].includes(claim(ITEM_A2, FEED_A)), place + ': claimed the item for the album above');
+  }
+
+  // An item-first tag names its own feed, so it neither opens nor closes a
+  // legacy run: a legacy item after one still takes the feed entry above both.
+  // And it bands with the other items of its feed — band 3, after the albums.
+  const run = parseTags([['medium', 'music'], ['i', FEED_A], itemFirst(ITEM_B1, FEED_B), ['i', ITEM_A1]]);
+  assert.equal(
+    run.entries.find((e) => e.id === ITEM_A1)?.feed,
+    guidOf(FEED_A),
+    'an item-first tag opened or closed a legacy run',
+  );
+  const banded = plan({
+    read: ev([ALT, ['medium', 'music'], itemFirst(ITEM_B1, FEED_B), item(ITEM_A2, FEED_B), ['i', FEED_A], K_FEED, K_ITEM]),
+    local: [feed(FEED_C, 'music', [], true)],
+    baseline: base(),
+    mode: 'public',
+  });
+  assert.deepEqual(
+    ids(banded.publish.tags),
+    [FEED_A, FEED_C, ITEM_B1, ITEM_A2],
+    'an item-first item was not banded with the items of its feed',
+  );
+
+  // And the reader's half: the item-first tag IS an item, of FEED_B. The
+  // URL-hint tag names no feed and stays unreadable.
+  const parsed = parseTags(read.tags);
+  const first = parsed.entries.find((e) => e.id === ITEM_A2);
+  assert.ok(first, 'an item-first tag was not read as an entry');
+  assert.equal(first.feed, guidOf(FEED_B), 'an item-first tag was read with the wrong feed');
+  assert.ok(
+    !parsed.entries.some((e) => e.id === ITEM_B1 && e.feed === guidOf(FEED_A)),
+    'a URL-hint tag was read as an item of the album above',
+  );
+});
+
+test('33. The newest copy is the list, and your publish is newer still', () => {
+  // Relays hold stale copies. Merge into one and every entry added since is
+  // gone, on a list that then wins because it is the newest. NIP-01's rule:
+  // the highest `created_at`; on a tie, the lowest `id`.
+  const ID = (c) => c.repeat(64);
+  const older = { ...ev([ALT, ['i', FEED_A]]), id: ID('0'), created_at: 1_700_000_000 };
+  const newer = { ...ev([ALT, ['i', FEED_A], ['i', FEED_B]]), id: ID('c'), created_at: 1_700_000_500 };
+  const tieLow = { ...ev([ALT, ['i', FEED_C]]), id: ID('a'), created_at: 1_700_000_500 };
+
+  assert.equal(typeof newest, 'function', 'the adapter exports no `newest`');
+  // Compared by id, so an adapter that returns a copy of the event passes.
+  assert.equal(newest([older, newer])?.id, newer.id, 'an older copy was taken for the list');
+  assert.equal(newest([newer, older])?.id, newer.id, 'the first copy to arrive was taken for the list');
+  assert.equal(newest([newer, tieLow])?.id, tieLow.id, 'a tie went to the higher id');
+  assert.equal(newest([tieLow, newer])?.id, tieLow.id, 'a tie went to the copy that arrived first');
+  assert.equal(newest([]), null, 'no copy is not a list');
+
+  // The writer's half. A device whose clock runs behind signs an event OLDER
+  // than the one it read; the relay keeps the newer, and a baseline recorded
+  // on its OK makes the lost entry permanent. Later than the read, always.
+  assert.equal(typeof nextCreatedAt, 'function', 'the adapter exports no `nextCreatedAt`');
+  assert.equal(nextCreatedAt(newer, 1_700_000_100), 1_700_000_501, 'a slow clock signed an event older than the read');
+  assert.equal(nextCreatedAt(newer, 1_700_000_500), 1_700_000_501, 'an equal clock signed a tie with the read');
+  assert.equal(nextCreatedAt(newer, 1_700_009_000), 1_700_009_000, 'a correct clock was not used');
+  assert.equal(nextCreatedAt(null, 1_700_009_000), 1_700_009_000, 'with nothing read, now is the time');
+});
+
+test('34. Letter case: a feed guid and a medium compare without it, an item guid with it', () => {
+  // A feed guid and a publisher guid are UUIDs, the same in either case. Two
+  // spellings of one feed are one favorite, and a writer holding the
+  // lower-case one must not add it again beside the upper-case one it read.
+  const UPPER = 'podcast:guid:' + guidOf(FEED_A).toUpperCase();
+  const read = ev([ALT, ['medium', 'podcast'], ['i', UPPER], K_FEED]);
+  const same = plan({
+    read,
+    local: [feed(FEED_A, 'podcast', [], true)],
+    baseline: base([FEED_A]),
+    mode: 'public',
+  });
+  assert.equal(same.publish, null, 'one feed in two letter cases was read as two favorites');
+
+  // The mirror: the list in lower case, the baseline claiming it in upper case,
+  // and the device no longer holding it. It is the same feed, so the claim is
+  // the user's removal, and the entry goes.
+  const removed = plan({
+    read: ev([ALT, ['medium', 'podcast'], ['i', FEED_A], ['i', FEED_C], K_FEED]),
+    local: [feed(FEED_C, 'podcast', [], true)],
+    baseline: base([UPPER, FEED_C]),
+    mode: 'public',
+  });
+  assert.ok(removed.publish, 'a removal claimed in another letter case must publish');
+  assert.deepEqual(ids(removed.publish.tags), [FEED_C], 'a removal was lost to letter case');
+
+  // What a writer ORIGINATES is lower case; what it read keeps its own.
+  const added = plan({
+    read,
+    local: [feed(FEED_A, 'podcast', [], true), feed('podcast:guid:' + guidOf(FEED_B).toUpperCase(), 'podcast', [], true)],
+    baseline: base([FEED_A]),
+    mode: 'public',
+  });
+  assert.ok(added.publish, 'a new favorite must publish');
+  const entries = added.publish.tags.filter((t) => t[0] === 'i').map((t) => t[1]);
+  assert.deepEqual(entries, [UPPER, FEED_B], 'a carried guid was re-cased, or an originated one was not lower-cased');
+
+  // An ITEM guid is whatever string the feed chose — often a permalink, where
+  // case can matter — so two spellings are two items.
+  const ITEM_UPPER = 'podcast:item:guid:https://example.com/EP/1';
+  const ITEM_LOWER = 'podcast:item:guid:https://example.com/ep/1';
+  const twoItems = plan({
+    read: ev([ALT, ['medium', 'podcast'], item(ITEM_UPPER, FEED_A), K_ITEM]),
+    local: [feed(FEED_A, 'podcast', [ITEM_LOWER], false)],
+    baseline: base(),
+    mode: 'public',
+  });
+  assert.ok(twoItems.publish, 'an item in another letter case was read as one already held');
+  assert.deepEqual(
+    ids(twoItems.publish.tags),
+    [ITEM_UPPER, ITEM_LOWER],
+    'two item guids that differ only in letter case were folded into one',
+  );
+
+  // A `medium` compares without case too: `musicL` and `musicl` are both on
+  // relays. A new entry joins the run that is there, which stays as read.
+  const music = plan({
+    read: ev([ALT, ['medium', 'musicl'], ['i', FEED_A], K_FEED]),
+    local: [feed(FEED_B, 'musicL', [], true)],
+    baseline: base(),
+    mode: 'public',
+  });
+  assert.ok(music.publish, 'a new favorite must publish');
+  const media = music.publish.tags.filter((t) => t[0] === 'medium');
+  assert.deepEqual(media, [['medium', 'musicl']], 'a medium in another letter case opened a second run');
 });
