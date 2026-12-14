@@ -26,6 +26,10 @@ every indexed boost from the collector's database when it is present).
   (5), PC 2.0 Favorites (10333), app data (30078) under `onlyboosts:` or
   `boostmebitch:` names, and Western Mass Bitcoin classifieds (30402, 10050)
   with `client=westernmassbitcoin`.
+- **Zap receipts (9735) signed by the OnlyBoosts bot**, and no one else's: the
+  summary receipts its notes quote (`/api/sign-receipt` on the site). Reed,
+  2026-12-14: everything of ours that publishes a boost publishes it here; the
+  boost bot (`bots/boostbot/`, `HOME_RELAY`) does since that day.
 - **`excludes.json` applies**, matched the way the collector matches it.
 
 ## Known Gap

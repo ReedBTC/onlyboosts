@@ -71,7 +71,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
 sys.path.insert(0, str(HERE))
 from nostr_utils import (  # noqa: E402
-    load_config, publish_to_nostr, hex_to_npub, npub_to_hex, NOSTR_RELAYS,
+    load_config, publish_to_nostr, hex_to_npub, npub_to_hex, NOSTR_RELAYS, get_outbox_relays,
 )
 from collector_common import query_relay  # noqa: E402
 import boostagram  # noqa: E402
@@ -86,6 +86,9 @@ CREDENTIALS_FILE = Path.home() / ".config/nostr-bots/credentials.env"
 # agents read the field name only. The bot refuses any key but OB Boostbot's.
 NSEC_FIELD = "NSEC_ONLYBOOSTS_BOT"
 BOT_PUBKEY = "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9"
+# Every boost note of ours goes here first, beside the bot's outbox (Reed,
+# 2026-12-14). Its OK alone counts as published: the collector scans it.
+HOME_RELAY = "wss://relay.onlyboosts.social"
 
 PUBLISHED_FILE = HERE / "state_published.json"
 PENDING_FILE = HERE / "state_pending.json"     # signed-but-unconfirmed notes, by payment hash
@@ -417,6 +420,10 @@ def classify(tx, config, feeds, now, excludes=None):
     if why:
         return "unrouted", why
     return "boost", info
+
+
+def with_home(relays):
+    return [HOME_RELAY] + [r for r in relays if r.rstrip("/") != HOME_RELAY]
 
 
 # ── the exclusion list ───────────────────────────────────────────────────────
@@ -799,7 +806,7 @@ def main():
                  "reserved": reserved}
         decision, why = coverage.decide(info, indexed_for(scope["guids"]), now, scope, consumed)
         if decision in ("claim", "untagged") and ph not in pending:
-            ok, vwhy = coverage.verify_before_claim(info, scope, NOSTR_RELAYS, query_relay)
+            ok, vwhy = coverage.verify_before_claim(info, scope, with_home(NOSTR_RELAYS), query_relay)
             decision, why = after_last_look(decision, why, ok, vwhy, info, now)
         log(f"[{decision}] {ph[:12]}... {info['feed_title']!r} — {why} (amount: {info['amount_why']})")
         if decision == "hold":
@@ -855,7 +862,8 @@ def main():
             pending[ph] = {"text": text, "tags": tags, "created_at": created_at}
             save_json(PENDING_FILE, pending)                # before the send, not after
             sent += 1
-            event_id = publish_to_nostr(text, nsec, extra_tags=tags, created_at=created_at)
+            event_id = publish_to_nostr(text, nsec, extra_tags=tags, created_at=created_at,
+                                        relays=with_home(get_outbox_relays(BOT_PUBKEY) or NOSTR_RELAYS))
             if not event_id:
                 log(f"  [error] no relay accepted {ph[:12]}...; the same event is re-sent next run")
                 held_from = held_from or settled

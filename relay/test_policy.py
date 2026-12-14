@@ -144,7 +144,9 @@ check(action(ev(kind=30078)) == "reject", "app data with no d tag is refused")
 check(action(ev(kind=30402, tags=[("client", "westernmassbitcoin"), ("d", "x")])) == "accept",
       "a Western Mass Bitcoin listing")
 check(action(ev(kind=30402, tags=[("d", "x")])) == "reject", "another site's listing is refused")
-for k in (7, 1059, 9734, 9735, 24242, 1111, 30023):
+check(action(ev(kind=9735, pubkey=policy.BOT_PUBKEY)) == "accept", "a zap receipt the OnlyBoosts bot signed")
+check(action(ev(kind=9735)) == "reject", "anyone else's zap receipt is refused")
+for k in (7, 1059, 9734, 24242, 1111, 30023):
     check(action(ev(kind=k)) == "reject", f"kind {k} is refused")
 
 # ── rate limits ───────────────────────────────────────────────────────────────

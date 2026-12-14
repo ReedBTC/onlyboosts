@@ -19,6 +19,10 @@ own data. Reed's rules, 2026-12-13:
   10333       PC 2.0 Favorites
   30078       app data, only under our own `d` names (APP_DATA_PREFIXES)
   30402, 10050  Western Mass Bitcoin classifieds, with client=westernmassbitcoin
+  9735        zap receipts signed by the OnlyBoosts bot (BOT_PUBKEY) and no one
+              else: the summary receipts its boost notes quote (/api/sign-receipt
+              on the site). Reed, 2026-12-14: everything of ours that publishes
+              a boost publishes it here.
 
   excludes.json (the OnlyBoosts exclusion list, beside this file) gates every
   kind 1 boost: the relay is a published surface.
@@ -61,6 +65,7 @@ APP_DATA_PREFIXES = ("onlyboosts:", "boostmebitch:")
 
 WMB_CLIENT = "westernmassbitcoin"
 WMB_KINDS = frozenset({30402, 10050})
+BOT_PUBKEY = "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9"  # CLAUDE.md, Site Identity
 
 # (events, seconds) per pubkey for each class, plus one ceiling per IP.
 LIMITS = {
@@ -71,6 +76,7 @@ LIMITS = {
     "favorites": (60, 3600),
     "appdata": (60, 3600),
     "wmb": (20, 3600),
+    "receipt": (120, 3600),  # the bot signs one per bot-route boost
 }
 IP_LIMIT = (600, 3600)
 
@@ -225,6 +231,10 @@ def classify(ev):
         return None, "blocked: app data here is OnlyBoosts' own (d tag onlyboosts:…)"
     if kind in WMB_KINDS and WMB_CLIENT in tag_values(tags, "client"):
         return "wmb", None
+    if kind == 9735:
+        if ev.get("pubkey") == BOT_PUBKEY:
+            return "receipt", None
+        return None, "blocked: zap receipts here are the OnlyBoosts bot's own"
     return None, NOT_HERE
 
 
