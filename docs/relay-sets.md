@@ -226,7 +226,14 @@ definitively never takes it. Run against the live relay and index the same
 day: the last six hours gave 9 cards for the index's 9; the Chad and Reed's
 week gave 17 (the 18th is not on the relay) and none of the 35 copies.
 
-**What is not live:** a boost filed under a show's merged guid, a song boost
+**What is not live:** **a boost the collector copies in** (Fountain's and
+every other app's, and the relay bots' copies). The relay feed adds those with
+`strfry import`, which does not reach open subscriptions: OB-back held a REQ
+open across an import on 2026-12-14 and it received nothing. They show on the
+next page load, inside the ten-minute lookback. Only notes published straight
+to the relay over a WebSocket arrive live: the site's, our bot's, the Radio
+app's. OB-back can make the feed publish over a WebSocket instead (Reed's
+call); nothing here would change. Also not live: a boost filed under a show's merged guid, a song boost
 credited to a host episode (`boost_credits`), and any subject whose page has
 no `#boosts` section yet (no boosts). A card read off the note has the note's
 `amount` tag as its figure (or none), names an app only for our own two (the
