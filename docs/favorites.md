@@ -94,8 +94,8 @@ Spec PR #59 (draft, on hold) adds a second form of the item entry:
 puts the identifier at position 1 and an optional URL hint at position 2, and
 relays index position 1 alone, so in the feed-first form every other Nostr app
 sees a show and a relay `#i` search for an episode finds nothing. The rollout
-(`agent-dispatcher/handoffs/pc20-favorites-for-reed-2026-12-13.md`, Chad's
-plan for Chad and Reed): **every app READS the form before any app WRITES it.**
+(https://github.com/ChadFarrow/PC20-Nostr/pull/59, and Chad's plan for Chad
+and Reed): **every app READS the form before any app WRITES it.**
 
 **Before this re-vendor the site filed an item-first episode under the album
 above it**, and its next write put that wrong pair back, so the real show was
@@ -124,7 +124,7 @@ e2313257. Now:
   (open decision 3 in the plan).
 
 `test-favorites-sync.mjs` pins each write path with the tag compared byte for
-byte; nine of its ten item-first cases fail on the served module.
+byte; eleven of its twelve item-first cases fail on the served module.
 
 ## The Module
 
