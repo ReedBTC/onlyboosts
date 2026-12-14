@@ -31,8 +31,8 @@
  * need only id + pubkey. The object handed to buildActionBar below is a
  * projection, not a verified event; don't pass it anywhere that assumes one.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v457'
-import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v457'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v458'
+import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v458'
 // ⚠️ wireNpubCopy WAS IMPORTED HERE and is not any more. The avatar and the name
 // were its only two callers on this feed, and both are now links to
 // /booster/<npub>. Unlike the Episodes drawer — where the per-boost ⋮ menu
@@ -40,23 +40,24 @@ import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.
 // from this feed means opening their page, which leads with the button.
 // Its own module rather than a third export from show-link.js; see the note at
 // the head of booster-link.js and the ob-v53 entry in CLAUDE.md.
-import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v457'
-import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v457'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v457'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v457'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v457'
-import { boosterLabel } from '/assets/js/ob-data.js?v=ob-v457'
-import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v457'
-import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v457'
+import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v458'
+import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v458'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v458'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v458'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v458'
+import { boosterLabel, normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v458'
+import { watchLiveBoosts, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v458'
+import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v458'
+import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v458'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v457'
+} from '/assets/js/feed-controls.js?v=ob-v458'
 
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v457'
-import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v457'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v457'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v457'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v458'
+import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v458'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v458'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v458'
 
 const PAGE_SIZE = 30
 
@@ -251,6 +252,8 @@ function renderBoostCard(b) {
   const card = h('article', { class: 'note-card' }, [
     h('div', { class: 'note-author' }, [avatarEl, nameWrap, time]),
   ])
+  // How a live card is found again to be confirmed or taken back (see startLive).
+  card.dataset.boostId = b.id
 
   // What was boosted. Every part is optional: podcast.guid is null on ~2% of
   // rows and episode.title on ~11%, so the row renders whatever it has and
@@ -464,6 +467,8 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   let sortKey = 'recent'
   let view = rows
   let shown = 0
+  // Live cards waiting for the newest-first view (see startLive below).
+  let held = []
   // Guards an in-flight coverage fetch against a newer selection landing
   // while it's still running.
   let seq = 0
@@ -635,6 +640,7 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   // window reaches past it, then repaint from the top.
   async function apply(fn) {
     fn()
+    mergeHeld()
     const mine = ++seq
     if (serverOrdered() && !orderedSource()) {
       const key = `${sortKey}|${rangeKey}`
@@ -719,6 +725,83 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   }
 
   paint()
+  startLive()
+
+  /* ── Live cards (live-boosts.js; Reed, 2026-12-14) ──────────────────
+     A boost that reaches OnlyBoosts' own relay goes on top of the newest-first
+     view the moment it arrives. Under any other sort it waits in `held` and
+     joins the corpus at the next repaint (apply), because a card dropped into
+     a ranked list would shift the "Show more" slice under the reader. It never
+     moves a count the server gave. A card read off the note (not yet in the
+     index) is replaced by the index's row when that lands, or taken back if
+     the index never takes it; live-boosts.js says why. */
+  function liveCard(id) { return cards.querySelector(`[data-boost-id="${id}"]`) }
+  function liveIndex(id) { return rows.findIndex((r) => r.id === id) }
+  function mergeHeld() {
+    if (!held.length) return
+    for (const b of held) if (liveIndex(b.id) < 0) rows.push(b)
+    held = []
+    rows.sort((a, b) => b.ts - a.ts)
+  }
+  function onLiveAdd(raw) {
+    const b = normalizeBoosts([raw])[0]
+    if (!b || liveIndex(b.id) >= 0 || held.some((x) => x.id === b.id)) return
+    if (sortKey !== 'recent') { held.push(b); return }
+    rows.unshift(b)
+    if (!cards.isConnected) return
+    // An empty window said so; it is not empty any more.
+    cards.querySelector(':scope > .feed-placeholder')?.remove()
+    const el = renderBoostCard(b)
+    cards.prepend(el)
+    shown++
+    view = buildView()
+    updateMoreButton()
+    hydrateProfiles([{ b, el }])
+  }
+  function onLiveConfirm(raw) {
+    const b = normalizeBoosts([raw])[0]
+    if (!b) return
+    const i = liveIndex(b.id)
+    if (i >= 0) rows[i] = b
+    const j = held.findIndex((x) => x.id === b.id)
+    if (j >= 0) held[j] = b
+    const old = liveCard(b.id)
+    if (!old) return
+    const el = renderBoostCard(b)
+    old.replaceWith(el)
+    hydrateProfiles([{ b, el }])
+  }
+  function onLiveExpire(id) {
+    const i = liveIndex(id)
+    if (i >= 0) rows.splice(i, 1)
+    held = held.filter((x) => x.id !== id)
+    const el = liveCard(id)
+    if (el) { el.remove(); shown = Math.max(0, shown - 1) }
+    view = buildView()
+    updateMoreButton()
+  }
+  function startLive() {
+    const followSet = follows ? new Set(follows) : null
+    // Newer than the newest card painted, and never more than the lookback:
+    // the first page can be the edge's cached copy of a minute or two ago.
+    const newest = rows.length ? rows[0].ts : 0
+    const watcher = watchLiveBoosts({
+      since: Math.max(newest, Math.floor(Date.now() / 1000) - LIVE_LOOKBACK_SECS),
+      accept: (rec) => !followSet || followSet.has(rec.booster.pk),
+      isActive: () => cards.isConnected && !panel?.hidden,
+      onAdd: onLiveAdd,
+      onConfirm: onLiveConfirm,
+      onExpire: onLiveExpire,
+    })
+    // A tab switch hides this panel or shows it again; a Follows re-render
+    // after a sign-in replaces `cards`, and this watcher then ends for good.
+    const onActivate = () => {
+      if (cards.isConnected) { watcher.recheck(); return }
+      watcher.stop()
+      document.removeEventListener('lb:feed-activate', onActivate)
+    }
+    document.addEventListener('lb:feed-activate', onActivate)
+  }
 }
 
 // ── Profile fallback ─────────────────────────────────────────────────

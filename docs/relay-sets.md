@@ -171,7 +171,9 @@ Where it is, and where it is deliberately not:
   `SUMMARY_MAX_RELAYS` (the oracle's cap, `zap-receipt.js`) went from eight to
   nine with the publish set. Its OK alone still does not make the receipt
   published (`publishReceipt` reads `published`).
-- **Not in a read set**: `FALLBACK_RELAYS` (no profiles there yet, and the
+- **The one read set: live boosts** (`assets/js/live-boosts.js`, Reed
+  2026-12-14; next section). Nothing else reads it.
+- **Not in any other read set**: `FALLBACK_RELAYS` (no profiles there yet, and the
   pool is where replies and likes go), Edit profile's own read (filtered out:
   empty and fast, it would count toward the quorum), `favorites-read.js`
   `READ_RELAYS` (the same, in a quorum of two), `STATIC_RELAYS` (no replies or
@@ -196,6 +198,41 @@ relays — the note still publishes, to the wrong audience, and no error is rais
 
 Floors worth knowing before chasing coverage: **11% of boosters have no kind 0 on
 any relay tested, and 36% have no kind 10002.** No list closes that.
+
+### Live Boosts Read It, And Only It
+
+**Since 2026-12-14 the lists of boosts read OnlyBoosts' relay live**
+(`assets/js/live-boosts.js`; Reed: "anything that just hit our relay ... you
+can surface that right away"). The Boosts feed (Global and Follows) and the
+`#boosts` section on `/show`, `/episode` and `/booster` each keep one
+subscription to this relay, and to no other, while the list is on screen:
+kind 1, newer than the newest card (at most ten minutes back), filtered by
+`#i` (`podcast:guid:` on `/show`, `podcast:item:guid:` on `/episode`) or by
+`authors` (`/booster`). Every figure, count, chart and rank still waits for the
+index; a live card is a card in a list and nothing else.
+
+**⚠️ THE INDEX DECIDES WHAT A LIVE CARD MAY SHOW.** The relay keeps the relay
+bots' copies that the duplicate filter hides. Measured 2026-12-14 on Chad and
+Reed's Podcast over a week: 53 notes on the relay, 18 in the index, the other
+35 being candr-boost and Boostr_Bot copies. So each note is looked up by id
+(`/api/v1/boosts?id=`) first and, when found, the index's row is the card. A
+note signed by a key in `RELAY_PUBLISHER_KEYS` (dedupe.py's `RELAY_PUBLISHERS`
+through clients.py's `PUBLISHER_PUBKEYS`, the only notes the filter may drop;
+`test-live-boosts.mjs` holds the two equal) shows only once the index has it.
+Any other note (a member's boost from this site, our bot, the Radio app)
+shows at once, read off the note, and is replaced by the index's row when it
+lands, or taken back after the last check (eight minutes) if the index
+definitively never takes it. Run against the live relay and index the same
+day: the last six hours gave 9 cards for the index's 9; the Chad and Reed's
+week gave 17 (the 18th is not on the relay) and none of the 35 copies.
+
+**What is not live:** a boost filed under a show's merged guid, a song boost
+credited to a host episode (`boost_credits`), and any subject whose page has
+no `#boosts` section yet (no boosts). A card read off the note has the note's
+`amount` tag as its figure (or none) and names no app until the index's row
+replaces it. Anyone can write a boost-shaped note to the relay, so such a card
+can come from anyone for at most eight minutes; the signature check, the
+window, the 50-card cap per list and the expiry bound it.
 
 ### `NC_RELAYS` Is a Third Job, and the Signer Pays for a Bad Member
 
