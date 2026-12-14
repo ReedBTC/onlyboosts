@@ -734,6 +734,13 @@ function isLiveAPIRequest(url) {
 // arriving through the cache instead of through a button. Its metadata mode
 // would be harmless to cache, but one path serves both and the invoice is the
 // one that matters.
+// An index-membership check (`/api/v1/boosts?id=`): live-boosts.js asks it up
+// to nine times per new note, each with its own `n`, and an answer from a cache
+// is exactly the wrong one (a stale "not indexed"). Network only, never stored.
+function isIndexMembershipCheck(url) {
+  return url.pathname === '/api/v1/boosts' && url.searchParams.has('id');
+}
+
 function isUncacheableMoneyRequest(url) {
   return url.pathname === '/api/value'
     || url.pathname.startsWith('/api/value/')
@@ -813,6 +820,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isLiveAPIRequest(url)) {
     if (isUncacheableMoneyRequest(url)) return; // network only, never cached
+    if (isIndexMembershipCheck(url)) return; // network only, never cached
     // Network-first: the response is the live state of the index, so a cached
     // copy is only ever the offline fallback. Cached in its own bucket so an
     // API answer can never be confused with a static asset.

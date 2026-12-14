@@ -40,7 +40,7 @@ import {
 import { rangeControl, sortControl, rangeDays, rangeCutoff } from '/assets/js/feed-controls.js?v=ob-v458'
 import { wireBoostNotes } from '/assets/js/boost-note-actions.js?v=ob-v458'
 import { hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v458'
-import { watchLiveBoosts, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v458'
+import { watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v458'
 
 /* The sort menu, taken from boosts-feed.js#SORT_OPTIONS so the wording matches
  * the feed the reader was sent here from.
@@ -164,7 +164,7 @@ export function initBoostSection({
    * then), and it lives on this band. Kept so a future picker elsewhere on a
    * page is one call rather than a re-derivation. `live`: startLiveBoosts
    * below. */
-  return { setShow, live: { add: addLive, confirm: confirmLive, expire: expireLive, newestTs } }
+  return { setShow, live: { add: addLive, confirm: confirmLive, expire: expireLive, known: knownLive } }
 
   // ── Live rows (live-boosts.js; Reed, 2026-12-14) ───────────────────
   /* A boost that reaches OnlyBoosts' own relay goes on top of the list the
@@ -181,21 +181,31 @@ export function initBoostSection({
     }
     return null
   }
-  function newestTs() {
-    let max = 0
-    for (const el of list.querySelectorAll('[data-boost-note][data-ts]')) max = Math.max(max, Number(el.dataset.ts) || 0)
-    return max
+  function knownLive(id) {
+    return !!liveLi(id) || liveRows.some((r) => r.event_id === id) || !!rows?.some((r) => r.event_id === id)
   }
   function addLive(raw) {
     const [row] = rowsFromRecords([raw])
     if (!row?.event_id || liveLi(row.event_id)) return
     const has = (arr) => arr.some((r) => r.event_id === row.event_id)
-    if (rows) { if (!has(rows)) rows.unshift(row) }
+    // Order is buildView's (every sort orders on time last), so where it
+    // joins the array does not matter.
+    if (rows) { if (!has(rows)) rows.push(row) }
     else if (!has(liveRows)) liveRows.push(row)
     if (!newestFirst()) return
+    // ⚠️ IN TIME ORDER, NOT ON TOP: before the first row older than it. Rows
+    // land in the order their lookups finish, and one the index confirms two
+    // minutes late is older than rows shown since. Below the last painted row
+    // it waits for "Load more" while there is more to load.
+    const cards = [...list.querySelectorAll(':scope > li > [data-boost-note][data-ts]')]
+    const slot = timeSlot(cards.map((el) => el.dataset.ts), row.created_at)
+    const before = cards[slot]?.closest('li') || null
+    if (!before && total > painted) return
     // An empty window said so; it is not empty any more.
     list.querySelector(':scope > li > p.show-empty')?.closest('li')?.remove()
-    list.insertAdjacentHTML('afterbegin', boostRows([row], names, rowOpts))
+    const html = boostRows([row], names, rowOpts)
+    if (before) before.insertAdjacentHTML('beforebegin', html)
+    else list.insertAdjacentHTML('beforeend', html)
     wireBoostNotes(list)
     // The whole list, as paintRows does: the row's own <li> carries the
     // data-pk it is matched on, and a query from inside it would miss it.
@@ -679,7 +689,11 @@ export function startLiveBoosts(handle, filter) {
   if (!live || !section) return null
   return watchLiveBoosts({
     filter,
-    since: Math.max(live.newestTs(), Math.floor(Date.now() / 1000) - LIVE_LOOKBACK_SECS),
+    // The whole lookback, not "newer than the newest row": a note signed
+    // before a row already shown can still be published after it. A note the
+    // section holds is skipped before anything is asked (`known`).
+    since: Math.floor(Date.now() / 1000) - LIVE_LOOKBACK_SECS,
+    known: live.known,
     isActive: () => section.isConnected,
     onAdd: live.add,
     onConfirm: live.confirm,

@@ -32,8 +32,10 @@
  *
  * ⚠️ A CARD READ OFF THE NOTE IS NOT THE INDEX'S CARD, and it is never
  * presented as more than it is. Its figure is the note's own `amount` tag
- * (millisats, at most the 5,000,000-sat cap) or no figure; it names no app; its
- * show and episode come from the index's catalogue when the index knows them.
+ * (millisats, at most the 5,000,000-sat cap) or no figure; it names an app only
+ * for our own two (OWN_CLIENTS); its show and episode come from the index's
+ * catalogue when the index knows them, and for a song boost naming two shows it
+ * may pick the other one until the index's row replaces it.
  * Anyone can write a boost-shaped note to the relay, so such a card can come
  * from anyone; the checks below and the expiry bound it.
  *
@@ -61,9 +63,10 @@ export const RELAY_PUBLISHER_KEYS = new Set([
   'f051ceb67c01d65e6d6168f9bb4d76222c4450e85757c93931ad2bc316cbc1cb', // libre-relay-bot
 ])
 
-/** How far back a page asks when it opens: notes newer than its own newest
- *  card, but never older than this. A page served from the edge's cache can be
- *  a few minutes behind the index; this fills that gap and goes no further. */
+/** How far back a page asks, when it opens and on every reconnect. A page
+ *  served from the edge's cache can be a few minutes behind the index, and a
+ *  note can be signed a while before it is published; this covers both and
+ *  goes no further. What the list already holds is skipped (`known`). */
 export const LIVE_LOOKBACK_SECS = 10 * 60
 /** Live cards one list takes before it stops adding (a burst, or a flood). */
 export const MAX_LIVE = 50
@@ -82,6 +85,12 @@ const BOOST_T = new Set(['boost', 'boostagram', 'value4value'])
 // test (classify.py). A `q` tag is the same quote in tag form.
 const QUOTE_IN_TEXT = /nostr:(?:nevent1|note1)[02-9ac-hj-np-z]{20,}/i
 const HEX64 = /^[0-9a-f]{64}$/
+/* Our own two apps' `client` tags and the id the index derives from each
+ * (clients.py reads the same tag). Only these: any other app's chip waits for
+ * the index, which also weighs the note's links and its signer. Measured
+ * 2026-12-14 on a real note of each, read off the note and then from the
+ * index: everything else on the card was the same. */
+const OWN_CLIENTS = new Map([['onlyboosts.social', 'onlyboosts'], ['OnlyBoosts Radio', 'onlyboosts-radio']])
 
 const tagValue = (tags, name) => {
   for (const t of tags) if (Array.isArray(t) && t[0] === name && typeof t[1] === 'string') return t[1]
@@ -118,6 +127,12 @@ export function recordFromEvent(ev) {
     || (typeof ev.content === 'string' && QUOTE_IN_TEXT.test(ev.content))
   if (!(msats > 0 || boostT || quotes)) return null
   const sats = Math.floor(msats / 1000)
+  // Every show the note names: a song boost names the song's feed and the
+  // host's, and the episode lookup says which one the item belongs to.
+  const guids = []
+  for (const t of tags) {
+    if (Array.isArray(t) && t[0] === 'i' && typeof t[1] === 'string' && t[1].startsWith('podcast:guid:') && t[1].length > 13) guids.push(t[1].slice(13))
+  }
   return {
     id: ev.id,
     ts: ev.created_at,
@@ -125,12 +140,22 @@ export function recordFromEvent(ev) {
     src: 'live',
     msg: typeof ev.content === 'string' ? ev.content : '',
     client: tagValue(tags, 'client'),
-    client_app: null,
+    client_app: OWN_CLIENTS.has(tagValue(tags, 'client')) ? { id: OWN_CLIENTS.get(tagValue(tags, 'client')) } : null,
     booster: { pk: ev.pubkey, npub: null, name: null, pic: null },
     podcast: { guid: podcastGuid, title: null, img: null, art2: null, feed: null },
+    guids,
     episode: { guid: iValue(tags, 'podcast:item:guid:'), title: null, img: null, date: null, num: null, url: null },
     live: true,
   }
+}
+
+/** Where a card with `ts` goes in a newest-first list of timestamps: before
+ *  the first one older than it (after any of the same second), or at the end.
+ *  Both lists place a live card with this, because cards arrive in the order
+ *  their lookups finish, not in time order. */
+export function timeSlot(tsList, ts) {
+  const i = tsList.findIndex((t) => Number(t) < ts)
+  return i < 0 ? tsList.length : i
 }
 
 /** The show and episode a raw record names, from the index's catalogue: the
@@ -149,10 +174,14 @@ export async function enrichRecord(rec, fetchImpl) {
   if (rec.episode.guid) {
     const body = await get(`/api/v1/episodes/${encodeURIComponent(rec.episode.guid)}?limit=1`)
     const ep = body?.episode
-    if (ep && typeof ep === 'object') {
+    // Only an episode of a show the note itself names: an item guid is unique
+    // only inside its feed. The show it belongs to becomes the card's show.
+    const named = rec.guids && rec.guids.length ? rec.guids : [rec.podcast.guid]
+    if (ep && typeof ep === 'object' && ep.show && named.includes(ep.show.guid)) {
       for (const k of ['title', 'img', 'url']) if (typeof ep[k] === 'string') rec.episode[k] = ep[k]
       for (const k of ['date', 'num']) if (Number.isFinite(Number(ep[k])) && ep[k] != null) rec.episode[k] = Number(ep[k])
-      if (ep.show && ep.show.guid === rec.podcast.guid) show = ep.show
+      rec.podcast.guid = ep.show.guid
+      show = ep.show
     }
   }
   if (!show) {
@@ -186,6 +215,8 @@ export async function lookupIndexed(id, n, fetchImpl) {
  * @param {Function} [opts.accept]   (record) => boolean, the list's own scope
  *   (the Follows feed's follow set)
  * @param {Function} [opts.isActive] () => boolean: the list is on screen
+ * @param {Function} [opts.known]    (id) => boolean: the list already holds
+ *   this note, so nothing is asked about it
  * @param {Function} opts.onAdd      (record, { confirmed }) — a new card
  * @param {Function} [opts.onConfirm] (record) — the index's row for a card
  *   added unconfirmed; replace it
@@ -195,7 +226,7 @@ export async function lookupIndexed(id, n, fetchImpl) {
  *   verify, npubEncode, now (seconds), setTimeout, clearTimeout, document
  */
 export function watchLiveBoosts({
-  filter = {}, since, accept = () => true, isActive = () => true,
+  filter = {}, since, accept = () => true, isActive = () => true, known = () => false,
   onAdd, onConfirm = () => {}, onExpire = () => {}, deps = {},
 }) {
   const WS = deps.WebSocket || globalThis.WebSocket
@@ -212,7 +243,6 @@ export function watchLiveBoosts({
   const seen = new Set()
   const timers = new Set()
   let added = 0
-  let newest = floor
   let ws = null
   let stopped = false
   let backoff = 0
@@ -237,9 +267,11 @@ export function watchLiveBoosts({
     try { sock = new WS(LIVE_RELAY) } catch { scheduleReconnect(); return }
     ws = sock
     sock.onopen = () => {
-      // Resume a minute before the newest note seen, so a reconnect misses
-      // nothing; the id set drops what it sends twice.
-      const from = Math.max(floor, newest - 60)
+      // ⚠️ THE LOOKBACK, NEVER THE NEWEST NOTE SEEN. A note can be signed well
+      // before it is published (the boost modal signs before it pays), and a
+      // relay applies `since` to live notes too, so resuming from the newest
+      // note would lose one signed earlier. The id set drops what comes twice.
+      const from = Math.max(floor, nowSecs() - LIVE_LOOKBACK_SECS)
       try { sock.send(JSON.stringify(['REQ', subId, { ...filter, kinds: [1], since: from, limit: MAX_LIVE }])) } catch {}
     }
     sock.onmessage = (m) => {
@@ -274,7 +306,10 @@ export function watchLiveBoosts({
   }
 
   function handle(ev) {
-    if (stopped || !ev || typeof ev.id !== 'string' || seen.has(ev.id)) return
+    // A list that has gone (a Follows re-render, a hidden panel) lets go of
+    // its socket here rather than at the next activation.
+    if (!wanted()) { drop(); return }
+    if (!ev || typeof ev.id !== 'string' || seen.has(ev.id)) return
     if (!Number.isSafeInteger(ev.created_at) || ev.created_at < floor || ev.created_at > nowSecs() + FUTURE_SKEW_SECS) return
     let ok = false
     try { ok = verify(ev) } catch { ok = false }
@@ -285,9 +320,8 @@ export function watchLiveBoosts({
     if (!rec) return
     try { rec.booster.npub = npubEncode(rec.booster.pk) } catch {}
     let take = false
-    try { take = accept(rec) } catch { take = false }
+    try { take = accept(rec) && !known(rec.id) } catch { take = false }
     if (!take) return
-    if (ev.created_at > newest) newest = ev.created_at
     track(rec, RELAY_PUBLISHER_KEYS.has(ev.pubkey))
   }
 

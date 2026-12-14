@@ -46,7 +46,7 @@ import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v458'
 import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v458'
 import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v458'
 import { boosterLabel, normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v458'
-import { watchLiveBoosts, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v458'
+import { watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v458'
 import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v458'
 import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v458'
 import {
@@ -252,8 +252,10 @@ function renderBoostCard(b) {
   const card = h('article', { class: 'note-card' }, [
     h('div', { class: 'note-author' }, [avatarEl, nameWrap, time]),
   ])
-  // How a live card is found again to be confirmed or taken back (see startLive).
+  // How a live card is found again to be confirmed or taken back, and where it
+  // goes in time order (see startLive).
   card.dataset.boostId = b.id
+  card.dataset.ts = String(b.ts)
 
   // What was boosted. Every part is optional: podcast.guid is null on ~2% of
   // rows and episode.title on ~11%, so the row renders whatever it has and
@@ -747,14 +749,19 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
     const b = normalizeBoosts([raw])[0]
     if (!b || liveIndex(b.id) >= 0 || held.some((x) => x.id === b.id)) return
     if (sortKey !== 'recent') { held.push(b); return }
-    rows.unshift(b)
-    if (!cards.isConnected) return
+    // ⚠️ IN TIME ORDER, NOT ON TOP. Cards land in the order their lookups
+    // finish: a catch-up batch arrives newest first, and a boost the index
+    // confirms two minutes late is older than cards shown since.
+    rows.splice(timeSlot(rows.map((r) => r.ts), b.ts), 0, b)
+    view = buildView()
+    const pos = view.indexOf(b)
+    // Below the painted part it arrives with "Show more", in its place.
+    if (!cards.isConnected || pos < 0 || pos > shown) { if (cards.isConnected) updateMoreButton(); return }
     // An empty window said so; it is not empty any more.
     cards.querySelector(':scope > .feed-placeholder')?.remove()
     const el = renderBoostCard(b)
-    cards.prepend(el)
+    cards.insertBefore(el, cards.querySelectorAll(':scope > [data-boost-id]')[pos] || null)
     shown++
-    view = buildView()
     updateMoreButton()
     hydrateProfiles([{ b, el }])
   }
@@ -782,12 +789,13 @@ export async function renderBoosts({ panel, list, scope = 'global' }) {
   }
   function startLive() {
     const followSet = follows ? new Set(follows) : null
-    // Newer than the newest card painted, and never more than the lookback:
-    // the first page can be the edge's cached copy of a minute or two ago.
-    const newest = rows.length ? rows[0].ts : 0
+    // The whole lookback, not "newer than the newest card": a note signed
+    // before a card already shown can still be published after it. A note
+    // the feed holds is skipped before anything is asked (`known`).
     const watcher = watchLiveBoosts({
-      since: Math.max(newest, Math.floor(Date.now() / 1000) - LIVE_LOOKBACK_SECS),
+      since: Math.floor(Date.now() / 1000) - LIVE_LOOKBACK_SECS,
       accept: (rec) => !followSet || followSet.has(rec.booster.pk),
+      known: (id) => liveIndex(id) >= 0 || held.some((x) => x.id === id),
       isActive: () => cards.isConnected && !panel?.hidden,
       onAdd: onLiveAdd,
       onConfirm: onLiveConfirm,

@@ -125,13 +125,13 @@ function clock() {
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)) }
 
-function harness({ answers, meta, accept, isActive, verify, filter, since = NOW - 600, confirmAfterMs = [0, 10, 20, 30], doc } = {}) {
+function harness({ answers, meta, accept, isActive, known, verify, filter, since = NOW - 600, confirmAfterMs = [0, 10, 20, 30], doc } = {}) {
   FakeSocket.all = []
   const idx = fakeIndex(answers, meta)
   const c = clock()
   const out = { added: [], confirmed: [], expired: [] }
   const w = L.watchLiveBoosts({
-    filter, since, accept, isActive,
+    filter, since, accept, isActive, known,
     onAdd: (rec, o) => out.added.push({ rec, ...o }),
     onConfirm: (rec) => out.confirmed.push(rec),
     onExpire: (id) => out.expired.push(id),
@@ -167,7 +167,9 @@ await check('a boost note becomes a record in the published shape; the figure is
   assert.equal(r.id, ev.id); assert.equal(r.ts, NOW); assert.equal(r.sats, 21)
   assert.equal(r.podcast.guid, SHOW); assert.equal(r.episode.guid, ITEM)
   assert.equal(r.booster.pk, MEMBER); assert.equal(r.msg, 'great show')
-  assert.equal(r.client_app, null, 'a live card names no app; the index derives that')
+  assert.deepEqual(r.client_app, { id: 'onlyboosts' }, 'our own client tag names our app, as the index does')
+  assert.deepEqual(L.recordFromEvent(boostEvent({ tags: [['i', `podcast:guid:${SHOW}`], ['amount', '1000'], ['client', 'OnlyBoosts Radio']] })).client_app, { id: 'onlyboosts-radio' })
+  assert.equal(L.recordFromEvent(boostEvent({ tags: [['i', `podcast:guid:${SHOW}`], ['amount', '1000'], ['client', 'Fountain']] })).client_app, null, 'any other app waits for the index')
   assert.equal(r.live, true)
 })
 await check('the boost signal: amount, a boost t tag, or a quote; without one it is not a boost', () => {
@@ -206,7 +208,7 @@ await check('the REQ: one subscription to our relay, kind 1, the window, the pag
   const s = h.sock()
   assert.equal(s.url, 'wss://relay.onlyboosts.social')
   const req = s.sent.find((m) => m[0] === 'REQ')
-  assert.deepEqual(req[2].kinds, [1]); assert.equal(req[2].since, NOW - 600)
+  assert.deepEqual(req[2].kinds, [1]); assert.equal(req[2].since, NOW + 5 - L.LIVE_LOOKBACK_SECS)
   assert.deepEqual(req[2]['#i'], [`podcast:guid:${SHOW}`])
   assert.equal(FakeSocket.all.length, 1)
   h.w.stop()
@@ -304,6 +306,44 @@ await check('the page’s own scope (the Follows feed’s follow set) is applied
   assert.ok(!h.idx.calls.some((u) => u.includes(theirs.id)), 'no lookup for a note out of scope')
   h.w.stop()
 })
+await check('a note the list already holds is skipped before anything is asked', async () => {
+  const held = boostEvent({ content: 'already on the page' })
+  const fresh = boostEvent({ content: 'new' })
+  const h = harness({ known: (id) => id === held.id })
+  await h.c.advance(0); h.sock().push(held); h.sock().push(fresh); await h.c.advance(0)
+  assert.deepEqual(h.out.added.map((a) => a.rec.id), [fresh.id])
+  assert.ok(!h.idx.calls.some((u) => u.includes(held.id)))
+  h.w.stop()
+})
+await check('a list that has gone lets go of its socket at the next note', async () => {
+  let active = true
+  const h = harness({ isActive: () => active })
+  await h.c.advance(0)
+  active = false
+  h.sock().push(boostEvent()); await h.c.advance(0)
+  assert.equal(h.out.added.length, 0)
+  assert.equal(h.sock().closed, true)
+  h.w.stop()
+})
+await check('an episode of a show the note does not name lends nothing; one it names becomes the card’s show', async () => {
+  const other = { title: 'Wrong Episode', show: { guid: 'ffffffff-0000-0000-0000-000000000000', title: 'Wrong Show' } }
+  const r1 = await L.enrichRecord(L.recordFromEvent(boostEvent()), fakeIndex({}, { episode: other, show: { guid: SHOW, title: 'Right Show' } }).fetch)
+  assert.equal(r1.episode.title, null)
+  assert.equal(r1.podcast.title, 'Right Show')
+  const SONG = 'aaaaaaaa-1111-2222-3333-444444444444'
+  const songNote = boostEvent({ tags: [['i', `podcast:guid:${SHOW}`], ['i', `podcast:item:guid:${ITEM}`], ['i', `podcast:guid:${SONG}`], ['amount', '1000']] })
+  const r2 = await L.enrichRecord(L.recordFromEvent(songNote), fakeIndex({}, { episode: { title: 'The Song', show: { guid: SONG, title: 'The Album' } } }).fetch)
+  assert.equal(r2.episode.title, 'The Song')
+  assert.equal(r2.podcast.guid, SONG)
+  assert.equal(r2.podcast.title, 'The Album')
+})
+await check('time order: cards arriving out of order land newest first (timeSlot, used by both lists)', () => {
+  const list = []
+  for (const ts of [100, 300, 200, 50, 300, 250, 400]) list.splice(L.timeSlot(list, ts), 0, ts)
+  assert.deepEqual(list, [400, 300, 300, 250, 200, 100, 50])
+  assert.equal(L.timeSlot(['300', '200'], 250), 1, 'data-ts strings compare as numbers')
+  assert.equal(L.timeSlot([300, 200], 100), 2, 'older than everything: the end')
+})
 await check('one list takes at most MAX_LIVE cards', async () => {
   const h = harness()
   await h.c.advance(0)
@@ -331,7 +371,7 @@ await check('no socket while the list is off screen or the page is hidden; one w
   assert.equal(FakeSocket.all.length, 2, 'a refused filter is not asked again')
   h.w.stop()
 })
-await check('a dropped socket reconnects with backoff while the list is on screen, resuming from the newest note', async () => {
+await check('a dropped socket reconnects with backoff while the list is on screen, asking the whole lookback again', async () => {
   const h = harness()
   await h.c.advance(0)
   const ev = boostEvent({ created_at: NOW })
@@ -341,7 +381,9 @@ await check('a dropped socket reconnects with backoff while the list is on scree
   await h.c.advance(2000)
   assert.equal(FakeSocket.all.length, 2)
   const req = h.sock().sent.find((m) => m[0] === 'REQ')
-  assert.equal(req[2].since, NOW - 60, 'a minute before the newest note seen')
+  // Never "after the newest note seen": a note signed earlier can be
+  // published later, and a relay applies since to live notes too.
+  assert.equal(req[2].since, NOW + 5 - L.LIVE_LOOKBACK_SECS)
   h.w.stop()
 })
 await check('stop() ends the socket and every pending check', async () => {
@@ -358,7 +400,11 @@ await check('stop() ends the socket and every pending check', async () => {
 // ── the lists are wired to it ───────────────────────────────────────────
 await check('the Boosts feed: live cards start after the first paint, newest-first only, found again by data-boost-id', () => {
   const src = read('assets/js/boosts-feed.js')
-  assert.match(src, /import \{ watchLiveBoosts, LIVE_LOOKBACK_SECS \} from '\/assets\/js\/live-boosts\.js\?v=ob-v\d+'/)
+  assert.match(src, /import \{ watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS \} from '\/assets\/js\/live-boosts\.js\?v=ob-v\d+'/)
+  assert.match(src, /rows\.splice\(timeSlot\(rows\.map\(\(r\) => r\.ts\), b\.ts\), 0, b\)/)
+  assert.match(src, /card\.dataset\.ts = String\(b\.ts\)/)
+  assert.match(src, /known: \(id\) => liveIndex\(id\) >= 0/)
+  assert.match(src, /since: Math\.floor\(Date\.now\(\) \/ 1000\) - LIVE_LOOKBACK_SECS,/)
   assert.match(src, /paint\(\)\n  startLive\(\)/)
   assert.match(src, /card\.dataset\.boostId = b\.id/)
   assert.match(src, /if \(sortKey !== 'recent'\) \{ held\.push\(b\); return \}/)
@@ -372,9 +418,16 @@ await check('the detail pages: each section gets its subject’s filter', () => 
   assert.match(read('assets/js/episode-page.js'), /startLiveBoosts\(boostSection, \{ '#i': \[`podcast:item:guid:\$\{guid\}`\] \}\)/)
   assert.match(read('assets/js/booster-page.js'), /startLiveBoosts\(boostSection, \{ authors: \[PK\] \}\)/)
   const bs = read('assets/js/boost-section.js')
-  assert.match(bs, /return \{ setShow, live: \{ add: addLive, confirm: confirmLive, expire: expireLive, newestTs \} \}/)
+  assert.match(bs, /return \{ setShow, live: \{ add: addLive, confirm: confirmLive, expire: expireLive, known: knownLive \} \}/)
+  assert.match(bs, /const slot = timeSlot\(cards\.map\(\(el\) => el\.dataset\.ts\), row\.created_at\)/)
+  assert.match(bs, /since: Math\.floor\(Date\.now\(\) \/ 1000\) - LIVE_LOOKBACK_SECS,\n    known: live\.known,/)
   assert.match(bs, /for \(const r of liveRows\) if \(!rows\.some/)
   assert.match(bs, /function newestFirst\(\) \{ return sortKey === 'recent' && !query && !showGuid \}/)
+})
+await check('the service worker never stores an index-membership check', () => {
+  const sw = read('sw.js')
+  assert.match(sw, /function isIndexMembershipCheck\(url\) \{\n  return url\.pathname === '\/api\/v1\/boosts' && url\.searchParams\.has\('id'\);/)
+  assert.match(sw, /if \(isIndexMembershipCheck\(url\)\) return; \/\/ network only, never cached/)
 })
 await check('the money and index endpoints are untouched: nothing under functions/ imports the module', () => {
   for (const f of ['functions/api/v1/boosts.js', 'functions/api/v1/_common.js']) {

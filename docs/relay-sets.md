@@ -229,8 +229,12 @@ week gave 17 (the 18th is not on the relay) and none of the 35 copies.
 **What is not live:** a boost filed under a show's merged guid, a song boost
 credited to a host episode (`boost_credits`), and any subject whose page has
 no `#boosts` section yet (no boosts). A card read off the note has the note's
-`amount` tag as its figure (or none) and names no app until the index's row
-replaces it. Anyone can write a boost-shaped note to the relay, so such a card
+`amount` tag as its figure (or none), names an app only for our own two (the
+site and the Radio app, off the same `client` tag the index reads), and for a
+song boost naming two shows may show the other one until the index's row
+replaces it. Measured on a real note from the site's bot and one from the
+Radio app, read off the note and then from the index: identical, figure,
+message, show, episode and app. Anyone can write a boost-shaped note to the relay, so such a card
 can come from anyone for at most eight minutes; the signature check, the
 window, the 50-card cap per list and the expiry bound it.
 
