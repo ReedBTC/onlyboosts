@@ -43,8 +43,9 @@ export const FALLBACK_RELAYS = [
 //
 // It refuses some of what goes through PUBLISH_RELAYS, and that is expected,
 // never a failure: a site donation note (no podcast `i` tag; FEED_GUID is
-// null) and the bot's kind 9735 summary receipt, which is why
-// `receiptRelays()` leaves it out of the zap request's `relays` tag.
+// null). It takes the bot's kind 9735 summary receipt since 2026-12-14 (the
+// bot's key only), so `receiptRelays()` names it in the zap request's
+// `relays` tag; a receipt only it took still does not count as published.
 export const ONLYBOOSTS_RELAY = 'wss://relay.onlyboosts.social'
 
 // One spelling per relay: NDK's own normalizer keeps the host's case, and a

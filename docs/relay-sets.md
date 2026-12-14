@@ -136,9 +136,10 @@ nothing signed or sent):
 | Accepted | Refused (`blocked:`) |
 |---|---|
 | episode, show-level and song boost notes, member-signed and on the bot route, at 90% landed or under | a site donation note |
-| a new account's kind 0 and 10002 | the bot's kind 9735 summary receipt |
-| kind 10333; 30078 `onlyboosts:settings` and `boostmebitch:wallet:spark` | the donation boostagram and boost receipt 30078s (d = payment hash, boost session) |
-| a bug report (`t=onlyboosts-alpha` with `client=onlyboosts`) | a reply, a like, a #40HPW share note |
+| a new account's kind 0 and 10002 | the donation boostagram and boost receipt 30078s (d = payment hash, boost session) |
+| kind 10333; 30078 `onlyboosts:settings` and `boostmebitch:wallet:spark` | a reply, a like, a #40HPW share note |
+| a bug report (`t=onlyboosts-alpha` with `client=onlyboosts`) | |
+| the bot's kind 9735 summary receipt (since 2026-12-14: kind 9735 under the bot's key and no one else's; OB-back's `042f8f27`) | |
 
 **⚠️ A MEMBER'S BUG REPORTS SIT BESIDE THEIR BOOSTS THERE.** Both are kind 1
 under the same key, so a future read of kind 1 by author from this relay has
@@ -161,12 +162,15 @@ Where it is, and where it is deliberately not:
   note's edge ingest its OK counts (`publishSignedKindOne`); if the scan
   stops reading it, that goes back.
 - **Refusals are expected and never a failure**: a site donation note (no
-  podcast `i` tag; `FEED_GUID` is null), the bot's kind 9735 summary receipt,
-  and any reply, like or repost (these go to NDK's pool; it refuses one only
+  podcast `i` tag; `FEED_GUID` is null) and any reply, like or repost (these go to NDK's pool; it refuses one only
   when a boost a moment earlier left it connected there, and one refusal among
   several relays is not a failure).
-  `receiptRelays()` leaves it out of the 9734's `relays` tag, which names the
-  same eight relays as before, because it refuses the receipt.
+- **The summary receipt names it** (2026-12-14): the relay takes kind 9735
+  signed by the bot, which is every receipt `/api/sign-receipt` makes, so
+  `receiptRelays()` puts it first in the 9734's `relays` tag, and
+  `SUMMARY_MAX_RELAYS` (the oracle's cap, `zap-receipt.js`) went from eight to
+  nine with the publish set. Its OK alone still does not make the receipt
+  published (`publishReceipt` reads `published`).
 - **Not in a read set**: `FALLBACK_RELAYS` (no profiles there yet, and the
   pool is where replies and likes go), Edit profile's own read (filtered out:
   empty and fast, it would count toward the quorum), `favorites-read.js`
