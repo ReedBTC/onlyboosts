@@ -53,9 +53,9 @@ Compose project shared with the old relay and Caddy:
 | `onlyboosts/ingest.py` | copy of `relay/ingest.py`, the forced command for ai71's feed key (`~/.ssh/authorized_keys`, `restrict,command=…`) |
 
 Backups are pulled nightly to ai71 (`bots/relay-feed/`); nothing is kept on the
-VPS. The old relay still publishes port 7777 past Caddy (and ufw, since Docker
-bypasses it); a 20-minute sample on 2026-12-13 saw only Caddy connected, so
-removing its `ports:` block is safe whenever Reed approves the restart.
+VPS. The old relay's public port 7777 was closed on 2026-12-14 (its `ports:`
+block removed; `docker-compose.yaml.bak-port` is the copy from before), after
+a 20-minute sample saw only Caddy connected; it is reached through Caddy alone.
 
 The image `onlyboosts/strfry:1.1.3` is built from `relay/Dockerfile` on ai71
 (the VPS has one core and 1 GB, too little to compile strfry) and copied over:
