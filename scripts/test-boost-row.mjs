@@ -494,6 +494,13 @@ check('our own note template reads down to the message, the GIF and the From lin
   assert.equal(tidyBoostMessage(full), '👤 From Bob\nline one\nline two\nhttps://media.tenor.com/x.gif')
   // no message: nothing left, so the card emits no body
   assert.equal(tidyBoostMessage('⚡Just boosted 5 sats 📱 via onlyboosts.social\n\n🎙️ A Show • Ep'), '')
+  // OnlyBoosts Radio's note, as the app sent it 2026-12-14 (442d62cd…), then
+  // with a message, and with the episode link and an artist line under it
+  const radio = 'https://onlyboosts.social/assets/note-banner-boost-2026-12.png\n⚡Just boosted 333 sats 📱 via OnlyBoosts Radio\n\n🎙️ signal • signal'
+  assert.equal(tidyBoostMessage(radio), '')
+  const radioMsg = radio.replace('\n\n🎙️', '\n💬 "great track"\n\n🎙️')
+  assert.equal(tidyBoostMessage(radioMsg), 'great track')
+  assert.equal(tidyBoostMessage(radioMsg + '\n🎵 signal - shy kids\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d'), 'great track')
   // not our template, to the line: left exactly as it was
   for (const other of [
     'Just boosted ⚡ 420 sats to someone for Ep. 15\n\n"hi"',

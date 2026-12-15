@@ -31,8 +31,8 @@
  * need only id + pubkey. The object handed to buildActionBar below is a
  * projection, not a verified event; don't pass it anywhere that assumes one.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v458'
-import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v458'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v459'
+import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v459'
 // ⚠️ wireNpubCopy WAS IMPORTED HERE and is not any more. The avatar and the name
 // were its only two callers on this feed, and both are now links to
 // /booster/<npub>. Unlike the Episodes drawer — where the per-boost ⋮ menu
@@ -40,24 +40,24 @@ import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.
 // from this feed means opening their page, which leads with the button.
 // Its own module rather than a third export from show-link.js; see the note at
 // the head of booster-link.js and the ob-v53 entry in CLAUDE.md.
-import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v458'
-import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v458'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v458'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v458'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v458'
-import { boosterLabel, normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v458'
-import { watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v458'
-import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v458'
-import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v458'
+import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v459'
+import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v459'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v459'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v459'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v459'
+import { boosterLabel, normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v459'
+import { watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v459'
+import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v459'
+import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v459'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v458'
+} from '/assets/js/feed-controls.js?v=ob-v459'
 
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v458'
-import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v458'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v458'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v458'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v459'
+import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v459'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v459'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v459'
 
 const PAGE_SIZE = 30
 
