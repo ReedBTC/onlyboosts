@@ -12,6 +12,7 @@ Two deliberate differences from LB, because OnlyBoosts is global, not one show:
   • EXCLUDE_FEED_GUIDS — LB excludes its own feed; OnlyBoosts excludes nothing.
 """
 
+import json
 import re
 
 import bech32
@@ -157,6 +158,42 @@ def resolve_zap_amount(receipt_event):
 
 
 # ── the classifier ────────────────────────────────────────────────────────────
+PAID_MAX_LAG = 7 * 86400     # a receipt dated further back than this is not believed
+
+
+def receipt_paid_at(event, receipt_cache):
+    """When the payment was made, by the note's OWN receipt: the created_at of
+    the zap request inside a kind-9735 the note quotes and its signer also
+    signed. chadf-boostbot signs both, stamping the payment's time, and posts
+    the note when it gets to it: 1 h 57 min and 19 h 26 min after the payment
+    in the two copies Reed confirmed on 2026-12-16. A receipt someone else
+    signed (Fountain's, a wallet's LNURL server's) is not read: its zap request
+    is the donor app's, and only a relay note's own time is wanted. None when
+    there is no such receipt or its time is after the note or more than
+    PAID_MAX_LAG before it."""
+    ids = [t[1] for t in event.get("tags", [])
+           if len(t) >= 2 and t[0] == "q" and isinstance(t[1], str) and len(t[1]) == 64]
+    for m in _QUOTE_RE.finditer(event.get("content", "") or ""):
+        eid = decode_note_or_nevent(m.group(1))    # the older notes quote it in the text
+        if eid:
+            ids.append(eid)
+    for cid in dict.fromkeys(ids):
+        r = receipt_cache.get(cid)
+        if not r or r.get("kind") != 9735 or r.get("pubkey") != event.get("pubkey"):
+            continue
+        for t in r.get("tags", []):
+            if len(t) >= 2 and t[0] == "description":
+                try:
+                    paid = json.loads(t[1]).get("created_at")
+                except (ValueError, AttributeError):
+                    return None
+                ts = event.get("created_at")
+                if type(paid) is int and type(ts) is int and ts - PAID_MAX_LAG <= paid <= ts:
+                    return paid
+                return None
+    return None
+
+
 def classify_boost(event, receipt_cache, receipt_fetch=None):
     """Return an OnlyBoosts boost dict, or None if `event` isn't a real podcast
     boost. `receipt_cache` (event_id -> event|None) memoizes zap-receipt lookups
@@ -260,4 +297,5 @@ def classify_boost(event, receipt_cache, receipt_fetch=None):
         "show_url":       show_url,
         "r_urls":         r_urls,
         "raw":            event,
+        "paid_at":        receipt_paid_at(event, receipt_cache or {}),
     }

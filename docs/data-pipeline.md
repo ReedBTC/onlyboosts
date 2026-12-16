@@ -129,6 +129,9 @@ Bowl After Bowl, 25,265 sats); the pass runs every incremental cycle over a
   registration commit (21a70b1) finally reached the collector: it had been
   on origin since 2026-09-10 with "still to run on the collector box" in its
   message, and the timers run this checkout. `test_dedupe_sender.py`.
+  **Since 2026-12-16 the window is also centred on the payment**: a relay
+  note's own receipt dates it (`boosts.paid_at`, `classify.receipt_paid_at`),
+  and chadf-boostbot has posted copies 2, 4 and 19 hours after paying.
   **MSP_bot (`msp-2-0`, registered 2026-10-02) is the second bot on this
   tier**: the same 1%-leg shape for musicsideproject.com feeds, the same
   `sender` tag, and five of its first nine notes paired by it.

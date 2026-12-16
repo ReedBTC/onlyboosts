@@ -86,8 +86,10 @@ def _boost_fit(b, now):
                               or len(v.encode("utf-8", "replace")) > KEY_MAX):
             return None
     sats = b.get("sats")
+    paid = b.get("paid_at")
     return {**b,
             "sats": sats if type(sats) is int and sats >= 0 else None,
+            "paid_at": paid if type(paid) is int and 0 < paid <= ts else None,
             "message": clean_text(b.get("message"), BOOST_MESSAGE_MAX),
             "item_url": clean_text(b.get("item_url"), KEY_MAX, truncate=False),
             "show_url": clean_text(b.get("show_url"), KEY_MAX, truncate=False),
@@ -643,6 +645,11 @@ def _migrate(conn):
     for col in ("client_id", "client_via", "client_src"):
         if col not in cols:
             conn.execute(f"ALTER TABLE boosts ADD COLUMN {col} TEXT")
+    if "paid_at" not in cols:
+        # When a relay bot's own receipt says the payment was made (classify.
+        # receipt_paid_at): dedupe's tier 0 reads it for a copy the bot posted
+        # hours late. NULL for every note whose receipt the bot did not sign.
+        conn.execute("ALTER TABLE boosts ADD COLUMN paid_at INTEGER")
     # Rows migrate with these NULL; `reclassify-clients` fills them from raw_json,
     # which is the only input the classifier needs.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_boosts_client_id ON boosts(client_id)")
@@ -788,10 +795,12 @@ def upsert_boosts(conn, boosts):
         """INSERT OR IGNORE INTO boosts
            (event_id, booster_pubkey, booster_npub, created_at, sats,
             amount_source, podcast_guid, item_guid, item_url, show_url,
-            message, client, client_id, client_via, client_src, r_urls, raw_json)
+            message, client, client_id, client_via, client_src, r_urls, raw_json,
+            paid_at)
            VALUES (:event_id, :booster_pubkey, :booster_npub, :created_at, :sats,
             :amount_source, :podcast_guid, :item_guid, :item_url, :show_url,
-            :message, :client, :client_id, :client_via, :client_src, :r_urls, :raw_json)""",
+            :message, :client, :client_id, :client_via, :client_src, :r_urls, :raw_json,
+            :paid_at)""",
         [{
             "event_id":       b["event_id"],
             "booster_pubkey": b["booster_pubkey"],
@@ -812,6 +821,7 @@ def upsert_boosts(conn, boosts):
             "client_src":     b.get("client_src"),
             "r_urls":         json.dumps(b.get("r_urls") or []),
             "raw_json":       json.dumps(b["raw"]) if b.get("raw") is not None else None,
+            "paid_at":        b.get("paid_at"),
         } for b in boosts],
     )
     conn.commit()
@@ -2186,7 +2196,7 @@ def set_last_incremental(conn, relay, newest):
 # the world — the failure is loud in `Consumed`, not silent.
 FINGERPRINT_TABLES = ("boosts", "episodes", "shows", "profiles", "podroll",
                       "publishers", "publisher_albums", "guid_aliases", "excluded_ids")
-FINGERPRINT_SKIP = frozenset({"raw_json", "r_urls", "updated_at", "checked_at",
+FINGERPRINT_SKIP = frozenset({"raw_json", "r_urls", "paid_at", "updated_at", "checked_at",
                               "duration_checked_at", "podroll_checked_at",
                               "event_at", "resolved_at"})
 EXPORT_FP_KEY = "export_fingerprint"    # meta: the index the shards on disk were built from

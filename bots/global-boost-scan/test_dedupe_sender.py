@@ -180,6 +180,38 @@ conn = fresh([
 p = pairs_of(conn)
 check(p.get("bot9", (None, None)) [:2] == ("app9", "sender"), "marked dup of the donor's note on the sender tier")
 
+print("sender tier: a copy posted hours late pairs on the payment time its receipt carries")
+def late(eid, paid, sender=DONOR):
+    r = note(eid, BOT, T0 + 69_939, 100, "Boost ChadF boosted 100 sats via BoostMeBitch", "chadf-boostbot",
+             sender=sender)
+    r["paid_at"] = paid
+    return r
+conn = fresh([note("app10", DONOR, T0, 100, "", "boostmebitch"), late("bot10", T0 - 8)])
+check(pairs_of(conn).get("bot10", (None, None))[:2] == ("app10", "sender"),
+      "paid 8 s before the donor's note, posted 19 h later: marked on the sender tier")
+conn = fresh([note("app11", DONOR, T0, 100, "", "boostmebitch"), late("bot11", None)])
+check("bot11" not in pairs_of(conn), "the same copy with no payment time is let through, as before")
+conn = fresh([note("app12", OTHER, T0, 100, "", "boostmebitch"), late("bot12", T0 - 8)])
+check("bot12" not in pairs_of(conn), "the payment time never pairs a note somebody else signed")
+conn = fresh([note("app13", DONOR, T0, 100, "", "boostmebitch"), late("bot13", T0 - 3600)])
+check("bot13" not in pairs_of(conn), "a payment an hour from the donor's note is another payment")
+
+print("receipt_paid_at: the note's own receipt, and only a believable time")
+import classify            # noqa: E402
+def rec(pk, zr_at):
+    return {"id": "r" * 64, "kind": 9735, "pubkey": pk,
+            "tags": [["description", json.dumps({"kind": 9734, "created_at": zr_at})]]}
+ev = {"pubkey": BOT, "created_at": T0, "tags": [["q", "r" * 64]]}
+check(classify.receipt_paid_at(ev, {"r" * 64: rec(BOT, T0 - 70_000)}) == T0 - 70_000,
+      "the bot's own receipt gives the zap request's time")
+check(classify.receipt_paid_at(ev, {"r" * 64: rec(DONOR, T0 - 70)}) is None,
+      "a receipt someone else signed is not read")
+check(classify.receipt_paid_at(ev, {"r" * 64: rec(BOT, T0 + 5)}) is None,
+      "a payment after the note is not believed")
+check(classify.receipt_paid_at(ev, {"r" * 64: rec(BOT, T0 - 8 * 86400)}) is None,
+      "a payment more than a week back is not believed")
+check(classify.receipt_paid_at(ev, {}) is None, "no receipt in hand is None")
+
 print()
 if failures:
     print(f"{len(failures)} FAILED"); sys.exit(1)
