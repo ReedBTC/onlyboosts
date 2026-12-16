@@ -521,6 +521,10 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
     title,
     feed: isSafeUrl(show.feed_url) ? show.feed_url : null,
     img: art,
+    // An album's track boost names the artist in its note (Reed, 2026-12-16):
+    // the feed's author as written, not usableAuthor's, which hides an author
+    // repeating the title (a self-titled album).
+    artist: show.medium === "music" ? (String(show.author || "").trim() || null) : null,
   };
 
   return `<!DOCTYPE html>
@@ -594,20 +598,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v459" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v459" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v459" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v459" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v459" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v459" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v459" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v460" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v459" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v459" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v460" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
@@ -1040,12 +1044,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v459" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v459" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v460" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v460" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v459"></script>
-<script src="/assets/js/sw-register.js?v=ob-v459" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v460"></script>
+<script src="/assets/js/sw-register.js?v=ob-v460" defer></script>
 </body>
 </html>`;
 }

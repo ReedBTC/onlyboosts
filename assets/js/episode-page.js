@@ -22,23 +22,23 @@
  * That module is shared with the structurally identical section on
  * /booster/<npub>.
  */
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v459'
-import { fromApiValue, applyExternalOverrides, combineTimeSplit } from '/assets/js/value-block.js?v=ob-v459'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v459'
-import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v459'
-import { initEpisodeSection } from '/assets/js/episode-section.js?v=ob-v459'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v460'
+import { fromApiValue, applyExternalOverrides, combineTimeSplit } from '/assets/js/value-block.js?v=ob-v460'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v460'
+import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v460'
+import { initEpisodeSection } from '/assets/js/episode-section.js?v=ob-v460'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v459'
+} from '/assets/js/detail-page.js?v=ob-v460'
 // The reaction bar and ⋮ on the server-rendered boost notes at the foot of
 // this page. The community cards above them carry their own, through the feed
 // renderer they are built by.
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v459'
-import { initBoostSection, BOOST_SORTS, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v459'
-import { mountPlayer, chaptersBesideSongs } from '/assets/js/player.js?v=ob-v459'
-import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v459'
-import { boostButton, withBoostBusy } from '/assets/js/boost-button.js?v=ob-v459'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v460'
+import { initBoostSection, BOOST_SORTS, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v460'
+import { mountPlayer, chaptersBesideSongs } from '/assets/js/player.js?v=ob-v460'
+import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v460'
+import { boostButton, withBoostBusy } from '/assets/js/boost-button.js?v=ob-v460'
 
 const VALUE_API = '/api/value'
 
@@ -222,6 +222,9 @@ async function openBoost(bundle, { target, itemGuid, episodeTitle, song = null, 
         feedId: null,
       }) || '',
       feedUrl: target?.feed || '',   // the boostagram's `url` (bLIP-10)
+      // A music feed's song names its artist in the note; the payload sets it
+      // for a music feed only, and a song inside an episode names its own.
+      artist: target?.artist || '',
       // The song on when Boost was pressed, and the seconds into the episode.
       // Absent, the boost is the show's alone, exactly as before.
       ...(song ? { song } : {}),

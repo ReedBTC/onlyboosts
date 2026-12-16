@@ -1189,6 +1189,8 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         itemGuid: episode?.itemGuid,
         bmbUrl: episode?.bmbUrl,
         song: songLanded ? episode.song : null,
+        // A music feed's own song names its artist (the caller passes it only then).
+        artist: episode?.artist || null,
       })
       // The only difference between the two routes is where the signature
       // comes from. Both produce a signed event and both publish it from the
@@ -1440,6 +1442,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         itemGuid: episode?.itemGuid,
         bmbUrl: episode?.bmbUrl,
         song: songProjected ? episode.song : null,
+        artist: episode?.artist || null,
       })
       const signed = await signKindOneShareWithUser(template)
       if (cancelledRef.current) return

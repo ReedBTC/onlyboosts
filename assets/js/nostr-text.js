@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v459";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v460";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -477,7 +477,7 @@ export function tidyBoostMessage(text) {
  *   <voice clip url>                (only with a voice message, 2026-12-06)
  *
  *   🎙️ <show> • <episode>
- *   🎵 <song> - <artist>            (only when a song split landed)
+ *   🎵 <song> - <artist>            (a song split that landed, or a music feed's own song)
  *   <receipt reference>
  *
  * The figure, the app, the show, the episode and the song are on the card

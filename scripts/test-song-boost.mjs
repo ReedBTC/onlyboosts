@@ -161,6 +161,49 @@ await check('⚠️ the edge ingest files it under the song, as the collector fi
   assert.deepEqual([row.podcast_guid, row.item_guid, row.sats], ['album-b', 'song-b', 1000])
 })
 
+console.log('\nA song boosted on its own names its artist (Reed, 2026-12-16):')
+{
+  const solo = { ...base, showTitle: 'signal', episodeTitle: 'signal', podcastGuid: 'album-s', itemGuid: 'song-s',
+    bmbUrl: 'https://onlyboosts.social/episode/song-s' }
+  await check('a music feed\'s song gets "🎵 <song> - <artist>" under the 🎙️ line, and one item pair', () => {
+    const t = buildExternalNoteTemplate({ ...solo, artist: 'shy kids' })
+    assert.match(t.content, /\n🎙️ signal • signal\n🎵 signal - shy kids\nhttps:\/\/onlyboosts\.social\/episode\/song-s$/)
+    assert.deepEqual(iTags(t), ['podcast:guid:album-s', 'podcast:item:guid:song-s'])
+  })
+  await check('⚠️ a song inside an episode keeps its own line; the artist field never adds a second', () => {
+    const c = buildExternalNoteTemplate({ ...base, song: SONG, artist: 'Not Used' }).content
+    assert.equal((c.match(/🎵/g) || []).length, 1)
+    assert.match(c, /🎵 Song B - Artist B/)
+  })
+  await check('no artist, no track or no title is no line; a line break in either folds', () => {
+    assert.ok(!buildExternalNoteTemplate({ ...solo }).content.includes('🎵'))
+    assert.ok(!buildExternalNoteTemplate({ ...solo, artist: '  ' }).content.includes('🎵'))
+    assert.ok(!buildExternalNoteTemplate({ ...solo, artist: 'shy kids', itemGuid: '' }).content.includes('🎵'))
+    assert.ok(!buildExternalNoteTemplate({ ...solo, artist: 'shy kids', episodeTitle: '' }).content.includes('🎵'))
+    assert.match(buildExternalNoteTemplate({ ...solo, episodeTitle: 'Part\none', artist: 'shy\nkids' }).content, /\n🎵 Part one - shy kids\n/)
+  })
+  await check('the oracle signs it as built, and the edge ingest files it under the song itself', () => {
+    const t = buildExternalNoteTemplate({ ...solo, artist: 'shy kids' })
+    assert.equal(validateBoostTemplate(t, { skewSecs: 600 }).content, t.content)
+    const row = boostRowFromEvent({ ...t, id: 'e'.repeat(64), pubkey: 'a'.repeat(64) })
+    assert.deepEqual([row.podcast_guid, row.item_guid], ['album-s', 'song-s'])
+  })
+  const read = (f) => readFileSync(join(ROOT, f), 'utf8')
+  await check('the modal passes the artist at both note builds, and every surface supplies it for music only', () => {
+    assert.equal((read('login-widget/src/components/ExternalBoostModal.jsx').match(/artist: episode\?\.artist \|\| null,/g) || []).length, 2)
+    assert.match(read('functions/episode/[guid].js'), /artist: ep\.p_medium === "music" \? \(String\(ep\.p_author \|\| ""\)\.trim\(\) \|\| null\) : null,/)
+    assert.match(read('functions/show/[guid].js'), /artist: show\.medium === "music" \? \(String\(show\.author \|\| ""\)\.trim\(\) \|\| null\) : null,/)
+    assert.match(read('assets/js/episode-page.js'), /artist: target\?\.artist \|\| '',/)
+    assert.match(read('assets/js/show-page.js'), /artist: target\?\.artist \|\| '',/)
+    const cards = read('assets/js/episode-card-actions.js')
+    assert.match(cards, /\/api\/v1\/podcasts\/\$\{encodeURIComponent\(podcastGuid\)\}\?boosts=0&episodes=0/)
+    assert.match(cards, /show\.medium === 'music' && typeof show\.author === 'string'/)
+    assert.match(cards, /const artistP = guid \? showArtist\(podcastGuid\) : Promise\.resolve\(''\)/)
+    assert.match(cards, /artist: await artistP,/)
+    assert.match(read('functions/api/v1/podcasts/[guid].js'), /const eps = !wantEpisodes \? \{ results: \[\] \} : windowed/)
+  })
+}
+
 console.log('\nThe /episode buttons:')
 await check('⚠️ a song\'s button is answered only by a window naming that song', () => {
   assert.equal(timeSplitAt(ITEM, 125, 'song-b').itemGuid, 'song-b')
