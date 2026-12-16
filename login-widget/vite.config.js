@@ -16,6 +16,14 @@ export default defineConfig({
     'process.env.NODE_ENV': JSON.stringify('production'),
     global: 'globalThis',
   },
+  // ⚠️ NO EVAL IN THE BUNDLE, SO THE CSP CARRIES NO 'unsafe-eval' (2026-12-16,
+  // Chad's security review, M2). NDK's event emitter, tseep, builds its emit
+  // functions with eval(funcFactoryCode); its own `ee-safe` build is the same
+  // EventEmitter API without it (the one tseep/lib/fallback picks when eval is
+  // blocked). test-security.mjs fails if `eval(` reappears in the bundle.
+  resolve: {
+    alias: [{ find: /^tseep$/, replacement: resolve(__dirname, 'node_modules/tseep/lib/ee-safe.js') }],
+  },
   build: {
     lib: {
       entry: resolve(__dirname, 'src/index.jsx'),

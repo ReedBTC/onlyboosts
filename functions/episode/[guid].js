@@ -391,7 +391,7 @@ function renderEpisodePage({ ep, supporters, boosts, boosterCount, latestTs, nam
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'unsafe-eval' 'wasm-unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -449,22 +449,22 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v460" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v460" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v460" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v461" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v461" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v461" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v461" />
   <!-- The hero, the community wall and the boost list are the show page's, so
        this page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v460" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v461" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v461" />
   <!-- The episode card, for the community-episodes section: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v461" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar. Only this page's community section needs them; /show does not. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v460" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v460" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v460" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v461" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v461" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v461" />
 </head>
 <body data-episode-guid="${htmlEscape(ep.item_guid)}"${ep.podcast_guid ? ` data-show-guid="${htmlEscape(ep.podcast_guid)}"` : ""}${piOnly ? " data-pi-only" : ""}>
 
@@ -888,12 +888,12 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
 
 <script type="application/json" id="episode-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v460" defer></script>
-<script src="/assets/js/episode-page.js?v=ob-v460" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v461" defer></script>
+<script src="/assets/js/episode-page.js?v=ob-v461" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v460"></script>
-<script src="/assets/js/sw-register.js?v=ob-v460" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v461"></script>
+<script src="/assets/js/sw-register.js?v=ob-v461" defer></script>
 </body>
 </html>`;
 }

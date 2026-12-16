@@ -421,12 +421,18 @@ await test('Drive stays off without a client id and holds only a locked key', as
   assert.match(modal.slice(modal.indexOf('async function backupToDrive'), modal.indexOf('function leaveSave')), /if \(!lockedKey\) return/)
 })
 
-await test("every page's CSP admits Google's sign-in script, and the card frames do not", () => {
+await test("⚠️ Google's sign-in script is admitted only once Drive is on, and then only /gsi/", () => {
+  // Chad's security review, 2026-12-15 (M1): the whole of accounts.google.com
+  // was in every page's script-src for a feature that is off. Setting
+  // GOOGLE_CLIENT_ID without adding https://accounts.google.com/gsi/ to all
+  // thirteen policies fails here rather than failing silently in a browser.
   const pages = ['404.html', 'about.html', 'charts.html', 'charts-year.html', 'discover.html', 'index.html', 'search.html', 'stats.html',
     'functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js', 'functions/hpw/[[path]].js', 'functions/artist/[guid].js']
+  const driveOn = !/export const GOOGLE_CLIENT_ID = ''/.test(read('login-widget/src/lib/googleDrive.js'))
   for (const p of pages) {
-    // The inline scripts by hash since 2026-12-10 (test-security.mjs holds the hashes).
-    assert.match(read(p), /script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ 'unsafe-eval' 'wasm-unsafe-eval' https:\/\/static\.cloudflareinsights\.com https:\/\/accounts\.google\.com;/, p)
+    const src = (read(p).match(/script-src ([^;]*);/) || [])[1] || ''
+    assert.ok(!/accounts\.google\.com(?!\/gsi\/)/.test(src), `${p}: more of accounts.google.com than /gsi/`)
+    assert.equal(src.includes('https://accounts.google.com/gsi/'), driveOn, `${p}: Drive is ${driveOn ? 'on' : 'off'}`)
   }
   assert.ok(!read('functions/_shared/card-frame.js').includes('accounts.google.com'))
 })

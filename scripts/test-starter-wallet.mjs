@@ -391,6 +391,8 @@ async function walletHarness() {
   writeFileSync(join(dir, 'ndk-sdk.js'), 'export class NDKNip07Signer {}\n')
   writeFileSync(join(dir, 'nostr-tools.js'), "export const nip19 = { npubEncode: (pk) => 'npub_' + pk }\n")
   writeFileSync(join(dir, 'ndk.js'), 'export function getNDK() { return { signer: {} } }\n')
+  // The real one (it imports nothing): wallet.js scrubs its logs with it.
+  writeFileSync(join(dir, 'utils.js'), read('login-widget/src/lib/utils.js'))
   writeFileSync(join(dir, 'nwc.js'), `
 const H = globalThis.__h
 export const isReady = () => H.nwcReady
@@ -569,7 +571,10 @@ await test('the chunk is built, loaded at the widget\'s own version, and not in 
   assert.equal(sw.chunkUrl(''), '/assets/widgets/spark-wallet.js')
   const widget = read('assets/widgets/login-widget.js')
   assert.ok(!/wasm_sign_frost|SparkWalletBrowser/.test(widget), 'the SDK stays out of the widget every page loads')
-  assert.match(widget, /import\(chunkUrl\(\)\)/)
+  // By shape, not by name: the bundle's names are minified since tseep's eval
+  // left it (2026-12-16); an `eval` anywhere had kept every name as written.
+  assert.match(widget, /import\([A-Za-z_$][\w$]*\(\)\)/, 'the chunk is a dynamic import of the URL builder')
+  assert.ok(widget.includes('/assets/widgets/spark-wallet.js'), 'the URL builder names the chunk')
   assert.match(read('login-widget/package.json'), /vite\.spark\.config\.js/, 'npm run build builds the chunk too')
 })
 

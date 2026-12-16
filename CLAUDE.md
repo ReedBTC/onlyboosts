@@ -171,8 +171,10 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 ## Conventions
 
 - **CSP meta tag on every page, one shared policy.** `img-src` allows `data:` and
-  `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon and
-  Google's sign-in script (the Drive backup, `docs/onboarding.md`). **⚠️ No
+  `https:`, not `blob:`. `script-src` names one outside path, the analytics
+  beacon's; Google's `/gsi/` joins it only when Drive is on (`docs/onboarding.md`).
+  **⚠️ No `'unsafe-eval'`** (2026-12-16): NDK's emitter is aliased to tseep's
+  eval-free build, and `test-security.mjs` fails on any `eval(` shipped. **⚠️ No
   `'unsafe-inline'` for scripts** (2026-12-10): each inline `<script>` is allowed
   by its hash, which `stamp-assets.js` writes into every copy; edit one, run it.
   No inline event-handler attributes (`onclick=`), ever.
