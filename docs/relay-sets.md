@@ -186,7 +186,8 @@ Where it is, and where it is deliberately not:
 - **Not in `ACCOUNT_RELAYS`**: a member's own relay list tells every app to
   write their notes there, and it refuses ordinary notes.
 - **Not in `WALLET_BACKUP_RELAYS`**: that one list is the read and the write
-  for a funded wallet's backup; a change there is Reed's call.
+  for a funded wallet's backup; a change there is Reed's call, and he kept
+  the relay off it (2026-12-16).
 - **`/api/data/*` stays on `relay.mynostr.app`**, which keeps serving the
   data files.
 
