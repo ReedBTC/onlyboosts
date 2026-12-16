@@ -20,9 +20,11 @@ export default defineConfig({
   // Chad's security review, M2). NDK's event emitter, tseep, builds its emit
   // functions with eval(funcFactoryCode); its own `ee-safe` build is the same
   // EventEmitter API without it (the one tseep/lib/fallback picks when eval is
-  // blocked). test-security.mjs fails if `eval(` reappears in the bundle.
+  // blocked), wrapped in src/lib/tseep-safe.js so a listener removed while an
+  // event is emitted cannot break the emit. test-security.mjs fails if `eval(`
+  // reappears in the bundle, and runs that case against the wrapper.
   resolve: {
-    alias: [{ find: /^tseep$/, replacement: resolve(__dirname, 'node_modules/tseep/lib/ee-safe.js') }],
+    alias: [{ find: /^tseep$/, replacement: resolve(__dirname, 'src/lib/tseep-safe.js') }],
   },
   build: {
     lib: {

@@ -565,6 +565,25 @@ await test('a node split on the starter wallet fails cleanly, before the extensi
   assert.match(leg.slice(refuse, refuse + 200), /unsupported/, 'worded so the capability test reads it as clean')
 })
 
+await test('⚠️ the backup is never written to the OnlyBoosts relay (Reed, 2026-12-16)', async () => {
+  // The Coordinator's predeploy check: both writes went through the publish
+  // set, which starts with the relay. The set itself, read from the shipped
+  // ndk.js, with the relay already in NDK's pool under two spellings.
+  const ndkMod = await import(pathToFileURL(join(ROOT, 'login-widget/src/lib/ndk.js')).href)
+  const pool = { pool: { relays: new Map([['wss://relay.onlyboosts.social/', {}], ['wss://Relay.OnlyBoosts.Social', {}], ['wss://user.example', {}]]) } }
+  assert.ok(ndkMod.publishRelayUrls(pool).some(ndkMod.isUnreadRelay), 'every other publish still reaches it')
+  const backup = ndkMod.publishRelayUrls(pool, { withoutUnread: true })
+  assert.ok(!backup.some(ndkMod.isUnreadRelay), 'the backup set leaves it out, from the list and the pool')
+  assert.ok(backup.includes('wss://user.example') && backup.includes('wss://nos.lol'), 'and keeps every other relay')
+  // and both backup writes ask for that set, through publishSignedEvent
+  const swSrc = read('login-widget/src/lib/starterWallet.js')
+  assert.equal((swSrc.match(/publishSignedEvent\(/g) || []).length, 2)
+  assert.equal((swSrc.match(/publishSignedEvent\((?:written|signed), \{ withoutUnread: true \}\)/g) || []).length, 2)
+  assert.match(read('login-widget/src/lib/boostagram.js'), /export async function publishSignedEvent\(signedEvent, \{ withoutUnread = false \} = \{\}\)[\s\S]{0,400}publishRelaySet\(ndk, \{ withoutUnread \}\)/)
+  // the read set never named it either
+  assert.ok(!read('login-widget/src/lib/nostrSelf.js').match(/WALLET_BACKUP_RELAYS = \[[^\]]*onlyboosts/))
+})
+
 await test('the chunk is built, loaded at the widget\'s own version, and not in the widget', () => {
   assert.ok(existsSync(join(ROOT, 'assets/widgets/spark-wallet.js')))
   assert.equal(sw.chunkUrl('https://onlyboosts.social/assets/widgets/login-widget.js?v=ob-v999'), '/assets/widgets/spark-wallet.js?v=ob-v999')

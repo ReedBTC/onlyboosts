@@ -22,6 +22,7 @@
  */
 import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, relative } from 'node:path'
@@ -150,7 +151,35 @@ await check('⚠️ no shipped script calls eval or new Function, since the poli
     if (/(?<![\w$.])eval\s*\(/.test(s) || /new Function\s*\(/.test(s)) bad.push(relative(ROOT, f))
   }
   assert.deepEqual(bad, [])
-  assert.match(readFileSync(join(ROOT, 'login-widget', 'vite.config.js'), 'utf8'), /find: \/\^tseep\$\/, replacement: resolve\(__dirname, 'node_modules\/tseep\/lib\/ee-safe\.js'\)/)
+  assert.match(readFileSync(join(ROOT, 'login-widget', 'vite.config.js'), 'utf8'), /find: \/\^tseep\$\/, replacement: resolve\(__dirname, 'src\/lib\/tseep-safe\.js'\)/)
+})
+await check('⚠️ the emitter survives a listener removed while it emits (the predeploy check)', async () => {
+  const { createRequire } = await import('node:module')
+  const req = createRequire(join(ROOT, 'login-widget', 'package.json'))
+  const run = (EE) => {
+    const ee = new EE(), calls = []
+    const a = () => { calls.push('a'); ee.off('connect', a) }   // NDK's pool does this
+    ee.on('connect', a); ee.on('connect', () => calls.push('b'))
+    let threw = null
+    try { ee.emit('connect') } catch (e) { threw = e.message }
+    return { calls, threw, ee }
+  }
+  // ee-safe itself: the second listener is skipped and the loop throws
+  const raw = run(req('tseep/lib/ee-safe.js').EventEmitter)
+  assert.ok(raw.threw && /not a function/.test(raw.threw), 'the bug this wrapper exists for is still in ee-safe')
+  const { EventEmitter } = await import(pathToFileURL(join(ROOT, 'login-widget/src/lib/tseep-safe.js')).href)
+  const fixed = run(EventEmitter)
+  assert.equal(fixed.threw, null)
+  assert.deepEqual(fixed.calls, ['a', 'b'])
+  fixed.calls.length = 0; fixed.ee.emit('connect')
+  assert.deepEqual(fixed.calls, ['b'], 'the removal still takes effect for the next emit')
+  // once, prepend and removeAllListeners keep ee-safe's behaviour
+  const ee = new EventEmitter(), seen = []
+  ee.once('x', () => seen.push('once')); ee.on('x', () => seen.push('on'))
+  ee.prependListener('x', () => { seen.push('pre'); ee.prependListener('x', () => seen.push('late')) })
+  ee.emit('x'); ee.emit('x')
+  assert.deepEqual(seen, ['pre', 'on', 'once', 'late', 'pre', 'on'])
+  ee.removeAllListeners('x'); assert.equal(ee.emit('x'), false)
 })
 await check('no inline event-handler attribute anywhere a policy without unsafe-inline would block', () => {
   const files = [...PAGES.map((p) => join(ROOT, p)), ...FUNCS, ...walk(join(ROOT, 'assets', 'js'))]

@@ -138,12 +138,22 @@ const OUTBOX_RELAYS = [
  * `connect: true` so a relay named here but not yet dialled is opened rather
  * than skipped — several of these are in no read set and so are in no pool.
  */
-export function publishRelaySet(ndk) {
+export function publishRelaySet(ndk, opts = {}) {
+  return NDKRelaySet.fromRelayUrls(publishRelayUrls(ndk, opts), ndk, true)
+}
+
+/** The URLs `publishRelaySet` dials, pure so a test can read them.
+ *
+ * ⚠️ THE STARTER WALLET'S BACKUP NEVER GOES TO THE ONLYBOOSTS RELAY (Reed,
+ * 2026-12-16; the Coordinator's predeploy check found it still did).
+ * `withoutUnread` is the one write that asks for it, and it filters the pool
+ * too: after the first publish dials the relay, NDK's pool holds it as well. */
+export function publishRelayUrls(ndk, { withoutUnread = false } = {}) {
   const urls = new Set(PUBLISH_RELAYS)
   for (const url of ndk?.pool?.relays?.keys() || []) {
     if (typeof url === 'string' && /^wss:\/\//i.test(url)) urls.add(url)
   }
-  return NDKRelaySet.fromRelayUrls([...urls], ndk, true)
+  return [...urls].filter((u) => !(withoutUnread && isUnreadRelay(u)))
 }
 
 let ndkInstance = null

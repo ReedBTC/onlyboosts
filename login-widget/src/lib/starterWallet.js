@@ -331,7 +331,8 @@ async function resolveWords(pk, { interactive = false, create = false } = {}) {
   if (trustworthy) {
     try {
       written = await signTemplate(id, backupTemplate(await encryptSelf(id, words)))
-      const r = await publishSignedEvent(written)
+      // Never to the OnlyBoosts relay (Reed, 2026-12-16): the public set less it.
+      const r = await publishSignedEvent(written, { withoutUnread: true })
       // Taken only by relays nobody reads it from is not saved
       // (nostrSelf.js#landedWhereRead): the same signed event goes to the
       // ones that missed it, with a longer wait, before anything is refused.
@@ -480,7 +481,7 @@ async function restamp(pk, { retired }) {
   if (!ours) return 'not-ours'
   const id = await identityFor(pk)
   const signed = await signTemplate(id, backupTemplate(event.content, { retired }))
-  const r = await publishSignedEvent(signed)
+  const r = await publishSignedEvent(signed, { withoutUnread: true })   // never the OnlyBoosts relay
   const first = r.published ? r.relays : []
   let held = first
   try { held = await ensureWhereRead(signed, first) } catch {}

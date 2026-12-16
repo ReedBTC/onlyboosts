@@ -944,12 +944,13 @@ export async function publishSignedKindOne(signedEvent) {
  * which is what a quote's relay hints want (summaryReceipt.js); the kind-1
  * path above only ever asked whether anyone took it.
  */
-export async function publishSignedEvent(signedEvent) {
+export async function publishSignedEvent(signedEvent, { withoutUnread = false } = {}) {
   if (!signedEvent?.id || !signedEvent?.sig) return { published: false, relays: [] }
   const ndk = getNDK()
   try {
     const ev = new NDKEvent(ndk, signedEvent)
-    const ackd = await ev.publish(publishRelaySet(ndk))
+    // `withoutUnread`: the starter wallet's backup alone (ndk.js#publishRelaySet).
+    const ackd = await ev.publish(publishRelaySet(ndk, { withoutUnread }))
     const relays = []
     for (const r of ackd || []) if (typeof r?.url === 'string') relays.push(r.url)
     // Published means a relay other apps read took it; OnlyBoosts' own relay
