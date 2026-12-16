@@ -391,6 +391,8 @@ async function walletHarness() {
   writeFileSync(join(dir, 'ndk-sdk.js'), 'export class NDKNip07Signer {}\n')
   writeFileSync(join(dir, 'nostr-tools.js'), "export const nip19 = { npubEncode: (pk) => 'npub_' + pk }\n")
   writeFileSync(join(dir, 'ndk.js'), 'export function getNDK() { return { signer: {} } }\n')
+  // The real one (it imports nothing): wallet.js scrubs its logs with it.
+  writeFileSync(join(dir, 'utils.js'), read('login-widget/src/lib/utils.js'))
   writeFileSync(join(dir, 'nwc.js'), `
 const H = globalThis.__h
 export const isReady = () => H.nwcReady
@@ -563,13 +565,35 @@ await test('a node split on the starter wallet fails cleanly, before the extensi
   assert.match(leg.slice(refuse, refuse + 200), /unsupported/, 'worded so the capability test reads it as clean')
 })
 
+await test('⚠️ the backup is never written to the OnlyBoosts relay (Reed, 2026-12-16)', async () => {
+  // The Coordinator's predeploy check: both writes went through the publish
+  // set, which starts with the relay. The set itself, read from the shipped
+  // ndk.js, with the relay already in NDK's pool under two spellings.
+  const ndkMod = await import(pathToFileURL(join(ROOT, 'login-widget/src/lib/ndk.js')).href)
+  const pool = { pool: { relays: new Map([['wss://relay.onlyboosts.social/', {}], ['wss://Relay.OnlyBoosts.Social', {}], ['wss://user.example', {}]]) } }
+  assert.ok(ndkMod.publishRelayUrls(pool).some(ndkMod.isUnreadRelay), 'every other publish still reaches it')
+  const backup = ndkMod.publishRelayUrls(pool, { withoutUnread: true })
+  assert.ok(!backup.some(ndkMod.isUnreadRelay), 'the backup set leaves it out, from the list and the pool')
+  assert.ok(backup.includes('wss://user.example') && backup.includes('wss://nos.lol'), 'and keeps every other relay')
+  // and both backup writes ask for that set, through publishSignedEvent
+  const swSrc = read('login-widget/src/lib/starterWallet.js')
+  assert.equal((swSrc.match(/publishSignedEvent\(/g) || []).length, 2)
+  assert.equal((swSrc.match(/publishSignedEvent\((?:written|signed), \{ withoutUnread: true \}\)/g) || []).length, 2)
+  assert.match(read('login-widget/src/lib/boostagram.js'), /export async function publishSignedEvent\(signedEvent, \{ withoutUnread = false \} = \{\}\)[\s\S]{0,400}publishRelaySet\(ndk, \{ withoutUnread \}\)/)
+  // the read set never named it either
+  assert.ok(!read('login-widget/src/lib/nostrSelf.js').match(/WALLET_BACKUP_RELAYS = \[[^\]]*onlyboosts/))
+})
+
 await test('the chunk is built, loaded at the widget\'s own version, and not in the widget', () => {
   assert.ok(existsSync(join(ROOT, 'assets/widgets/spark-wallet.js')))
   assert.equal(sw.chunkUrl('https://onlyboosts.social/assets/widgets/login-widget.js?v=ob-v999'), '/assets/widgets/spark-wallet.js?v=ob-v999')
   assert.equal(sw.chunkUrl(''), '/assets/widgets/spark-wallet.js')
   const widget = read('assets/widgets/login-widget.js')
   assert.ok(!/wasm_sign_frost|SparkWalletBrowser/.test(widget), 'the SDK stays out of the widget every page loads')
-  assert.match(widget, /import\(chunkUrl\(\)\)/)
+  // By shape, not by name: the bundle's names are minified since tseep's eval
+  // left it (2026-12-16); an `eval` anywhere had kept every name as written.
+  assert.match(widget, /import\([A-Za-z_$][\w$]*\(\)\)/, 'the chunk is a dynamic import of the URL builder')
+  assert.ok(widget.includes('/assets/widgets/spark-wallet.js'), 'the URL builder names the chunk')
   assert.match(read('login-widget/package.json'), /vite\.spark\.config\.js/, 'npm run build builds the chunk too')
 })
 

@@ -49,12 +49,26 @@ export async function detailNotFound(context, { title, line, card, status = 404,
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex" />
+  <!-- Shared CSP, here too since 2026-12-16 (Chad's security review, L2): this
+       fallback is served when the /404 shell cannot be fetched. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: https:;
+    font-src 'self' data:;
+    connect-src 'self' https: wss:;
+    media-src 'self' https: blob:;
+    base-uri 'self';
+    form-action 'self';
+    object-src 'none';
+  " />
   <title>${htmlEscape(title)} — OnlyBoosts</title>
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v454" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v454" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v454" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v454" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v463" />
 </head>
 <body>
 <section class="page-header">
@@ -70,7 +84,7 @@ export async function detailNotFound(context, { title, line, card, status = 404,
     </div>
   </div>
 </main>
-<script src="/assets/js/sw-register.js?v=ob-v454" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v463" defer></script>
 </body>
 </html>`, { status, headers });
 }

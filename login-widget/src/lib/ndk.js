@@ -25,6 +25,54 @@ export const FALLBACK_RELAYS = [
   'wss://relay.mostr.pub',
 ]
 
+// OnlyBoosts' own relay (OB-back's strfry, live 2026-12-13; its rules are
+// `relay/README.md` in the collector's repo). It keeps podcast boosts (a kind 1
+// with a NIP-73 podcast `i` tag and a boost signal), profiles and relay lists
+// (0, 3, 10002), deletions, kind 10333, and kind 30078 under an `onlyboosts:`
+// or `boostmebitch:` d tag, and answers `blocked:` to anything else. It already
+// holds every indexed boost (measured 2026-12-13: 375 of 375 asked for, from
+// July 2024 to that day).
+//
+// ⚠️ NO APP READS PROFILES OR LISTS FROM IT YET, SO ITS OK ALONE IS NOT
+// "PUBLISHED" (`ackedWhereRead`). It takes a copy of everything it accepts, and
+// every outcome is otherwise what it was without it: a kind 0 only it took
+// stays queued for a retry. Lift that when a reader reads it, and measure
+// first (docs/relay-sets.md). The one reader it has is the collector's boost
+// scan (since 2026-12-13), so a BOOST NOTE it took counts
+// (boostagram.js, publishSignedKindOne).
+//
+// It refuses some of what goes through PUBLISH_RELAYS, and that is expected,
+// never a failure: a site donation note (no podcast `i` tag; FEED_GUID is
+// null). It takes the bot's kind 9735 summary receipt since 2026-12-14 (the
+// bot's key only), so `receiptRelays()` names it in the zap request's
+// `relays` tag; a receipt only it took still does not count as published.
+export const ONLYBOOSTS_RELAY = 'wss://relay.onlyboosts.social'
+
+// One spelling per relay: NDK's own normalizer keeps the host's case, and a
+// member's relay list may write it in capitals or with a trailing slash.
+const relayKey = (url) => {
+  try {
+    const u = new URL(String(url).trim())
+    return (u.protocol + '//' + u.host + u.pathname).replace(/\/+$/, '').toLowerCase()
+  } catch { return null }
+}
+const UNREAD_RELAYS = new Set([relayKey(ONLYBOOSTS_RELAY)])
+
+/** True for a relay this site publishes to but no app reads yet. */
+export function isUnreadRelay(url) {
+  return typeof url === 'string' && UNREAD_RELAYS.has(relayKey(url))
+}
+
+/** Whether a publish reached a relay that other apps read: any acknowledging
+ *  relay (an NDKRelay or a URL) other than the unread ones. */
+export function ackedWhereRead(acked) {
+  for (const r of acked || []) {
+    const url = typeof r === 'string' ? r : r?.url
+    if (typeof url === 'string' && !isUnreadRelay(url)) return true
+  }
+  return false
+}
+
 // Where a kind-1 boost share note goes. Reach, not coverage — see the header.
 //
 // Three groups. The well-connected generals (ditto, nos.lol, mostr) are how a
@@ -42,6 +90,7 @@ export const FALLBACK_RELAYS = [
 // measure from outside, which is the asymmetry above. Don't cite it as
 // evidence that a low-scoring relay belongs in a READ set; it does not.
 export const PUBLISH_RELAYS = [
+  ONLYBOOSTS_RELAY,
   'wss://nos.lol',
   'wss://relay.ditto.pub',
   'wss://relay.mostr.pub',
@@ -89,12 +138,22 @@ const OUTBOX_RELAYS = [
  * `connect: true` so a relay named here but not yet dialled is opened rather
  * than skipped — several of these are in no read set and so are in no pool.
  */
-export function publishRelaySet(ndk) {
+export function publishRelaySet(ndk, opts = {}) {
+  return NDKRelaySet.fromRelayUrls(publishRelayUrls(ndk, opts), ndk, true)
+}
+
+/** The URLs `publishRelaySet` dials, pure so a test can read them.
+ *
+ * ⚠️ THE STARTER WALLET'S BACKUP NEVER GOES TO THE ONLYBOOSTS RELAY (Reed,
+ * 2026-12-16; the Coordinator's predeploy check found it still did).
+ * `withoutUnread` is the one write that asks for it, and it filters the pool
+ * too: after the first publish dials the relay, NDK's pool holds it as well. */
+export function publishRelayUrls(ndk, { withoutUnread = false } = {}) {
   const urls = new Set(PUBLISH_RELAYS)
   for (const url of ndk?.pool?.relays?.keys() || []) {
     if (typeof url === 'string' && /^wss:\/\//i.test(url)) urls.add(url)
   }
-  return NDKRelaySet.fromRelayUrls([...urls], ndk, true)
+  return [...urls].filter((u) => !(withoutUnread && isUnreadRelay(u)))
 }
 
 let ndkInstance = null

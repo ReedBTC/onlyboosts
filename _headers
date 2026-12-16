@@ -8,6 +8,18 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
+# Static HTML that is not a page (Chad's security review, 2026-12-15, L3): the
+# brand frames are rendered locally (render-brand.sh) and the partials are
+# copied into the pages by sync-partials.js, yet all are served from this
+# origin. `sandbox` gives each an opaque origin of its own, so nothing on one
+# can reach the site's storage, and no script runs there. Merged with the
+# policy above, as a second policy that must also pass.
+/assets/brand/*
+  Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:
+
+/partials/*
+  Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:
+
 # Service worker must never be cached by intermediaries. The browser's
 # own SW update check honors this so version bumps in sw.js actually
 # reach users instead of being shadowed by a stale CDN/browser copy.

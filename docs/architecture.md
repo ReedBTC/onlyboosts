@@ -299,12 +299,20 @@ What a change would break:
   happens in lockstep. **`img-src` allows `data:` and `https:` and not
   `blob:`**, so a preview of a fetched blob is a `data:` URL, never
   `createObjectURL` (the share modal shipped a broken-image icon that way);
-  don't widen the shared policy for one preview. **`script-src` allows
-  `https://static.cloudflareinsights.com`** (2026-10-15): Cloudflare injects
-  its Web Analytics beacon into every HTML response as an external module
-  script, and the policy refused it, so analytics recorded nothing. The
-  card frame (`card-frame.js`) deliberately keeps it out; the collector's
-  screenshot bot is its only visitor.
+  don't widen the shared policy for one preview. **`script-src` allows the
+  beacon's path, `https://static.cloudflareinsights.com/beacon.min.js` and
+  `…/beacon.min.js/`** (the host since 2026-10-15, the path since 2026-12-16):
+  Cloudflare injects its Web Analytics beacon into every HTML response as an
+  external module script at `/beacon.min.js/v<hash>`, which the trailing-slash
+  source matches as a prefix; an exact `beacon.min.js` alone would refuse it
+  and analytics would record nothing again. The card frame (`card-frame.js`)
+  deliberately keeps it out; the collector's screenshot bot is its only
+  visitor. **No `'unsafe-eval'` and no whole third-party host** since Chad's
+  security review (2026-12-15): `login-widget/vite.config.js` aliases tseep
+  (NDK's emitter, the bundle's one `eval`) to its `ee-safe` build, and
+  `wasm-unsafe-eval` stays for the starter wallet's WebAssembly. The static
+  HTML that is not a page (`/assets/brand/*`, `/partials/*`) is sandboxed by
+  `_headers`.
 - **Shared nav/footer are generated.** Edit `partials/nav.html` /
   `partials/footer.html`, then run `node scripts/sync-partials.js`. Never edit
   the copies inside page files — they're between `NAV:START`/`NAV:END` markers
@@ -401,7 +409,8 @@ brings it up at the moment it is relevant without dominating a bad moment.
   lines, never a library's logging. The person sees and can edit all of it
   before sending. Wrapping `console.warn`/`error` moves their DevTools
   source link to `bug-capture.js`; the caller is in the expandable stack.
-- **⚠️ REPORTS ARE PUBLIC** (a note on `relay.mynostr.app`, an issue on the
+- **⚠️ REPORTS ARE PUBLIC** (a note on `relay.onlyboosts.social` and
+  `relay.mynostr.app`, the second kept until it is shut down; an issue on the
   public repository), so every captured string goes through
   `scrubForReport`: wallet connection strings, signer links, private and
   encrypted keys, invoices, any run of 64 or more hex digits (after `0x`

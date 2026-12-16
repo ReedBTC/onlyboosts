@@ -317,6 +317,8 @@ await check('the writer publishes a batch once; the controller keeps a local lis
   assert.ok(disc.includes("b.textContent = 'Manage'") && disc.includes("headExtra(head, document.createTextNode('From your imported OPML · '), b)"), 'the imported note rides the rail-sub line')
   // The favorites resolver carries the feed URL now, for the export.
   assert.ok(read('functions/api/v1/favorites/resolve.js').includes('feed: r.feed_url || null'))
+  // And the artist, which OnlyBoosts Radio reads off feed rows (2026-12-14).
+  assert.ok(read('functions/api/v1/favorites/resolve.js').includes('author: r.author || null'), 'feed rows carry author')
 })
 
 console.log(failures ? `\n${failures} failing` : '\nall passing')

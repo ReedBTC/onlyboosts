@@ -69,6 +69,11 @@ const DISPLAY = {
   "bullishboosts": "Bullish Boosts",
   "nostrwall": "NostrWall",
   "candr-space": "candr.space",
+  // The OnlyBoosts Android app (OB-app). Its notes carry
+  // `["client","OnlyBoosts Radio"]`, which slugifies to this; Reed OK'd the
+  // name 2026-12-12. A slug of its own, never folded into `onlyboosts`: a
+  // merge would report two products as one.
+  "onlyboosts-radio": "OnlyBoosts Radio",
 };
 
 /** A client slug → its display name. An unknown slug is returned unchanged. */

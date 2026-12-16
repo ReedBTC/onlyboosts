@@ -421,12 +421,18 @@ await test('Drive stays off without a client id and holds only a locked key', as
   assert.match(modal.slice(modal.indexOf('async function backupToDrive'), modal.indexOf('function leaveSave')), /if \(!lockedKey\) return/)
 })
 
-await test("every page's CSP admits Google's sign-in script, and the card frames do not", () => {
+await test("⚠️ Google's sign-in script is admitted only once Drive is on, and then only /gsi/", () => {
+  // Chad's security review, 2026-12-15 (M1): the whole of accounts.google.com
+  // was in every page's script-src for a feature that is off. Setting
+  // GOOGLE_CLIENT_ID without adding https://accounts.google.com/gsi/ to all
+  // thirteen policies fails here rather than failing silently in a browser.
   const pages = ['404.html', 'about.html', 'charts.html', 'charts-year.html', 'discover.html', 'index.html', 'search.html', 'stats.html',
     'functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js', 'functions/hpw/[[path]].js', 'functions/artist/[guid].js']
+  const driveOn = !/export const GOOGLE_CLIENT_ID = ''/.test(read('login-widget/src/lib/googleDrive.js'))
   for (const p of pages) {
-    // The inline scripts by hash since 2026-12-10 (test-security.mjs holds the hashes).
-    assert.match(read(p), /script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ 'unsafe-eval' 'wasm-unsafe-eval' https:\/\/static\.cloudflareinsights\.com https:\/\/accounts\.google\.com;/, p)
+    const src = (read(p).match(/script-src ([^;]*);/) || [])[1] || ''
+    assert.ok(!/accounts\.google\.com(?!\/gsi\/)/.test(src), `${p}: more of accounts.google.com than /gsi/`)
+    assert.equal(src.includes('https://accounts.google.com/gsi/'), driveOn, `${p}: Drive is ${driveOn ? 'on' : 'off'}`)
   }
   assert.ok(!read('functions/_shared/card-frame.js').includes('accounts.google.com'))
 })
@@ -760,7 +766,7 @@ await test('Edit profile writes only what moved, over the newest profile found (
   const m = read('login-widget/src/components/ProfileEditModal.jsx')
   assert.match(m, /tags: base\?\.tags \|\| \[\]/)
   assert.match(m, /created_at: createdAtFor\(base\?\.created_at\)/)
-  assert.match(m, /acks\.size === 0\) throw/)
+  assert.match(m, /if \(!ackedWhereRead\(acks\)\) throw/, 'a relay other apps read said yes')
   assert.match(m, /unpublishedFor\(pubkey\)\.filter\(\(e\) => e\.kind === 0\)/, 'a queued sign-up profile counts as found')
   assert.equal((m.match(/onClick=\{startNew\}/g) || []).length, 1)
   assert.ok(m.indexOf("phase === 'missing'") < m.indexOf('onClick={startNew}') && m.indexOf('onClick={startNew}') < m.indexOf("phase === 'form' || phase === 'saving'"), 'Start a new profile lives on the not-found screen only')
@@ -850,6 +856,33 @@ await test('Edit profile waits for the member’s write relays, and an old lud16
   assert.equal(out.content.lud16, base.lud16)
   assert.match(m, /const lud16Bad = form\.lud16 !== initial\.lud16 && cleanLud16\(form\.lud16\) === null/)
   assert.ok(m.indexOf('const lud16Bad') < m.indexOf('const canSave'), 'declared above its first read')
+})
+
+await test("OnlyBoosts' own relay takes a copy of every profile, and its OK alone is not \"published\" (2026-12-13)", async () => {
+  const n = await import('../login-widget/src/lib/ndk.js')
+  assert.equal(n.PUBLISH_RELAYS[0], 'wss://relay.onlyboosts.social', 'first in the publish set')
+  for (const u of ['wss://relay.onlyboosts.social', 'wss://RELAY.onlyboosts.social/', ' wss://relay.onlyboosts.social// ']) assert.equal(n.isUnreadRelay(u), true, u)
+  for (const u of ['wss://nos.lol/', 'wss://relay.onlyboosts.social.example.com', 'nonsense', null]) assert.equal(n.isUnreadRelay(u), false, String(u))
+  // NDK hands back a Set of relays; one URL in either form.
+  assert.equal(n.ackedWhereRead(new Set([{ url: 'wss://relay.onlyboosts.social/' }])), false, 'its OK alone')
+  assert.equal(n.ackedWhereRead(new Set([{ url: 'wss://relay.onlyboosts.social/' }, { url: 'wss://nos.lol/' }])), true)
+  assert.equal(n.ackedWhereRead(['wss://relay.ditto.pub']), true)
+  assert.equal(n.ackedWhereRead(new Set()), false)
+  assert.equal(n.ackedWhereRead(undefined), false)
+  // Every path that reports "published" asks the same question.
+  const b = read('login-widget/src/lib/boostagram.js')
+  assert.ok(b.includes('return { published: ackedWhereRead(ackd), relays }'), 'publishSignedEvent: boost notes, the new account’s 0 and 10002')
+  assert.ok(b.includes('published = ackedWhereRead(ackd)'), 'publishBoostShareNote')
+  // A boost note is the exception: the collector's scan reads the relay, so
+  // its OK alone is enough for the edge ingest (CORE_RELAYS, 2026-12-13).
+  const one = b.slice(b.indexOf('export async function publishSignedKindOne('), b.indexOf('export async function publishSignedEvent('))
+  assert.ok(one.includes('return { published: r.relays.length > 0 }') && !/return \{ published: r\.published/.test(one), 'publishSignedKindOne counts any relay')
+  assert.ok(!/ackd\.size > 0/.test(b), 'no bare count left')
+  const m = read('login-widget/src/components/ProfileEditModal.jsx')
+  assert.ok(m.includes('if (!ackedWhereRead(acks)) throw'), 'Save')
+  // The read is not asked of it: empty and fast, it would count toward the quorum.
+  const del = m.indexOf('for (const u of [...urls]) if (isUnreadRelay(u)) urls.delete(u)')
+  assert.ok(del > m.indexOf('urls.add(u)') && del < m.indexOf('await fetchLatestProfile('), 'removed after the pool is added, before the read')
 })
 
 console.log(`\n${passed} passed`)

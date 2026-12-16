@@ -42,6 +42,9 @@ import * as starter from './starterWallet.js'
 import * as nwcBackup from './nwcBackup.js'
 import { getNDK } from './ndk.js'
 import { nip19 } from 'nostr-tools'
+// Every log here goes through it, as nwc.js's do (Chad's security review,
+// 2026-12-15, L4): a wallet library may echo the connection string in a message.
+import { scrubSecrets } from './utils.js'
 
 // One-shot migration of legacy globals from before the shared-browser
 // leak fix. Runs at module load.
@@ -285,7 +288,7 @@ export async function connectNwc(uri, currentUser, { retireStarter = true } = {}
  *  starter wallet offered as saved (starterWallet.js#setOtherWalletCheck). */
 async function retireStarterFor(pubkey) {
   if (!pubkey || !starter.isActiveFor(pubkey)) return
-  try { await starter.retire(pubkey) } catch (e) { console.warn('[lb-wallet] starter retire failed', e?.message || e) }
+  try { await starter.retire(pubkey) } catch (e) { console.warn('[lb-wallet] starter retire failed', scrubSecrets(String(e?.message || e))) }
 }
 
 /** WebLN enable path. `currentUser` scopes the at-rest flag to the right
@@ -343,7 +346,7 @@ export async function ensureReady(currentUser) {
   try {
     if (await nwc.ensureReady(currentUser)) return true
   } catch (e) {
-    console.warn('[lb-wallet] nwc ensureReady failed', e?.message || e)
+    console.warn('[lb-wallet] nwc ensureReady failed', scrubSecrets(String(e?.message || e)))
   }
 
   // WebLN at-rest restore. enable() will silently re-grant if the
@@ -355,7 +358,7 @@ export async function ensureReady(currentUser) {
       await webln.enable({ pubkey: currentUser.pubkey })
       return true
     } catch (e) {
-      console.warn('[lb-wallet] webln re-enable failed', e?.message || e)
+      console.warn('[lb-wallet] webln re-enable failed', scrubSecrets(String(e?.message || e)))
     }
   }
 
@@ -365,7 +368,7 @@ export async function ensureReady(currentUser) {
     try {
       if (await starter.ensureOpenForPayment(currentUser.pubkey)) return true
     } catch (e) {
-      console.warn('[lb-wallet] starter wallet open failed', e?.message || e)
+      console.warn('[lb-wallet] starter wallet open failed', scrubSecrets(String(e?.message || e)))
       throw e
     }
   }
@@ -410,14 +413,14 @@ export async function prewarm(currentUser) {
   try {
     if (await nwc.ensureReady(currentUser)) return true
   } catch (e) {
-    console.warn('[lb-wallet] nwc prewarm failed', e?.message || e)
+    console.warn('[lb-wallet] nwc prewarm failed', scrubSecrets(String(e?.message || e)))
   }
   // A connection saved on Nostr, taken without a press only when the site
   // holds the key (nwcBackup.js).
   try {
     if (await takeSavedConnection(currentUser, { unattended: true })) return true
   } catch (e) {
-    console.warn('[lb-wallet] saved connection not taken', e?.message || e)
+    console.warn('[lb-wallet] saved connection not taken', scrubSecrets(String(e?.message || e)))
   }
   return false
 }

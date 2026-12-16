@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { NDKEvent } from '@nostr-dev-kit/ndk'
-import { getNDK, connectAndWait, ensureUserWriteRelays, publishRelaySet, signWithTimeout, PUBLISH_RELAYS } from '../lib/ndk.js'
+import { getNDK, connectAndWait, ensureUserWriteRelays, publishRelaySet, signWithTimeout, PUBLISH_RELAYS, isUnreadRelay, ackedWhereRead } from '../lib/ndk.js'
 import { fetchLatestProfile, newestEvent, parseProfile, formFromContent, editCaps, mergeProfile, createdAtFor } from '../lib/profileEdit.js'
 import { cleanName, cleanLud16, profileContent, unpublishedFor } from '../lib/localAccount.js'
 import { uploadToBlossom } from '../lib/blossom.js'
@@ -73,6 +73,9 @@ export default function ProfileEditModal({ pubkey, localMeta = null, onSaved, on
       const writeRelays = await ensureUserWriteRelays(ndk, pubkey).catch(() => [])
       const urls = new Set(PUBLISH_RELAYS)
       for (const u of ndk.pool?.relays?.keys() || []) if (typeof u === 'string' && /^wss:\/\//i.test(u)) urls.add(u)
+      // Not asked of OnlyBoosts' own relay: it holds no profiles yet, and a
+      // fast empty answer would count toward the read's quorum (ndk.js).
+      for (const u of [...urls]) if (isUnreadRelay(u)) urls.delete(u)
       // The member's own write relays are waited for: a newer profile from
       // another app may live only there (fetchLatestProfile's header).
       const { event } = await fetchLatestProfile(ndk, pubkey, [...urls], { mustHear: writeRelays || [] })
@@ -151,7 +154,7 @@ export default function ProfileEditModal({ pubkey, localMeta = null, onSaved, on
       })
       await signWithTimeout(ev)
       const acks = await withTimeout(ev.publish(publishRelaySet(ndk)), 15000)
-      if (!acks || acks.size === 0) throw new Error('No relay accepted the change. Check your connection and try again.')
+      if (!ackedWhereRead(acks)) throw new Error('No relay accepted the change. Check your connection and try again.')
       onSaved(merged.content, merged.changed)
       requestClose()
     } catch (err) {

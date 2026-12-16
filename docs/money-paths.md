@@ -1657,6 +1657,22 @@ boosted while it played, playing or not: the song's value block at its
 - **Not in v1**: a window of inline recipients (a guest's share) is not paid,
   as it never was here; the summary receipt names the show alone.
 
+### A Song Boosted On Its Own Names Its Artist
+
+Reed, 2026-12-16; OnlyBoosts Radio's note follows the site's. A boost of a
+music feed's own item (a track on `/episode`, an album's track on `/show`, a
+song card, the homepage hero, a search row) adds `🎵 <song> - <artist>` under
+the `🎙️ <album> • <song>` line. The artist is the feed's author as written: the
+two detail pages put it in their boost payload for a music feed only, and the
+cards, hero and search rows ask `/api/v1/podcasts/<guid>?boosts=0&episodes=0`
+on the press, beside `/api/value` (`episode-card-actions.js#showArtist`), and
+leave the line out when that answer is slow or fails. The line claims nothing
+the `🎙️` line does not: the item is the song and the whole boost paid it.
+A song inside an episode keeps the rule above (its own line, only if its split
+landed), and the artist field never adds a second line. One item pair either
+way; the oracle signs the line as a title, and the site's message strip and
+the collector's dedupe both read it as titles, not words.
+
 ### The Boost Is Indexed At The Edge Before The Collector Sees It
 
 *Shipped 2026-09-06, Reed's ask.* Every number on this site comes out of D1,
@@ -1701,6 +1717,14 @@ Five rules, each of which decides something a change elsewhere could undo:
   Nostr. A note no relay accepted is not on Nostr, the collector would never
   see it, and its row would be an orphan: the boost would appear and then
   vanish when the sweep ran. `publishSignedKindOne`'s answer gates the call.
+  **Since 2026-12-13 OnlyBoosts' own relay (`relay.onlyboosts.social`)
+  takes a copy of every boost note, and its OK counts here**: the collector's
+  scan reads it (`CORE_RELAYS`, second, from 16:33 UTC that day), so a note
+  only it took is indexed on the next tick and is no orphan. ⚠️ That is a
+  coupling: if the scan stops reading it, `publishSignedKindOne` goes back
+  to `ackedWhereRead` (`ndk.js`), which still decides "published" for a
+  profile. The share state never read this answer, so nothing signs a second
+  note (`docs/relay-sets.md`, OnlyBoosts' Own Relay).
 - **⚠️ THE ENDPOINT ACCEPTS ONLY WHAT THE ORACLE WOULD SIGN.** The signature
   has to verify, and the note has to pass `validateBoostTemplate` imported
   from `sign-boost.js` (not restated), with one widening: the clock window

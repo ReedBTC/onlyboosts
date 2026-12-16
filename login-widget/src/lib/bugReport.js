@@ -6,28 +6,36 @@
  * Plebeian Market's bug-report widget. https://plebeian.market — thanks
  * to that team for the pattern.
  *
- * OnlyBoosts' bug-report channel rides the same dedicated relay mynostr and
- * LB use (`wss://relay.mynostr.app`), which only accepts events tagged with
- * the literal `["t", "onlyboosts-alpha"]` (enforced by the relay's
- * strfry write-policy plugin). Reports are kind 1 notes signed by the
- * user's logged-in key, published *only* to that one relay — never to
- * outbox, never to the pool. Isolation is the whole point: bug reports
- * don't pollute the user's feed and don't land on third-party indexers.
+ * OnlyBoosts' bug reports go to OnlyBoosts' own relay
+ * (`wss://relay.onlyboosts.social`, since 2026-12-13) and to the dedicated
+ * relay mynostr and LB use (`wss://relay.mynostr.app`), kept second until it
+ * is shut down. Both accept a kind 1 here only with the literal
+ * `["t", "onlyboosts-alpha"]` beside `["client", "onlyboosts"]` (each relay's
+ * strfry write-policy plugin), and the bug watcher reads both. Reports are
+ * kind 1 notes signed by the user's logged-in key, published *only* to these
+ * relays — never to outbox, never to the pool. Isolation is the whole point:
+ * bug reports don't pollute the user's feed and don't land on third-party
+ * indexers. One relay taking it is enough. relay.onlyboosts.social also holds
+ * boosts, under the same keys: a read of kind 1 by author there filters on the
+ * boost tags (docs/relay-sets.md).
  *
  * Anti-pattern reminders (don't break these):
  *   - DO NOT publish() through the pool. Use the explicit relay set.
  *   - DO NOT add the bug relay to the user's read pool — reports leak.
- *   - DO NOT change the `t` tag without coordinating the relay's
- *     write-policy plugin (it requires the literal string) AND the
- *     bug-watcher filter.
+ *   - DO NOT change the `t` or `client` tag without coordinating both
+ *     relays' write-policy plugins (they require the literal strings) AND
+ *     the bug-watcher filter.
  */
 import { NDKEvent, NDKRelaySet, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk'
 import { getNDK, signWithTimeout } from './ndk.js'
 import { withTimeout } from './utils.js'
 
-export const BUG_RELAY = 'wss://relay.mynostr.app'
+export const BUG_RELAYS = Object.freeze(['wss://relay.onlyboosts.social', 'wss://relay.mynostr.app'])
 export const BUG_TAG   = 'onlyboosts-alpha'
 
+// The whole publish's bound. NDK waits for every relay in the set, and each
+// relay's own default bound (2.5s in NDK 2.18) is what keeps one that never
+// answers from failing a report the other has already taken.
 const PUBLISH_TIMEOUT_MS = 10_000
 
 /**
@@ -59,7 +67,7 @@ export async function publishBugReport(content, { anonymous = false } = {}) {
     await ev.sign(NDKPrivateKeySigner.generate())
   }
 
-  const relaySet = NDKRelaySet.fromRelayUrls([BUG_RELAY], ndk, false)
+  const relaySet = NDKRelaySet.fromRelayUrls([...BUG_RELAYS], ndk, false)
   const publishedTo = await withTimeout(
     ev.publish(relaySet),
     PUBLISH_TIMEOUT_MS,

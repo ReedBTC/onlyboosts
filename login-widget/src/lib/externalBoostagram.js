@@ -349,7 +349,7 @@ export function resolveNoteFigure({
  */
 export function buildExternalNoteTemplate({
   paidSats, legsPaid, legsTotal, message, senderName, showTitle, episodeTitle, podcastGuid, itemGuid, bmbUrl,
-  mentionPubkeys = [], receipt = null, gif = null, song = null,
+  mentionPubkeys = [], receipt = null, gif = null, song = null, artist = null,
 }) {
   const sats = Number(paidSats) || 0
   const paid = Number(legsPaid) || 0
@@ -390,11 +390,22 @@ export function buildExternalNoteTemplate({
   if (voiceUrl) lines.push(voiceUrl)
   lines.push('')
   lines.push(`🎙️ ${showEp}`)
-  // ⚠️ THE SONG IS NAMED ONLY WHEN THE CALLER SAYS A SONG SPLIT LANDED, and
+  // ⚠️ A SONG INSIDE AN EPISODE IS NAMED ONLY WHEN THE CALLER SAYS ITS SPLIT LANDED, and
   // the caller decides that from live leg state (BMB's rule). A note naming a
   // song that was never paid would credit it with sats it did not get.
   const songPair = song && song.feedGuid && song.itemGuid && song.itemGuid !== itemGuid
-  if (songPair && song.title) lines.push(`🎵 ${song.title}${song.artist ? ` - ${song.artist}` : ''}`)
+  if (songPair) {
+    if (song.title) lines.push(`🎵 ${song.title}${song.artist ? ` - ${song.artist}` : ''}`)
+  } else {
+    // A SONG BOOSTED ON ITS OWN names its artist the same way (Reed,
+    // 2026-12-16; OnlyBoosts Radio's note follows): the item IS the song and
+    // the whole boost paid it, so the line claims nothing the 🎙️ line does
+    // not. `artist` is passed only for a music feed's item (its show's
+    // author), folded to one line so the 🎵 line stays one line.
+    const by = typeof artist === 'string' ? artist.replace(/\s+/g, ' ').trim() : ''
+    const track = typeof episodeTitle === 'string' ? episodeTitle.replace(/\s+/g, ' ').trim() : ''
+    if (by && track && itemGuid) lines.push(`🎵 ${track} - ${by}`)
+  }
   if (bmbUrl) lines.push(bmbUrl)
   // ⚠️ THE ONE RECEIPT THIS NOTE QUOTES: the bot-signed summary for the
   // note's own figure (summaryReceipt.js, assets/js/zap-receipt.js). Fountain lists
