@@ -525,6 +525,8 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
     // the feed's author as written, not usableAuthor's, which hides an author
     // repeating the title (a self-titled album).
     artist: show.medium === "music" ? (String(show.author || "").trim() || null) : null,
+    // The boost screen says "song" / "album" for a music feed.
+    medium: show.medium || null,
   };
 
   return `<!DOCTYPE html>
@@ -598,20 +600,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v462" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v462" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v462" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v462" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v462" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v462" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v462" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v463" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v462" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v462" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v463" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v463" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
@@ -1044,12 +1046,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v462" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v462" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v463" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v463" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v462"></script>
-<script src="/assets/js/sw-register.js?v=ob-v462" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v463"></script>
+<script src="/assets/js/sw-register.js?v=ob-v463" defer></script>
 </body>
 </html>`;
 }
@@ -1314,6 +1316,7 @@ function communityRow(r, rank) {
       data-cs-boost="${htmlEscape(r.podcast_guid)}"
       data-cs-feed="${htmlEscape(isSafeUrl(r.feed_url) ? r.feed_url : "")}"
       data-cs-title="${htmlEscape(title)}"
+      data-cs-medium="${htmlEscape(r.medium || "")}"
       aria-label="Boost ${htmlEscape(title)}" title="Boost ${htmlEscape(title)}">Boost</button>
   </li>`;
 }
