@@ -1915,9 +1915,10 @@ design record; what follows is what differs here and what must not be lost.
 every podcaster will want voice messages arriving in their boosts, so the
 recorder appears only on a show listed in `VOICE_SHOWS`
 (`login-widget/src/lib/voiceMessage.js`), and a show is added there only at
-its podcaster's request. The one entry is Local Bitcoiners, Reed's show with
+its podcaster's request. The first entry is Local Bitcoiners, Reed's show with
 Rev Hodl, whose own site already takes voice boosts (Reed, 2026-12-07); it is
-unannounced, as a test of whether anyone notices or uses it. The OnlyBoosts
+unannounced, as a test of whether anyone notices or uses it. The second is
+Chad and Reeds Podcast, Reed's show with ChadF (Reed, 2026-12-17). The OnlyBoosts
 Social Hour was the first entry and came out a day later at Reed's word,
 because the show has no time on air for three-minute recordings. `voiceAllowed` also refuses a song boost, whose splits pay an
 artist who was not asked, and a donation.

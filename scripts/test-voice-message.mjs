@@ -38,11 +38,13 @@ const CLIP = `https://blossom.primal.net/${HASH}.mp3`
 const GIF = 'https://gifs.nostr.build/3863d3f6b85b2cfbf1e32ea90ebcbbc7f252844c085e0fa8491a79d7a2cac72e.gif'
 const LOCAL_BITCOINERS = '56fbb1aa-da79-5e4b-bebc-3b934ab8914c'
 const SOCIAL_HOUR = 'de0bcde8-964b-4d71-9280-85d0ca2682c8'
+const CHAD_AND_REED = '7c6f7875-2b73-491e-b32c-e2c8d6e91d53'
 
 console.log('which boosts offer a voice message')
-ok('Local Bitcoiners, and only it (the Social Hour came out, Reed 2026-12-07)', () => {
-  assert.deepEqual([...VOICE_SHOWS], [LOCAL_BITCOINERS])
+ok('Local Bitcoiners and Chad and Reeds Podcast, and only they (the Social Hour came out, Reed 2026-12-07)', () => {
+  assert.deepEqual([...VOICE_SHOWS], [LOCAL_BITCOINERS, CHAD_AND_REED])
   assert.equal(voiceAllowed({ podcastGuid: LOCAL_BITCOINERS }), true)
+  assert.equal(voiceAllowed({ podcastGuid: CHAD_AND_REED }), true)
   assert.equal(voiceAllowed({ podcastGuid: SOCIAL_HOUR }), false)
   assert.equal(voiceAllowed({ podcastGuid: '' }), false)
   assert.equal(voiceAllowed({}), false)
