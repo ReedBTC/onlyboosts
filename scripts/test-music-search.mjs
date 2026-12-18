@@ -289,6 +289,17 @@ try {
     assert.equal(j.count, 0)
     assert.deepEqual(asked, [])
   })
+  // ⚠️ THE APP DROPS ANY ROW WHOSE MEDIUM IS NOT EXACTLY "music" (OB-app,
+  // 2026-12-18), so a release that reached a server without this search shows
+  // nothing rather than podcasts. Every row of all three answers carries it.
+  await check('every row of all three music answers says medium "music"', async () => {
+    const songs = await body('type=episodes&q=path&medium=music')
+    const albums = await body('type=podcasts&q=zaza&medium=music')
+    const pi = await body('type=podcast-index&q=zaza&medium=music', piEnv)
+    assert.ok(songs.count && albums.count && pi.count)
+    for (const r of songs.episodes) assert.equal(r.show.medium, 'music', r.guid)
+    for (const r of [...albums.podcasts, ...pi.podcasts]) assert.equal(r.medium, 'music', r.guid)
+  })
 } finally { console.warn = warn; globalThis.fetch = realFetch }
 
 console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\n${passed} checks passed`)
