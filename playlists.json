@@ -1,0 +1,106 @@
+{
+  "_about": "The playlists OnlyBoosts lists, by where each was made. Mirrors Boost Me Bitch's /playlists (lib/curated-playlists.ts on ChadFarrow/boostmebitch main @ cab86bee, read 2026-12-18): Reed's rule is that OnlyBoosts surfaces every playlist BMB surfaces. A hand-picked feed is one whose owner published it (Chad's consent rule); add only a musicL feed. The collector reads this file; the site reads the groups.",
+  "sources": [
+    {
+      "key": "bmb",
+      "name": "Boost Me Bitch",
+      "kind": "bmb-store",
+      "url": "https://www.boostmebuddy.com/api/community-playlists",
+      "makeUrl": "https://boostmebitch.com/playlists/make"
+    },
+    {
+      "key": "v4vmusic",
+      "name": "v4vmusic.com",
+      "kind": "feeds",
+      "makeUrl": "https://v4vmusic.com/playlists",
+      "feeds": [
+        {
+          "url": "https://v4vmusic.com/playlist/508a029b-020f-4334-9704-e0a9a5f800fb.xml"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/2a52af08-f6dc-4910-9943-bf226aeb82e9.xml"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/334bb12d-1f72-4c0e-88e1-266bd1e2dff9.xml"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/9a3a90a2-7e76-438a-b382-c75eae85cf0a.xml"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/833e9177-d363-4869-8f4e-29a0afd747ac.xml"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/7585c2bd-c334-4e1b-bd9e-8c957279a5c4.xml"
+        },
+        {
+          "url": "https://cdn.kolomona.com/podcasts/lightning-thrashes/playlists/001-to-060-lightning-thrashes-playlist.xml"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/b8362522-18ef-4fb4-8221-0e3d470c76d8.xml",
+          "page": "https://v4vmusic.com/?playlist=cmwphrdls0p1iod01pl6nqa87"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/aa66cc11-ea7e-40c9-acfb-e78ef2b3ad14.xml",
+          "page": "https://v4vmusic.com/?playlist=cmq3tm4g2021eod0inlrfp476"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/ef7bcfb7-68fc-400f-b953-6c547604c357.xml",
+          "page": "https://v4vmusic.com/?playlist=cmpayn088057uod0iv8vaasbv"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/2b93eb4b-99b1-4ef5-bee7-4c3483e89604.xml",
+          "page": "https://v4vmusic.com/?playlist=cmofsioxo3kkrod0jp2m3sujn"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/a1e0d00d-67fd-4d4b-b1d8-1025f303d63e.xml",
+          "page": "https://v4vmusic.com/?playlist=cmknl4ld80045od0ivguql60f"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/20b23a40-7adc-48c8-9281-9fcbb87814c0.xml",
+          "page": "https://v4vmusic.com/?playlist=cmk2scunq06zwod0i3y3hlp6b"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/c78c7559-8f06-4964-9d01-9fd17a0bac23.xml",
+          "page": "https://v4vmusic.com/?playlist=cmja7hml407mhod0igtnv06no"
+        },
+        {
+          "url": "https://v4vmusic.com/playlist/39a09b5a-837f-4868-b0da-561cd35929b9.xml",
+          "page": "https://v4vmusic.com/?playlist=cmj39ca83001xod0i7o3edfnk"
+        },
+        {
+          "url": "https://ericpp.github.io/rss/herbivore_college_years.xml",
+          "page": "https://v4vmusic.com/?playlist=cmffv869200v3od1ydva7dsf2"
+        },
+        {
+          "url": "https://cdn.kolomona.com/podcasts/lightning-thrashes/playlists/best-of-lightning-thrashes-playlist-rss.xml",
+          "page": "https://v4vmusic.com/?playlist=cme7uk1gb0056p91y8rkhctp1"
+        },
+        {
+          "url": "https://cdn.kolomona.com/podcasts/lightning-thrashes/playlists/001-to-025-boostagram-ball-playlist.xml",
+          "page": "https://v4vmusic.com/?playlist=cme2su0cv0hzcli1xm4kre8lo"
+        }
+      ]
+    },
+    {
+      "key": "podtunes",
+      "name": "podtunes.app",
+      "kind": "feeds",
+      "makeUrl": "https://podtunes.app/playlists",
+      "feeds": [
+        {
+          "url": "https://podtunes.app/api/public/charts/tracks.xml"
+        },
+        {
+          "url": "https://podtunes.app/api/public/charts/singles.xml"
+        }
+      ]
+    },
+    {
+      "key": "chadf",
+      "name": "Curated by ChadF",
+      "kind": "publisher",
+      "url": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/refs/heads/main/docs/chadf-musicl-publisher.xml",
+      "about": "Songs played on Podcasting 2.0 music shows, a playlist per show, plus a few more. Picked by ChadF; the publisher feed lists its own playlists, so a new one appears without a change here."
+    }
+  ]
+}
