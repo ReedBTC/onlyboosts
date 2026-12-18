@@ -197,14 +197,17 @@ export async function searchEverything(env, request, q, sort = DEFAULT_SEARCH_SO
 const PI_EACH = 40;
 const PI_MUSIC_EACH = 20;
 
-export async function searchPodcastIndex(env, q) {
+// `musicOnly` asks the music lane alone: the Android app's album search
+// (/api/v1/search?type=podcast-index&medium=music, Reed 2026-12-18). The
+// default, which this page and /api/search-pi use, asks both lanes as before.
+export async function searchPodcastIndex(env, q, { musicOnly = false } = {}) {
   const creds = piCreds(env);
   if (!creds) return { ok: false, rows: [] };
   const headers = await piHeaders(creds.key, creds.secret, "OnlyBoosts-Search/1.0");
   const opts = { timeoutMs: 4000, cacheTtl: 3600, maxBytes: 2 * 1024 * 1024 };
   const enc = encodeURIComponent(q);
   const [term, music] = await Promise.all([
-    piGet(`/search/byterm?q=${enc}&max=${PI_EACH}`, headers, opts),
+    musicOnly ? null : piGet(`/search/byterm?q=${enc}&max=${PI_EACH}`, headers, opts),
     piGet(`/search/music/byterm?q=${enc}&max=${PI_MUSIC_EACH}`, headers, opts),
   ]);
   if (!term && !music) return { ok: false, rows: [] };
