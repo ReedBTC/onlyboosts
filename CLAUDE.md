@@ -40,6 +40,7 @@ finds the paragraph that used to explain any name.
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
 | Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
+| Playlists: the sources, the tables, the figures and their KV table, the two orders, what phase one leaves out | `docs/playlists.md` |
 
 ## Pages
 
@@ -53,6 +54,7 @@ finds the paragraph that used to explain any name.
 | `/charts/2026` | "OnlyBoosts 2026 Charts": the year's Top 33 Songs, Artists, Podcasts and Boosters, stat cards, and inline-SVG graphs (the year's boosts by month, Fountain and other apps, #40HPW finishers); `charts-year.html` shell, `functions/_shared/year-{charts,page}.js`; live and edge-cached, not yet frozen. An "app" there is `APP_CLIENTS`, Reed's rule: a place with an interface, never a bot |
 | `/show/<guid>`, `/episode/<item-guid>`, `/booster/<npub>`, `/artist/<guid>` | the four detail pages, edge-rendered |
 | `/search?q=`, `/discover/<key>` | the results page (a list, never rails); the whole list behind a discovery rail |
+| `/playlists`, `/playlist/<guid>` | every music playlist Boost Me Bitch lists, and one playlist with its songs (2026-12-18, `docs/playlists.md`); a song's Boost pays the song, never the playlist |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one #40HPW board as a page; `high-scores` is a path, the board is named Proof of #40HPW |
 | `/about`, `/stats` (placeholder), `/404.html` | |
 
@@ -119,9 +121,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-eight test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-nine test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-eight before a merge.
+all forty-nine before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -379,7 +381,8 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `#community` `#community-shows` `#podroll` `#reverse-podroll` `#boosts`.
   `/episode`: `#community` `#community-episodes` `#boosts`. `/booster`:
   `#favorites` `#latest` `#recommended` `#shows` `#episodes` `#boosts`.
-  `/artist`: `#albums` `#community-artists`. So are `/about#membership`,
+  `/artist`: `#albums` `#community-artists`. `/playlist`: `#songs` `#value-block`;
+  `/booster` also `#playlists`. So are `/about#membership`,
   `/about#bots`, `/about#charts`, `/about#recommendations`.
 - **The hash spy uses `replaceState`, never `pushState`.**
 - **Every drawer opens on "Overall"**, except the `/show` drawer, which is the show's
