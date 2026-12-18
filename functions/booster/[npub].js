@@ -419,25 +419,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v468" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v468" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v468" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v468" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v468" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v468" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v468" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v468" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v468" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v468" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v468" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v468" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -742,6 +742,16 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
          place). It sits before the theme toggle, so the toggle is beside the
          account control (Reed, the same day). The overlay and the footer
          carry About as well. -->
+    <!-- Share Feedback (Reed, 2026-12-18; docs/feedback.md). Shipped hidden on
+         every page and revealed only by /assets/js/feedback-nudge.js, for a
+         signed-in member who has sent a boost from this site: who is looking
+         is a verb, so nothing here is ever rendered visible at the edge. The
+         glint runs until the member has opened /feedback once. On a phone it
+         is the round icon alone and takes the row's slack ahead of About. -->
+    <a class="nav-feedback" href="/feedback" hidden data-feedback-button aria-label="Share feedback">
+      <svg class="nav-feedback-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.4A7.5 7.5 0 1 1 20 12.5Z"></path><path d="M12.5 9.2l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="currentColor" stroke="none"></path></svg>
+      <span class="nav-feedback-text">Share Feedback</span>
+    </a>
     <a class="nav-about" href="/about">About</a>
     <!-- Dark-mode toggle. Shows the theme you would SWITCH TO (moon in
          light, sun in dark); nav.js owns the click, the storage write and
@@ -868,12 +878,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v465" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v465" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v468" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v468" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v465"></script>
-<script src="/assets/js/sw-register.js?v=ob-v465" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v468"></script>
+<script src="/assets/js/sw-register.js?v=ob-v468" defer></script>
 </body>
 </html>`;
 }

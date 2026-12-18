@@ -252,7 +252,7 @@ await check('no bare payInvoice; payInvoiceVerified asks the widget\'s own quest
 })
 await check('the global signs only the site\'s own kinds', () => {
   assert.deepEqual([...SA.SITE_SIGN_KINDS], [1, 6, 7, 16, 9734, 10333])
-  for (const k of [0, 3, 5, 10002, 30078, 24242, 13194, 23194, 22242]) assert.throws(() => SA.checkSiteSignTemplate({ kind: k }), new RegExp(`kind ${k}`))
+  for (const k of [0, 3, 5, 10002, 30078, 24242, 27235, 13194, 23194, 22242]) assert.throws(() => SA.checkSiteSignTemplate({ kind: k }), new RegExp(`kind ${k}`))
   // The account settings' one 30078, and only under its sole d tag
   // (test-account-settings runs push and pull through these gates).
   SA.checkSiteSignTemplate({ kind: 30078, tags: [['d', 'onlyboosts:settings']] })

@@ -461,6 +461,57 @@ details.nav-ribbon { position: static; }
 .nav-explore-close:hover { background: rgba(255,255,255,0.18); }
 body.nav-explore-open { overflow: hidden; }
 
+/* ── Share Feedback (2026-12-18, docs/feedback.md) ──
+   Shown only to an invited member (feedback-nudge.js clears `hidden`). The
+   site's one accent, filled at --brand-dd for white text at AA, with a cyan
+   ring so it reads against the navy bar; the movement Reed asked for is a
+   light glint sweeping across it every few seconds until the member has
+   opened /feedback once (`--glint`), and a short rise on first reveal
+   (`--in`). Reduced motion gets neither. */
+.nav-feedback {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 32px;
+  padding: 0 0.85rem 0 0.7rem;
+  border-radius: 999px;
+  background: var(--brand-dd);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: 0 0 0 1px rgba(0, 175, 240, 0.65), 0 0 14px rgba(0, 175, 240, 0.35);
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+.nav-feedback[hidden] { display: none; }
+.nav-feedback:hover { background: var(--brand-ddd); box-shadow: 0 0 0 1px rgba(0, 175, 240, 0.9), 0 0 18px rgba(0, 175, 240, 0.5); }
+.nav-feedback:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.nav-feedback[aria-current="page"] { box-shadow: 0 0 0 2px var(--brand); }
+.nav-feedback-glyph { width: 17px; height: 17px; flex: none; }
+.nav-feedback::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.55) 48%, rgba(255, 255, 255, 0.0) 62%);
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+.nav-feedback--glint::after { animation: nav-feedback-glint 5.5s ease-in-out 0.8s infinite; }
+.nav-feedback--glint .nav-feedback-glyph { animation: nav-feedback-nod 5.5s ease-in-out 0.8s infinite; }
+.nav-feedback--in { animation: nav-feedback-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
+@keyframes nav-feedback-glint { 0% { transform: translateX(-130%); } 22%, 100% { transform: translateX(130%); } }
+@keyframes nav-feedback-nod { 0%, 4%, 20%, 100% { transform: rotate(0); } 8% { transform: rotate(-12deg) scale(1.08); } 14% { transform: rotate(8deg) scale(1.08); } }
+@keyframes nav-feedback-in { from { opacity: 0; transform: translateY(-6px) scale(0.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .nav-feedback--glint::after, .nav-feedback--glint .nav-feedback-glyph, .nav-feedback--in { animation: none; }
+}
+
 /* ── About link + identity slot ── */
 .nav-about {
   flex-shrink: 0;
@@ -593,6 +644,23 @@ body.nav-explore-open { overflow: hidden; }
   box-shadow: 0 0 0 2px var(--navy);
 }
 /* ── Tablet: keep one row, tighten the links. ── */
+@media (max-width: 1199px) {
+  /* The round icon alone once the bar's sections and search are crowding it:
+     with the words it takes 162px of the search, which at full width (the
+     bar stops at 1240px) leaves the search 229px, and below 1200 less than
+     190 (measured in Chromium, 2026-12-18). */
+  .nav-feedback { width: 32px; padding: 0; justify-content: center; }
+  .nav-feedback-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* ⚠️ NOT SHOWN FROM 761 TO 890px. The desktop bar is already full there: the
+   search is crushed to its 29px floor, and below about 842px a signed-in
+   member's account button already runs past the right edge (measured
+   2026-12-18, a known gap of the bar's, not this button's). The icon's 48px
+   would push it further, so the invitation waits for a wider or a phone
+   layout, where it fits. */
+@media (min-width: 761px) and (max-width: 890px) {
+  .nav-feedback { display: none; }
+}
 @media (max-width: 980px) {
   .nav-links { gap: 0.9rem; }
   .nav-links a { font-size: 0.9rem; }
@@ -620,8 +688,11 @@ body.nav-explore-open { overflow: hidden; }
     height: 42px;
     margin: 0.15rem 0 0;
   }
-  /* The first of the right-hand controls takes the slack. */
+  /* The first of the right-hand controls takes the slack: About, or Share
+     Feedback ahead of it when that is showing. */
   .nav-about { margin-left: auto; }
+  .nav-feedback { margin-left: auto; }
+  .nav-feedback:not([hidden]) + .nav-about { margin-left: 0; }
 }
 @media (max-width: 420px) {
   .nav-logo { width: 34px; height: 34px; }

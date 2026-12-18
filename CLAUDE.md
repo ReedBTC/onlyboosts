@@ -39,6 +39,7 @@ finds the paragraph that used to explain any name.
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
+| The feedback page, its invitation, the private store and its readers | `docs/feedback.md` |
 | Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
 
 ## Pages
@@ -119,9 +120,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-eight test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-nine test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-eight before a merge.
+all forty-nine before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -144,7 +145,7 @@ static assets are stale-while-revalidate. **⚠️ A live endpoint belongs under
 endpoint needs one more step**: `isUncacheableMoneyRequest` holds `/api/value`,
 `/api/lnurl`, `/api/boostbox` and `/api/keysend`, never cached, because an
 offline answer pays a stale split, a paid invoice or the wrong node. Ask of any
-new endpoint whether an offline answer is worse than none. **`/thumb/` (artwork
+new endpoint whether an offline answer is worse than none. **`/api/feedback` is held the same way** by `isPrivateFeedbackRequest` (private, not money; `docs/feedback.md`). **`/thumb/` (artwork
 thumbnails) bypasses the worker**, and the zone's cache rule must keep carrying
 it, or each tile is a Functions request (`docs/show-artwork.md`, Thumbnails).
 

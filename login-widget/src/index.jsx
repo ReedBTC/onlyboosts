@@ -18,6 +18,8 @@ import BugReportModal from './components/BugReportModal.jsx'
 import OnboardingModal from './components/OnboardingModal.jsx'
 import PayConfirmModal from './components/PayConfirmModal.jsx'
 import ProfileEditModal from './components/ProfileEditModal.jsx'
+import FeedbackVoiceModal from './components/FeedbackVoiceModal.jsx'
+import { postFeedback, getFeedback } from './lib/feedback.js'
 import {
   loadSession, restoreSession, clearSession,
   saveProfile, loadCachedProfile, clearProfile,
@@ -702,6 +704,37 @@ function BugReportHost() {
     document.body,
   )
 }
+// ── Voice feedback host (docs/feedback.md) ───────────────────────────────────
+const voiceFeedbackListeners = new Set()
+let voiceFeedbackOpen = false
+function setVoiceFeedbackOpen(v) {
+  voiceFeedbackOpen = !!v
+  for (const fn of voiceFeedbackListeners) {
+    try { fn(voiceFeedbackOpen) } catch {}
+  }
+}
+
+function VoiceFeedbackHost() {
+  const [open, setOpen] = useState(voiceFeedbackOpen)
+  useEffect(() => {
+    const fn = (v) => setOpen(v)
+    voiceFeedbackListeners.add(fn)
+    return () => { voiceFeedbackListeners.delete(fn) }
+  }, [])
+  if (!open) return null
+  return createPortal(
+    <div className="lb-w">
+      <FeedbackVoiceModal
+        onClose={() => setVoiceFeedbackOpen(false)}
+        onSent={() => {
+          try { window.dispatchEvent(new CustomEvent('ob:feedback-sent', { detail: { type: 'voice' } })) } catch {}
+        }}
+      />
+    </div>,
+    document.body,
+  )
+}
+
 // ── Payment confirmation host (lib/siteApi.js) ────────────────────────────────
 // A payment the page asks for through the global waits on this: the widget
 // draws the question itself, and only a press on its own button answers yes.
@@ -955,6 +988,16 @@ async function ensureWalletForPay(invoice) {
   return wallet.getActiveWallet()
 }
 
+// The guard every signed request from the page goes through: a real member
+// (not the stub the page boots with), whose signer is the one they signed in
+// with. Throws with a sentence the page can show.
+async function requireSigner() {
+  if (!currentUser) throw new Error('Log in to continue.')
+  if (isStubUser(currentUser)) throw new Error('Your sign-in is still loading. Try again in a moment.')
+  if (!await ensureSignerVerified()) throw new Error('Your signer is set to a different account.')
+  if (!getNDK().signer) throw new Error('No signer available.')
+}
+
 const api = {
   /**
    * Mount the React surfaces into their slots. Idempotent — safe to
@@ -1014,6 +1057,7 @@ const api = {
     createRoot(makeHost('lb-starter-wallet-host')).render(<StarterWalletHost />)
     createRoot(makeHost('lb-onboarding-host')).render(<OnboardingHost />)
     createRoot(makeHost('lb-bug-report-host')).render(<BugReportHost />)
+    createRoot(makeHost('lb-voice-feedback-host')).render(<VoiceFeedbackHost />)
     createRoot(makeHost('lb-pay-confirm-host')).render(<PayConfirmHost />)
     createRoot(makeHost('lb-profile-edit-host')).render(<ProfileEditHost />)
     createRoot(makeHost('lb-toast-host')).render(<ToastHost />)
@@ -1492,6 +1536,32 @@ const api = {
    */
   openBugReport(ctx) {
     setBugReportState(ctx && ctx.message ? { message: String(ctx.message), where: String(ctx.where || '') } : {})
+  },
+
+  /**
+   * Feedback to the site's private store (lib/feedback.js, docs/feedback.md).
+   * Each request is signed here as NIP-98 HTTP auth (kind 27235), a kind the
+   * page's own `signEvent` refuses. `sendFeedback` takes { type, answers |
+   * text | voice }; `readFeedback` answers only for a key in the store's
+   * readers, and the endpoint says 403 to anyone else.
+   */
+  async sendFeedback(payload) {
+    await requireSigner()
+    return postFeedback(payload)
+  },
+  async readFeedback() {
+    await requireSigner()
+    return getFeedback()
+  },
+  /** Open Leave a Voice Note. Signed out, it opens the login instead and
+   *  answers false; the page offers the button again after the login. */
+  openVoiceFeedback() {
+    if (!currentUser || isStubUser(currentUser)) {
+      if (!currentUser) api.requestLogin()
+      return false
+    }
+    setVoiceFeedbackOpen(true)
+    return true
   },
 
   /** Upload a File to Blossom under the signed-in user's key (kind 24242

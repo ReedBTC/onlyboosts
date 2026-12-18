@@ -38,9 +38,13 @@ export const SITE_SIGN_KINDS = Object.freeze([1, 6, 7, 16, 9734, 10333])
 
 /** Every kind a remote signer is asked to sign for this site: the global's,
  *  plus the widget's own that a NIP-46 signer signs (Blossom upload auth
- *  24242, the wallet backup 30078). A created account's profile and relay
- *  list (0, 10002) are signed by its local key, never a remote signer. */
-export const SIGNER_PERM_KINDS = Object.freeze([...SITE_SIGN_KINDS, 24242, 30078])
+ *  24242, NIP-98 HTTP auth 27235 for the private feedback store since
+ *  2026-12-18, the wallet backup 30078). A created account's profile and
+ *  relay list (0, 10002) are signed by its local key, never a remote signer.
+ *  ⚠️ 27235 IS HERE AND NOT IN SITE_SIGN_KINDS: the page asks the widget to
+ *  send or read feedback (lib/feedback.js), and never holds a signature that
+ *  would let it call any other endpoint as the member. */
+export const SIGNER_PERM_KINDS = Object.freeze([...SITE_SIGN_KINDS, 24242, 27235, 30078])
 
 /** The `perms` a nostrconnect:// request names: one scope per kind, never a
  *  blanket `sign_event`. A signer that ignores `perms` is left as it was. */
