@@ -55,6 +55,7 @@ if "$PY" "$BOT" publish-due; then
   PUBLISHED=1
 fi
 "$PY" d1_sync.py --remote-delta   # push new boosts to the D1 query layer (/api/v1); no-op if none / no CF creds
+"$PY" d1_sync.py --remote-windows || echo "[warn] D1 windows push failed; next tick resends"  # 1w/1m/1y figures that changed
 
 # ── share cards: the #40HPW boards and the OnlyBoosts Charts boards ──────────
 # One step, two families (since 2026-09-03): the hpw boards → shards/hpw/ and

@@ -669,6 +669,25 @@ body.nav-explore-open { overflow: hidden; }
   .nav-ribbon-feat { display: none; }
 }
 
+/* ── Small tablets, 761 to 940px: the desktop bar did not fit ──
+   ⚠️ MEASURED IN CHROMIUM, 2026-12-18 (Reed: "fix the overflow bug"). In this
+   band the bar's fixed parts (wordmark, the four sections, About, the theme
+   toggle and the account control) are wider than the window once the search
+   is at its floor: Log in ran 43px past the right edge at 761px (36 at 768,
+   4 at 800), a signed-in account with a short name 53px, and one with a long
+   name (the trigger shows up to 120px of it) as much as 141px, still 12px at
+   890. iPad portrait is 768, 810 and 820. So here the gaps and the side
+   padding tighten, and the account trigger is the avatar alone, as it is on
+   a phone (its name and chevron are the widget's `sm:inline` pair; the ID
+   outranks that class). The band ends at 940, where a long name fits again
+   (the search 43px at 941; at 901 it still overflowed by 1). Above 940 and
+   at 760 and below nothing changes. */
+@media (min-width: 761px) and (max-width: 940px) {
+  .nav-inner { gap: 0.6rem; padding: 0 1rem; }
+  .nav-links { gap: 0.75rem; }
+  #lb-identity-slot [class~="sm:inline"] { display: none; }
+}
+
 /* ── Phone: hamburger + wordmark + controls on one row, the search on its
    own full-width row under them. The links live in the overlay. ── */
 @media (max-width: 760px) {

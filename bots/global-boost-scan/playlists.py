@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Playlist pass: the musicL feeds OnlyBoosts lists, and their songs.
+
+Design record (2026-12-18). Reed: "Everything that they [Boost Me Bitch]
+surface, I want to surface." The list of lists is `playlists.json` at the repo
+root, maintained by the site's agent; this module reads it and fetches every
+playlist feed it names, so the site can show a playlist and its songs without
+a fan-out to Podcast Index per view.
+
+Sources, by `kind` in playlists.json:
+
+  bmb-store  Boost Me Bitch's public store listing (JSON). Each row names a
+             feedUrl and an ownerPubkey, BMB's authenticated maker.
+  feeds      fixed feed URLs (v4vmusic.com, podtunes.app), each optionally with
+             the maker's `page`.
+  publisher  a publisher feed (medium publisher) whose channel-level remoteItems
+             are playlists, expanded on every run so a new list appears by
+             itself (ChadF's).
+
+What a playlist feed looks like, measured on all 41 on 2026-12-18: medium
+musicL, no <item> at all, every song a channel-level
+<podcast:remoteItem feedGuid itemGuid [feedUrl]>. 13,857 entries, 4,974
+distinct songs on 2,863 song feeds; Chad's per-show lists run to 2,097.
+
+Rules:
+
+  * Tags are matched by LOCAL NAME. v4vmusic binds the podcast namespace to a
+    non-standard URI, so a namespace-exact parse finds nothing there.
+  * Only medium musicL (case-blind) is a playlist. Anything else is skipped
+    and logged.
+  * owner_pubkey is BMB's ownerPubkey for a store row; otherwise the CHANNEL's
+    <podcast:txt purpose="npub"|"nostr">, never an item's or a podcast:person's
+    (the trust rule in Chad's draft, PC20-Nostr #60). Never inferred.
+  * A fetch failure keeps the last good copy. A 404/410, or a playlist that
+    left its source (a BMB store row or a remoteItem of Chad's publisher feed
+    gone), sets gone=1 and keeps the rows.
+  * An entry with medium="publisher" (an artist link) or with no itemGuid (a
+    whole-feed entry) is not a song and is left out.
+  * Songs in an excluded show (excludes.json) are left out at projection time;
+    positions keep their feed index, so they can skip.
+
+Songs: the display fields a playlist page needs (title, art, album, artist,
+enclosure, duration) come from `episodes` when we hold the song (resolved=1),
+else from a cache, `playlist_songs`, filled by fetching each SONG FEED once
+however many songs it holds (enrich.fetch_feed + parse_feed_episodes), with
+Podcast Index only to find the feed URL of the ~8% of entries that carry none
+(resolved=0). A song nothing answered for stays resolved=NULL and is asked
+again after SONG_RETRY. The playlist feeds hold a feedGuid that equals our
+shows.podcast_guid on every host, Wavlake included (checked 2026-12-18 by
+feedUrl; the publisher-feed Wavlake trap in publishers.py does not apply).
+
+Politeness is podroll's: one connection per host at a time, HOST_DELAY between
+two requests to one host, HOST_WORKERS hosts at once. Read-only against the
+network; the caller (onlyboosts_globalscan.py `playlists`) owns every write.
+"""
+
+import hashlib
+import html
+import json
+import re
+import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from urllib.parse import urlparse
+
+import safe_fetch
+
+from enrich import (_tag, clean_html, fetch_feed, parse_feed_episodes,
+                    pi_get, _parse_iso8601)
+from podroll import (HOST_DELAY, HOST_WORKERS, RETRY_429, _ATTR_RE, _ITEM_RE,
+                     _norm, channel_head, fetch_feed_head)
+from publishers import _images
+
+LIST_PATH = Path(__file__).resolve().parent.parent.parent / "playlists.json"
+STORE_MAX_BYTES = 2 * 1024 * 1024
+STORE_TIMEOUT = 25
+SONG_RETRY = 86400          # an unanswered song is asked again after a day
+PLAYLIST_MEDIUM = "musicl"
+
+_TXT_RE = re.compile(r"<(?:[a-zA-Z0-9]+:)?txt\b([^>]*)>(.*?)</(?:[a-zA-Z0-9]+:)?txt>",
+                     re.S | re.I)
+# The channel's own <link>, unprefixed. `_tag` takes any prefix, and a
+# self-closing <atom:link …/> before it would make it read across to </link>.
+_LINK_RE = re.compile(r"<link\s*>\s*(.*?)\s*</link>", re.S | re.I)
+_VALUE_RE = re.compile(r"<(?:[a-zA-Z0-9]+:)?value\b([^>]*)>(.*?)</(?:[a-zA-Z0-9]+:)?value>",
+                       re.S | re.I)
+_RECIPIENT_RE = re.compile(r"<(?:[a-zA-Z0-9]+:)?valueRecipient\b([^>]*?)/?>", re.I)
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def _attrs(s):
+    return {k.split(":")[-1].lower(): html.unescape(v) for k, v in _ATTR_RE.findall(s)}
+
+
+def npub_hex(value):
+    """64-hex pubkey from an npub (or a bare hex key), else None. Checksum-checked."""
+    v = (value or "").strip().lower()
+    if v.startswith("nostr:"):
+        v = v[6:]
+    if HEX64.match(v):
+        return v
+    if not v.startswith("npub1") or len(v) > 90:
+        return None
+    data = v[5:]
+    if any(c not in _B32 for c in data):
+        return None
+    vals = [_B32.index(c) for c in data]
+
+    def polymod(values):
+        gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
+        chk = 1
+        for x in values:
+            b = chk >> 25
+            chk = (chk & 0x1ffffff) << 5 ^ x
+            for i in range(5):
+                chk ^= gen[i] if ((b >> i) & 1) else 0
+        return chk
+    hrp = [ord(c) >> 5 for c in "npub"] + [0] + [ord(c) & 31 for c in "npub"]
+    if polymod(hrp + vals) != 1:
+        return None
+    acc = bits = 0
+    out = bytearray()
+    for x in vals[:-6]:
+        acc = (acc << 5) | x
+        bits += 5
+        while bits >= 8:
+            bits -= 8
+            out.append((acc >> bits) & 255)
+    return out.hex() if len(out) == 32 else None
+
+
+def _epoch(raw):
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        return int(parsedate_to_datetime(raw).timestamp())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return _parse_iso8601(raw)
+
+
+def _value_json(head):
+    """The channel podcast:value as parsed, for display only. Never rewritten."""
+    m = _VALUE_RE.search(head)
+    if not m:
+        return None
+    a = _attrs(m.group(1))
+    recips = []
+    for r in _RECIPIENT_RE.findall(m.group(2)):
+        ra = _attrs(r)
+        rec = {k: ra[k] for k in ("name", "type", "address", "customkey", "customvalue")
+               if ra.get(k)}
+        try:
+            rec["split"] = int(float(ra.get("split", "0")))
+        except ValueError:
+            rec["split"] = 0
+        if (ra.get("fee") or "").lower() == "true":
+            rec["fee"] = True
+        recips.append(rec)
+    out = {k: a[k] for k in ("type", "method", "suggested") if a.get(k)}
+    out["recipients"] = recips
+    return json.dumps(out, separators=(",", ":"), sort_keys=True)
+
+
+def channel_owner(head):
+    """Hex pubkey from the CHANNEL's <podcast:txt purpose="npub"|"nostr">.
+
+    `head` is the channel header (before the first item); a playlist feed has no
+    items, and remoteItems are self-closing, so no txt in it belongs to a song.
+    A podcast:person is never read."""
+    for attrs, text in _TXT_RE.findall(head):
+        purpose = (_attrs(attrs).get("purpose") or "").strip().lower()
+        if purpose in ("npub", "nostr"):
+            pk = npub_hex(html.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", text)))
+            if pk:
+                return pk
+    return None
+
+
+def parse_playlist_feed(xml):
+    """(meta, items) for a musicL feed; (None, reason) for anything else."""
+    head = channel_head(xml)
+    medium = (_tag(head, "medium") or "").strip().lower()
+    if medium != PLAYLIST_MEDIUM:
+        return None, f"medium {medium or 'none'}"
+    guid = _norm(_tag(head, "guid"))
+    if not guid:
+        return None, "no podcast:guid"
+    image, artwork = _images(head)
+    link = _LINK_RE.search(head)
+    meta = {
+        "playlist_guid": guid,
+        "title": _tag(head, "title"),
+        "description": clean_html(_tag(head, "description")),
+        "author": _tag(head, "author"),       # itunes:author, or a bare <author>
+        "image": image or artwork,
+        "link": html.unescape(link.group(1).strip()) if link and link.group(1).strip() else None,
+        "owner_pubkey": channel_owner(head),
+        "value_json": _value_json(head),
+        "updated": _epoch(_tag(head, "lastBuildDate")) or _epoch(_tag(head, "pubDate")),
+    }
+    items, skipped = [], 0
+    for position, (_prefix, raw) in enumerate(_ITEM_RE.findall(head)):
+        a = _attrs(raw)
+        med = (_norm(a.get("medium")) or "").lower() or None
+        fg, ig = _norm(a.get("feedguid")), _norm(a.get("itemguid"))
+        if med == "publisher" or not (fg and ig):
+            skipped += 1
+            continue
+        items.append({"position": position, "feed_guid": fg, "item_guid": ig,
+                      "feed_url": _norm(a.get("feedurl")), "medium": med})
+    meta["skipped"] = skipped
+    return meta, items
+
+
+# ── sources ──────────────────────────────────────────────────────────────────
+
+def load_list(path=LIST_PATH):
+    with open(path) as f:
+        return json.load(f)
+
+
+def _get_json(url, session):
+    resp = session.get(url, timeout=STORE_TIMEOUT, max_bytes=STORE_MAX_BYTES)
+    try:
+        if resp.status_code != 200:
+            return resp.status_code, None
+        return 200, resp.json()
+    finally:
+        resp.close()
+
+
+def expand_sources(cfg, session, log=print):
+    """[{source, feed_url, source_page, owner_pubkey}], plus the sources that
+    could not be read (their playlists keep their rows, untouched).
+
+    A source that answered is authoritative: a playlist it no longer names is
+    gone. One that failed says nothing either way."""
+    targets, failed = [], []
+    for src in cfg.get("sources", []):
+        key, kind = src.get("key"), src.get("kind")
+        try:
+            if kind == "bmb-store":
+                status, data = _get_json(src["url"], session)
+                rows = (data or {}).get("playlists") if status == 200 else None
+                if not isinstance(rows, list):
+                    log(f"  {key}: store unreadable (http {status})")
+                    failed.append(key)
+                    continue
+                for p in rows:
+                    if not isinstance(p, dict) or not p.get("feedUrl"):
+                        continue
+                    targets.append({"source": key, "feed_url": str(p["feedUrl"]).strip(),
+                                    "source_page": None,
+                                    "owner_pubkey": npub_hex(p.get("ownerPubkey"))})
+            elif kind == "feeds":
+                for f in src.get("feeds", []):
+                    if f.get("url"):
+                        targets.append({"source": key, "feed_url": f["url"].strip(),
+                                        "source_page": f.get("page"), "owner_pubkey": None})
+            elif kind == "publisher":
+                status, text, _ = fetch_feed_head(src["url"], session)
+                if status != 200 or not text:
+                    log(f"  {key}: publisher feed unreadable (http {status})")
+                    failed.append(key)
+                    continue
+                head = channel_head(text)
+                if (_tag(head, "medium") or "").strip().lower() != "publisher":
+                    log(f"  {key}: not a publisher feed; skipped")
+                    failed.append(key)
+                    continue
+                for _p, raw in _ITEM_RE.findall(head):
+                    a = _attrs(raw)
+                    url = _norm(a.get("feedurl"))
+                    med = (_norm(a.get("medium")) or "").lower()
+                    if url and med in ("", PLAYLIST_MEDIUM):
+                        targets.append({"source": key, "feed_url": url,
+                                        "source_page": None, "owner_pubkey": None})
+            else:
+                log(f"  {key}: unknown source kind {kind!r}; skipped")
+        except Exception as e:
+            log(f"  {key}: {type(e).__name__}: {str(e)[:120]}")
+            failed.append(key)
+    seen, out = set(), []
+    for t in targets:                       # first source to name a feed wins
+        k = t["feed_url"].lower()
+        if k not in seen:
+            seen.add(k)
+            out.append(t)
+    return out, failed
+
+
+def _fetch_one(t, session):
+    """One playlist feed → a result dict. Never raises: a failure is a status."""
+    out = dict(t, status=None, meta=None, items=None)
+    for attempt in range(RETRY_429 + 1):
+        try:
+            status, text, _ = fetch_feed_head(t["feed_url"], session)
+        except Exception as e:
+            out["status"] = f"err-{type(e).__name__}"
+            return out
+        if status == 429 and attempt < RETRY_429:
+            time.sleep(2 ** attempt * 3)
+            continue
+        if status != 200 or not text:
+            out["status"] = f"http-{status}"
+            return out
+        meta, items = parse_playlist_feed(text)
+        if meta is None:
+            out["status"] = f"skip-{items}"
+            return out
+        out.update(status="ok", meta=meta, items=items)
+        return out
+    out["status"] = "http-429"
+    return out
+
+
+def _by_host(rows, url_key, work, log, label):
+    """Run `work(row, session)` over rows: serial per host, HOST_WORKERS hosts."""
+    groups = defaultdict(list)
+    for r in rows:
+        groups[urlparse(r[url_key]).netloc.lower()].append(r)
+    results = []
+
+    def run_host(host):
+        out = []
+        with safe_fetch.Session() as session:
+            for i, r in enumerate(groups[host]):
+                if i:
+                    time.sleep(HOST_DELAY)
+                out.append(work(r, session))
+        return out
+    if rows:
+        log(f"  {len(rows)} {label} across {len(groups)} host(s)")
+    with ThreadPoolExecutor(max_workers=HOST_WORKERS) as ex:
+        for out in ex.map(run_host, list(groups)):
+            results.extend(out)
+    return results
+
+
+def fetch_playlists(cfg, log=print):
+    """(results, failed_sources). Each result: source fields + status, meta, items."""
+    with safe_fetch.Session() as session:
+        targets, failed = expand_sources(cfg, session, log)
+    results = _by_host(targets, "feed_url", _fetch_one, log, "playlist feed(s)")
+    return results, failed
+
+
+def content_hash(meta, items):
+    """What the D1 projection of one playlist depends on, minus the song fields."""
+    h = hashlib.sha256(json.dumps([meta, items], sort_keys=True, default=str).encode())
+    return h.hexdigest()
+
+
+# ── songs ────────────────────────────────────────────────────────────────────
+
+def _feed_channel(xml):
+    head = channel_head(xml)
+    image, artwork = _images(head)
+    return {"album_title": _tag(head, "title"), "author": _tag(head, "author"),
+            "image": image or artwork}
+
+
+def resolve_song_feeds(pending, log=print):
+    """pending: {feed_url: [(feed_guid, item_guid), ...]} → {(feed_guid, item_guid): fields}.
+
+    One fetch per song feed however many of its songs we want."""
+    rows = [{"feed_url": u, "want": w} for u, w in pending.items()]
+    found = {}
+
+    def work(r, session):
+        xml = fetch_feed(r["feed_url"], session)
+        if not xml:
+            return {}
+        ch = _feed_channel(xml)
+        eps = parse_feed_episodes(xml)
+        hits = {}
+        for fg, ig in r["want"]:
+            e = eps.get(ig)
+            if e:
+                hits[(fg, ig)] = {"title": e["title"], "image": e["image"] or ch["image"],
+                                  "album_title": ch["album_title"], "author": ch["author"],
+                                  "enclosure_url": e["enclosure_url"],
+                                  "duration": e["duration"]}
+        return hits
+    for hits in _by_host(rows, "feed_url", work, log, "song feed(s)"):
+        found.update(hits)
+    return found
+
+
+def feed_urls_from_pi(feed_guids, key, secret, log=print):
+    """{feed_guid: url} from Podcast Index for song feeds no entry names a URL for."""
+    out = {}
+    for g in feed_guids:
+        try:
+            d = pi_get("podcasts/byguid", {"guid": g}, key, secret)
+            url = ((d or {}).get("feed") or {}).get("url")
+            if url:
+                out[g] = url
+        except Exception as e:
+            log(f"    pi byguid {g}: {type(e).__name__}")
+        time.sleep(0.25)
+    return out
