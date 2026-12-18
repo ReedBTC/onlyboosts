@@ -19,21 +19,21 @@
  * `episode-section.js` attaches the controls and the verbs and nothing else.
  * That module is shared with the identical section on /episode/<guid>.
  */
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v465'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v465'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v465'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v469'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v469'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v469'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v465'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v465'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v465'
-import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v465'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v465'
-import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v465'
-import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v465'
-import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v465'
-import { latestTile } from '/assets/js/rail-tile.js?v=ob-v465'
+} from '/assets/js/detail-page.js?v=ob-v469'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v469'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v469'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v469'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v469'
+import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v469'
+import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v469'
+import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v469'
+import { latestTile } from '/assets/js/rail-tile.js?v=ob-v469'
 
 const PK = document.body.dataset.boosterPk || ''
 const NPUB = document.body.dataset.boosterNpub || PK
@@ -554,7 +554,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-opml-import]')
   if (!b) return
   e.preventDefault()
-  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v465').catch(() => null)
+  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v469').catch(() => null)
   window.OBFavorites?.importOpml?.()
 })
 
