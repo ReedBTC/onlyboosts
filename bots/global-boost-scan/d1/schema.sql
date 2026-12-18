@@ -216,6 +216,58 @@ CREATE TABLE IF NOT EXISTS publisher_albums (
 );
 CREATE INDEX IF NOT EXISTS idx_pub_albums_album ON publisher_albums(album_guid);
 
+-- Playlists (musicL feeds; Reed 2026-12-18: everything Boost Me Bitch surfaces,
+-- OnlyBoosts surfaces). The list of lists is playlists.json at the repo root;
+-- bots/global-boost-scan/playlists.py is the design record. One row per playlist
+-- feed, keyed by its channel podcast:guid; its songs in feed order, with display
+-- fields carried on the row because most songs have no `episodes` row here.
+-- Written by `d1_sync.py --remote-playlists`, per playlist and only when its
+-- content changed; the boost delta never touches either table. A playlist that
+-- answered 404/410 or left its source keeps its rows with gone=1.
+-- source = the playlists.json key (bmb, v4vmusic, podtunes, chadf);
+-- owner_pubkey = hex, from BMB's authenticated maker or the CHANNEL-level
+-- <podcast:txt purpose="npub"|"nostr">, never an item's or a person's, else NULL;
+-- value_json = the channel podcast:value as parsed, for display only;
+-- updated = lastBuildDate, else pubDate (epoch seconds).
+CREATE TABLE IF NOT EXISTS playlists (
+  playlist_guid TEXT PRIMARY KEY,
+  feed_url      TEXT,
+  title         TEXT,
+  description   TEXT,
+  author        TEXT,
+  image         TEXT,
+  link          TEXT,
+  source        TEXT,
+  source_page   TEXT,
+  owner_pubkey  TEXT,
+  value_json    TEXT,
+  song_count    INTEGER,             -- rows in playlist_items (exclusions applied)
+  updated       INTEGER,
+  fetched_at    INTEGER,
+  gone          INTEGER NOT NULL DEFAULT 0
+);
+-- position = the remoteItem's index in the feed; a song in an excluded show is
+-- left out, so positions can skip. resolved: 1 = the song is in `episodes`,
+-- 0 = its display fields came from its own feed or Podcast Index, NULL =
+-- nothing answered yet (feed_guid/item_guid only).
+CREATE TABLE IF NOT EXISTS playlist_items (
+  playlist_guid TEXT NOT NULL,
+  position      INTEGER NOT NULL,
+  feed_guid     TEXT,
+  item_guid     TEXT,
+  feed_url      TEXT,
+  medium        TEXT,
+  item_title    TEXT,
+  item_image    TEXT,
+  album_title   TEXT,
+  author        TEXT,
+  enclosure_url TEXT,
+  duration      INTEGER,             -- seconds
+  resolved      INTEGER,
+  PRIMARY KEY (playlist_guid, position)
+);
+CREATE INDEX IF NOT EXISTS idx_playlist_items_item ON playlist_items(item_guid);
+
 -- Show similarity (2026-10-17; bots/global-boost-scan/similar.py is the design
 -- record). For every show with >= 3 distinct boosters, its 20 most similar shows
 -- on the same medium side by cosine over the DISTINCT-booster sets,
