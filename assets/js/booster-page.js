@@ -19,21 +19,21 @@
  * `episode-section.js` attaches the controls and the verbs and nothing else.
  * That module is shared with the identical section on /episode/<guid>.
  */
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v454'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v454'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v454'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v464'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v464'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v464'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v454'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v454'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v454'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v454'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v454'
-import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v454'
-import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v454'
-import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v454'
-import { latestTile } from '/assets/js/rail-tile.js?v=ob-v454'
+} from '/assets/js/detail-page.js?v=ob-v464'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v464'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v464'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v464'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v464'
+import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v464'
+import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v464'
+import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v464'
+import { latestTile } from '/assets/js/rail-tile.js?v=ob-v464'
 
 const PK = document.body.dataset.boosterPk || ''
 const NPUB = document.body.dataset.boosterNpub || PK
@@ -346,7 +346,7 @@ function boosterCorpus() {
 // The same section, the same module and the same controls as on /show and
 // /episode. It opens on the newest 24 and holds this person's whole history once
 // a control moves, over the corpus the rollup above already fetches.
-initBoostSection({
+const boostSection = initBoostSection({
   fetchCorpus: boosterCorpus,
   /* THIS PAGE ONLY (2026-11-07, Reed's ask, with the two rollups removed):
    * the band gains a By show menu, every show this person has boosted by how
@@ -360,6 +360,10 @@ initBoostSection({
   sortTitle: 'Sort the boosts this booster has sent',
   emptyText: 'This booster sent nothing in this time range \u2014 try a wider one.',
 })
+// A boost this person sends shows here the moment it reaches OnlyBoosts' relay
+// (live-boosts.js). Only a boost note: their bug reports sit beside their
+// boosts on that relay, and live-boosts.js's gate leaves them out.
+if (/^[0-9a-f]{64}$/.test(PK)) startLiveBoosts(boostSection, { authors: [PK] })
 
 /* ── The Primal fallback over the boost list ──────────────────────────
  *
@@ -550,7 +554,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-opml-import]')
   if (!b) return
   e.preventDefault()
-  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v454').catch(() => null)
+  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v464').catch(() => null)
   window.OBFavorites?.importOpml?.()
 })
 

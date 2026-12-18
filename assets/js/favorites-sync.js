@@ -42,11 +42,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent } from '/assets/js/favorites-read.js?v=ob-v454'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent, normalizeRelayUrl } from '/assets/js/favorites-read.js?v=ob-v464'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v454'
+} from '/assets/js/favorites-merge.js?v=ob-v464'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -116,14 +116,34 @@ import {
  * theforest.nostr1.com, StableKraft's fifth, was added the same day and
  * dropped the same day (Reed's call): it answers a read but took nothing on
  * the write (a members-only relay), so the socket bought nothing.
+ *
+ * relay.onlyboosts.social, OnlyBoosts' own relay (2026-12-13), takes kind
+ * 10333 and this site's `onlyboosts:settings`, and keeps a copy. No app reads
+ * either from it yet, so it is in no read set and its OK alone does not land
+ * a publish (`UNREAD_RELAYS`, below).
  */
+export const ONLYBOOSTS_RELAY = 'wss://relay.onlyboosts.social'
+
 export const PUBLISH_RELAYS = Object.freeze([
+  ONLYBOOSTS_RELAY,
   'wss://nos.lol',
   'wss://relay.damus.io',
   'wss://relay.primal.net',
   'wss://relay.ditto.pub',
   'wss://relay.snort.social',
 ])
+
+/**
+ * ⚠️ RELAYS WHOSE OK ALONE DOES NOT LAND A PUBLISH: written to, read by no app
+ * yet. OnlyBoosts' own relay answers in about 200ms, so as an ordinary member
+ * its OK would land nearly every publish (rule 2: the baseline is recorded)
+ * and start the grace period before the relays BMB, StableKraft and this
+ * site's own reader use had answered. A list only it held would then read
+ * back from the others as shrunk. So its OK is recorded and its socket kept,
+ * and every outcome is what it was without it. Lift this only once a reader
+ * reads it, measured (docs/relay-sets.md).
+ */
+export const UNREAD_RELAYS = Object.freeze([ONLYBOOSTS_RELAY])
 
 export const PUBLISH_TIMEOUT_MS = 8000
 /* Once one relay has said OK the publish has landed (rule 2), so the member
@@ -428,8 +448,9 @@ export function validateChange(change) {
 
 /**
  * Send one signed event to each relay and wait for its OK. Resolves (never
- * rejects) to `{ landed, relays }`: `landed` is at least one `OK true`, which
- * is what allows the baseline to be recorded (rule 2). A relay that answers
+ * rejects) to `{ landed, relays }`: `landed` is at least one `OK true` from a
+ * relay not in `unread`, which is what allows the baseline to be recorded
+ * (rule 2). A relay that answers
  * `OK false` reports its reason; one that never answers is `timeout`.
  */
 export function publishEvent(signed, relays, {
@@ -437,7 +458,10 @@ export function publishEvent(signed, relays, {
   timeoutMs = PUBLISH_TIMEOUT_MS,
   graceMs = PUBLISH_GRACE_MS,
   now = () => Date.now(),
+  unread = UNREAD_RELAYS,
 } = {}) {
+  const uncounted = new Set(unread.map(normalizeRelayUrl).filter(Boolean))
+  const counts = (url) => !uncounted.has(normalizeRelayUrl(url))
   const rows = new Map()
   let release = null
   let grace = null
@@ -453,7 +477,7 @@ export function publishEvent(signed, relays, {
       try { ws?.close?.() } catch {}
       const row = { url, status, ms: now() - t0, ...(reason ? { reason } : {}) }
       rows.set(url, row)
-      if (status === 'ok' && !grace && release) grace = setTimeout(release, graceMs)
+      if (status === 'ok' && counts(url) && !grace && release) grace = setTimeout(release, graceMs)
       resolve(row)
     }
     const timer = setTimeout(() => finish(opened ? 'timeout' : 'unreachable'), timeoutMs)
@@ -475,7 +499,7 @@ export function publishEvent(signed, relays, {
   const report = () => {
     clearTimeout(grace)
     const out = relays.map((url) => rows.get(url) ?? { url, status: 'pending', ms: now() - started })
-    return { landed: out.some((r) => r.status === 'ok'), relays: out }
+    return { landed: out.some((r) => r.status === 'ok' && counts(r.url)), relays: out }
   }
   const started = now()
   const early = new Promise((resolve) => { release = () => resolve(report()) })

@@ -28,7 +28,7 @@
 import { generateSecretKey, finalizeEvent, SimplePool } from 'nostr-tools'
 import { nip19 } from 'nostr-tools'
 import { NDKEvent } from '@nostr-dev-kit/ndk'
-import { getNDK, signWithTimeout, publishRelaySet } from './ndk.js'
+import { getNDK, signWithTimeout, publishRelaySet, ackedWhereRead } from './ndk.js'
 import { withTimeout } from './utils.js'
 
 // ─── Recipient constants ────────────────────────────────────────────────────
@@ -929,7 +929,13 @@ export async function signKindOneShareWithUser(template) {
  */
 export async function publishSignedKindOne(signedEvent) {
   const r = await publishSignedEvent(signedEvent)
-  return { published: r.published }
+  // ⚠️ ANY RELAY'S OK COUNTS FOR A BOOST NOTE, OnlyBoosts' own included. The
+  // answer gates the edge ingest, whose question is whether the collector will
+  // see the note, and since 2026-12-13 its scan reads that relay (CORE_RELAYS,
+  // second; OB-back). A profile is different (publishSignedEvent): no app
+  // reads one there yet. If the scan ever stops reading it, this goes back to
+  // `r.published`, or a note only it took is an orphan the sweep deletes.
+  return { published: r.relays.length > 0 }
 }
 
 /**
@@ -938,15 +944,18 @@ export async function publishSignedKindOne(signedEvent) {
  * which is what a quote's relay hints want (summaryReceipt.js); the kind-1
  * path above only ever asked whether anyone took it.
  */
-export async function publishSignedEvent(signedEvent) {
+export async function publishSignedEvent(signedEvent, { withoutUnread = false } = {}) {
   if (!signedEvent?.id || !signedEvent?.sig) return { published: false, relays: [] }
   const ndk = getNDK()
   try {
     const ev = new NDKEvent(ndk, signedEvent)
-    const ackd = await ev.publish(publishRelaySet(ndk))
+    // `withoutUnread`: the starter wallet's backup alone (ndk.js#publishRelaySet).
+    const ackd = await ev.publish(publishRelaySet(ndk, { withoutUnread }))
     const relays = []
     for (const r of ackd || []) if (typeof r?.url === 'string') relays.push(r.url)
-    return { published: !!(ackd && ackd.size > 0), relays }
+    // Published means a relay other apps read took it; OnlyBoosts' own relay
+    // keeps a copy but does not count alone (ndk.js, ONLYBOOSTS_RELAY).
+    return { published: ackedWhereRead(ackd), relays }
   } catch {
     return { published: false, relays: [] }
   }
@@ -1019,7 +1028,7 @@ export async function publishBoostShareNote({
   let published = false
   try {
     const ackd = await ev.publish(publishRelaySet(ndk))
-    published = ackd && ackd.size > 0
+    published = ackedWhereRead(ackd)
   } catch {
     published = false
   }

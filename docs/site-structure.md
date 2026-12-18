@@ -1276,10 +1276,10 @@ would. Never remove an entry** — those links are in the wild.
    sitemap and through links on other pages. See the note in
    `functions/sitemap.xml.js`.
 
-3. **Bug relay write-policy.** `BUG_TAG` is `onlyboosts-alpha` in both
-   `login-widget/src/lib/bugReport.js` and `bots/bug-watcher/watcher.js`, but
-   `relay.mynostr.app`'s strfry write-policy plugin still has to whitelist that
-   literal string. **VPS-side — reports are silently rejected until it's made.**
+3. **Bug relay write-policy. Done.** `BUG_TAG` is `onlyboosts-alpha` in both
+   `login-widget/src/lib/bugReport.js` and `bots/bug-watcher/watcher.js`, and
+   both bug relays (`relay.onlyboosts.social` since 2026-12-13, and
+   `relay.mynostr.app`) accept it beside `client=onlyboosts`.
 
 4. **Dead LB code — mostly gone, one layer left.** The bulk of it was deleted
    on 2026-08-23 (`git show 75f88ef` and the commit after it); what that

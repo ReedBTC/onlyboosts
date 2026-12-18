@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v454";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v464";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -464,8 +464,9 @@ export function tidyBoostMessage(text) {
 /* ⚠️ THIS SITE'S OWN BOOST NOTE IS READ DOWN TO THE BOOSTER'S WORDS, SINCE
  * 2026-11-25 (Reed's ask: an OnlyBoosts boost "isn't formatted the same as the
  * other boosts", which show the message alone). The note externalBoostagram.js
- * builds, and Local Bitcoiners' identical one, restates the card around the
- * message:
+ * builds, Local Bitcoiners' identical one, and OnlyBoosts Radio's (the
+ * Android app, header "via OnlyBoosts Radio", since 2026-12-14), restates the
+ * card around the message:
  *
  *   <banner>
  *   ⚡Just boosted 420 sats 📱 via onlyboosts.social
@@ -476,7 +477,7 @@ export function tidyBoostMessage(text) {
  *   <voice clip url>                (only with a voice message, 2026-12-06)
  *
  *   🎙️ <show> • <episode>
- *   🎵 <song> - <artist>            (only when a song split landed)
+ *   🎵 <song> - <artist>            (a song split that landed, or a music feed's own song)
  *   <receipt reference>
  *
  * The figure, the app, the show, the episode and the song are on the card
@@ -487,7 +488,7 @@ export function tidyBoostMessage(text) {
  * one. A text that is not this template, to the line, comes back as it was:
  * the header must match whole and the show line must follow it. The note
  * itself is untouched; this is only how a message looks here. */
-const OWN_HEADER_RE = /^⚡Just boosted [\d,]+ sats 📱 via (?:onlyboosts\.social|localbitcoiners\.com)\s*$/;
+const OWN_HEADER_RE = /^⚡Just boosted [\d,]+ sats 📱 via (?:onlyboosts\.social|localbitcoiners\.com|OnlyBoosts Radio)\s*$/;
 const OWN_SPLITS_RE = /^⚠️ \d+ of \d+ splits paid\s*$/;
 
 export function stripOwnTemplate(text) {

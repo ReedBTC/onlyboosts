@@ -47,10 +47,11 @@ target.** One list doing both jobs is the smell that produced the split.
 | `STATIC_RELAYS` | `assets/js/boosts-thread.js` | read 1 threads + 3 follows |
 | `FALLBACK_RELAYS` | `login-widget/src/lib/ndk.js` | **read** 0, 10002 |
 | `OUTBOX_RELAYS` | `login-widget/src/lib/ndk.js` | read 10002 only |
-| `PUBLISH_RELAYS` | `login-widget/src/lib/ndk.js` | **publish** 1 share notes |
+| `PUBLISH_RELAYS` | `login-widget/src/lib/ndk.js` | **publish** 1 boost notes; a new account's 0 and 10002; Edit profile's 0 |
+| `PUBLISH_RELAYS` | `assets/js/favorites-sync.js` | **publish** 10333; 30078 `onlyboosts:settings` |
 | `BOOSTAGRAM_RELAYS` | `login-widget/src/lib/boostagram.js` | publish 30078 |
 | `NC_RELAYS` | `login-widget/src/components/LoginScreen.jsx` | 24133 bunker transport |
-| `BUG_RELAY` | `login-widget/src/lib/bugReport.js` | 1, tag-gated, isolated |
+| `BUG_RELAYS` | `login-widget/src/lib/bugReport.js` | 1, tag-gated, isolated |
 | `BOOTSTRAP_RELAYS` | `bots/shared/nostr_utils.py` | 0, 3, 10002 |
 | `NOSTR_RELAYS` | `bots/shared/nostr_utils.py` | publish 1 |
 | `CORE_` / `PROFILE_` / `RECEIPT_RELAYS` | `bots/global-boost-scan/relays.py` | 1 / 0+10002 / 9735 |
@@ -101,6 +102,95 @@ Findings that outlive the numbers:
 - **Fountain boosts are heavily `relay.fountain.fm`-only (~90%)**, which is why
   it is in `NOSTR_RELAYS` despite not being general-purpose. Don't prune it.
 
+## OnlyBoosts' Own Relay
+
+**`wss://relay.onlyboosts.social` went live on 2026-12-13**: OB-back's strfry
+1.1.3 on the old relay's VPS, its write policy in the collector's repository
+(`relay/README.md`, `relay/policy/policy.py`). It keeps a kind 1 only when it
+is a podcast boost (a NIP-73 `podcast:item:guid:` or `podcast:guid:` `i` tag
+plus `t=boost`, `boostagram` or `value4value`, an `amount` tag, or a quoted
+event) or a bug report (`client` plus that client's bug `t` tag); kinds 0, 3,
+10002, 5 and 10333 from anyone; kind 30078 only under an `onlyboosts:` or
+`boostmebitch:` d tag. Everything else is answered `blocked:`. The collector
+feeds it every indexed boost by `strfry import`.
+
+**Measured 2026-12-13, by id, against four 100-boost pages of `/api/v1/boosts`:**
+
+| Page | onlyboosts | fountain | primal | ditto | nos.lol |
+|---|---|---|---|---|---|
+| newest 100 | **100** | 100 | 100 | 100 | 37 |
+| to 2025-08-01 | **100** | 100 | 0 | 22 | 0 |
+| to 2025-01-01 | **100** | 95 | 0 | 97 | 0 |
+| to 2024-08-01 (75 rows) | **75** | 59 | 0 | 73 | 0 |
+
+It holds every boost asked for, by construction, and answered in 250 to
+600ms. It added **zero** beyond the union of the other four, so it is not yet
+an argument for any read set (`REPOST_LOOKUP_RELAYS` in `boost-actions.js`
+already reaches every one). It holds no profiles, lists or settings yet; those
+arrive as members publish.
+
+**The write policy, run on what the site builds** (2026-12-13: the shipped
+builders' templates fed to `decide()` from OB-back's `relay/policy/policy.py`,
+nothing signed or sent):
+
+| Accepted | Refused (`blocked:`) |
+|---|---|
+| episode, show-level and song boost notes, member-signed and on the bot route, at 90% landed or under | a site donation note |
+| a new account's kind 0 and 10002 | the donation boostagram and boost receipt 30078s (d = payment hash, boost session) |
+| kind 10333; 30078 `onlyboosts:settings` and `boostmebitch:wallet:spark` | a reply, a like, a #40HPW share note |
+| a bug report (`t=onlyboosts-alpha` with `client=onlyboosts`) | |
+| the bot's kind 9735 summary receipt (since 2026-12-14: kind 9735 under the bot's key and no one else's; OB-back's `042f8f27`) | |
+
+**⚠️ A MEMBER'S BUG REPORTS SIT BESIDE THEIR BOOSTS THERE.** Both are kind 1
+under the same key, so a future read of kind 1 by author from this relay has
+to filter on the boost tags, or it shows reports as boosts.
+
+Where it is, and where it is deliberately not:
+
+- **In**: `ndk.js` `PUBLISH_RELAYS` (first), so boost notes, a new account's
+  kind 0 and 10002, and Edit profile reach it; `favorites-sync.js`
+  `PUBLISH_RELAYS` (first), for kind 10333 and `onlyboosts:settings`;
+  `BUG_RELAYS` (first, `relay.mynostr.app` second until it is shut down).
+- **⚠️ ITS OK ALONE IS NOT "PUBLISHED" OR "LANDED"** (`ackedWhereRead` and
+  `isUnreadRelay` in `ndk.js`, `UNREAD_RELAYS` in `favorites-sync.js`). No app
+  reads profiles or lists from it yet, and it answers first. A kind 0 only it
+  took stays queued for a retry; a favorites publish only it took records no
+  baseline, and the grace period starts on the first OK from a relay that is
+  read. Every outcome is what it was without it. Lift this when a reader
+  reads it. **The one reader so far is the collector's boost scan**
+  (`CORE_RELAYS`, second, from 16:33 UTC on 2026-12-13), so for a boost
+  note's edge ingest its OK counts (`publishSignedKindOne`); if the scan
+  stops reading it, that goes back.
+- **Refusals are expected and never a failure**: a site donation note (no
+  podcast `i` tag; `FEED_GUID` is null) and any reply, like or repost (these go to NDK's pool; it refuses one only
+  when a boost a moment earlier left it connected there, and one refusal among
+  several relays is not a failure).
+- **The summary receipt names it** (2026-12-14): the relay takes kind 9735
+  signed by the bot, which is every receipt `/api/sign-receipt` makes, so
+  `receiptRelays()` puts it first in the 9734's `relays` tag, and
+  `SUMMARY_MAX_RELAYS` (the oracle's cap, `zap-receipt.js`) went from eight to
+  nine with the publish set. Its OK alone still does not make the receipt
+  published (`publishReceipt` reads `published`).
+- **The one read set: live boosts** (`assets/js/live-boosts.js`, Reed
+  2026-12-14; next section). Nothing else reads it.
+- **Not in any other read set**: `FALLBACK_RELAYS` (no profiles there yet, and the
+  pool is where replies and likes go), Edit profile's own read (filtered out:
+  empty and fast, it would count toward the quorum), `favorites-read.js`
+  `READ_RELAYS` (the same, in a quorum of two), `STATIC_RELAYS` (no replies or
+  kind 3 there).
+- **Not in `BOOSTAGRAM_RELAYS`**: those 30078s carry a payment hash or a boost
+  session as their d tag, which the policy refuses; and nothing live publishes
+  them (their only callers are LB's dead `payAllLegs.js` and `boostQueue.js`
+  paths, and neither `donation_boostagram` nor `boost_receipt` is in the built
+  widget).
+- **Not in `ACCOUNT_RELAYS`**: a member's own relay list tells every app to
+  write their notes there, and it refuses ordinary notes.
+- **Not in `WALLET_BACKUP_RELAYS`**: that one list is the read and the write
+  for a funded wallet's backup; a change there is Reed's call, and he kept
+  the relay off it (2026-12-16).
+- **`/api/data/*` stays on `relay.mynostr.app`**, which keeps serving the
+  data files.
+
 **⚠️ `publishRelaySet()` in `ndk.js` unions `PUBLISH_RELAYS` with NDK's pool, and
 the union is load-bearing.** `ensureUserWriteRelays` seeds that pool with the
 signed-in user's NIP-65 write relays, so a relay set built from `PUBLISH_RELAYS`
@@ -109,6 +199,52 @@ relays — the note still publishes, to the wrong audience, and no error is rais
 
 Floors worth knowing before chasing coverage: **11% of boosters have no kind 0 on
 any relay tested, and 36% have no kind 10002.** No list closes that.
+
+### Live Boosts Read It, And Only It
+
+**Since 2026-12-14 the lists of boosts read OnlyBoosts' relay live**
+(`assets/js/live-boosts.js`; Reed: "anything that just hit our relay ... you
+can surface that right away"). The Boosts feed (Global and Follows) and the
+`#boosts` section on `/show`, `/episode` and `/booster` each keep one
+subscription to this relay, and to no other, while the list is on screen:
+kind 1, newer than the newest card (at most ten minutes back), filtered by
+`#i` (`podcast:guid:` on `/show`, `podcast:item:guid:` on `/episode`) or by
+`authors` (`/booster`). Every figure, count, chart and rank still waits for the
+index; a live card is a card in a list and nothing else.
+
+**⚠️ THE INDEX DECIDES WHAT A LIVE CARD MAY SHOW.** The relay keeps the relay
+bots' copies that the duplicate filter hides. Measured 2026-12-14 on Chad and
+Reed's Podcast over a week: 53 notes on the relay, 18 in the index, the other
+35 being candr-boost and Boostr_Bot copies. So each note is looked up by id
+(`/api/v1/boosts?id=`) first and, when found, the index's row is the card. A
+note signed by a key in `RELAY_PUBLISHER_KEYS` (dedupe.py's `RELAY_PUBLISHERS`
+through clients.py's `PUBLISHER_PUBKEYS`, the only notes the filter may drop;
+`test-live-boosts.mjs` holds the two equal) shows only once the index has it.
+Any other note (a member's boost from this site, our bot, the Radio app)
+shows at once, read off the note, and is replaced by the index's row when it
+lands, or taken back after the last check (eight minutes) if the index
+definitively never takes it. Run against the live relay and index the same
+day: the last six hours gave 9 cards for the index's 9; the Chad and Reed's
+week gave 17 (the 18th is not on the relay) and none of the 35 copies.
+
+**What is not live:** **a boost the collector copies in** (Fountain's and
+every other app's, and the relay bots' copies). The relay feed adds those with
+`strfry import`, which does not reach open subscriptions: OB-back held a REQ
+open across an import on 2026-12-14 and it received nothing. They show on the
+next page load, inside the ten-minute lookback. Only notes published straight
+to the relay over a WebSocket arrive live: the site's, our bot's, the Radio
+app's. OB-back can make the feed publish over a WebSocket instead (Reed's
+call); nothing here would change. Also not live: a boost filed under a show's merged guid, a song boost
+credited to a host episode (`boost_credits`), and any subject whose page has
+no `#boosts` section yet (no boosts). A card read off the note has the note's
+`amount` tag as its figure (or none), names an app only for our own two (the
+site and the Radio app, off the same `client` tag the index reads), and for a
+song boost naming two shows may show the other one until the index's row
+replaces it. Measured on a real note from the site's bot and one from the
+Radio app, read off the note and then from the index: identical, figure,
+message, show, episode and app. Anyone can write a boost-shaped note to the relay, so such a card
+can come from anyone for at most eight minutes; the signature check, the
+window, the 50-card cap per list and the expiry bound it.
 
 ### `NC_RELAYS` Is a Third Job, and the Signer Pays for a Bad Member
 

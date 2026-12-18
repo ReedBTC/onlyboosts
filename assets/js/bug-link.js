@@ -91,7 +91,8 @@ export function retryButton(cls = 'ob-retry') {
   return b
 }
 
-/* ⚠️ A REPORT IS PUBLIC: it is a note on relay.mynostr.app and an issue on
+/* ⚠️ A REPORT IS PUBLIC: it is a note on relay.onlyboosts.social and
+ * relay.mynostr.app, and an issue on
  * the public ReedBTC/onlyboosts repository. So what is captured is scrubbed
  * of every secret shape this site handles before it reaches the form, and
  * the person still sees all of it before sending: a wallet connection

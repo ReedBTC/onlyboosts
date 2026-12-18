@@ -335,8 +335,11 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
                   option" (the label above already implies it) and the
                   restatement of the storage rule, which the box above
                   makes for a signed-out reader. */}
+              {/* The budget sentence is Chad's security review (2026-12-15, M3),
+                  after Fountain's saved connections may have leaked: a string
+                  with a budget is a capped loss, one without is the wallet. */}
               <p className="mt-1.5 text-[10px] text-[var(--muted,#5a7488)] leading-snug">
-                Any wallet with Nostr Wallet Connect.{' '}
+                Any wallet with Nostr Wallet Connect. Give this connection a monthly budget in your wallet.{' '}
                 {user ? 'Encrypted before saving.' : 'Never written to storage.'}
               </p>
             </div>

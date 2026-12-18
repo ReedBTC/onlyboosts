@@ -40,8 +40,11 @@ export const SIGN_RECEIPT_ENDPOINT = '/api/sign-receipt'
 const TIMEOUT_MS = 12_000
 
 /** The relays the receipt is bound for: the widget's publish set, wss only,
- *  at most the oracle's eight. Named in the 9734 so a reader of the receipt
- *  knows where its author expected it to be. */
+ *  at most the oracle's nine. Named in the 9734 so a reader of the receipt
+ *  knows where its author expected it to be. OnlyBoosts' own relay is among
+ *  them since 2026-12-14, when it began accepting kind 9735 signed by the bot
+ *  (and no one else's: OB-back's relay policy), which is every receipt
+ *  `/api/sign-receipt` makes. */
 export function receiptRelays() {
   return [...new Set(PUBLISH_RELAYS.filter((r) => typeof r === 'string' && r.startsWith('wss://')))].slice(0, SUMMARY_MAX_RELAYS)
 }

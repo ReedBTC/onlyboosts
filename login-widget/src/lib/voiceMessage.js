@@ -48,6 +48,8 @@ export const VOICE_SHOWS = new Set([
   // first entry for a day and came out at Reed's word: it has no time on air
   // for three-minute recordings.
   '56fbb1aa-da79-5e4b-bebc-3b934ab8914c',
+  // Chad and Reeds Podcast, Reed's show with ChadF (Reed, 2026-12-17).
+  '7c6f7875-2b73-491e-b32c-e2c8d6e91d53',
 ])
 
 /** Whether this boost's form shows the recorder. */

@@ -34,8 +34,9 @@ export const YEARS = Object.fromEntries(Object.entries(YEAR_WEEKS).map(([y, [a, 
   [y, { start: weekStartFromDate(a), end: weekStartFromDate(b) }]));
 
 /* ⚠️ A CLIENT IS A PLACE WITH AN INTERFACE A PERSON BOOSTS FROM (Reed's rule,
- * 2026-11-21): a website or an app. Local Bitcoiners, OnlyBoosts,
- * BoostMeBitch, BoostMeBuddy and Bullish Boosts count; a boost bot that
+ * 2026-11-21): a website or an app. Local Bitcoiners, OnlyBoosts
+ * (and its app, OnlyBoosts Radio), BoostMeBitch, BoostMeBuddy and
+ * Bullish Boosts count; a boost bot that
  * republishes someone else's boosts (ChadF Boost Bot, Boostr Bot, MSP Bot,
  * CandR Boost Bot, BoostAfterBoost, v4vmusic.com's relay bot) does not, and
  * neither does a boost nobody can attribute. Fountain is its own series. An
@@ -46,6 +47,7 @@ export const YEARS = Object.fromEntries(Object.entries(YEAR_WEEKS).map(([y, [a, 
 export const APP_CLIENTS = [
   "localbitcoiners", "onlyboosts", "boostmebitch", "boostmebuddy", "bullishboosts",
   "bowlafterbowl", "stablekraft", "pv4v", "nostrwall", "helipad", "candr-space",
+  "onlyboosts-radio",
 ];
 
 const WK = (col) => `((${col} + ${pacificOffsetSql(col)} - ${MONDAY_EPOCH}) / ${WEEK})`;

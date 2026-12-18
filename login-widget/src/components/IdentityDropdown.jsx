@@ -335,14 +335,27 @@ export default function IdentityDropdown({
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => { if (isStarterKind(walletStatus)) { setConfirmDisconnect(true); return } onClose(); onDisconnectWallet() }}
-                className="w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
-              >
-                Disconnect wallet
-              </button>
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { if (isStarterKind(walletStatus)) { setConfirmDisconnect(true); return } onClose(); onDisconnectWallet() }}
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--modal-line,#b9d4e6)] bg-transparent text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[rgba(179,38,30,0.08)] hover:border-[var(--danger,#b3261e)] hover:text-[var(--danger,#b3261e)] transition-colors"
+                >
+                  Disconnect wallet
+                </button>
+                {/* ⚠️ DISCONNECT IS NOT REVOKE (Chad's security review,
+                    2026-12-15, M3). It forgets the encrypted copy in this
+                    browser; the connection stays valid in the wallet until it
+                    is deleted there. Said before the press, NWC only: a
+                    browser extension and the starter wallet hold no
+                    connection to revoke. */}
+                {walletStatus.kind === 'nwc' && (
+                  <p className="text-[10px] text-[var(--muted,#5a7488)] leading-snug">
+                    This removes it from this browser only. To end it for good, delete the OnlyBoosts connection in your wallet.
+                  </p>
+                )}
+              </>
             )}
           </>
         ) : (

@@ -123,7 +123,11 @@ ok('every refusal the oracle relies on', () => {
   refuses('zero', request({}, { tags: base({ amountMsat: 0 }) }), /amount missing/)
   refuses('a ws:// relay', request({}, { tags: base({ relays: ['ws://nos.lol'] }) }), /bad relays/)
   refuses('no relays', request({}, { tags: base({ relays: [] }) }), /bad relays/)
-  refuses('nine relays', request({}, { tags: base({ relays: Array.from({ length: 9 }, (_, i) => `wss://r${i}.example`) }) }), /bad relays/)
+  // Past nine, the generic ten-item tag limit (MAX_TAG_ITEMS) refuses first.
+  refuses('one relay past the cap', request({}, { tags: base({ relays: Array.from({ length: SUMMARY_MAX_RELAYS + 1 }, (_, i) => `wss://r${i}.example`) }) }), /bad (relays|tag)/)
+  assert.equal(SUMMARY_MAX_RELAYS, 9, 'the cap is the widget PUBLISH_RELAYS length')
+  const full = validateSummaryRequest(request({}, { tags: base({ relays: Array.from({ length: SUMMARY_MAX_RELAYS }, (_, i) => `wss://r${i}.example`) }) }), SITE, NOW)
+  assert.equal(full.ok, true, `a relays tag at the cap is accepted (${full.reason}); the tag-item limit must admit it`)
   refuses('a ref outside the podcast namespace', request({}, { tags: [['relays', ...RELAYS], ['amount', '1000'], ['p', SITE], ['k', 'isbn'], ['i', 'isbn:123']] }), /bad k tag/)
   refuses('an i without its k', request({}, { tags: [['relays', ...RELAYS], ['amount', '1000'], ['p', SITE], ['i', 'podcast:guid:x']] }), /i without k/)
   refuses('an i hint that is not http', request({}, { tags: [['relays', ...RELAYS], ['amount', '1000'], ['p', SITE], ['k', 'podcast:guid'], ['i', 'podcast:guid:x', 'javascript:1']] }), /bad i hint/)
@@ -340,6 +344,10 @@ ok('the client never throws and asks the bot’s own pubkey for the sender-signe
   assert.ok(client.includes("import { zapRequestTags, receiptQuote, BOOSTBOT_PUBKEY_HEX, SUMMARY_MAX_RELAYS } from '../../../assets/js/zap-receipt.js'"))
   const fn = client.slice(client.indexOf('export async function mintSummaryReceipt'))
   assert.ok(/^\s*try \{/m.test(fn) && fn.includes('return null'))
+})
+await okAsync('the 9734 names the whole publish set, OnlyBoosts’ own relay first (it takes the bot’s kind 9735 since 2026-12-14)', async () => {
+  const { receiptRelays } = await import('../login-widget/src/lib/summaryReceipt.js')
+  assert.deepEqual(receiptRelays(), ['wss://relay.onlyboosts.social', 'wss://nos.lol', 'wss://relay.ditto.pub', 'wss://relay.mostr.pub', 'wss://relay.primal.net', 'wss://relay.fountain.fm', 'wss://chadf.nostr1.com', 'wss://podtards.com', 'wss://relay.wavlake.com'])
 })
 ok('the shared module imports nothing', () => {
   const src = readFileSync(join(ROOT, 'assets/js/zap-receipt.js'), 'utf8')

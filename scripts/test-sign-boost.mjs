@@ -927,6 +927,7 @@ await ok('every note the shipped builders write passes the grammar', () => {
     realTemplate({ message: withVoice(withGif('look', 'https://gifs.nostr.build/abc.gif'), voice) }),
     realTemplate({ senderName: 'Reed', legsPaid: 3, legsTotal: 3 }),
     realTemplate({ song: { feedGuid: 'f1', itemGuid: 's1', title: 'A Song', artist: 'An Artist' } }),
+    realTemplate({ artist: 'An Artist' }),
     realTemplate({ receipt: { id, pubkey: pk, relays: ['wss://relay.example'] } }),
     realTemplate({ bmbUrl: '', episodeTitle: '' }),
   ]

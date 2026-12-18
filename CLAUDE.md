@@ -66,6 +66,10 @@ What a change elsewhere would break (reasoning in `docs/site-structure.md`):
 - **⚠️ THE OLD HASH ADDRESSES ARE FORWARDED BY TWO IDENTICAL HEAD SCRIPTS**, in
   `index.html` and `charts.html`. Change them together; `test-discover-home.mjs`
   runs both.
+- **The lists of boosts are live** off `relay.onlyboosts.social` alone (the
+  Boosts feed, `#boosts` on `/show`, `/episode`, `/booster`); the index decides
+  what a live card may show, and no figure moves (`docs/relay-sets.md`, Live
+  Boosts Read It).
 - **Two feeds are edge-rendered**: Shows (`<!--OB:SSR-SHOWS-->`) and Albums
   (`<!--OB:SSR-ALBUMS-->`), all time by Chart rank. A page with no feed paints
   off `body[data-page]`; a missing `data-active-feed` hydrates nothing.
@@ -115,9 +119,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-six test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-seven test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-six before a merge.
+all forty-seven before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -168,8 +172,10 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 ## Conventions
 
 - **CSP meta tag on every page, one shared policy.** `img-src` allows `data:` and
-  `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon and
-  Google's sign-in script (the Drive backup, `docs/onboarding.md`). **⚠️ No
+  `https:`, not `blob:`. `script-src` names one outside path, the analytics
+  beacon's; Google's `/gsi/` joins it only when Drive is on (`docs/onboarding.md`).
+  **⚠️ No `'unsafe-eval'`** (2026-12-16): NDK's emitter is aliased to tseep's
+  eval-free build, and `test-security.mjs` fails on any `eval(` shipped. **⚠️ No
   `'unsafe-inline'` for scripts** (2026-12-10): each inline `<script>` is allowed
   by its hash, which `stamp-assets.js` writes into every copy; edit one, run it.
   No inline event-handler attributes (`onclick=`), ever.
@@ -308,7 +314,7 @@ The rules a change elsewhere would break:
   The note carries `nostr:npub1…` mentions, never the label; the bot route
   carries no `p` tag and the oracle refuses one (`docs/mentions.md`).
 - **⚠️ A VOICE MESSAGE IS OFFERED ONLY ON A SHOW IN `VOICE_SHOWS`** (its
-  podcaster asked; Local Bitcoiners alone since 2026-12-07, Reed's rule), never
+  podcaster asked; Local Bitcoiners and Chad and Reeds Podcast, Reed's rule), never
   on a song boost or a donation. The clip's link is the message's last line,
   counted in the 300 bytes from the moment it is attached, uploaded in
   `startPay` before any payment; every audio link on every card plays

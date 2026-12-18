@@ -53,9 +53,10 @@
  *  equal. */
 export const SUMMARY_MAX_MSAT = 5_000_000_000
 /** The 9734's `relays` tag names where the receipt will be published, and
- *  every entry is a socket the browser opens; eight is the widget's own
- *  `PUBLISH_RELAYS` length. */
-export const SUMMARY_MAX_RELAYS = 8
+ *  every entry is a socket the browser opens; nine is the widget's own
+ *  `PUBLISH_RELAYS` length (eight until relay.onlyboosts.social joined it and,
+ *  on 2026-12-14, began accepting the bot's receipts). */
+export const SUMMARY_MAX_RELAYS = 9
 /** ±5 minutes, the boost oracle's skew. */
 export const SUMMARY_SKEW_SECS = 300
 
