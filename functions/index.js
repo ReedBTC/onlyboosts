@@ -464,6 +464,80 @@ export function injectRail(html, key, block) {
  * this Function: the loop shipped once as ERR_TOO_MANY_REDIRECTS on the front
  * door. `env.ASSETS.fetch` resolves `/` to the file with a 200 and bypasses
  * Functions routing, and the guard below is the belt to that brace. */
+/* ── THE RENDERED-PAGE CACHE (2026-12-18) ──────────────────────────────────
+ *
+ * ⚠️ ONE RENDER PER TICK, WHOEVER ASKS. The page is the same for every visitor
+ * (the facts; the personal rails are painted in the browser), so the whole
+ * rendered HTML is kept in KV and a request reads it there. Before this, the
+ * zone cache held "/" per data center and keyed on the query string, so every
+ * shared link Facebook's crawler fetched (`?fbclid=…`, a new string each
+ * time) and every data center's first visitor after two minutes re-ran every
+ * rail's windowed queries: D1 reads tripled between 2026-12-15 and 12-17
+ * (OB-back's measurement, 0.43B to about 1.3B rows a day; 1,100 of 1,540
+ * homepage hits on 12-17 were facebookexternalhit). Don't block that crawler;
+ * it is what draws the link previews.
+ *
+ * THE KEY IS THE SHELL'S STAMP, never the request's query: nothing on the page
+ * reads the query string, and a deploy changes the stamp, so a copy can never
+ * outlive the assets it names. THE CHART CACHE'S FRESHNESS RULES (feed-rank.js):
+ * two minutes, the collector's tick; a stale copy is served as is and refreshed
+ * behind it with a 60-second lock; only a cold key waits on a render.
+ * ⚠️ ONLY A WHOLE RENDER IS KEPT. A rail or the hero that failed leaves its
+ * placeholder for the browser; that page is served but never stored, so one
+ * bad query never sticks for a tick. */
+const HOME_TTL_SECS = 120;
+const HOME_KV_TTL_SECS = 3600;
+const HOME_LOCK_SECS = 60;
+
+export function homeCacheKey(shellHtml) {
+  const m = /\?v=(ob-v\d+)/.exec(shellHtml || "");
+  return m ? `home:html:${m[1]}` : null;
+}
+
+/** The rails and the hero dropped into the shell; `complete` is false when any part failed. */
+export async function renderHome(env, shellHtml) {
+  let html = shellHtml;
+  let complete = true;
+  const keys = Object.keys(RAILS);
+  const ctx = {}; // the per-request memo the language slots share
+  const settled = await Promise.allSettled(keys.map((k) => RAILS[k](env, ctx)));
+  const leads = {};
+  settled.forEach((s, i) => {
+    if (s.status !== "fulfilled") { complete = false; console.warn(`[home] rail ${keys[i]} not rendered`, s.reason); return; }
+    const v = typeof s.value === "string" ? { html: s.value, lead: null } : s.value;
+    try { html = injectRail(html, keys[i], v.html); leads[keys[i]] = v.lead; }
+    catch (err) { complete = false; console.warn(`[home] rail ${keys[i]} not injected`, err); }
+  });
+
+  // The hero, from the rails' first rows; nothing rendered leaves the marker.
+  try {
+    const slides = await buildHero(env, leads, railOrder(html));
+    if (slides.length) html = injectHero(html, heroHtml(slides));
+  } catch (err) { complete = false; console.warn("[home] hero not rendered", err); }
+  return { html, complete };
+}
+
+function homeKvOf(env) {
+  const kv = env?.CHART_KV || env?.SIGN_RATELIMIT || null;
+  return kv && typeof kv.getWithMetadata === "function" && typeof kv.put === "function" ? kv : null;
+}
+
+async function renderAndKeep(env, kv, key, shellHtml) {
+  const r = await renderHome(env, shellHtml);
+  if (kv && key && r.complete) {
+    await kv.put(key, r.html, { expirationTtl: HOME_KV_TTL_SECS, metadata: { t: Math.floor(Date.now() / 1000) } })
+      .catch((err) => console.warn("[home] page cache put failed", err));
+  }
+  return r.html;
+}
+
+async function refreshInBackground(env, kv, key, shellHtml) {
+  const lock = `${key}:lock`;
+  if (await kv.get(lock).catch(() => null)) return;
+  await kv.put(lock, "1", { expirationTtl: HOME_LOCK_SECS }).catch(() => {});
+  await renderAndKeep(env, kv, key, shellHtml);
+}
+
 export async function onRequestGet(context) {
   const { request, env } = context;
   const shell = await env.ASSETS.fetch(assetGet(request, "/"));
@@ -477,23 +551,25 @@ export async function onRequestGet(context) {
   }
   if (!shell.ok) return withPageHeaders(shell);
 
-  let html = await shell.text();
-  const keys = Object.keys(RAILS);
-  const ctx = {}; // the per-request memo the language slots share
-  const settled = await Promise.allSettled(keys.map((k) => RAILS[k](env, ctx)));
-  const leads = {};
-  settled.forEach((s, i) => {
-    if (s.status !== "fulfilled") { console.warn(`[home] rail ${keys[i]} not rendered`, s.reason); return; }
-    const v = typeof s.value === "string" ? { html: s.value, lead: null } : s.value;
-    try { html = injectRail(html, keys[i], v.html); leads[keys[i]] = v.lead; }
-    catch (err) { console.warn(`[home] rail ${keys[i]} not injected`, err); }
-  });
-
-  // The hero, from the rails' first rows; nothing rendered leaves the marker.
-  try {
-    const slides = await buildHero(env, leads, railOrder(html));
-    if (slides.length) html = injectHero(html, heroHtml(slides));
-  } catch (err) { console.warn("[home] hero not rendered", err); }
+  const shellHtml = await shell.text();
+  const kv = homeKvOf(env);
+  const key = kv ? homeCacheKey(shellHtml) : null;
+  let html = null;
+  if (kv && key) {
+    let hit = null;
+    try { hit = await kv.getWithMetadata(key, { type: "text", cacheTtl: 60 }); }
+    catch (err) { console.warn("[home] page cache get failed", err); }
+    const t = Number(hit?.metadata?.t);
+    if (typeof hit?.value === "string" && hit.value && Number.isFinite(t)) {
+      html = hit.value;
+      if (Math.floor(Date.now() / 1000) - t > HOME_TTL_SECS) {
+        const refresh = refreshInBackground(env, kv, key, shellHtml)
+          .catch((err) => console.warn("[home] page refresh failed", err));
+        if (typeof context.waitUntil === "function") context.waitUntil(refresh); else await refresh;
+      }
+    }
+  }
+  if (html == null) html = await renderAndKeep(env, kv, key, shellHtml);
 
   return new Response(html, {
     status: 200,
