@@ -119,9 +119,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-eight test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Forty-nine test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-eight before a merge.
+all forty-nine before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -350,6 +350,9 @@ Reasoning in `docs/data-pipeline.md`.
   **A raw search string goes through `ftsMatch`**, never straight to MATCH.
 - **⚠️ `PUBLISHERS` in `_common.js` and `RANK_PUBLISHERS` in `feed-rank.js` stay in
   step** (the collector's publisher keys less `chadf-boostbot`).
+- **⚠️ A 1w/1m/1y PAGE READS THE COLLECTOR'S PRECOMPUTED WINDOWS** (`podcast_windows`,
+  `episode_windows`, refreshed each tick), never a GROUP BY over the window; an explicit
+  `since`, follows and a one-show list stay live. `test-windows.mjs` holds the two equal.
 - **⚠️ THE CHART STRIP'S LEADERBOARDS ARE CACHED IN KV** (`chartTable`); a D1 read
   per page view cost a month's budget in a day. Check `CF_ANALYTICS_TOKEN`'s
   numbers before guessing at a D1 cost.
