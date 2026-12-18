@@ -17,6 +17,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { prepW } from './fill-windows.mjs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { weeklyChart } from '../functions/_shared/week-charts.js'
@@ -71,8 +72,8 @@ boost('b5', Z, 1000, 'S2', 's2'); credit('b5', 'track', 'S2', 's2', 400, 40); cr
 
 const stmt = (sql, args = null) => ({
   bind: (...a) => stmt(sql, a),
-  all: async () => ({ results: db.prepare(sql).all(...(args || [])) }),
-  first: async () => db.prepare(sql).get(...(args || [])) ?? null,
+  all: async () => ({ results: prepW(db, sql).all(...(args || [])) }),
+  first: async () => prepW(db, sql).get(...(args || [])) ?? null,
 })
 const env = { DB: { prepare: (sql) => stmt(sql), batch: async (l) => Promise.all(l.map((s) => s.all())) } }
 const row = (rows, guid) => rows.find((r) => r.guid === guid)
