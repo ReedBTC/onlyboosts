@@ -2,14 +2,16 @@
  * Leave a Voice Note, from /feedback (docs/feedback.md).
  *
  * The boost form's recorder (VoiceRecorder.jsx) with a Send button: the clip
- * goes to blossom.primal.net under the member's own key, exactly as a voice
- * boost's does (uploadBlob), and then its link is sent to the site's private
- * feedback store (lib/feedback.js). Nothing is uploaded until Send.
+ * goes to the site's own Blossom server, blossom.onlyboosts.social (Reed,
+ * 2026-12-18: not Primal), under the member's own key, and then its link is
+ * sent to the site's private feedback store (lib/feedback.js). Nothing is
+ * uploaded until Send.
  *
- * ⚠️ THE FORM SAYS WHERE THE RECORDING GOES. Primal's Blossom is a public
- * host: the link is unguessable, but anyone holding it can play the file,
- * and nothing there can be deleted. Reed may move this to
- * blossom.onlyboosts.social; until then the sentence stays.
+ * ⚠️ THE FORM SAYS WHERE THE RECORDING GOES. The link is unguessable, but
+ * anyone holding it could play the file; unlike Primal's host, we can delete
+ * it. The server takes audio only from the keys it lists (the invited
+ * members), so any other key's upload is refused with a 401 and the reason
+ * "not authorized", and the form says so plainly rather than hanging.
  *
  * Close is ✕ only once a clip exists, as on the bug report: a stray Escape
  * must not discard a recording.
@@ -18,10 +20,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { uploadBlob } from '../lib/blossom.js'
 import { postFeedback } from '../lib/feedback.js'
-import { voiceClipHash } from '../lib/voiceMessage.js'
 import VoiceRecorder from './VoiceRecorder.jsx'
 
 const NOTE_MAX = 1000
+const FEEDBACK_BLOSSOM = 'https://blossom.onlyboosts.social'
+const UPLOAD_TIMEOUT_MS = 60_000
+// What the server answers: itself, the blob's sha256, and maybe an extension.
+const FEEDBACK_URL_RE = /^https:\/\/blossom\.onlyboosts\.social\/([0-9a-f]{64})(?:\.[a-z0-9]{2,5})?$/
+
+/** The refusal in the member's words: who may upload is the server's list. */
+function uploadError(e) {
+  if (e?.status === 401 && /not authori[sz]ed/i.test(e?.reason || e?.message || '')) return 'Voice notes are not open to your account yet.'
+  if (e?.status === 413) return 'That recording is too large to upload.'
+  if (/timed out/i.test(e?.message || '')) return 'The upload took too long. Check your connection and try again.'
+  if (e?.status) return `The file server refused the recording (${e.status}${e.reason ? ': ' + e.reason : ''}).`
+  return e?.message || 'Could not upload the recording. Try again in a moment.'
+}
 
 function feedbackVoiceFilename() {
   return `onlyboosts-feedback-${new Date().toISOString().slice(0, 10)}.mp3`
@@ -68,9 +82,17 @@ export default function FeedbackVoiceModal({ onClose, onSent }) {
     if (!c || working || busy) return
     setError('')
     setPhase('uploading')
+    let up
     try {
-      const up = await uploadBlob(c.blob, { content: 'Upload voice feedback', isCancelled: () => cancelledRef.current })
-      if (voiceClipHash(up.url) !== up.sha256) throw new Error('The file host answered with an unexpected address.')
+      up = await uploadBlob(c.blob, { server: FEEDBACK_BLOSSOM, content: 'Upload voice feedback', timeoutMs: UPLOAD_TIMEOUT_MS, isCancelled: () => cancelledRef.current })
+    } catch (e) {
+      if (cancelledRef.current || e?.message === 'cancelled') return
+      setPhase('idle')
+      setError(uploadError(e))
+      return
+    }
+    try {
+      if (FEEDBACK_URL_RE.exec(up.url)?.[1] !== up.sha256) throw new Error('The file server answered with an unexpected address.')
       if (cancelledRef.current) return
       setPhase('sending')
       await postFeedback({ type: 'voice', voice: { url: up.url, seconds: Math.max(1, Math.round(c.seconds || 0)) }, text: note.trim() })
@@ -136,7 +158,7 @@ export default function FeedbackVoiceModal({ onClose, onSent }) {
                 />
               </label>
               <p className="text-[11px] text-[var(--muted,#5a7488)] leading-snug">
-                Your recording is uploaded to blossom.primal.net, a public file host, and only its link is sent to us. Anyone with the link can play it, and it cannot be deleted afterward.
+                Your recording is kept on OnlyBoosts&rsquo; own file server, and only its link is sent to us. Anyone holding the link could play it, and we can delete it.
               </p>
               {error && <p className="text-[12px] text-[var(--danger,#b3261e)]">{error}</p>}
               <div className="flex justify-end pt-1">

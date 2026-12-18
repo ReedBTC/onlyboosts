@@ -19,7 +19,7 @@ import OnboardingModal from './components/OnboardingModal.jsx'
 import PayConfirmModal from './components/PayConfirmModal.jsx'
 import ProfileEditModal from './components/ProfileEditModal.jsx'
 import FeedbackVoiceModal from './components/FeedbackVoiceModal.jsx'
-import { postFeedback, getFeedback } from './lib/feedback.js'
+import { postFeedback, getFeedback, putSlots } from './lib/feedback.js'
 import {
   loadSession, restoreSession, clearSession,
   saveProfile, loadCachedProfile, clearProfile,
@@ -1552,6 +1552,11 @@ const api = {
   async readFeedback() {
     await requireSigner()
     return getFeedback()
+  },
+  /** Replace the times offered for a call ([{ start, minutes }]); readers only. */
+  async saveFeedbackSlots(slots) {
+    await requireSigner()
+    return putSlots(Array.isArray(slots) ? slots : [])
   },
   /** Open Leave a Voice Note. Signed out, it opens the login instead and
    *  answers false; the page offers the button again after the login. */

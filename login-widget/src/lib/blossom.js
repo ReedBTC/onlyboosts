@@ -66,8 +66,13 @@ export async function uploadToBlossom(file, opts = {}) {
  * `isCancelled`, when given, is asked once more after the signature and
  * before anything is sent: a person who closed the form while their signer
  * was asking has changed their mind, and nothing goes to the server.
+ * `server` is Primal's unless the caller names another: the feedback voice
+ * note goes to the site's own (blossom.onlyboosts.social, 2026-12-18); every
+ * other upload, the voice boost's included, is unchanged. A refusal throws an
+ * Error carrying the server's `status` and its `X-Reason` as `reason`, so a
+ * caller can say what happened in its own words.
  */
-export async function uploadBlob(file, { signer = null, throwaway = false, content, timeoutMs = 90_000, isCancelled = null } = {}) {
+export async function uploadBlob(file, { signer = null, throwaway = false, content, timeoutMs = 90_000, isCancelled = null, server = BLOSSOM_SERVER } = {}) {
   const buffer = await file.arrayBuffer()
   const hash = await sha256Hex(buffer)
   const authEventJson = await buildAuthEvent(hash, { signer, throwaway, content })
@@ -78,7 +83,7 @@ export async function uploadBlob(file, { signer = null, throwaway = false, conte
   const timer = setTimeout(() => ac.abort(), timeoutMs)
   let res
   try {
-    res = await fetch(`${BLOSSOM_SERVER}/upload`, {
+    res = await fetch(`${server}/upload`, {
       method: 'PUT',
       headers: {
         'Authorization': authHeader,
@@ -94,8 +99,12 @@ export async function uploadBlob(file, { signer = null, throwaway = false, conte
   }
 
   if (!res.ok) {
-    const msg = (res.headers.get('x-reason') || await res.text().catch(() => '')).slice(0, 200)
-    throw new Error(`Blossom upload failed (${res.status})${msg ? ': ' + msg : ''}`)
+    const reason = (res.headers.get('x-reason') || '').slice(0, 200)
+    const msg = (reason || await res.text().catch(() => '')).slice(0, 200)
+    const err = new Error(`Blossom upload failed (${res.status})${msg ? ': ' + msg : ''}`)
+    err.status = res.status
+    err.reason = reason
+    throw err
   }
 
   const data = await res.json()

@@ -652,15 +652,16 @@ body.nav-explore-open { overflow: hidden; }
   .nav-feedback { width: 32px; padding: 0; justify-content: center; }
   .nav-feedback-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
-/* ⚠️ NOT SHOWN FROM 761 TO 890px. The desktop bar is already full there: the
-   search is crushed to its 29px floor, and below about 842px a signed-in
-   member's account button already runs past the right edge (measured
-   2026-12-18, a known gap of the bar's, not this button's). The icon's 48px
-   would push it further, so the invitation waits for a wider or a phone
-   layout, where it fits. */
-@media (min-width: 761px) and (max-width: 890px) {
-  .nav-feedback { display: none; }
+/* From 941 to 960px the account trigger still shows its name, and a long
+   one (up to 120px) beside this icon ran 9px past the edge at 941 (measured
+   2026-12-18). While the icon is showing, the trigger there is its avatar,
+   as it is from 761 to 940 for everyone (the bar's own rule below). A
+   browser without :has() keeps the name; the cost is those few pixels for a
+   long name in a 20px band. */
+@media (min-width: 941px) and (max-width: 960px) {
+  .nav-inner:has(> .nav-feedback:not([hidden])) #lb-identity-slot [class~="sm:inline"] { display: none; }
 }
+
 @media (max-width: 980px) {
   .nav-links { gap: 0.9rem; }
   .nav-links a { font-size: 0.9rem; }

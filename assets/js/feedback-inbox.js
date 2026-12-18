@@ -1,15 +1,17 @@
 /* /feedback-inbox: the owner's reading room (docs/feedback.md).
  *
  * Asks the widget for a signed read of /api/feedback (`LBLogin.readFeedback`)
- * and draws what comes back: a tally per question, then every entry, newest
- * first. The endpoint answers only a key in FEEDBACK_READERS; anyone else
+ * and draws what comes back: the upcoming calls, the times offered for one
+ * (editable here, saved with `LBLogin.saveFeedbackSlots`), a tally per
+ * question, then every entry, newest first. Times are drawn in the reader's
+ * own zone, named. The endpoint answers only a key in FEEDBACK_READERS; anyone else
  * gets the page's one line. Everything drawn is escaped, and the only links
  * are a member's /booster page and a voice note checked by isSafeUrl.
  */
-import { FEEDBACK_QUESTIONS, questionById, optionLabel } from './feedback-questions.js?v=ob-v469'
-import { npubEncode } from './mention-search.js?v=ob-v469'
-import { voiceClipHtml } from './voice-clip.js?v=ob-v469'
-import { isSafeUrl } from './nostr-text.js?v=ob-v469'
+import { FEEDBACK_QUESTIONS, questionById, optionLabel } from './feedback-questions.js?v=ob-v470'
+import { npubEncode } from './mention-search.js?v=ob-v470'
+import { voiceClipHtml } from './voice-clip.js?v=ob-v470'
+import { isSafeUrl } from './nostr-text.js?v=ob-v470'
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -89,12 +91,104 @@ function answersHtml(answers) {
   return `<dl class="fb-answers">${items.join('')}</dl>`
 }
 
-const KIND_LABEL = { survey: 'Answers', text: 'Written feedback', voice: 'Voice note' }
+const KIND_LABEL = { survey: 'Answers', text: 'Written feedback', voice: 'Voice note', call: 'Call booked' }
+
+// ── Calls ─────────────────────────────────────────────────────────────────
+const LOCAL_FMT = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+const localTime = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? LOCAL_FMT.format(new Date(t)) : '' }
+const EMAIL_OK = /^[^\s@<>()"',;:\\]+@[^\s@<>()"',;:\\]+\.[^\s@<>()"',;:\\]{2,}$/
+const MODE_LABEL = { video: 'Video call', audio: 'Audio call' }
+
+function mailLink(email) {
+  const e = String(email || '')
+  return EMAIL_OK.test(e) ? `<a href="mailto:${esc(e)}">${esc(e)}</a>` : esc(e)
+}
+
+function callLine(c) {
+  return `<p class="fb-call-line"><strong>${esc(localTime(c.start))}</strong>${c.minutes ? `, ${esc(String(c.minutes))} min` : ''} · ${esc(MODE_LABEL[c.mode] || c.mode)} · ${mailLink(c.email)}</p>`
+}
+
+function upcomingHtml(entries, now) {
+  const calls = entries.filter((e) => e?.type === 'call' && e.call && Date.parse(e.call.start) > now)
+    .sort((a, b) => Date.parse(a.call.start) - Date.parse(b.call.start))
+  const body = calls.length
+    ? calls.map((e) => `<article class="fb-entry fb-entry--call"><header class="fb-entry-head">${memberLink(e.pubkey)}<time>booked ${esc(when(e.ts))}</time></header>${callLine(e.call)}${e.text ? `<p class="fb-entry-text">${esc(e.text)}</p>` : ''}</article>`).join('')
+    : '<p class="fb-status">No calls booked.</p>'
+  return `<h2 class="fb-inbox-h">Upcoming Calls</h2>${body}`
+}
+
+/* The times offered, as the editor holds them until Save. */
+const editor = { slots: [], dirty: false, saving: false }
+
+function slotsEditorHtml(now) {
+  const rows = editor.slots.map((x, i) => {
+    const past = Date.parse(x.start) <= now
+    return `<li class="fb-slot${past ? ' is-past' : ''}"><span>${esc(localTime(x.start))}, ${esc(String(x.minutes))} min${x.booked ? ' <strong>· Booked</strong>' : ''}${past ? ' · Past' : ''}</span><button type="button" class="fb-link" data-fb-slot-remove="${i}">Remove</button></li>`
+  }).join('')
+  return `<h2 class="fb-inbox-h">Times Offered for a Call</h2>
+    <section class="fb-tally fb-slots">
+      <p class="fb-tally-n">Members see the future times that are not booked, in their own time zone. Times here are in yours.</p>
+      ${rows ? `<ul class="fb-slot-list">${rows}</ul>` : '<p class="fb-status">No times offered.</p>'}
+      <div class="fb-slot-add">
+        <label class="fb-field"><span class="fb-label">Add a time</span><input type="datetime-local" class="fb-input" data-fb-slot-when></label>
+        <label class="fb-field"><span class="fb-label">Length</span><select class="fb-input" data-fb-slot-len><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option></select></label>
+        <button type="button" class="fb-secondary" data-fb-slot-add>Add</button>
+      </div>
+      <div class="fb-row"><p class="fb-status" data-fb-slot-status role="status">${editor.dirty ? 'Unsaved changes.' : ''}</p><button type="button" class="fb-primary" data-fb-slot-save${editor.dirty ? '' : ' disabled'}>Save Times</button></div>
+    </section>`
+}
+
+function repaintEditor() {
+  const el = box.querySelector('[data-fb-slots]')
+  if (el) el.innerHTML = slotsEditorHtml(Date.now())
+}
+
+async function onEditorClick(t) {
+  if (t.hasAttribute('data-fb-slot-remove')) {
+    editor.slots.splice(Number(t.getAttribute('data-fb-slot-remove')), 1)
+    editor.dirty = true; repaintEditor(); return true
+  }
+  if (t.hasAttribute('data-fb-slot-add')) {
+    const v = box.querySelector('[data-fb-slot-when]')?.value || ''
+    const minutes = Number(box.querySelector('[data-fb-slot-len]')?.value || 30)
+    // datetime-local is the reader's own wall clock; Date reads it as local.
+    const t0 = v ? new Date(v).getTime() : NaN
+    const status = box.querySelector('[data-fb-slot-status]')
+    if (!Number.isFinite(t0)) { if (status) status.textContent = 'Pick a date and time first.'; return true }
+    if (t0 <= Date.now()) { if (status) status.textContent = 'That time has already passed.'; return true }
+    const start = new Date(t0).toISOString()
+    if (!editor.slots.some((x) => x.start === start)) editor.slots.push({ start, minutes, booked: false })
+    editor.slots.sort((a, b) => (a.start < b.start ? -1 : 1))
+    editor.dirty = true; repaintEditor(); return true
+  }
+  if (t.hasAttribute('data-fb-slot-save')) {
+    if (editor.saving) return true
+    editor.saving = true
+    const status = box.querySelector('[data-fb-slot-status]')
+    if (status) status.textContent = 'Saving…'
+    try {
+      const L = await widget()
+      const r = await L.saveFeedbackSlots(editor.slots.map(({ start, minutes }) => ({ start, minutes })))
+      editor.slots = Array.isArray(r?.slots) ? r.slots : editor.slots
+      editor.dirty = false
+      repaintEditor()
+      const st = box.querySelector('[data-fb-slot-status]')
+      if (st) st.textContent = 'Saved.'
+    } catch (e) {
+      if (status) status.textContent = (e && e.message) || 'Could not save. Try again.'
+    } finally {
+      editor.saving = false
+    }
+    return true
+  }
+  return false
+}
 
 function entryHtml(e) {
   const parts = []
   if (e.type === 'survey') parts.push(answersHtml(e.answers))
   if (e.type === 'voice' && e.voice && isSafeUrl(e.voice.url)) parts.push(`<div class="fb-voice">${voiceClipHtml(e.voice.url)}</div>`)
+  if (e.type === 'call' && e.call) parts.push(callLine(e.call))
   if (e.text) parts.push(`<p class="fb-entry-text">${esc(e.text)}</p>`)
   const host = e.host && e.host !== 'onlyboosts.social' ? ` <span class="fb-entry-host">from ${esc(e.host)}</span>` : ''
   return `<article class="fb-entry"><header class="fb-entry-head"><span class="fb-entry-kind">${esc(KIND_LABEL[e.type] || e.type)}</span>${memberLink(e.pubkey)}<time>${esc(when(e.ts))}</time>${host}</header>${parts.join('')}</article>`
@@ -102,13 +196,18 @@ function entryHtml(e) {
 
 function paint(data) {
   const entries = Array.isArray(data?.entries) ? data.entries : []
-  if (!entries.length) { line('No feedback yet.'); return }
+  const now = Date.now()
+  editor.slots = Array.isArray(data?.slots) ? data.slots.map((x) => ({ ...x })) : []
+  editor.dirty = false
   const surveys = entries.filter((e) => e?.type === 'survey').length
   const members = new Set(entries.map((e) => e?.pubkey)).size
-  const head = `<p class="fb-inbox-sum">${fmtN(entries.length)} ${entries.length === 1 ? 'entry' : 'entries'} from ${fmtN(members)} ${members === 1 ? 'member' : 'members'}; ${fmtN(surveys)} answered the questions.${data.truncated ? ' Only the newest are shown.' : ''}</p>`
-  box.innerHTML = head +
+  const head = entries.length
+    ? `<p class="fb-inbox-sum">${fmtN(entries.length)} ${entries.length === 1 ? 'entry' : 'entries'} from ${fmtN(members)} ${members === 1 ? 'member' : 'members'}; ${fmtN(surveys)} answered the questions.${data.truncated ? ' Only the newest are shown.' : ''}</p>`
+    : '<p class="fb-inbox-sum">No feedback yet.</p>'
+  box.innerHTML = head + upcomingHtml(entries, now) +
+    `<div data-fb-slots>${slotsEditorHtml(now)}</div>` +
     (surveys ? `<h2 class="fb-inbox-h">The Questions</h2>${tallyHtml(tally(entries), surveys)}` : '') +
-    `<h2 class="fb-inbox-h">Every Entry</h2>${entries.map(entryHtml).join('')}`
+    (entries.length ? `<h2 class="fb-inbox-h">Every Entry</h2>${entries.map(entryHtml).join('')}` : '')
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -152,8 +251,12 @@ async function load() {
 
 if (box) {
   box.addEventListener('click', (e) => {
-    if (e.target.closest('[data-fb-login]')) widget().then((L) => L && L.requestLogin())
+    if (e.target.closest('[data-fb-login]')) { widget().then((L) => L && L.requestLogin()); return }
+    const t = e.target.closest('button')
+    if (t) onEditorClick(t)
   })
+  // Leaving with unsaved times asks first.
+  window.addEventListener('beforeunload', (e) => { if (editor.dirty) { e.preventDefault(); e.returnValue = '' } })
   window.addEventListener('lb:session-change', load)
   if (hasSavedSession() || window.LBLogin) load()
   else signedOut()

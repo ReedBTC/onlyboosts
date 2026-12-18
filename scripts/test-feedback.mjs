@@ -14,7 +14,13 @@
  *     another method, a stale timestamp, a replay, a bad signature and no
  *     header at all are each refused, and nothing is stored;
  *   - the daily limit, the empty and over-long sends, and a voice link that
- *     is not a Blossom blob on Primal are refused;
+ *     is not a blob on the site's own Blossom server (Primal's included) are
+ *     refused;
+ *   - calls: the offered times are the readers' to change (PUT, cleaned); an
+ *     open time is booked once and leaves the public list, which never says
+ *     who booked; a taken, past or never-offered time is a 409; a booking
+ *     needs a call kind and a plausible email; the reader sees each time with
+ *     whether it is booked;
  *   - the read answers 403 to a key that is not a reader, and newest first to
  *     one that is; both answers are `no-store` with no CORS origin;
  *   - the invitation: a key with a boost from this site is invited, a key
@@ -25,8 +31,8 @@
  *     for it.
  *
  * Confirmed red by mutation: the payload hash check removed (the tampered
- * body is stored), and the reader check removed (a stranger reads every
- * entry).
+ * body is stored), the reader check removed (a stranger reads every entry),
+ * and the booked check removed (a second member books a taken time).
  *
  * Run: node scripts/test-feedback.mjs
  */
@@ -38,8 +44,9 @@ import { dirname, join } from 'node:path'
 import { webcrypto } from 'node:crypto'
 import { finalizeEvent, getPublicKey } from '../functions/_shared/nostr-sign.js'
 import { onRequestPost, onRequestGet } from '../functions/api/feedback/index.js'
+import { onRequestGet as slotsGet, onRequestPut as slotsPut } from '../functions/api/feedback/slots.js'
 import { onRequestGet as eligibleGet, isEligible } from '../functions/api/feedback/eligible.js'
-import { FEEDBACK_READERS, FEEDBACK_BOT, ELIGIBLE_SQL, FEEDBACK_DAILY_LIMIT, ENTRY_PREFIX, utcDay } from '../functions/_shared/feedback.js'
+import { FEEDBACK_READERS, FEEDBACK_BOT, ELIGIBLE_SQL, FEEDBACK_DAILY_LIMIT, ENTRY_PREFIX, SLOTS_KEY, BOOKED_PREFIX, utcDay } from '../functions/_shared/feedback.js'
 import { sha256Hex, NIP98_SKEW_SECS } from '../functions/_shared/nip98.js'
 import { FEEDBACK_QUESTIONS, cleanAnswers } from '../assets/js/feedback-questions.js'
 import * as SA from '../login-widget/src/lib/siteApi.js'
@@ -146,7 +153,7 @@ await check('FEEDBACK_KV wins over the shared namespace when it is bound', async
 await check('written feedback and a voice note are stored as sent', async () => {
   const kv = makeKv(); const env = { SIGN_RATELIMIT: kv }
   assert.equal((await post(env, MEMBER, { type: 'text', text: '  More playlists, please.  ' })).res.status, 200)
-  const url = `https://blossom.primal.net/${'a'.repeat(64)}.mp3`
+  const url = `https://blossom.onlyboosts.social/${'a'.repeat(64)}`
   assert.equal((await post(env, MEMBER, { type: 'voice', voice: { url, seconds: 42.4 }, text: 'About the charts' })).res.status, 200)
   const stored = await Promise.all(kv.entries().map(async (k) => JSON.parse(await kv.get(k))))
   const text = stored.find((x) => x.type === 'text'), voice = stored.find((x) => x.type === 'voice')
@@ -188,10 +195,13 @@ await check('empty, over-long and unusable sends are refused with a sentence, an
     { type: 'text', text: 'x'.repeat(5001) },
     { type: 'poll' },
     { type: 'voice', voice: { url: `https://example.com/${'a'.repeat(64)}.mp3`, seconds: 10 } },
-    { type: 'voice', voice: { url: 'https://blossom.primal.net/not-a-hash.mp3', seconds: 10 } },
-    { type: 'voice', voice: { url: `http://blossom.primal.net/${'a'.repeat(64)}.mp3`, seconds: 10 } },
-    { type: 'voice', voice: { url: `https://blossom.primal.net/${'a'.repeat(64)}.mp3`, seconds: 181 } },
-    { type: 'voice', voice: { url: `https://blossom.primal.net/${'a'.repeat(64)}.mp3`, seconds: 0 } },
+    // Primal's host is refused now: voice notes live on the site's own server.
+    { type: 'voice', voice: { url: `https://blossom.primal.net/${'a'.repeat(64)}.mp3`, seconds: 10 } },
+    { type: 'voice', voice: { url: `https://blossom.onlyboosts.social.evil.com/${'a'.repeat(64)}`, seconds: 10 } },
+    { type: 'voice', voice: { url: 'https://blossom.onlyboosts.social/not-a-hash.mp3', seconds: 10 } },
+    { type: 'voice', voice: { url: `http://blossom.onlyboosts.social/${'a'.repeat(64)}`, seconds: 10 } },
+    { type: 'voice', voice: { url: `https://blossom.onlyboosts.social/${'a'.repeat(64)}`, seconds: 181 } },
+    { type: 'voice', voice: { url: `https://blossom.onlyboosts.social/${'a'.repeat(64)}`, seconds: 0 } },
   ]
   for (const payload of bad) {
     const { res, data } = await post(env, MEMBER, payload)
@@ -251,6 +261,99 @@ await check('the readers are Reed\'s key and the site\'s, as /.well-known/nostr.
   const names = JSON.parse(read('.well-known/nostr.json')).names
   assert.deepEqual([...FEEDBACK_READERS].sort(), [names._, names.onlyboosts].sort())
   assert.equal(FEEDBACK_BOT, names.boostbot)
+})
+
+// ── Calls ───────────────────────────────────────────────────────────────────
+const HOUR = 3600 * 1000
+const iso = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString()
+const putSlots = async (env, sk, slots) => {
+  const body = JSON.stringify({ slots })
+  const url = 'https://onlyboosts.social/api/feedback/slots'
+  return slotsPut({ request: await signedRequest(sk, { method: 'PUT', body, url }), env })
+}
+const callPayload = (start, extra = {}) => ({ type: 'call', call: { start, mode: 'video', email: 'member@example.com', ...extra }, text: 'The charts' })
+
+await check('the times offered are the readers\' to change: 403 to a member, cleaned and saved for a reader', async () => {
+  const kv = makeKv(); const env = { SIGN_RATELIMIT: kv }
+  const soon = iso(Date.now() + 48 * HOUR)
+  assert.equal((await putSlots(env, MEMBER, [{ start: soon, minutes: 30 }])).status, 403)
+  assert.equal(await kv.get(SLOTS_KEY), null, 'nothing saved for a member')
+  assert.equal((await slotsPut({ request: new Request('https://onlyboosts.social/api/feedback/slots', { method: 'PUT', body: '{"slots":[]}' }), env })).status, 401)
+  FEEDBACK_READERS.add(READER_PK)
+  try {
+    const later = iso(Date.now() + 72 * HOUR)
+    const res = await putSlots(env, READER, [{ start: later, minutes: 45 }, { start: soon, minutes: 30 }, { start: soon, minutes: 30 }, { start: 'nonsense', minutes: 30 }, { start: later, minutes: 500 }])
+    assert.equal(res.status, 200)
+    assert.deepEqual(JSON.parse(await kv.get(SLOTS_KEY)), [{ start: soon, minutes: 30 }, { start: later, minutes: 45 }], 'one per start, in order, nonsense and an over-long call dropped')
+  } finally {
+    FEEDBACK_READERS.delete(READER_PK)
+  }
+})
+
+/* A store with three offered times: one past, two ahead. */
+function bookingEnv() {
+  const kv = makeKv()
+  const past = iso(Date.now() - 2 * HOUR), soon = iso(Date.now() + 24 * HOUR), later = iso(Date.now() + 48 * HOUR)
+  kv.store.set(SLOTS_KEY, { value: JSON.stringify([{ start: past, minutes: 30 }, { start: soon, minutes: 30 }, { start: later, minutes: 60 }]), expires: 0 })
+  return { env: { SIGN_RATELIMIT: kv }, kv, past, soon, later }
+}
+
+await check('an open time is booked once: marked, stored with its length, and gone from the public list', async () => {
+  const { env, kv, soon, later } = bookingEnv()
+  const before = await (await slotsGet({ env })).json()
+  assert.deepEqual(before.slots.map((x) => x.start), [soon, later], 'the past time is not offered')
+  const { res, data } = await post(env, MEMBER, callPayload(soon))
+  assert.equal(res.status, 200, JSON.stringify(data))
+  assert.equal(data.start, soon)
+  assert.ok(await kv.get(BOOKED_PREFIX + soon), 'the time is marked')
+  const e = JSON.parse(await kv.get(kv.entries()[0]))
+  assert.deepEqual(e.call, { start: soon, minutes: 30, mode: 'video', email: 'member@example.com' })
+  assert.equal(e.text, 'The charts')
+  const after = await slotsGet({ env })
+  assert.equal(after.headers.get('Cache-Control'), 'no-store')
+  const open = await after.json()
+  assert.deepEqual(open.slots, [{ start: later, minutes: 60 }], 'only the open time, and nothing about the booking')
+  assert.doesNotMatch(JSON.stringify(open), /member@example|booked|pubkey|[0-9a-f]{64}/)
+})
+
+await check('a taken time, a past time and a time never offered are refused with 409 and nothing is stored', async () => {
+  const { env, kv, past, soon } = bookingEnv()
+  assert.equal((await post(env, MEMBER, callPayload(soon))).res.status, 200)
+  const taken = await post(env, READER, callPayload(soon, { email: 'second@example.com' }))
+  assert.equal(taken.res.status, 409)
+  assert.match(taken.data.error, /Someone just took that time/)
+  assert.equal(taken.data.refresh, true)
+  const gone = await post(env, READER, callPayload(past))
+  assert.equal(gone.res.status, 409)
+  assert.match(gone.data.error, /already passed/)
+  const never = await post(env, READER, callPayload(iso(Date.now() + 5 * HOUR)))
+  assert.equal(never.res.status, 409)
+  assert.match(never.data.error, /no longer offered/)
+  assert.equal(kv.entries().length, 1, 'only the first booking was stored')
+  assert.equal(JSON.parse(await kv.get(BOOKED_PREFIX + soon)).pubkey, MEMBER_PK, 'the mark is still the first booker\'s')
+})
+
+await check('a booking needs a video or audio call and a plausible email address', async () => {
+  const { env, kv, soon } = bookingEnv()
+  for (const bad of [{ mode: 'phone' }, { email: '' }, { email: 'not-an-email' }, { email: 'a@b' }, { email: `${'x'.repeat(250)}@example.com` }, { email: '<a>@b.com' }]) {
+    const { res } = await post(env, MEMBER, callPayload(soon, bad))
+    assert.equal(res.status, 400, JSON.stringify(bad))
+  }
+  assert.equal(await kv.get(BOOKED_PREFIX + soon), null, 'a refused booking takes nothing')
+  assert.equal((await post(env, MEMBER, callPayload(soon, { mode: 'audio' }))).res.status, 200)
+})
+
+await check('the reader sees every offered time with whether it is booked', async () => {
+  const { env, soon, later, past } = bookingEnv()
+  await post(env, MEMBER, callPayload(soon))
+  FEEDBACK_READERS.add(READER_PK)
+  try {
+    const data = await (await onRequestGet({ request: await signedRequest(READER, { method: 'GET' }), env })).json()
+    assert.deepEqual(data.slots, [{ start: past, minutes: 30, booked: false }, { start: soon, minutes: 30, booked: true }, { start: later, minutes: 60, booked: false }])
+    assert.equal(data.entries[0].call.email, 'member@example.com')
+  } finally {
+    FEEDBACK_READERS.delete(READER_PK)
+  }
 })
 
 // ── The invitation ──────────────────────────────────────────────────────────

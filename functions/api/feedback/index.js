@@ -15,7 +15,7 @@ import { headOf } from "../../_shared/head.js";
 import { verifyNip98 } from "../../_shared/nip98.js";
 import {
   FEEDBACK_READERS, FEEDBACK_BODY_MAX, FEEDBACK_DAILY_LIMIT, FEEDBACK_READ_CAP, ENTRY_PREFIX,
-  feedbackKvOf, buildEntry, entryKey, utcDay,
+  feedbackKvOf, buildEntry, entryKey, utcDay, readSlots, bookedKey, slotsWithBookings,
 } from "../../_shared/feedback.js";
 
 function reply(data, status = 200) {
@@ -47,9 +47,42 @@ export async function onRequestPost({ request, env }) {
   if (sent >= FEEDBACK_DAILY_LIMIT) {
     return reply({ error: "That is the most feedback one account can send in a day. Thank you; try again tomorrow." }, 429);
   }
+  const entry = built.entry;
+  if (entry.type === "call") {
+    const refused = await bookSlot(kv, entry, ts);
+    if (refused) return reply({ error: refused, refresh: true }, 409);
+  }
   await kv.put(countKey, String(sent + 1), { expirationTtl: 2 * 86400 });
-  await kv.put(entryKey(ts, auth.id), JSON.stringify(built.entry));
-  return reply({ ok: true });
+  await kv.put(entryKey(ts, auth.id), JSON.stringify(entry));
+  return reply(entry.type === "call" ? { ok: true, start: entry.call.start, minutes: entry.call.minutes } : { ok: true });
+}
+
+/**
+ * Take the time a call asks for, or say why not. The time must be one Reed
+ * offers, still ahead, and not already taken; it is then marked taken under
+ * its own key until a week after it, and the entry carries the slot's length.
+ *
+ * ⚠️ KV HAS NO TRANSACTION. Two members pressing Book on the same time in
+ * the same second, at different Cloudflare locations, could both be told yes;
+ * the read-back below narrows that to the moment the two writes cross. Both
+ * bookings land in the inbox either way, so Reed sees the clash and writes to
+ * one of them. At a handful of calls a week this is the honest trade.
+ */
+export async function bookSlot(kv, entry, now) {
+  const start = entry.call.start;
+  const slot = (await readSlots(kv)).find((x) => x.start === start);
+  if (!slot) return "That time is no longer offered. Pick another from the list.";
+  if (Date.parse(start) <= now) return "That time has already passed. Pick another from the list.";
+  const key = bookedKey(start);
+  if (await kv.get(key)) return "Someone just took that time. Pick another from the list.";
+  const until = Math.max(60, Math.floor((Date.parse(start) - now) / 1000) + 7 * 86400);
+  await kv.put(key, JSON.stringify({ id: entry.id, pubkey: entry.pubkey }), { expirationTtl: until });
+  try {
+    const mark = JSON.parse((await kv.get(key)) || "{}");
+    if (mark.id && mark.id !== entry.id) return "Someone just took that time. Pick another from the list.";
+  } catch { /* an unreadable mark is ours; the write above succeeded */ }
+  entry.call.minutes = slot.minutes;
+  return null;
 }
 
 /** Every stored entry, newest first, for a reader. */
@@ -85,7 +118,8 @@ export async function onRequestGet({ request, env }) {
   if (!auth.ok) return reply({ error: auth.error }, auth.status);
   if (!FEEDBACK_READERS.has(auth.pubkey)) return reply({ error: "This page is for the site's owner." }, 403);
   const { entries, truncated } = await readEntries(kv);
-  return reply({ count: entries.length, truncated, entries });
+  const slots = await slotsWithBookings(kv);
+  return reply({ count: entries.length, truncated, entries, slots });
 }
 
 export const onRequestHead = headOf(onRequestGet);

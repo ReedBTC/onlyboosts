@@ -54,13 +54,13 @@
        style covers all needed weights. -->
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v469" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v469" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v470" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v470" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v469" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v469" />
-  <link rel="stylesheet" href="/assets/css/feedback.css?v=ob-v469" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v470" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v470" />
+  <link rel="stylesheet" href="/assets/css/feedback.css?v=ob-v470" />
 </head>
 <body>
 
@@ -436,28 +436,39 @@
       </div>
     </section>
 
-    <!-- ⚠️ THE THREE WAYS BELOW SHIP HIDDEN UNTIL REED GIVES EACH ONE ITS
-         DESTINATION (docs/feedback.md, What Reed Still Has To Give). To turn
-         one on: set its href (mailto:, the npub's link, the booking page),
-         put the address in its sentence, and delete `hidden`. Never Reed's
-         personal account email. They are facts, so they are written here,
-         not by script. -->
-    <section class="fb-card fb-card--link" id="email" hidden aria-labelledby="fb-email-h">
-      <h2 id="fb-email-h">Send Us an Email</h2>
-      <p>Write to us at <a href="">ADDRESS</a>.</p>
-    </section>
-
-    <section class="fb-card fb-card--link" id="nostr" hidden aria-labelledby="fb-nostr-h">
-      <h2 id="fb-nostr-h">Message Us on Nostr</h2>
-      <p>Send a direct message to <a href="">NPUB</a> from any Nostr app.</p>
-    </section>
-
-    <section class="fb-card fb-card--link" id="call" hidden aria-labelledby="fb-call-h">
+    <!-- Book a Call With Reed (Reed, 2026-12-18): no outside calendar. Reed
+         offers times on /feedback-inbox; a member picks one, a video or an
+         audio call and an email address, and Reed emails the invitation. The
+         open times are live, so feedback-page.js fills the list from
+         /api/feedback/slots and draws them in the viewer's own time zone. -->
+    <section class="fb-card" id="call" aria-labelledby="fb-call-h">
       <h2 id="fb-call-h">Book a Call With Reed</h2>
-      <p>Pick a time for a video or audio call with Reed to talk through the site and where it should go. <a href="">Book a time</a>.</p>
+      <p>Pick a time for a video or audio call with Reed to talk through the site and where it should go. Leave an email address, and he will send you an invitation for the time you pick.</p>
+      <div class="fb-call" data-fb-call>
+        <p class="fb-status">Loading the open times…</p>
+      </div>
     </section>
 
-    <p class="fb-privacy">What you send on this page is private: it is kept by OnlyBoosts with your npub so that we can reply, read only by Reed, and never published. The one exception is a voice note&rsquo;s recording, which is held on a public file host, as the voice form explains.</p>
+    <!-- Reed's answers, 2026-12-18: "Email is reedbtc@protonmail.com" (shown,
+         his choice) and "Nostr can use my npub". The npub, never the hex; a
+         nostr: link opens whichever Nostr app the reader has, and the copy
+         button is the site's own (copy-npub.js). -->
+    <section class="fb-card fb-card--link" id="email" aria-labelledby="fb-email-h">
+      <h2 id="fb-email-h">Send Us an Email</h2>
+      <p>Write to Reed at <a href="mailto:reedbtc@protonmail.com">reedbtc@protonmail.com</a>.</p>
+    </section>
+
+    <section class="fb-card fb-card--link" id="nostr" aria-labelledby="fb-nostr-h">
+      <h2 id="fb-nostr-h">Message Us on Nostr</h2>
+      <p>Send Reed a direct message from any Nostr app. His npub:</p>
+      <p class="fb-npub"><code>npub1xgyjasdztryl9sg6nfdm2wcj0j3qjs03sq7a0an32pg0lr5l6yaqxhgu7s</code></p>
+      <div class="fb-actions">
+        <a class="fb-primary" href="nostr:npub1xgyjasdztryl9sg6nfdm2wcj0j3qjs03sq7a0an32pg0lr5l6yaqxhgu7s">Open in Your Nostr App</a>
+        <button type="button" class="fb-secondary" data-copy-npub="npub1xgyjasdztryl9sg6nfdm2wcj0j3qjs03sq7a0an32pg0lr5l6yaqxhgu7s">Copy npub</button>
+      </div>
+    </section>
+
+    <p class="fb-privacy">What you send on this page is private: it is kept by OnlyBoosts with your npub so that we can reply, read only by Reed, and never published. A voice note&rsquo;s recording is kept on OnlyBoosts&rsquo; own file server, where anyone holding its link could play it, as the voice form explains. The email address you give to book a call is used only to send you the invitation.</p>
   </div>
 </main>
 
@@ -526,15 +537,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v469"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v470"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v469" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v470" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v469" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v470" defer></script>
 
-<script type="module" src="/assets/js/feedback-page.js?v=ob-v469"></script>
-<script src="/assets/js/nav.js?v=ob-v469" defer></script>
+<script type="module" src="/assets/js/feedback-page.js?v=ob-v470"></script>
+<script src="/assets/js/nav.js?v=ob-v470" defer></script>
 </body>
 </html>

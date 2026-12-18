@@ -1,6 +1,7 @@
 /**
  * Feedback to the site's own store (docs/feedback.md): a send from the
- * /feedback page, and the owner's read on /feedback-inbox.
+ * /feedback page (a call booking included), the owner's read on
+ * /feedback-inbox, and the owner's edit of the times offered for a call.
  *
  * Every request is signed here, inside the widget, as a NIP-98 HTTP auth
  * event (kind 27235) naming the exact URL, the method and the body's sha256;
@@ -45,8 +46,10 @@ export async function nip98Header(url, method, body = null) {
   return 'Nostr ' + base64Utf8(JSON.stringify(await ev.toNostrEvent()))
 }
 
-async function request(method, payload = null) {
-  const url = window.location.origin + FEEDBACK_PATH
+export const SLOTS_PATH = '/api/feedback/slots'
+
+async function request(method, payload = null, path = FEEDBACK_PATH) {
+  const url = window.location.origin + path
   const body = payload == null ? null : JSON.stringify(payload)
   const auth = await nip98Header(url, method, body)
   const ctrl = new AbortController()
@@ -70,6 +73,7 @@ async function request(method, payload = null) {
   if (!res.ok) {
     const err = new Error((data && typeof data.error === 'string' && data.error) || `The site answered ${res.status}.`)
     err.status = res.status
+    err.data = data
     throw err
   }
   return data || {}
@@ -78,5 +82,8 @@ async function request(method, payload = null) {
 /** Send one piece of feedback ({ type, answers | text | voice }). */
 export function postFeedback(payload) { return request('POST', payload) }
 
-/** Every entry, for a reader; 403 for anyone else. */
+/** Every entry and every offered time, for a reader; 403 for anyone else. */
 export function getFeedback() { return request('GET') }
+
+/** Replace the times offered for a call (readers only). */
+export function putSlots(slots) { return request('PUT', { slots }, SLOTS_PATH) }

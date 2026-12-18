@@ -102,6 +102,29 @@
 .fb-spacer { flex: 1; }
 .fb-thanks { font-weight: 600; color: var(--text); }
 
+/* Book a Call, and the Nostr card's npub and buttons. */
+.fb-call { display: grid; gap: 0.85rem; }
+.fb-days { display: grid; gap: 0.8rem; }
+.fb-day-h { font-family: var(--font-sans); font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 0.4rem; }
+.fb-opt-sub { font-weight: 500; opacity: 0.75; }
+.fb-field { display: grid; gap: 0.35rem; }
+.fb-label { font-family: var(--font-sans); font-size: 0.85rem; font-weight: 600; color: var(--text); }
+.fb-input {
+  font: inherit;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  max-width: 26rem;
+  width: 100%;
+}
+.fb-input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 175, 240, 0.25); }
+.fb-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.fb-actions .fb-primary { text-decoration: none; }
+.fb-npub code { font-size: 0.85rem; overflow-wrap: anywhere; color: var(--text); }
+
 .fb-privacy { font-size: 0.88rem; line-height: 1.55; color: var(--muted); }
 
 /* ── The inbox ── */
@@ -131,6 +154,13 @@
 .fb-answer dt { font-size: 0.82rem; color: var(--muted); }
 .fb-answer dd { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fb-entry-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); line-height: 1.55; }
+
+.fb-call-line { color: var(--text); }
+.fb-slot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.fb-slot { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; font-size: 0.92rem; color: var(--text); }
+.fb-slot.is-past { color: var(--muted); }
+.fb-slot-add { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; }
+.fb-slot-add .fb-input { width: auto; }
 
 @media (max-width: 560px) {
   .fb-card { padding: 1.1rem 1rem; }

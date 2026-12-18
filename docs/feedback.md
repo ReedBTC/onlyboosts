@@ -11,18 +11,17 @@ A page, `/feedback`, offering several ways to tell OnlyBoosts what works, what
 does not and what to build next, and a button in the nav bar inviting the
 site's own users to it. Reed reads what arrives on `/feedback-inbox`.
 
-| Way | Where it goes | State |
-|---|---|---|
-| Answer a Few Questions | the private store | built |
-| Type Your Feedback | the private store | built |
-| Leave a Voice Note | the recording to blossom.primal.net, its link to the private store | built |
-| Send Us an Email | a `mailto:` link | hidden until Reed gives an address |
-| Message Us on Nostr | a link to an npub | hidden until Reed names the npub |
-| Book a Call With Reed | a booking page | hidden until Reed gives the link |
+| Way | Where it goes |
+|---|---|
+| Answer a Few Questions | the private store |
+| Type Your Feedback | the private store |
+| Leave a Voice Note | the recording to blossom.onlyboosts.social, its link to the private store |
+| Book a Call With Reed | the private store, from times Reed offers |
+| Send Us an Email | `mailto:reedbtc@protonmail.com`, shown on the page (Reed's choice, 2026-12-18) |
+| Message Us on Nostr | Reed's npub ("Nostr can use my npub"): a `nostr:` link and the site's Copy npub |
 
-The last three are static cards in `feedback.html`, shipped `hidden`; the
-comment above them says how to turn each on. They are never given Reed's
-personal account email.
+Never Reed's personal account email; the protonmail address is the one he
+gave for this page.
 
 ## Who Is Invited
 
@@ -62,10 +61,14 @@ it every few seconds, with the glyph nodding, until the member has opened
 `/feedback` once; then it rests for good. `prefers-reduced-motion` turns all
 of it off. Under 1200px wide it is the round icon alone; on a phone it takes
 the top row's slack ahead of About (one row from 360px up, measured in
-Chromium with a signed-in account button). **From 761 to 890px it is not
-shown**: the desktop bar is already full there (the search at its 29px floor),
-and below about 842px a signed-in member's account button already runs past
-the right edge, a gap of the bar's own that the icon would widen.
+Chromium with a signed-in account button). From 761 to 940px it relies on
+the bar's own fix for that band (branch `nav-overflow`: tighter gaps and the
+account control as its avatar, merged into this branch): with it the icon
+fits at every width measured, 761 to 980, signed in with a short or a long
+name. From 941 to 960px, while the icon shows, the account control is its
+avatar there too (a `:has()` rule), because a long name beside the icon ran
+9px past the edge at 941. **`nav-overflow` must reach main with or before
+this branch**; without it the icon widens an overflow the bar already had.
 
 The invitation is asked once per member: a yes is kept in the browser for
 good (`onlyboosts:feedback:eligible:<pubkey>`), a no for the rest of the UTC
@@ -108,11 +111,47 @@ member's `/booster` link, the answers, the text and a player for a voice note.
 
 The boost form's recorder (`VoiceRecorder.jsx`) in its own window
 (`FeedbackVoiceModal.jsx`), three minutes at most. The recording is uploaded
-under the member's key to **blossom.primal.net**, as a voice boost's is, and
-only its link goes to the store. That host is public: the link is
-unguessable, but anyone holding it can play the file, and nothing there can be
-deleted. The form says so in those words. Moving it to
-`blossom.onlyboosts.social` is Reed's call.
+under the member's key to **blossom.onlyboosts.social**, the site's own Blossom
+server (Reed, 2026-12-18: not Primal), and only its link goes to the store;
+the endpoint refuses a link to any other host. `uploadBlob` takes a `server`
+for this; every other upload, the voice boost's included, still goes to
+Primal. The form says that the file is on OnlyBoosts' own server, that anyone
+holding the link could play it, and that we can delete it.
+
+The server takes audio only from the keys it lists (the invited members; the
+rule is OB-back's, on the relay VPS, and waits on Reed's go). Any other key is
+refused with a 401 whose `X-Reason` says "not authorized", which the form shows
+as "Voice notes are not open to your account yet."; a 413 is "too large", a
+timeout (60 seconds) says so, and anything else names the status. The page's
+CSP already allows the host (`connect-src` and `media-src` both take
+`https:`), so no policy changed.
+
+## Calls
+
+Reed, 2026-12-18: "they just book a time and a way for me to contact them ...
+then I'll just email them a meeting invite for the time that they picked." No
+outside calendar.
+
+- **The times offered** are one KV value, `feedback:slots`, a list of `{ start
+  (ISO UTC), minutes }`. A reader edits it on `/feedback-inbox` (add a time in
+  their own zone with `datetime-local`, remove one, Save Times), sent as a
+  NIP-98-signed `PUT /api/feedback/slots`, readers only, cleaned to one entry
+  per start, 10 to 180 minutes, in order.
+- **The open times** are `GET /api/feedback/slots`, public and `no-store`: the
+  offered times ahead of now that nobody has booked, and nothing about who
+  booked any. The page draws them in the viewer's own zone, named.
+- **A booking** is a POST of `{ type: 'call', call: { start, mode: 'video' |
+  'audio', email }, text? }`. The time must be offered, ahead and not taken
+  (`feedback:booked:<start>`, kept until a week after the call); a taken one
+  is a 409, "Someone just took that time", and the page reloads the list. The
+  entry carries the email address, which is used only for the invitation.
+- **KV has no transaction**: two members booking the same time in the same
+  moment at different Cloudflare locations could both be told yes. The
+  read-back after the mark narrows it; both bookings reach the inbox either
+  way, so Reed sees the clash.
+- **The inbox** opens on Upcoming Calls (time in the reader's zone, length,
+  video or audio, the email as a `mailto:`, the member's page, the note), then
+  the slot editor.
 
 ## The Questions
 
@@ -126,11 +165,8 @@ reused.
 
 ## What Reed Still Has To Give
 
-1. An email address for Send Us an Email (not his personal account).
-2. Which npub receives Nostr messages (his own, or the site's, if someone
-   reads its messages).
-3. A booking link for Book a Call With Reed (Cal.com, Calendly or similar).
-4. His edit of the nine questions and the page's copy.
-5. Whether the voice notes should move to `blossom.onlyboosts.social`.
-6. Whether the invitation should widen beyond the 12 members who have boosted
-   from the site.
+1. His edit of the nine questions ("I'll have to think about the questions
+   more"); the draft stands until then.
+2. The times he offers for calls, entered on `/feedback-inbox`.
+3. His go on OB-back's audio rule for blossom.onlyboosts.social; until it is
+   live every voice note is refused with the "not open to your account" line.

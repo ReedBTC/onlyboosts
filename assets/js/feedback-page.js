@@ -2,13 +2,15 @@
  *
  * The page's facts (the ways to give feedback, their copy) are in
  * feedback.html. This adds what depends on who is looking or on a press: the
- * "Sending as" line, the guided questions, the written note's Send, and the
- * voice note's recorder (the widget's, `LBLogin.openVoiceFeedback`). Every
+ * "Sending as" line, the guided questions, the written note's Send, the
+ * voice note's recorder (the widget's, `LBLogin.openVoiceFeedback`), the
+ * open call times in the viewer's own time zone, and the Copy npub. Every
  * send goes through `LBLogin.sendFeedback`, which signs it inside the widget;
  * the page never holds a signature.
  */
-import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v469'
-import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v469'
+import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v470'
+import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v470'
+import { copyNpub } from './copy-npub.js?v=ob-v470'
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -222,6 +224,120 @@ async function openVoice() {
   if (!L.openVoiceFeedback()) setStatus(status, 'Your sign-in is still loading. Try again in a moment.')
 }
 
+// ── Book a Call With Reed ─────────────────────────────────────────────────
+/* The open times come from /api/feedback/slots (no-store, never who booked)
+ * and are drawn in the viewer's own zone, named, which is why this lives in a
+ * browser-only module: the edge cannot know where the reader is. */
+const call = { slots: null, failed: false, pick: null, mode: 'video', email: '', note: '', sending: false, done: null }
+const VIEWER_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch { return '' } })()
+const DAY_FMT = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+const TIME_FMT = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+const longTime = (iso) => { const d = new Date(iso); return `${DAY_FMT.format(d)} at ${TIME_FMT.format(d)}` }
+
+async function loadSlots() {
+  try {
+    const r = await fetch('/api/feedback/slots', { cache: 'no-store' })
+    if (!r.ok) throw new Error(String(r.status))
+    const d = await r.json()
+    call.slots = Array.isArray(d && d.slots) ? d.slots : []
+    call.failed = false
+  } catch {
+    call.failed = true
+  }
+  if (call.pick && !(call.slots || []).some((x) => x.start === call.pick)) call.pick = null
+  paintCall()
+}
+
+function callFormHtml() {
+  const byDay = new Map()
+  for (const slot of call.slots) {
+    const day = DAY_FMT.format(new Date(slot.start))
+    if (!byDay.has(day)) byDay.set(day, [])
+    byDay.get(day).push(slot)
+  }
+  const days = [...byDay].map(([day, slots]) => `<div class="fb-day"><h3 class="fb-day-h" id="fb-day-${esc(slots[0].start)}">${esc(day)}</h3>` +
+    `<div class="fb-opts" role="radiogroup" aria-labelledby="fb-day-${esc(slots[0].start)}">` +
+    slots.map((x) => {
+      const on = call.pick === x.start
+      return `<button type="button" class="fb-opt${on ? ' is-on' : ''}" role="radio" aria-checked="${on}" data-fb-slot="${esc(x.start)}">${esc(TIME_FMT.format(new Date(x.start)))} <span class="fb-opt-sub">${esc(String(x.minutes))} min</span></button>`
+    }).join('') + '</div></div>').join('')
+  const mode = (id, label) => `<button type="button" class="fb-opt${call.mode === id ? ' is-on' : ''}" role="radio" aria-checked="${call.mode === id}" data-fb-mode="${id}">${label}</button>`
+  return `<p class="fb-hint">Times are shown in your time zone${VIEWER_TZ ? ` (${esc(VIEWER_TZ.replace(/_/g, ' '))})` : ''}.</p>
+    <div class="fb-days">${days}</div>
+    <div class="fb-field"><span class="fb-label" id="fb-mode-l">Kind of call</span><div class="fb-opts" role="radiogroup" aria-labelledby="fb-mode-l">${mode('video', 'Video call')}${mode('audio', 'Audio call')}</div></div>
+    <label class="fb-field"><span class="fb-label">Your email address, for the invitation</span><input type="email" class="fb-input" maxlength="254" autocomplete="email" data-fb-email value="${esc(call.email)}"></label>
+    <label class="fb-field"><span class="fb-label">Anything you would like to cover (optional)</span><textarea class="fb-textarea" rows="3" maxlength="1000" data-fb-call-note>${esc(call.note)}</textarea></label>
+    <div class="fb-row"><p class="fb-status" data-fb-call-status role="status"></p><button type="button" class="fb-primary" data-fb-book>Book This Time</button></div>`
+}
+
+function paintCall(statusText = '', isError = false) {
+  const box = root.querySelector('[data-fb-call]')
+  if (!box) return
+  if (call.done) {
+    box.innerHTML = `<p class="fb-thanks">Thank you. Reed will email you an invitation for ${esc(longTime(call.done))}.</p>`
+    return
+  }
+  if (call.failed) {
+    box.innerHTML = '<p class="fb-status fb-status--error">The open times could not be loaded. <button type="button" class="fb-link" data-fb-call-retry>Try again</button></p>'
+    return
+  }
+  if (!call.slots) { box.innerHTML = '<p class="fb-status">Loading the open times…</p>'; return }
+  if (!call.slots.length) {
+    box.innerHTML = `<p class="fb-status">No times are open right now. Check back soon.</p>${statusText ? `<p class="fb-status${isError ? ' fb-status--error' : ''}">${esc(statusText)}</p>` : ''}`
+    return
+  }
+  box.innerHTML = callFormHtml()
+  if (statusText) setStatus(box.querySelector('[data-fb-call-status]'), statusText, isError)
+}
+
+function pickIn(attr, value) {
+  for (const b of root.querySelectorAll(`[${attr}]`)) {
+    const on = b.getAttribute(attr) === value
+    b.classList.toggle('is-on', on)
+    b.setAttribute('aria-checked', String(on))
+  }
+}
+
+async function book() {
+  const status = root.querySelector('[data-fb-call-status]')
+  if (call.sending) return
+  if (!call.pick) { setStatus(status, 'Pick a time first.', true); return }
+  if (!/^\S+@\S+\.\S+$/.test(call.email.trim())) { setStatus(status, 'Enter the email address the invitation should go to.', true); return }
+  const L = await member(status)
+  if (!L) return
+  call.sending = true
+  setStatus(status, 'Booking…')
+  try {
+    const r = await L.sendFeedback({ type: 'call', call: { start: call.pick, mode: call.mode, email: call.email.trim() }, text: call.note.trim() })
+    call.done = (r && r.start) || call.pick
+    paintCall()
+  } catch (e) {
+    if (e && e.status === 409) {
+      call.pick = null
+      call.slots = null
+      await loadSlots()
+      paintCall((e && e.message) || 'That time is no longer open. Pick another.', true)
+    } else {
+      setStatus(status, (e && e.message) || 'Could not book. Try again in a moment.', true)
+    }
+  } finally {
+    call.sending = false
+  }
+}
+
+function onCallClick(t) {
+  if (t.hasAttribute('data-fb-call-retry')) { call.failed = false; call.slots = null; paintCall(); loadSlots(); return true }
+  if (t.hasAttribute('data-fb-slot')) { const v = t.getAttribute('data-fb-slot'); call.pick = call.pick === v ? null : v; pickIn('data-fb-slot', call.pick); return true }
+  if (t.hasAttribute('data-fb-mode')) { call.mode = t.getAttribute('data-fb-mode'); pickIn('data-fb-mode', call.mode); return true }
+  if (t.hasAttribute('data-fb-book')) { book(); return true }
+  return false
+}
+
+function onCallInput(e) {
+  if (e.target.matches('[data-fb-email]')) call.email = e.target.value
+  else if (e.target.matches('[data-fb-call-note]')) call.note = e.target.value
+}
+
 // ── Wiring ────────────────────────────────────────────────────────────────
 if (root) {
   root.addEventListener('click', (e) => {
@@ -230,12 +346,15 @@ if (root) {
     if (t.hasAttribute('data-fb-login')) { widget().then((L) => L && L.requestLogin()); return }
     if (t.hasAttribute('data-fb-send-text')) { sendText(); return }
     if (t.hasAttribute('data-fb-voice')) { openVoice(); return }
+    if (t.hasAttribute('data-copy-npub')) { copyNpub(t.getAttribute('data-copy-npub')); return }
+    if (onCallClick(t)) return
     onSurveyClick(e)
   })
-  root.addEventListener('input', onSurveyInput)
+  root.addEventListener('input', (e) => { onSurveyInput(e); onCallInput(e) })
   window.addEventListener('lb:session-change', paintWho)
   window.addEventListener('ob:feedback-sent', () => {
     setStatus(root.querySelector('[data-fb-voice-status]'), 'Thank you. Your voice note was sent.')
   })
   paintWho()
+  loadSlots()
 }
