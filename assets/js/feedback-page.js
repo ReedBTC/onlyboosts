@@ -7,8 +7,8 @@
  * send goes through `LBLogin.sendFeedback`, which signs it inside the widget;
  * the page never holds a signature.
  */
-import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v468'
-import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v468'
+import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v469'
+import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v469'
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
