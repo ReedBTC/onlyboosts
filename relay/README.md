@@ -68,6 +68,27 @@ docker build -t onlyboosts/strfry:1.1.3 relay/
 docker save onlyboosts/strfry:1.1.3 | gzip -1 | ssh relay-vps 'gunzip | docker load'
 ```
 
+## blossom.onlyboosts.social
+
+A Blossom server on the same VPS, for Reed's personal site published as an
+nsite (Reed, 2026-12-18). It is not part of the relay and the relay carries
+none of the nsite's events; the manifest and server list go to ordinary relays.
+
+- **Software**: `ghcr.io/hzrd149/blossom-server:6.5.0`, pinned by digest in
+  `docker-compose.yaml` (service `blossom`, container `blossom-onlyboosts`, no
+  published port; Caddy proxies `blossom.onlyboosts.social` to `blossom:3000`).
+- **Uploads from Reed's key alone**: `blossom/config.yml` has one storage rule
+  with his pubkey and `upload.requirePubkeyInRule: true`; nothing expires.
+  Mirror, list, media, reports and the landing page are off. Uploads are capped
+  at 50 MB, both there and in Caddy's `request_body`.
+- **A hard 256 MB memory limit** (`mem_limit`, no swap), so it can never starve
+  the relay on a 961 MB box with no swap. It idles near 120 MB.
+- **Data** in `~/strfry/blossom/data` (blobs plus a SQLite index, root-owned),
+  pulled nightly to ai71 as `blossom-<day>.tar.gz` by the relay backup
+  (`ingest.py blossom-export`).
+- **DNS**: `blossom.onlyboosts.social` is a DNS-only A record to 199.119.137.69,
+  like the relay's; Caddy issues its certificate once that resolves.
+
 ## Changing Things
 
 - **The policy**: `scp -p relay/policy/policy.py relay-vps:strfry/onlyboosts/policy/`;

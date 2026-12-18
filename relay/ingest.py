@@ -4,7 +4,7 @@ Forced command for ai71's relay key (~/.ssh/authorized_keys on the VPS):
 
     restrict,command="/home/reed/strfry/onlyboosts/ingest.py" ssh-ed25519 … relay-feed@ai71
 
-The key can do these five things and nothing else; the verb is the whole of
+The key can do these six things and nothing else; the verb is the whole of
 the SSH command line (`ssh relay-ingest import`).
 
   import      stdin: signed events, one per line. Kind 1 only (the collector
@@ -14,6 +14,8 @@ the SSH command line (`ssh relay-ingest import`).
               policy.py, whose mtime check reloads it.
   export      the new relay's every event, as JSONL on stdout (the backup).
   export-old  the same for relay.mynostr.app's strfry, until it is shut down.
+  blossom-export  blossom.onlyboosts.social's data directory (blobs and its
+              SQLite index), as an uncompressed tar on stdout (the backup).
 
 Source of record: ReedBTC/onlyboosts relay/ingest.py; the feed that calls it
 is bots/relay-feed/.
@@ -27,6 +29,7 @@ import sys
 DOCKER = "/usr/bin/docker"
 NEW = "strfry-onlyboosts"
 OLD = "strfry"
+BLOSSOM = "blossom-onlyboosts"
 POLICY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "policy")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 MAX_EXCLUDES_BYTES = 5 * 1024 * 1024
@@ -108,6 +111,10 @@ def main():
         return strfry(NEW, "export", stdin=subprocess.DEVNULL).returncode
     if verb == "export-old":
         return strfry(OLD, "export", stdin=subprocess.DEVNULL).returncode
+    if verb == "blossom-export":
+        # The files are root's inside the container, so tar runs there.
+        return subprocess.run([DOCKER, "exec", BLOSSOM, "tar", "-C", "/app", "-cf", "-", "data"],
+                              stdin=subprocess.DEVNULL).returncode
     sys.stderr.write(f"ingest: unknown command {verb[:40]!r}\n")
     return 1
 

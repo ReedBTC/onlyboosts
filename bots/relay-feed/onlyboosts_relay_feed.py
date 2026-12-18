@@ -27,6 +27,8 @@ has gone through for STALE_AFTER seconds.
 
 backup: both relays' full exports into ~/backups/relay-onlyboosts, gzipped,
 14 days kept. relay.mynostr.app's is taken until that relay is shut down.
+Blossom's data directory (blossom.onlyboosts.social, Reed's nsite, 2026-12-18)
+goes beside them as blossom-<day>.tar.gz.
 """
 import argparse
 import gzip
@@ -36,6 +38,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import time
 from datetime import datetime, timezone
 
@@ -241,6 +244,33 @@ def check_stale(state, ok):
     return 0
 
 
+def backup_blossom(day):
+    """Blossom's blobs and index as one tar; a tar without its index is a failure."""
+    path = os.path.join(BACKUP_DIR, f"blossom-{day}.tar.gz")
+    tmp = path + ".tmp"
+    with gzip.open(tmp, "wb", compresslevel=6) as out:
+        p = subprocess.run(SSH + ["blossom-export"], stdin=subprocess.DEVNULL,
+                           capture_output=True, timeout=600)
+        out.write(p.stdout)
+    names, members = [], []
+    if p.returncode == 0:
+        try:
+            with tarfile.open(tmp, "r:gz") as t:
+                members = t.getmembers()
+                names = [m.name for m in members]
+        except tarfile.TarError:
+            pass
+    if p.returncode or "data/sqlite.db" not in names:
+        os.unlink(tmp)
+        log(f"blossom: backup FAILED (exit {p.returncode}): {summary(p.stderr.decode('utf-8', 'replace'))}")
+        return False
+    os.replace(tmp, path)
+    blobs = sum(1 for m in members if m.isfile() and m.name.startswith("data/blobs/")
+                and not m.name.startswith("data/blobs/.tmp/"))
+    log(f"blossom: {blobs} blob(s), {os.path.getsize(path) // 1024} KB -> {path}")
+    return True
+
+
 def backup(args):
     os.makedirs(BACKUP_DIR, exist_ok=True)
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -266,10 +296,12 @@ def backup(args):
             continue
         os.replace(tmp, path)
         log(f"{name}: {count} events, {os.path.getsize(path) // 1024} KB -> {path}")
+    if not backup_blossom(day):
+        failed = True
     cutoff = time.time() - KEEP_DAYS * 86400
     for f in os.listdir(BACKUP_DIR):
         p = os.path.join(BACKUP_DIR, f)
-        if f.endswith(".jsonl.gz") and os.path.getmtime(p) < cutoff:
+        if f.endswith((".jsonl.gz", ".tar.gz")) and os.path.getmtime(p) < cutoff:
             os.unlink(p)
             log(f"pruned {f}")
     return 1 if failed else 0

@@ -7,7 +7,7 @@ has the rules; `python3 bots/relay-feed/test_relay_feed.py` holds them.
 | Unit | Cadence | What |
 |---|---|---|
 | `onlyboosts-relay-feed` | every 2 min | new boosts in (the last hour's live over the websocket, the rest by import), newly excluded boosts out, `excludes.json` when it changes |
-| `onlyboosts-relay-backup` | daily 07:15 UTC | both relays' exports to `~/backups/relay-onlyboosts/`, 14 days kept |
+| `onlyboosts-relay-backup` | daily 07:15 UTC | both relays' exports and Blossom's data (`blossom-<date>.tar.gz`) to `~/backups/relay-onlyboosts/`, 14 days kept |
 
 It reads `bots/global-boost-scan/data/onlyboosts.db` read-only, outside the
 pipeline lock, so a VPS outage never holds up the collector. A no-change run
