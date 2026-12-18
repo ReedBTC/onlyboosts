@@ -130,7 +130,12 @@ GET  /api/v1/podcasts?sort=recent|sats|boosts&cursor=&limit=
 GET  /api/v1/podcasts/{guid}       → podcast + its episodes (+ recent boosts)
 GET  /api/v1/boosters/{npub}       → profile + that booster's boosts
 GET  /api/v1/boosters/pubkeys      → every pubkey that has a /booster page, flat
-GET  /api/v1/search?q=&type=boosts|podcasts&limit=
+GET  /api/v1/search?q=&type=boosts|podcasts|episodes|all|podcast-index&limit=
+                     &medium=   (episodes, podcasts, podcast-index only; the Android
+                                 app's music search, 2026-12-18: songs carry url,
+                                 show.feed, show.author, and on music an artist's
+                                 name finds their songs; podcast-index is Podcast
+                                 Index's feeds as JSON, music lane alone on music)
 GET  /api/v1/stats                 → totals (mirrors meta.json)
 ```
 
