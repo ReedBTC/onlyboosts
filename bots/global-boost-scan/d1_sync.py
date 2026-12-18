@@ -168,6 +168,45 @@ def build_similar_sql(conn):
 
 
 SIMILAR_PER_STMT = 50
+PLAYLIST_ROWS_PER_STMT = 40
+PLAYLIST_COLS = ("playlist_guid", "feed_url", "title", "description", "author", "image",
+                 "link", "source", "source_page", "owner_pubkey", "value_json",
+                 "song_count", "updated", "fetched_at", "gone")
+PLAYLIST_ITEM_COLS = ("playlist_guid", "position", "feed_guid", "item_guid", "feed_url",
+                      "medium", "item_title", "item_image", "album_title", "author",
+                      "enclosure_url", "duration", "resolved")
+
+
+def build_playlists_sql(conn):
+    """[(playlist_guid, d1_hash or None, [statements], song rows)] for every playlist whose
+    D1 copy is out of date — the rest are left alone, so a quiet day writes
+    nothing. Each group replaces one playlist whole: its row, then its songs
+    (display fields included, so a song resolved since the last push changes the
+    hash). A playlist now on the exclusion list is deleted there (hash None)."""
+    import json as _json
+    groups, live = [], set()
+    for p in db.playlist_rows(conn):
+        guid = p["playlist_guid"]
+        live.add(guid)
+        row = [p[c] for c in PLAYLIST_COLS]
+        items = [[r[c] for c in PLAYLIST_ITEM_COLS] for r in db.playlist_item_rows(conn, guid)]
+        h = hashlib.sha256(_json.dumps([row, items], default=str).encode()).hexdigest()
+        if h == p["d1_hash"]:
+            continue
+        out = [f"DELETE FROM playlist_items WHERE playlist_guid={q(guid)};",
+               f"INSERT OR REPLACE INTO playlists ({','.join(PLAYLIST_COLS)}) VALUES "
+               f"({','.join(q(v) for v in row)});"]
+        for i in range(0, len(items), PLAYLIST_ROWS_PER_STMT):
+            vals = ",".join("(" + ",".join(q(v) for v in it) + ")"
+                            for it in items[i:i + PLAYLIST_ROWS_PER_STMT])
+            out.append(f"INSERT INTO playlist_items ({','.join(PLAYLIST_ITEM_COLS)}) "
+                       f"VALUES {vals};")
+        groups.append((guid, h, out, len(items)))
+    for (guid,) in conn.execute("SELECT playlist_guid FROM playlists WHERE d1_hash IS NOT NULL"):
+        if guid not in live:
+            groups.append((guid, None, [f"DELETE FROM playlist_items WHERE playlist_guid={q(guid)};",
+                                        f"DELETE FROM playlists WHERE playlist_guid={q(guid)};"], 0))
+    return groups
 
 
 def build_full_sql(conn):
@@ -1065,6 +1104,40 @@ def cmd_remote_publishers(args):
     print(f"D1 publishers: replaced with {len(stmts) - 2} row(s) across both tables")
 
 
+def cmd_remote_playlists(args):
+    """Push the playlist projection: only the playlists that changed since the
+    last push, each replaced whole in its own request. Run after the collector's
+    `playlists` pass; the boost delta never touches these tables."""
+    cf = _cf(load_config(CREDENTIALS))
+    if not cf:
+        print("[error] CF_ACCOUNT_ID / CF_D1_DATABASE_ID / CF_API_TOKEN missing from credentials.env")
+        return
+    conn = db.connect(DB_PATH)
+    groups = build_playlists_sql(conn)
+    if not groups:
+        print("D1 playlists: nothing changed")
+        return
+    BATCH = 100
+    started, rows, done = time.time(), 0, 0
+    for guid, h, stmts, n in groups:
+        stmts = _fit(stmts)
+        ok = True
+        for i in range(0, len(stmts), BATCH):
+            ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
+            if not ok:
+                # A missing table means --apply-schema has not run on the remote yet.
+                print(f"[error] playlists {guid}: batch {i // BATCH} failed: {detail}")
+                break
+        if not ok:
+            continue
+        conn.execute("UPDATE playlists SET d1_hash=? WHERE playlist_guid=?", (h, guid))
+        conn.commit()
+        done += 1
+        rows += n
+    print(f"D1 playlists: {done} of {len(groups)} changed playlist(s) replaced, "
+          f"{rows} song row(s), {time.time() - started:.0f}s")
+
+
 def cmd_remote_similar(args):
     """Push the show-similarity projection alone (full replace). Run after the
     collector's `similar` pass on the daily podroll run; the boost delta
@@ -1206,6 +1279,8 @@ def main():
                     help="replace the podroll projection (run after the weekly podroll pass)")
     ap.add_argument("--remote-clients", action="store_true",
                     help="push re-derived client attribution onto existing D1 boosts")
+    ap.add_argument("--remote-playlists", action="store_true",
+                    help="push the playlists that changed since the last push (playlists.py)")
     ap.add_argument("--remote-publishers", action="store_true",
                     help="full-replace the publisher projection (run after the publishers pass)")
     ap.add_argument("--remote-similar", action="store_true",
@@ -1226,6 +1301,8 @@ def main():
         cmd_remote_podroll(args)
     elif args.remote_publishers:
         cmd_remote_publishers(args)
+    elif args.remote_playlists:
+        cmd_remote_playlists(args)
     elif args.remote_similar:
         cmd_remote_similar(args)
     elif args.remote_clients:
@@ -1236,7 +1313,7 @@ def main():
         cmd_mark_all_synced(args)
     else:
         ap.error("choose --emit-sql <file>, --apply-schema, --remote, --remote-delta, "
-                 "--remote-podroll, --remote-publishers, --remote-similar, --rebuild-fts, or --mark-all-synced")
+                 "--remote-podroll, --remote-publishers, --remote-playlists, --remote-similar, --rebuild-fts, or --mark-all-synced")
 
 
 if __name__ == "__main__":

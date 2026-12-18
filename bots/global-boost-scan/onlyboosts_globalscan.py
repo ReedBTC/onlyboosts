@@ -37,7 +37,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -57,6 +57,7 @@ import duration_probe                                           # noqa: E402
 import similar                                                  # noqa: E402
 import podroll                                                  # noqa: E402
 import publishers as publishers_mod                             # noqa: E402
+import playlists as playlists_mod                               # noqa: E402
 import resolve_guids                                            # noqa: E402
 import split_credit                                            # noqa: E402
 from classify import classify_boost, decode_note_or_nevent, _QUOTE_RE, MAX_BOOST_SATS  # noqa: E402
@@ -1423,6 +1424,78 @@ def _is_shards_dir(path):
     return Path(path).resolve() == SHARDS_DIR.resolve()
 
 
+def cmd_playlists(args):
+    """Fetch every playlist playlists.json names, and fill in its songs' display
+    fields — playlists.py carries the design record. Read-only outward;
+    --dry-run fetches the playlists and writes nothing."""
+    log = lambda m: print(m, flush=True)                                  # noqa: E731
+    conn = db.connect(DB_PATH, check_same_thread=False)
+    cfg = playlists_mod.load_list(args.list) if args.list else playlists_mod.load_list()
+    t0 = time.time()
+    print("Playlists: reading the sources in playlists.json...")
+    results, failed = playlists_mod.fetch_playlists(cfg, log=log)
+    counts = Counter(r["status"] for r in results)
+    print(f"  fetched in {time.time() - t0:.0f}s — "
+          + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    for r in results:
+        if r["status"] != "ok":
+            print(f"  [{r['status']}] {r['source']}: {r['feed_url']}")
+    if args.dry_run:
+        for r in results:
+            m = r["meta"] or {}
+            print(f"    {r['status']:<14} {r['source']:<9} {(m.get('title') or '—')[:36]:<38}"
+                  f" {len(r['items'] or []):>5} song(s)")
+        print("  [dry-run] nothing written")
+        return
+    now = int(time.time())
+    guids = Counter(r["meta"]["playlist_guid"] for r in results if r["status"] == "ok")
+    for r in results:
+        if r["status"] == "ok":
+            if guids[r["meta"]["playlist_guid"]] > 1:
+                print(f"  [warn] two feeds claim {r['meta']['playlist_guid']}; "
+                      f"the later one read wins: {r['feed_url']}")
+            db.upsert_playlist(conn, r, now)
+        else:
+            db.mark_playlist_failed(conn, r["feed_url"], r["status"], now)
+    read = [s["key"] for s in cfg.get("sources", []) if s.get("key") not in failed]
+    left = db.mark_playlists_left(conn, read, [r["feed_url"] for r in results])
+    conn.commit()
+    if left:
+        print(f"  {left} playlist(s) no longer named by their source: marked gone")
+
+    # Songs: display fields for those with no episodes row, one fetch per song feed.
+    pending = db.playlist_songs_pending(conn, playlists_mod.SONG_RETRY, now)
+    if not pending or args.resolve_songs == 0:
+        print(f"  songs: {len(pending)} awaiting display fields"
+              + ("" if pending else " — all answered or asked within the day"))
+    else:
+        no_url = sorted({r["feed_guid"] for r in pending if not r["feed_url"]})
+        pi_urls = {}
+        key, secret = _pi_creds()
+        if no_url and key and secret:
+            print(f"  songs: asking Podcast Index for {len(no_url)} song feed URL(s)")
+            pi_urls = playlists_mod.feed_urls_from_pi(no_url, key, secret, log=log)
+        by_feed = defaultdict(list)
+        for r in pending:
+            url = r["feed_url"] or pi_urls.get(r["feed_guid"])
+            if url:
+                by_feed[url].append((r["feed_guid"], r["item_guid"]))
+        feeds = sorted(by_feed, key=lambda u: -len(by_feed[u]))[:args.resolve_songs]
+        batch = {u: by_feed[u] for u in feeds}
+        asked = [k for u in feeds for k in by_feed[u]]
+        asked += [(r["feed_guid"], r["item_guid"]) for r in pending
+                  if not (r["feed_url"] or pi_urls.get(r["feed_guid"]))]
+        print(f"  songs: {len(pending)} awaiting display fields; reading "
+              f"{len(feeds)} of {len(by_feed)} song feed(s) this run")
+        t1 = time.time()
+        found = playlists_mod.resolve_song_feeds(batch, log=log)
+        db.store_playlist_songs(conn, asked, found, int(time.time()))
+        conn.commit()
+        print(f"  songs: {len(found)} of {len(asked)} answered in {time.time() - t1:.0f}s")
+    total = conn.execute("SELECT COUNT(*) FROM playlists WHERE gone=0").fetchone()[0]
+    print(f"  {total} live playlist(s) stored")
+
+
 def cmd_similar(args):
     """Recompute the show-similarity table (similar.py carries the design
     record). Daily, on the podroll run; --dry-run computes and reports only."""
@@ -1961,6 +2034,17 @@ def main():
     pb.add_argument("--dry-run", action="store_true",
                     help="fetch and report; write nothing")
     pb.set_defaults(func=cmd_publishers)
+
+    pl = sub.add_parser("playlists",
+                        help="fetch the playlists playlists.json names, and their songs' "
+                             "display fields")
+    pl.add_argument("--resolve-songs", type=int, default=600,
+                    help="cap on song feeds read per run for display fields "
+                         "(0 = skip; the backlog continues next run)")
+    pl.add_argument("--list", default=None, help="a playlists.json other than the repo's")
+    pl.add_argument("--dry-run", action="store_true",
+                    help="fetch the playlists and report; write nothing")
+    pl.set_defaults(func=cmd_playlists)
 
     sm = sub.add_parser("similar",
                         help="recompute show_similar: each show's most similar shows "
