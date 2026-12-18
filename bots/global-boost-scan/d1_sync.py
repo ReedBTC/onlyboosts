@@ -207,6 +207,33 @@ def build_playlists_sql(conn):
             groups.append((guid, None, [f"DELETE FROM playlist_items WHERE playlist_guid={q(guid)};",
                                         f"DELETE FROM playlists WHERE playlist_guid={q(guid)};"], 0))
     return groups
+WINDOW_ROWS_PER_STMT = 50
+WINDOW_COLS = {
+    "podcast_windows": ("podcast_guid", "boost_count", "total_sats", "booster_count",
+                        "episode_count", "latest_ts"),
+    "episode_windows": ("item_guid", "b_podcast_guid", "boost_count", "total_sats",
+                        "booster_count", "latest_ts"),
+}
+
+
+def build_windows_sql(current, pushed):
+    """(statements, upserts, deletes): what D1 needs to match `current`, given
+    it holds `pushed` (both db.window_rows-shaped). Only changed rows move."""
+    upserts = {k: f for k, f in current.items() if pushed.get(k) != f}
+    deletes = [k for k in pushed if k not in current]
+    out = []
+    for tbl, cols in WINDOW_COLS.items():
+        rows = [(r, key, f) for (t, r, key), f in sorted(upserts.items()) if t == tbl]
+        for i in range(0, len(rows), WINDOW_ROWS_PER_STMT):
+            vals = ",".join("(" + ",".join(q(v) for v in (r, key, *f)) + ")"
+                            for r, key, f in rows[i:i + WINDOW_ROWS_PER_STMT])
+            out.append(f"INSERT OR REPLACE INTO {tbl} (range,{','.join(cols)}) VALUES {vals};")
+        gone = sorted((r, key) for t, r, key in deletes if t == tbl)
+        for i in range(0, len(gone), WINDOW_ROWS_PER_STMT):
+            chunk = gone[i:i + WINDOW_ROWS_PER_STMT]
+            cond = " OR ".join(f"(range={q(r)} AND {cols[0]}={q(key)})" for r, key in chunk)
+            out.append(f"DELETE FROM {tbl} WHERE {cond};")
+    return out, upserts, deletes
 
 
 def build_full_sql(conn):
@@ -1138,6 +1165,44 @@ def cmd_remote_playlists(args):
           f"{rows} song row(s), {time.time() - started:.0f}s")
 
 
+def cmd_remote_windows(args):
+    """Push the windowed figures (podcast_windows, episode_windows) that changed
+    since the last push. Runs on every collector tick after --remote-delta; a
+    tick with no new boost and nothing ageing out of a window writes nothing.
+    --full first empties both tables there and the local record, then sends all."""
+    cf = _cf(load_config(CREDENTIALS))
+    if not cf:
+        print("[error] CF_ACCOUNT_ID / CF_D1_DATABASE_ID / CF_API_TOKEN missing from credentials.env")
+        return
+    conn = db.connect(DB_PATH)
+    started = time.time()
+    if args.full:
+        ok, detail = _d1_exec(*cf, "DELETE FROM podcast_windows; DELETE FROM episode_windows;")
+        if not ok:
+            print(f"[error] windows: could not empty the tables: {detail}")
+            return
+        conn.execute("DELETE FROM windows_pushed")
+        conn.commit()
+    current = db.window_rows(conn)
+    stmts, upserts, deletes = build_windows_sql(current, db.windows_pushed(conn))
+    if not stmts:
+        print("D1 windows: nothing changed")
+        return
+    stmts = _fit(stmts)
+    BATCH = 100
+    for i in range(0, len(stmts), BATCH):
+        ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
+        if not ok:
+            # Nothing recorded: the next tick sends the same difference again.
+            # A missing table means --apply-schema has not run on the remote.
+            print(f"[error] windows batch {i // BATCH} failed: {detail}")
+            return
+    db.record_windows_pushed(conn, upserts, deletes)
+    conn.commit()
+    print(f"D1 windows: {len(upserts)} row(s) written, {len(deletes)} removed, "
+          f"{time.time() - started:.1f}s")
+
+
 def cmd_remote_similar(args):
     """Push the show-similarity projection alone (full replace). Run after the
     collector's `similar` pass on the daily podroll run; the boost delta
@@ -1281,6 +1346,10 @@ def main():
                     help="push re-derived client attribution onto existing D1 boosts")
     ap.add_argument("--remote-playlists", action="store_true",
                     help="push the playlists that changed since the last push (playlists.py)")
+    ap.add_argument("--remote-windows", action="store_true",
+                    help="push the windowed show/episode figures that changed (every tick)")
+    ap.add_argument("--full", action="store_true",
+                    help="with --remote-windows: empty both tables there and send everything")
     ap.add_argument("--remote-publishers", action="store_true",
                     help="full-replace the publisher projection (run after the publishers pass)")
     ap.add_argument("--remote-similar", action="store_true",
@@ -1303,6 +1372,8 @@ def main():
         cmd_remote_publishers(args)
     elif args.remote_playlists:
         cmd_remote_playlists(args)
+    elif args.remote_windows:
+        cmd_remote_windows(args)
     elif args.remote_similar:
         cmd_remote_similar(args)
     elif args.remote_clients:
@@ -1313,7 +1384,7 @@ def main():
         cmd_mark_all_synced(args)
     else:
         ap.error("choose --emit-sql <file>, --apply-schema, --remote, --remote-delta, "
-                 "--remote-podroll, --remote-publishers, --remote-playlists, --remote-similar, --rebuild-fts, or --mark-all-synced")
+                 "--remote-podroll, --remote-publishers, --remote-playlists, --remote-windows, --remote-similar, --rebuild-fts, or --mark-all-synced")
 
 
 if __name__ == "__main__":
