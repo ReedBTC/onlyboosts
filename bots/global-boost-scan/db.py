@@ -249,6 +249,16 @@ CREATE TABLE IF NOT EXISTS publisher_albums (
 );
 CREATE INDEX IF NOT EXISTS idx_pub_albums_album ON publisher_albums(album_guid);
 
+-- The windowed figures D1 last received (d1_sync --remote-windows), so a tick
+-- pushes only what changed. figures = the JSON list db.window_rows produced.
+CREATE TABLE IF NOT EXISTS windows_pushed (
+    tbl     TEXT NOT NULL,   -- podcast_windows | episode_windows
+    range   TEXT NOT NULL,   -- 1w | 1m | 1y
+    key     TEXT NOT NULL,   -- podcast_guid | item_guid
+    figures TEXT NOT NULL,
+    PRIMARY KEY (tbl, range, key)
+);
+
 CREATE TABLE IF NOT EXISTS episodes (
     item_guid       TEXT PRIMARY KEY,
     title           TEXT,
@@ -502,6 +512,57 @@ def credited_rows(podcast=False, item=False):
 # apply_excludes on every connect — which is exactly why duplicates cannot ride
 # it), and `dup_of` marks a republisher's second note for a payment another app
 # already published; see dedupe.py.
+# ── windowed figures (the D1 precompute) ─────────────────────────────────────
+# Per-show and per-episode figures inside each boost-time window, the same
+# numbers the edge's windowed branches GROUP over `CREDITED` for (Reed,
+# 2026-12-18: precompute the charts; reads had tripled). d1_sync pushes only
+# the rows that changed, so a quiet tick writes nothing.
+WINDOW_DAYS = {"1w": 7, "1m": 30, "1y": 365}
+
+
+def window_rows(conn, now=None):
+    """{(table, range, key): figures} for podcast_windows and episode_windows.
+
+    podcast_windows figures: (boost_count, total_sats, booster_count,
+    episode_count, latest_ts); episode_windows: (b_podcast_guid, boost_count,
+    total_sats, booster_count, latest_ts), b_podcast_guid the group's MIN as the
+    edge's AGG_SELECT takes it. A boost counts by COUNT(DISTINCT event_id)."""
+    now = now or int(time.time())
+    src = credited_rows()
+    out = {}
+    for rng, days in WINDOW_DAYS.items():
+        cut = now - days * 86400
+        for r in conn.execute(
+                f"""SELECT podcast_guid, COUNT(DISTINCT event_id), COALESCE(SUM(sats), 0),
+                           COUNT(DISTINCT booster_pubkey), COUNT(DISTINCT item_guid),
+                           MAX(created_at)
+                    FROM {src} x WHERE created_at >= ? AND podcast_guid IS NOT NULL
+                    GROUP BY podcast_guid""", (cut,)):
+            out[("podcast_windows", rng, r[0])] = tuple(r[1:])
+        for r in conn.execute(
+                f"""SELECT item_guid, MIN(podcast_guid), COUNT(DISTINCT event_id),
+                           COALESCE(SUM(sats), 0), COUNT(DISTINCT booster_pubkey),
+                           MAX(created_at)
+                    FROM {src} x WHERE created_at >= ? AND item_guid IS NOT NULL
+                    GROUP BY item_guid""", (cut,)):
+            out[("episode_windows", rng, r[0])] = tuple(r[1:])
+    return out
+
+
+def windows_pushed(conn):
+    """What D1 last received: {(table, range, key): figures}."""
+    return {(t, r, k): tuple(json.loads(f)) for t, r, k, f in conn.execute(
+        "SELECT tbl, range, key, figures FROM windows_pushed")}
+
+
+def record_windows_pushed(conn, upserts, deletes):
+    conn.executemany(
+        "INSERT OR REPLACE INTO windows_pushed (tbl, range, key, figures) VALUES (?,?,?,?)",
+        [(t, r, k, json.dumps(list(f))) for (t, r, k), f in upserts.items()])
+    conn.executemany("DELETE FROM windows_pushed WHERE tbl=? AND range=? AND key=?",
+                     list(deletes))
+
+
 def not_excluded(alias="b"):
     p = f"{alias}." if alias else ""
     return f"({p}excluded = 0 AND {p}dup_of IS NULL)"

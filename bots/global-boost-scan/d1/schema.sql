@@ -216,6 +216,38 @@ CREATE TABLE IF NOT EXISTS publisher_albums (
 );
 CREATE INDEX IF NOT EXISTS idx_pub_albums_album ON publisher_albums(album_guid);
 
+-- Windowed figures (Reed, 2026-12-18: precompute the charts, after D1 reads
+-- tripled). Per show and per episode inside each boost-time window, the numbers
+-- the windowed branches of /api/v1/podcasts and /api/v1/episodes used to GROUP
+-- over `CREDITED` on every request: same definition (db.credited_rows, a boost
+-- counted by COUNT(DISTINCT event_id)), the window's cutoff taken at the
+-- collector's tick, so at most one tick (2 min) behind. `d1_sync.py
+-- --remote-windows` writes only the rows that changed, on every tick; a show or
+-- episode with no boost left in a window is deleted from that range. Follows,
+-- an explicit `since` and per-show drawers stay live: they are personal or small.
+-- range: '1w' | '1m' | '1y' (RANGE_DAYS less `all`, which the podcasts and
+-- episodes columns already precompute).
+CREATE TABLE IF NOT EXISTS podcast_windows (
+  range         TEXT NOT NULL,
+  podcast_guid  TEXT NOT NULL,
+  boost_count   INTEGER NOT NULL,
+  total_sats    INTEGER NOT NULL,
+  booster_count INTEGER NOT NULL,
+  episode_count INTEGER NOT NULL,     -- distinct item_guid among the window's boosts
+  latest_ts     INTEGER,
+  PRIMARY KEY (range, podcast_guid)
+);
+CREATE TABLE IF NOT EXISTS episode_windows (
+  range          TEXT NOT NULL,
+  item_guid      TEXT NOT NULL,
+  b_podcast_guid TEXT,                -- MIN(podcast_guid) over the group, as AGG_SELECT takes it
+  boost_count    INTEGER NOT NULL,
+  total_sats     INTEGER NOT NULL,
+  booster_count  INTEGER NOT NULL,
+  latest_ts      INTEGER,
+  PRIMARY KEY (range, item_guid)
+);
+
 -- Show similarity (2026-10-17; bots/global-boost-scan/similar.py is the design
 -- record). For every show with >= 3 distinct boosters, its 20 most similar shows
 -- on the same medium side by cosine over the DISTINCT-booster sets,
