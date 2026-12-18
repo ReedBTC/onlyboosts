@@ -111,14 +111,14 @@
   </script>
 
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v466" />
   <!-- The boost rows at the foot are the detail pages' rows and wear their
        sheets: the card, the thread chrome and the reaction bar. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v466" />
   <!-- theme.css last among the shared sheets: the palette, the fonts, and
        the base body/a/img rules every shared stylesheet reads off :root. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v466" />
 </head>
 <body>
 
@@ -230,6 +230,7 @@
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
@@ -330,6 +331,7 @@
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
@@ -721,6 +723,13 @@
     <div class="rail-track"><!--OB:RAIL:new-music--><p class="rail-placeholder">Loading the debuts…</p><!--/OB:RAIL:new-music--></div>
   </section>
 
+  <!-- Discover Playlists (Reed, 2026-12-18; docs/playlists.md): the music
+       playlists we list, most sats on their songs first. The marker pair
+       wraps the heading and is tight against the <section>, as the language
+       slots' are, so a rail with no playlists (before the collector's first
+       run) renders empty and `.rail:empty` hides it. -->
+  <section class="rail" data-rail="playlists" aria-labelledby="rail-playlists"><!--OB:RAIL:playlists--><div class="rail-head"><h2 id="rail-playlists"><a href="/playlists">Discover Playlists</a></h2></div><div class="rail-track"><p class="rail-placeholder">Loading the playlists…</p></div><!--/OB:RAIL:playlists--></section>
+
   <section class="rail" data-rail="movers" aria-labelledby="rail-movers">
     <div class="rail-head">
       <h2 id="rail-movers"><a href="/discover/movers">Podcast Movers</a></h2>
@@ -917,12 +926,12 @@
 <!-- FOOTER:END -->
 
 <!-- Lazy widget bootstrap (Donate + identity slot) -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v465"></script>
-<script src="/assets/js/sw-register.js?v=ob-v465" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v465" defer></script>
-<script src="/assets/js/nav.js?v=ob-v465" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v466"></script>
+<script src="/assets/js/sw-register.js?v=ob-v466" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v466" defer></script>
+<script src="/assets/js/nav.js?v=ob-v466" defer></script>
 <!-- The verbs: artwork fallback, the rails the edge could not fill, and the
      personal rails for a signed-in member. -->
-<script type="module" src="/assets/js/discover.js?v=ob-v465"></script>
+<script type="module" src="/assets/js/discover.js?v=ob-v466"></script>
 </body>
 </html>

@@ -40,6 +40,7 @@ import { tileHtml, railListHtml } from "../../assets/js/rail-tile.js";
 import { headOf } from "../_shared/head.js";
 import { detailNotFound } from "../_shared/not-found.js";
 import { podcastAlias, ALIAS_REDIRECT_CACHE } from "../_shared/podcast-alias.js";
+import { playlistByGuid } from "../_shared/playlists.js";
 import { PAGE_HEADERS } from "../_shared/page-headers.js";
 const SITE_ORIGIN = "https://onlyboosts.social";
 
@@ -117,6 +118,16 @@ export async function onRequestGet(context) {
   // podcast:guid, merged by Reed). Only here, so a page that exists never pays
   // for it; the target is held to the same title rule, so the redirect cannot
   // land on a second 404. See functions/_shared/podcast-alias.js.
+  // ⚠️ A PLAYLIST HAS ONE PAGE, /playlist/<guid> (2026-12-18,
+  // docs/playlists.md). A list feed's guid reaches here from a boost signed
+  // with it (a musicL row the collector has not re-credited yet) or from a
+  // link Podcast Index would answer with an empty show page. Asked on a miss
+  // and on a list medium only, so an ordinary show never pays for it.
+  if (!show || !show.title || /^(musicL|podcastL|mixed)$/i.test(String(show.medium || ""))) {
+    const target = await playlistRedirect(env, guid);
+    if (target) return target;
+  }
+
   if (!show || !show.title) {
     const alias = await podcastAlias(env, guid);
     if (alias?.title) {
@@ -600,20 +611,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v466" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v465" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v465" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v466" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
@@ -725,6 +736,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
@@ -825,6 +837,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
@@ -1046,12 +1059,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v465" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v465" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v466" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v466" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v465"></script>
-<script src="/assets/js/sw-register.js?v=ob-v465" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v466"></script>
+<script src="/assets/js/sw-register.js?v=ob-v466" defer></script>
 </body>
 </html>`;
 }
@@ -1669,3 +1682,21 @@ function plainExcerpt(paragraphs, max) {
 
 // The GET's status and headers, no body — see _shared/head.js.
 export const onRequestHead = headOf(onRequestGet);
+
+/* The playlist page for a guid we list as a playlist, or null. 302, not 301:
+   a guid that stops being a playlist we list (a gone feed, an exclusion)
+   falls back to this page's own answer. Never throws: a failed lookup is no
+   redirect. */
+async function playlistRedirect(env, guid) {
+  try {
+    const one = await playlistByGuid(env, guid);
+    if (!one || one.missing || Number(one.gone)) return null;
+    return new Response(null, {
+      status: 302,
+      headers: { Location: `/playlist/${encodeURIComponent(guid)}`, "Cache-Control": "public, max-age=300" },
+    });
+  } catch (err) {
+    console.warn("[show] playlist lookup failed", err);
+    return null;
+  }
+}

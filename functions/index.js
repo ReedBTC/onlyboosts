@@ -69,6 +69,8 @@ import { headOf, assetGet } from "./_shared/head.js";
 import { PUBLISHERS } from "./api/v1/_common.js";
 import { CREDITED } from "./_shared/credited.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
+import { playlistList, DEFAULT_PLAYLIST_SORT } from "./_shared/playlists.js";
+import { playlistRailHtml } from "../assets/js/playlist-row.js";
 
 const TILES = 10;
 
@@ -353,6 +355,15 @@ export const RAILS = {
      3 of them with three boosters; 21 in 90 days with two). */
   "new-shows": (env) => newRail(env, "new-shows", "podcast"),
   "new-music": (env) => newRail(env, "new-music", "music"),
+  /* DISCOVER PLAYLISTS (Reed, 2026-12-18; docs/playlists.md): the playlists
+     we list, most sats on their songs first, out of the KV table every
+     playlist surface reads. Its marker wraps the heading: no playlists, an
+     empty <section>, hidden. No hero slide: a playlist is not a chart place. */
+  "playlists": async (env, ctx) => {
+    const list = await playlistList({ env, waitUntil: ctx?.waitUntil }, DEFAULT_PLAYLIST_SORT);
+    if (list.failed) throw new Error("playlist table unavailable");
+    return rail(playlistRailHtml(list.rows, TILES), null);
+  },
   /* MOVERS: the biggest climbs on this week's Shows chart against last
      week's, then this week's debuts in chart order. Both weeks are the
      same query /api/v1/charts answers, read to 100 places. */
@@ -479,7 +490,9 @@ export async function onRequestGet(context) {
 
   let html = await shell.text();
   const keys = Object.keys(RAILS);
-  const ctx = {}; // the per-request memo the language slots share
+  // The per-request memo the language slots share, and the request's
+  // waitUntil for a rail whose KV table refreshes in the background.
+  const ctx = { waitUntil: typeof context.waitUntil === "function" ? context.waitUntil.bind(context) : null };
   const settled = await Promise.allSettled(keys.map((k) => RAILS[k](env, ctx)));
   const leads = {};
   settled.forEach((s, i) => {

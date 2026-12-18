@@ -1130,6 +1130,17 @@ a.boost-who:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px
    it to the right end. */
 .cs-row .ob-boost-pill { margin-right: 0.6rem; }
 
+/* Playlists (2026-12-18, docs/playlists.md): the second line under a
+   playlist or song row is the Nostr boosts on it; the playlist's own value
+   block is a plain list, information only; the songs past the first page
+   load in place under the list. */
+.cs-meta--figures { margin-top: 0.1rem; }
+.pl-value-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.pl-value-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.2rem; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+.pl-value-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pl-more { display: flex; justify-content: center; margin: 0.9rem 0 0; }
+.pl-more[hidden] { display: none; }
+
 /* The Favorites section on /booster (docs/favorites.md). Four groups on the
    community-row vocabulary: a small heading per group, then .cs-row rows with
    no rank column. The owner's rows carry the Favorite heart on the right, on

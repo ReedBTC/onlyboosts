@@ -1,0 +1,721 @@
+// GET /playlist/:guid — one music playlist, server-rendered at the edge
+// (Reed, 2026-12-18; docs/playlists.md is the authority).
+//
+// The detail pages' shape with a playlist as the subject: the back link, the
+// hero, the stat tiles and the sections out of the same shared modules as
+// /show, /episode, /booster and /artist.
+//
+//   the hero       art, title, who made it and where, its songs, when its
+//                  feed last changed, its feed, Share
+//   the tiles      the Nostr boosts on its SONGS, all time, from the KV table
+//                  every playlist surface reads (_shared/playlists.js)
+//   #songs         the songs in the playlist's own order, the first page
+//                  rendered here, the rest loaded in place by playlist-page.js
+//   #value-block   the playlist feed's own value block, names and shares,
+//                  information only
+//
+// ⚠️ A BOOST HERE PAYS THE SONG, NEVER THE PLAYLIST. Each song row is the
+// results page's song row, wired to the same handler as every song card
+// (episode-card-actions.js#onBoostClick): the song's own value block, the
+// note exactly as a Songs card's. Nothing on this page reads the playlist's
+// value block for a payment, and the note names no playlist.
+//
+// ⚠️ NO PAGE VIEW RUNS THE FIGURES JOIN. The tiles come from the KV table;
+// the songs are one keyset page on (playlist_guid, position), SONGS_PAGE rows
+// and two primary-key joins each.
+//
+// NAV/FOOTER markup between the marker comments is GENERATED — edit
+// partials/nav.html or partials/footer.html and run scripts/sync-partials.js.
+// Do not hand-edit it here.
+import { htmlEscape, isSafeUrl, truncate, num, compact, jsonForScript, fmtDate } from "../_shared/detail-page.js";
+import { renderStatTiles } from "../_shared/feed-rank.js";
+import { parseNotes } from "../_shared/rich-text.js";
+import { detailNotFound } from "../_shared/not-found.js";
+import { PAGE_HEADERS } from "../_shared/page-headers.js";
+import { headOf } from "../_shared/head.js";
+import { excludedGuids } from "../_shared/podcast-index.js";
+import {
+  GUID_MAX, SONGS_PAGE, playlistByGuid, playlistSongs, playlistTable, valueRecipients,
+} from "../_shared/playlists.js";
+import { songRowsHtml, valueBlockHtml, playlistPageHref } from "../../assets/js/playlist-row.js";
+import { boosterPageHref } from "../../assets/js/booster-link.js";
+
+const SITE_ORIGIN = "https://onlyboosts.social";
+const OG_FALLBACK = `${SITE_ORIGIN}/assets/og/onlyboosts.png`;
+
+export async function onRequestGet(context) {
+  const { env, params } = context;
+  let guid = params.guid;
+  if (Array.isArray(guid)) guid = guid[0];
+  try { guid = decodeURIComponent(guid); } catch { /* keep the raw form */ }
+  if (!guid || guid.length > GUID_MAX) return notFound(context, guid);
+
+  let one;
+  try {
+    one = await playlistByGuid(env, guid);
+  } catch (err) {
+    console.warn("[playlist] lookup failed", err);
+    return unavailable();
+  }
+  if (!one || one.missing || Number(one.gone) || (await excludedGuids(env)).has(guid)) return notFound(context, guid);
+
+  let page, table;
+  try {
+    [page, table] = await Promise.all([
+      playlistSongs(env, guid, { limit: SONGS_PAGE }),
+      playlistTable(context),
+    ]);
+  } catch (err) {
+    console.warn("[playlist] songs failed", err);
+    return unavailable();
+  }
+  const row = (table.rows || []).find((r) => r.guid === guid) || null;
+
+  // The maker's name, when the feed names a key: the profile's, else the
+  // feed's own author line.
+  let maker = null;
+  if (row?.owner_npub && one.owner_pubkey) {
+    try {
+      const prof = await env.DB.prepare(`SELECT name, display_name FROM profiles WHERE pubkey = ?`).bind(one.owner_pubkey).first();
+      maker = { npub: row.owner_npub, name: prof?.display_name || prof?.name || null };
+    } catch { maker = { npub: row.owner_npub, name: null }; }
+  }
+
+  const html = renderPlaylistPage({ one, row, page, maker });
+  return new Response(html, {
+    status: 200,
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+}
+
+export const onRequestHead = headOf(onRequestGet);
+
+function unavailable() {
+  return new Response("This playlist is unavailable right now. Try again in a minute.", {
+    status: 503,
+    headers: { ...PAGE_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+// ── the page ─────────────────────────────────────────────────────────────────
+
+function renderPlaylistPage({ one, row, page, maker }) {
+  const title = one.title || "Untitled playlist";
+  const guid = one.guid;
+  const pageUrl = `${SITE_ORIGIN}${playlistPageHref(guid)}`;
+  const art = isSafeUrl(one.image) ? one.image : null;
+  const songs = Number(one.song_count) || 0;
+  const figures = {
+    sats: Number(row?.sats) || 0,
+    boosts: Number(row?.boosts) || 0,
+    boosters: Number(row?.boosters) || 0,
+    boosted: Number(row?.boosted_songs) || 0,
+  };
+
+  const ogTitle = `${title} — Music Playlist | OnlyBoosts`;
+  const ogDesc =
+    `A music playlist of ${num(songs)} song${songs === 1 ? "" : "s"}${one.author ? ` by ${one.author}` : ""}. ` +
+    `Its songs have received ${num(figures.sats)} sats from ${num(figures.boosters)} Nostr booster${figures.boosters === 1 ? "" : "s"} ` +
+    `across ${num(figures.boosts)} boost${figures.boosts === 1 ? "" : "s"}. Counts cover only boosts published to Nostr; most boosting is keysend and never appears.`;
+
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "MusicPlaylist",
+    name: title,
+    url: pageUrl,
+    numTracks: songs,
+    ...(art ? { image: art } : {}),
+  };
+
+  const stats = [
+    { key: "sats", label: "sats", value: compact(figures.sats), exact: num(figures.sats) },
+    { key: "boosts", label: figures.boosts === 1 ? "boost" : "boosts", value: num(figures.boosts), exact: num(figures.boosts) },
+    { key: "boosters", label: figures.boosters === 1 ? "booster" : "boosters", value: num(figures.boosters), exact: num(figures.boosters) },
+  ];
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Shared CSP. Every page carries the same policy so tightening happens in
+       lockstep; see CLAUDE.md. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: https:;
+    font-src 'self' data:;
+    connect-src 'self' https: wss:;
+    media-src 'self' https: blob:;
+    base-uri 'self';
+    form-action 'self';
+    object-src 'none';
+  " />
+
+  <title>${htmlEscape(ogTitle)}</title>
+  <meta name="description" content="${htmlEscape(ogDesc)}" />
+  <link rel="canonical" href="${htmlEscape(pageUrl)}" />
+  <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
+
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#00aff0" />
+  <link rel="apple-touch-icon" href="/assets/onlyboosts_pfp.png?v=d5" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OnlyBoosts" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="${htmlEscape(pageUrl)}" />
+  <meta property="og:title" content="${htmlEscape(ogTitle)}" />
+  <meta property="og:description" content="${htmlEscape(ogDesc)}" />
+  <meta property="og:site_name" content="OnlyBoosts" />
+  <meta property="og:image" content="${htmlEscape(art || OG_FALLBACK)}" />
+  <meta property="og:image:alt" content="${htmlEscape(art ? `Artwork for ${title}` : "OnlyBoosts")}" />
+  <meta name="twitter:card" content="${art ? "summary" : "summary_large_image"}" />
+  <meta name="twitter:title" content="${htmlEscape(ogTitle)}" />
+  <meta name="twitter:description" content="${htmlEscape(ogDesc)}" />
+  <meta name="twitter:image" content="${htmlEscape(art || OG_FALLBACK)}" />
+  <meta name="twitter:image:alt" content="${htmlEscape(art ? `Artwork for ${title}` : "OnlyBoosts")}" />
+  ${isSafeUrl(one.feed_url) ? `<link rel="alternate" type="application/rss+xml" title="${htmlEscape(title)}" href="${htmlEscape(one.feed_url)}" />` : ""}
+
+  <script type="application/ld+json">
+  ${jsonForScript(ld)}
+  </script>
+
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
+
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v466" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v466" />
+</head>
+<body data-playlist-guid="${htmlEscape(guid)}">
+
+<!-- NAV:START (generated by scripts/sync-partials.js — edit the partial) -->
+<!-- ══════════════════════════════ NAV ══════════════════════════════
+     SHARED NAV — single source of truth. Do NOT edit the copies inside the
+     page files; edit THIS file, then run scripts/sync-partials.js to
+     push it into every page (between the NAV:START / NAV:END markers).
+     Styles live in /assets/css/nav.css; behavior in /assets/js/nav.js and
+     /assets/js/nav-search.js.
+
+     THE BAR, SINCE 2026-10-17 (Reed's pick, direction A of the discovery
+     homepage mockups): logo and wordmark, the sections, the site search in
+     the middle, then an About link, the theme toggle and the account control
+     (Donate moved to /about#support on 2026-11-26, Reed's call). On a
+     phone the links fold into the hamburger's overlay (the Explore menu,
+     which is also the site map the footer mirrors) and the search drops to
+     its own full-width row under the bar.
+
+     THE RIBBONS, SINCE 2026-10-20 (Reed's call, after Rotten Tomatoes' section
+     menus): Podcasts, Music and #40HPW each open a ribbon under the bar with
+     two top-five lists, a Discover column of that side's rails, and the first
+     list's #1 at the right. Each ribbon is a <details>, so it opens with no
+     script; /assets/js/nav-ribbons.js adds hover, Escape, outside-click and
+     fills the lists from the chart endpoints the first time a ribbon opens
+     (the lists are data and the nav is a partial on every page, static ones
+     included, so they are never rendered at the edge). Boosts is a plain link
+     and Charts was one until it got its own ribbon on 2026-11-21 (2026-10-21): the weekly boards' own page, where the #40HPW
+     link of 2026-10-20 landed once the boards moved there, and the boost
+     feed's own page, the two places people kept asking for. Every section
+     is a PAGE since 2026-10-21 (/podcasts, /music, /members, /charts,
+     /boosts); the hash-routed charts page is forwarded. THE THIRD RIBBON IS
+     NAMED #40HPW AND OPENS /charts#hpw SINCE 2026-11-22, /charts/hpw FROM 2026-10-21 (Reed's call: the
+     challenge is what people open that ribbon for, and its board is the
+     ribbon's first list); it was Members for one day. Its key stays
+     data-ribbon="members", its Discover column still carries Top Members,
+     and the footer keeps the Members entry, /members being a page. The desktop links,
+     the overlay's groups and the footer's Browse group name the same
+     places; change them together.
+     ⚠️ A RIBBON'S LIST SLOT IS data-ribbon-list="<key>" AND THE KEYS ARE
+     nav-ribbons.js's SOURCES. The Discover links are static. -->
+<!-- Theme boot. Runs before the nav (the first visible element) is parsed,
+     so a returning dark-mode visitor never sees a light flash. The choice is
+     per-browser (localStorage key ob-theme); absence means light, which is what
+     every visitor saw before the toggle existed. The toggle itself is wired
+     in nav.js; this only replays the stored choice.
+     ⚠️ No backticks or dollar-brace in this file — sync-partials.js injects
+     it into the edge Functions inside a template literal and exits nonzero
+     if either appears. -->
+<script>
+(function () {
+  try {
+    if (localStorage.getItem('ob-theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  } catch (e) { /* storage blocked — the light default stands */ }
+})();
+</script>
+<header id="top-nav">
+  <div class="nav-inner">
+    <!-- The site map behind one trigger: a hamburger and a full-screen
+         overlay on a phone, hidden on a desktop where the links are inline.
+         The Feeds group mirrors the footer's; they are regrouped together
+         or not at all. -->
+    <details class="nav-explore">
+      <summary aria-label="Open the site menu">
+        <span class="nav-explore-glyph" aria-hidden="true">☰</span>
+      </summary>
+      <div class="nav-explore-panel">
+        <div class="nav-explore-head">
+          <span>OnlyBoosts</span>
+          <button type="button" class="nav-explore-close" aria-label="Close menu">✕</button>
+        </div>
+        <a class="nav-explore-home" href="/"><span aria-hidden="true">🏠</span> Home</a>
+        <div class="nav-explore-groups">
+          <!-- ⚠️ ONE ENTRY PER PAGE. Each section is a page since 2026-10-21
+               and its bare path opens on its first chart (PAGES in
+               charts.html's controller): /podcasts on Shows (Reed, 2026-09-03),
+               /music on Artists (2026-08-31), /charts on the Podcasts boards.
+               The Global vs Follows axis stays absent: it is a control on the page. -->
+          <!-- The three sections are accordions on a phone (Rotten Tomatoes'
+               app pattern, Reed's pick 2026-10-20): the row itself opens the
+               section's page; the chevron opens that side's Discover links,
+               the same links the desktop ribbon's Discover column carries. -->
+          <div class="nav-explore-group nav-explore-sections">
+            <h4>Browse</h4>
+            <details class="nav-explore-acc">
+              <summary><a href="/podcasts"><span aria-hidden="true">🎙</span> Podcasts</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
+              <div class="nav-explore-sub">
+                <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
+                <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
+                <a href="/podcasts/shows?range=1y">Top Podcasts This Year</a>
+                <a href="/podcasts/episodes?range=1y">Top Episodes This Year</a>
+                <a href="/discover/new-shows">New and Noteworthy</a>
+                <a href="/discover/movers">Podcast Movers</a>
+                <a href="/discover/podroll">Podcasters Recommend</a>
+                <a href="/#rail-lang-1">Top Podcasts by Language</a>
+                <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
+                <a href="/#rail-recommended">Podcasts Recommended For You</a>
+                <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
+                <a href="/#rail-because">Because You Boosted</a>
+              </div>
+            </details>
+            <details class="nav-explore-acc">
+              <summary><a href="/music"><span aria-hidden="true">🎵</span> Music</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
+              <div class="nav-explore-sub">
+                <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
+                <a href="/music/albums?range=1m">Top Albums This Month</a>
+                <a href="/music/songs?range=1y">Top Songs This Year</a>
+                <a href="/charts#artists">Top Artists Weekly Chart</a>
+                <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/playlists">Music Playlists</a>
+                <a href="/#rail-recommended-music">Music Recommended For You</a>
+                <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
+                <a href="/#rail-because">Because You Boosted</a>
+              </div>
+            </details>
+            <details class="nav-explore-acc">
+              <summary><a href="/charts#hpw"><span aria-hidden="true">👥</span> #40HPW</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
+              <div class="nav-explore-sub">
+                <a href="/charts#hpw">#40HPW Challenge</a>
+                <a href="/members">Top Members</a>
+                <a href="/boosts">Boost Feed</a>
+              </div>
+            </details>
+            <details class="nav-explore-acc">
+              <summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a><span class="nav-explore-chev" aria-hidden="true">⌄</span></summary>
+              <div class="nav-explore-sub">
+                <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+                <span class="nav-explore-label">Full Charts</span>
+                <a href="/podcasts/shows">Top Podcasts</a>
+                <a href="/podcasts/episodes">Top Episodes</a>
+                <a href="/music/artists">Top Artists</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/songs">Top Songs</a>
+                <span class="nav-explore-label">Weekly Charts</span>
+                <a href="/charts#songs">Top Songs Weekly Chart</a>
+                <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
+                <a href="/charts#artists">Top Artists Weekly Chart</a>
+                <a href="/charts#hpw">#40HPW Weekly Chart</a>
+              </div>
+            </details>
+            <a href="/boosts"><span aria-hidden="true">⚡</span> Boosts</a>
+          </div>
+          <!-- Stats: the aggregate view over the same data. A coming-soon
+               page for now (noindex, out of the sitemap). -->
+          <div class="nav-explore-group">
+            <h4>Stats</h4>
+            <a href="/stats"><span aria-hidden="true">📊</span> Boost Stats</a>
+          </div>
+          <div class="nav-explore-group">
+            <h4>More</h4>
+            <a href="/about"><span aria-hidden="true">ℹ️</span> About</a>
+            <a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener"><span aria-hidden="true">💻</span> Source</a>
+            <a href="#" data-lb-bug-trigger><span aria-hidden="true">🐞</span> Report a bug</a>
+          </div>
+        </div>
+      </div>
+    </details>
+    <a class="nav-logo" href="/" aria-label="OnlyBoosts home">
+      <img src="/assets/onlyboosts_pfp.png" alt="" />
+    </a>
+    <a class="nav-site-name" href="/">OnlyBoosts</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <details class="nav-ribbon" data-ribbon="podcasts">
+        <summary><a href="/podcasts">Podcasts</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
+        <div class="nav-ribbon-panel">
+          <div class="nav-ribbon-col">
+            <h4>Top Podcasts This Week <a href="/charts#podcasts">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="shows-week"></ol>
+          </div>
+          <div class="nav-ribbon-col">
+            <h4>Top Podcasts This Year <a href="/podcasts/shows?range=1y">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="shows-year"></ol>
+          </div>
+          <div class="nav-ribbon-col nav-ribbon-discover">
+            <h4>Discover</h4>
+            <a class="nav-full" href="/podcasts">See the Full Podcast Charts <span aria-hidden="true">→</span></a>
+            <a href="/podcasts/episodes?range=1y">Top Episodes This Year</a>
+            <a href="/discover/new-shows">New and Noteworthy</a>
+            <a href="/discover/movers">Podcast Movers</a>
+            <a href="/discover/podroll">Podcasters Recommend</a>
+            <a href="/#rail-lang-1">Top Podcasts by Language</a>
+            <a href="/#rail-follows-latest">Latest From Podcasts You Follow</a>
+            <a href="/#rail-recommended">Podcasts Recommended For You</a>
+            <a href="/#rail-follows">Top Podcasts From Your Nostr Follows</a>
+            <a href="/#rail-because">Because You Boosted</a>
+          </div>
+          <div class="nav-ribbon-feat" data-ribbon-feat="shows-week" hidden>
+            <span class="nav-ribbon-eyebrow">#1 Podcast This Week</span>
+            <a class="nav-ribbon-feat-art" data-ribbon-feat-art href="#"></a>
+            <a class="nav-ribbon-feat-title" data-ribbon-feat-title href="#"></a>
+            <span class="nav-ribbon-feat-line" data-ribbon-feat-line></span>
+          </div>
+        </div>
+      </details>
+      <details class="nav-ribbon" data-ribbon="music">
+        <summary><a href="/music">Music</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
+        <div class="nav-ribbon-panel">
+          <div class="nav-ribbon-col">
+            <h4>Top Albums This Month <a href="/music/albums?range=1m">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="albums-month"></ol>
+          </div>
+          <div class="nav-ribbon-col">
+            <h4>Top Songs This Year <a href="/music/songs?range=1y">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="songs-year"></ol>
+          </div>
+          <div class="nav-ribbon-col nav-ribbon-discover">
+            <h4>Discover</h4>
+            <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
+            <a href="/charts#artists">Top Artists Weekly Chart</a>
+            <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/playlists">Music Playlists</a>
+            <a href="/#rail-recommended-music">Music Recommended For You</a>
+            <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
+            <a href="/#rail-because">Because You Boosted</a>
+          </div>
+          <div class="nav-ribbon-feat" data-ribbon-feat="albums-month" hidden>
+            <span class="nav-ribbon-eyebrow">#1 Album This Month</span>
+            <a class="nav-ribbon-feat-art" data-ribbon-feat-art href="#"></a>
+            <a class="nav-ribbon-feat-title" data-ribbon-feat-title href="#"></a>
+            <span class="nav-ribbon-feat-line" data-ribbon-feat-line></span>
+          </div>
+        </div>
+      </details>
+      <details class="nav-ribbon" data-ribbon="members">
+        <summary><a href="/charts#hpw">#40HPW</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
+        <div class="nav-ribbon-panel">
+          <div class="nav-ribbon-col">
+            <h4>#40HPW This Week <a href="/charts#hpw">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="hpw-week"></ol>
+          </div>
+          <div class="nav-ribbon-col">
+            <h4>Largest Boosts This Week <a href="/boosts">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="boosts-week"></ol>
+          </div>
+          <div class="nav-ribbon-col nav-ribbon-discover">
+            <h4>Discover</h4>
+            <a href="/charts#hpw">#40HPW Challenge</a>
+            <a href="/members">Top Members</a>
+            <a href="/boosts">Boost Feed</a>
+          </div>
+          <div class="nav-ribbon-feat" data-ribbon-feat="hpw-week" hidden>
+            <span class="nav-ribbon-eyebrow">Leading #40HPW This Week</span>
+            <a class="nav-ribbon-feat-art" data-ribbon-feat-art href="#"></a>
+            <a class="nav-ribbon-feat-title" data-ribbon-feat-title href="#"></a>
+            <span class="nav-ribbon-feat-line" data-ribbon-feat-line></span>
+          </div>
+        </div>
+      </details>
+      <!-- The Charts ribbon (Reed, 2026-11-21): the weekly boards and the
+           year's, one gesture from anywhere. Top Songs This Week first, the
+           board the podcast counts down. ⚠️ THE FULL CHARTS ARE NAMED HERE,
+           ALL FIVE, ABOVE THE WEEKLY ONES (Reed, 2026-11-29: he could not
+           find them; the two "See the Full … Charts" lines at the foot of
+           the columns were not enough). -->
+      <details class="nav-ribbon" data-ribbon="charts">
+        <summary><a href="/charts">Charts</a><span class="nav-ribbon-caret" aria-hidden="true">▾</span></summary>
+        <div class="nav-ribbon-panel">
+          <div class="nav-ribbon-col">
+            <h4>Top Songs This Week <a href="/charts#songs">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="songs-week"></ol>
+          </div>
+          <div class="nav-ribbon-col">
+            <h4>Top Podcasts This Week <a href="/charts#podcasts">View all</a></h4>
+            <ol class="nav-ribbon-list" data-ribbon-list="shows-week"></ol>
+          </div>
+          <div class="nav-ribbon-col nav-ribbon-discover">
+            <h4>Charts</h4>
+            <a class="nav-2026" href="/charts/2026"><span class="nav-2026-star" aria-hidden="true">✦</span><span class="nav-2026-text">The Charts of 2026</span><span class="nav-2026-new">New</span></a>
+            <span class="nav-ribbon-group">Full Charts</span>
+            <a href="/podcasts/shows">Top Podcasts</a>
+            <a href="/podcasts/episodes">Top Episodes</a>
+            <a href="/music/artists">Top Artists</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/songs">Top Songs</a>
+            <span class="nav-ribbon-group">Weekly Charts</span>
+            <a href="/charts#songs">Top Songs Weekly Chart</a>
+            <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
+            <a href="/charts#artists">Top Artists Weekly Chart</a>
+            <a href="/charts#hpw">#40HPW Weekly Chart</a>
+          </div>
+          <div class="nav-ribbon-feat" data-ribbon-feat="songs-week" hidden>
+            <span class="nav-ribbon-eyebrow">#1 Song This Week</span>
+            <a class="nav-ribbon-feat-art" data-ribbon-feat-art href="#"></a>
+            <a class="nav-ribbon-feat-title" data-ribbon-feat-title href="#"></a>
+            <span class="nav-ribbon-feat-line" data-ribbon-feat-line></span>
+          </div>
+        </div>
+      </details>
+      <a href="/boosts">Boosts</a>
+    </nav>
+    <!-- The site search. nav-search.js turns typing into a grouped menu
+         (shows, episodes, artists, members); Enter, or the form with no
+         script, lands on /search?q=, the full results page. -->
+    <form class="nav-search" role="search" action="/search" method="get" data-nav-search autocomplete="off">
+      <svg class="nav-search-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <label class="nav-sr-only" for="nav-search-q">Search OnlyBoosts</label>
+      <input id="nav-search-q" type="search" name="q" placeholder="Search shows, episodes, artists, members" autocomplete="off" spellcheck="false" />
+      <div class="nav-search-menu" role="listbox" aria-label="Search results" hidden></div>
+    </form>
+    <!-- About, where Donate sat until 2026-11-26 (Reed's call: the button
+         moved to /about#support and a small link to that page took its
+         place). It sits before the theme toggle, so the toggle is beside the
+         account control (Reed, the same day). The overlay and the footer
+         carry About as well. -->
+    <a class="nav-about" href="/about">About</a>
+    <!-- Dark-mode toggle. Shows the theme you would SWITCH TO (moon in
+         light, sun in dark); nav.js owns the click, the storage write and
+         the aria-label, and keeps other open tabs in step via the storage event. -->
+    <button type="button" class="nav-theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode">
+      <span class="ntt-moon" aria-hidden="true">🌙</span>
+      <span class="ntt-sun" aria-hidden="true">☀️</span>
+    </button>
+    <div id="lb-identity-slot" aria-label="Account">
+      <!-- Static placeholder swapped out by IdentityWidget once the
+           bundle loads. Picks shimmer vs sign-in based on whether a
+           saved session exists; populated by inline script below. -->
+    </div>
+  </div>
+</header>
+<!-- NAV:END -->
+
+<main class="show-main">
+
+  <a class="show-back" href="/playlists" data-show-back>
+    <span class="show-back-arrow" aria-hidden="true">←</span><span data-back-label>All Playlists</span>
+  </a>
+
+  ${renderHeader(one, row, art, title, songs, figures, stats, maker)}
+
+  ${renderSongs(page, songs)}
+
+  ${valueBlockHtml(valueRecipients(one.value_json))}
+
+</main>
+
+<!-- FOOTER:START (generated by scripts/sync-partials.js — edit the partial) -->
+<!-- ══════════════════════════════ FOOTER ══════════════════════════════
+     SHARED FOOTER — single source of truth. Do NOT edit the copies inside
+     the page files; edit THIS file, then run scripts/sync-partials.js
+     to push it into every page (between FOOTER:START / FOOTER:END markers).
+     Styles live in /assets/css/footer.css. -->
+<footer id="site-footer">
+  <div class="footer-top">
+
+    <div class="footer-col footer-about">
+      <h3>OnlyBoosts</h3>
+      <p>A Nostr client for only podcast boosts. Every Podcasting 2.0 boostagram published to Nostr, cached and indexed for stats by episode, show and booster. Sort, filter, search, view all or just see boosts from your Nostr follows.</p>
+    </div>
+
+    <!-- Same two groups as the nav's Explore menu, in the same order — the
+         footer is the nav's site map repeated, so they're regrouped together
+         or not at all. -->
+    <div class="footer-col">
+      <!-- ⚠️ ONE ENTRY PER PAGE, and it mirrors the nav's Explore menu exactly.
+           The two are the site map and are regrouped together or not at all;
+           each section is a page since 2026-10-21 and its bare path opens on
+           its first chart. See partials/nav.html. -->
+      <h3>Browse</h3>
+      <ul>
+        <li><a href="/podcasts">🎙 Podcasts</a></li>
+        <li><a href="/music">🎵 Music</a></li>
+        <li><a href="/members">👥 Members</a></li>
+        <li><a href="/charts">📈 Charts</a></li>
+        <li><a href="/boosts">⚡ Boosts</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h3>Stats</h3>
+      <ul>
+        <li><a href="/stats">📊 Boost Stats</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h3>Connect</h3>
+      <ul>
+        <li><a href="/about">ℹ️ About</a></li>
+        <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
+        <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
+      </ul>
+    </div>
+
+  </div>
+  <div class="footer-bottom">
+    <p class="footer-made">
+      Made with <span role="img" aria-label="love">💜</span> by
+      <a class="footer-maker" href="https://njump.me/npub1xgyjasdztryl9sg6nfdm2wcj0j3qjs03sq7a0an32pg0lr5l6yaqxhgu7s" target="_blank" rel="noopener">
+        <img src="/assets/reed_pfp.png" alt="" width="24" height="24" loading="lazy" />
+        Reed
+      </a>
+    </p>
+  </div>
+</footer>
+<!-- FOOTER:END -->
+
+<script src="/assets/js/nav.js?v=ob-v466" defer></script>
+<script src="/assets/js/playlist-page.js?v=ob-v466" type="module"></script>
+<!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
+     every page — see CLAUDE.md. -->
+<script src="/assets/js/nav-widget-boot.js?v=ob-v466"></script>
+<script src="/assets/js/sw-register.js?v=ob-v466" defer></script>
+</body>
+</html>`;
+}
+
+// ── The header ───────────────────────────────────────────────────────────────
+
+/* Who made it and where. The credit links the playlist's page on the app it
+   was made on when the source gives one, else the app's own make page; a
+   curated source names its curator. A key in the feed's channel
+   (<podcast:txt purpose="npub">, or Boost Me Bitch's own account) links the
+   maker's /booster page. */
+function creditHtml(one, row, maker) {
+  const parts = [];
+  if (maker?.npub) {
+    const href = boosterPageHref(maker.npub, null);
+    const name = maker.name || one.author || `${maker.npub.slice(0, 12)}…`;
+    parts.push(`Made by ${href ? `<a href="${htmlEscape(href)}">${htmlEscape(truncate(name, 80))}</a>` : htmlEscape(truncate(name, 80))}`);
+  } else if (one.author) {
+    parts.push(`By ${htmlEscape(truncate(one.author, 80))}`);
+  }
+  if (row?.credit) {
+    const link = isSafeUrl(row.source_page) ? row.source_page : isSafeUrl(row.make_url) ? row.make_url : null;
+    parts.push(link
+      ? `<a href="${htmlEscape(link)}" target="_blank" rel="noopener">${htmlEscape(row.credit)}</a>`
+      : htmlEscape(row.credit));
+  }
+  return parts.length ? `<p class="show-credit">${parts.join(" · ")}</p>` : "";
+}
+
+function renderHeader(one, row, art, title, songs, figures, stats, maker) {
+  const updated = Number(one.updated) ? fmtDate(Number(one.updated)) : null;
+  return `<header class="show-hero">
+    <div class="show-hero-inner">
+      <div class="show-art">${
+        art
+          ? `<img src="${htmlEscape(art)}" alt="" width="180" height="180" loading="eager" />`
+          : `<div class="show-art-blank" aria-hidden="true">🎵</div>`
+      }</div>
+      <div class="show-ident">
+        <p class="show-eyebrow">Music Playlist</p>
+        <h1>${htmlEscape(title)}</h1>
+        <p class="show-sub">${
+          [
+            `${num(songs)} song${songs === 1 ? "" : "s"}`,
+            figures.boosted ? `${num(figures.boosted)} with Nostr Boosts` : null,
+            updated ? `Updated ${htmlEscape(updated)}` : null,
+          ].filter(Boolean).join(" · ")
+        }</p>
+        ${creditHtml(one, row, maker)}
+        <div class="show-actions">
+          ${isSafeUrl(one.feed_url)
+            ? `<a class="btn btn-quiet" href="${htmlEscape(one.feed_url)}" target="_blank" rel="noopener">RSS feed</a>`
+            : ""}
+          <button type="button" class="btn btn-quiet" data-share-page>Share</button>
+        </div>
+      </div>
+    </div>
+    ${renderDescription(parseNotes(one.description))}
+    <h2 class="show-stats-title">
+      <a href="/about#keysend">Nostr Boost</a> Stats for Its Songs
+    </h2>
+    ${renderStatTiles(stats, null, { rankFeed: "Playlists", backHref: "/playlists" })}
+  </header>`;
+}
+
+/* The description: publisher text through the rich-text parser, every token
+   escaped and every link through isSafeUrl (the /show rule). */
+function renderDescription(paragraphs) {
+  if (!Array.isArray(paragraphs) || !paragraphs.length) return "";
+  const body = paragraphs.map((para) => {
+    const inner = para.map((tok) => {
+      const v = htmlEscape(String(tok?.v ?? ""));
+      if (!v) return "";
+      return tok.t === "link" && isSafeUrl(tok.href)
+        ? `<a href="${htmlEscape(tok.href)}" target="_blank" rel="noopener noreferrer">${v}</a>`
+        : v;
+    }).join("");
+    return inner ? `<p>${inner}</p>` : "";
+  }).filter(Boolean).join("");
+  if (!body) return "";
+  return `<div class="show-desc" data-show-desc>
+      <div class="show-desc-body" data-show-desc-body>${body}</div>
+    </div>`;
+}
+
+// ── #songs ───────────────────────────────────────────────────────────────────
+
+/* The first page of songs, in the playlist's own order; the button loads the
+   next page in place (playlist-page.js), never a reload. A real link to the
+   API's next page is not offered: without JavaScript the first page is the
+   page. */
+function renderSongs(page, songs) {
+  const rows = songRowsHtml(page.songs);
+  return `<section class="show-section" id="songs">
+    <div class="show-section-head">
+      <h2>Songs</h2>
+      <p class="show-section-sub">In the playlist’s own order. Each Boost pays that song’s own value block.</p>
+    </div>
+    ${rows
+      ? `<ul class="ep-list cs-list" data-pl-songs>${rows}</ul>`
+      : `<p class="cs-empty">No songs listed in this playlist yet.</p>`}
+    <div class="pl-more"${page.next == null ? " hidden" : ""}>
+      <button type="button" class="btn btn-quiet" data-pl-more data-after="${page.next ?? ""}">Show More Songs</button>
+    </div>
+    <p class="cs-note">${num(songs)} song${songs === 1 ? "" : "s"} in all.</p>
+  </section>`;
+}
+
+// A guid we do not list: the site's 404 with this page's wording.
+function notFound(context, guid) {
+  return detailNotFound(context, {
+    title: "Playlist Not Found",
+    line: `No playlist we list has the guid <code>${htmlEscape(truncate(guid || "", 80))}</code>.`,
+    card: `<p>OnlyBoosts lists the music playlists Boost Me Bitch lists: made on Boost Me Bitch, v4vmusic.com and podtunes.app, and curated by ChadF.</p>
+      <p><a href="/playlists">Browse the playlists →</a></p>`,
+  });
+}
