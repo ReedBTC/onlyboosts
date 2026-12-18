@@ -317,6 +317,15 @@ await check('a song row boosts the SONG: its own album guid and feed, never the 
   assert.match(html, /Nostr Boosts: 1,000 sats · 2 boosts · 2 boosters/)
 })
 
+await check('a playlist song with no declared medium boosts as a track, and its heart declares nothing', () => {
+  const s = { guid: 'u1', title: 'Unknown song', in_index: false, show: { guid: 'alb-u', title: '', medium: null, feed: 'https://f.example/u.xml' } }
+  const html = rowMod.songRowHtml(s)
+  assert.match(html, /data-noun="track"/, 'the boost screen says track, not episode')
+  assert.ok(!html.includes('data-noun="episode"'))
+  assert.ok(!html.includes('data-fav-medium'), 'the heart publishes only a medium the feed declared')
+  assert.ok(html.includes('🎵') && !html.includes('🎙'), 'a song glyph')
+})
+
 await check('result-row: with no options a song row is /search\'s, byte for byte', () => {
   const e = { guid: 'i1', title: 'T', show: { guid: 'g1', title: 'A', medium: 'music', author: 'X', feed: 'https://f.example/x.xml' } }
   const plain = resultRow.episodeRowHtml(e)

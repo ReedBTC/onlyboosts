@@ -28,12 +28,12 @@
  * one money path, not a second. A row whose show is unknown or synthetic
  * carries neither verb (show-link.js#isSyntheticGuid).
  */
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v466'
-import { fmtDate } from './boost-list.js?v=ob-v466'
-import { episodeBoostLink } from './episode-link.js?v=ob-v466'
-import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v466'
-import { boosterPageHref } from './booster-link.js?v=ob-v466'
-import { isSafeUrl } from './nostr-text.js?v=ob-v466'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v467'
+import { fmtDate } from './boost-list.js?v=ob-v467'
+import { episodeBoostLink } from './episode-link.js?v=ob-v467'
+import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v467'
+import { boosterPageHref } from './booster-link.js?v=ob-v467'
+import { isSafeUrl } from './nostr-text.js?v=ob-v467'
 
 function esc(s) {
   return String(s ?? '')
@@ -102,13 +102,16 @@ export function showRowHtml(s, { pi = false } = {}) {
  * `opts` is for a list beyond /search (the songs of a playlist, 2026-12-18):
  * `sub2` a second line, `linkShow` the episode link carrying its show (a song
  * our index lacks has its page through Podcast Index, which needs the show),
- * `nofollow` for such a page. With none of them the row is /search's, byte
- * for byte.
+ * `nofollow` for such a page, `asSong` to show it as a song whatever its feed
+ * declares. With none of them the row is /search's, byte for byte.
  */
-export function episodeRowHtml(e, { sub2 = '', linkShow = false, nofollow = false } = {}) {
+export function episodeRowHtml(e, { sub2 = '', linkShow = false, nofollow = false, asSong = false } = {}) {
   const show = e?.show || {}
   const showGuid = realGuid(show.guid)
-  const music = show.medium === 'music'
+  // `asSong`: a playlist's row is a song whatever its feed declares (a musicL
+  // list holds music), so it reads as a track and its Boost says "track". The
+  // heart still publishes only the medium the feed itself declares.
+  const music = asSong || show.medium === 'music'
   const sub = music
     ? [show.title, show.author && show.author !== show.title ? show.author : null].filter(Boolean).join(' · ')
     : [show.title, fmtDate(e?.date)].filter(Boolean).join(' · ')
