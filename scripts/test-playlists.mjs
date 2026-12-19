@@ -927,4 +927,129 @@ await check('/booster Favorite Music names playlists in its line', async () => {
   assert.ok(html.includes('The artists, albums, playlists and songs this member favorited'))
 })
 
+console.log('round five')
+
+await check('the hero zaps the maker where it offers no Boost: hidden, the maker\'s key, "Zap <name>" escaped or "Zap the Curator"; never beside a Boost, never without a key', async () => {
+  const heroOf = (html) => html.slice(html.indexOf('<div class="show-actions">'), html.indexOf('</div>', html.indexOf('<div class="show-actions">')))
+  // Short List: no value block, Reed's key, no profile row: the fallback label.
+  const db = makeDb()
+  const plain = heroOf(await (await onePage.onRequestGet(ctx(makeEnv(db), '/playlist/pl-short', { guid: 'pl-short' }))).text())
+  assert.match(plain, new RegExp(`<button type="button" class="btn btn-boost" data-pl-zap data-pubkey="${REED_HEX}" data-label="Zap the Curator" hidden>`))
+  assert.ok(plain.includes('Zap the Curator') && !plain.includes('data-pl-boost-target'), 'a zap, no Boost')
+  assert.ok(!/Boost/.test(plain.slice(plain.indexOf('data-pl-zap'), plain.indexOf('</button>', plain.indexOf('data-pl-zap')))), 'never called a boost')
+  // With a profile: its display name, escaped (feed and kind 0 text are hostile).
+  db.prepare('INSERT INTO profiles(pubkey, name, display_name) VALUES(?,?,?)').run(REED_HEX, 'reed', '<b>Reed</b> & "co"')
+  const named = heroOf(await (await onePage.onRequestGet(ctx(makeEnv(db), '/playlist/pl-short', { guid: 'pl-short' }))).text())
+  assert.ok(named.includes('data-label="Zap &lt;b&gt;Reed&lt;/b&gt; &amp; &quot;co&quot;"'), 'the label attribute, escaped')
+  assert.ok(!named.includes('<b>Reed'), 'no markup from a profile')
+  // A playlist with a value block offers its Boost and no zap, whoever made it.
+  db.prepare("UPDATE playlists SET owner_pubkey = ? WHERE playlist_guid = 'pl-long'").run(REED_HEX)
+  const boostable = heroOf(await (await onePage.onRequestGet(ctx(makeEnv(db), '/playlist/pl-long', { guid: 'pl-long' }))).text())
+  assert.ok(boostable.includes('data-pl-boost-target') && !boostable.includes('data-pl-zap'), 'Boost, never beside a zap')
+  // No block and no maker's key: neither.
+  const wide = heroOf(await (await onePage.onRequestGet(ctx(makeEnv(db), '/playlist/pl-wide', { guid: 'pl-wide' }))).text())
+  assert.ok(!wide.includes('data-pl-zap') && !wide.includes('data-pl-boost-target'), 'no key, no zap')
+  // A malformed key in the feed's row never reaches the attribute.
+  db.prepare("UPDATE playlists SET owner_pubkey = 'zz\"><script>' WHERE playlist_guid = 'pl-wide'").run()
+  const bad = await (await onePage.onRequestGet(ctx(makeEnv(db), '/playlist/pl-wide', { guid: 'pl-wide' }))).text()
+  assert.ok(!bad.includes('data-pl-zap'), 'not a 64-hex key, no button')
+})
+
+// The browser's zap module itself, its imports stood in for: the Primal profile
+// read and the relay list are boosts-thread.js's; the rest are UI.
+const zapSrc = read('assets/js/boost-actions.js')
+  .replace(/^import \{[\s\S]*?\} from '\/assets\/js\/boosts-thread\.js[^']*'\n/m, `
+const STATIC_RELAYS = ['wss://relay.example']
+const configureBoostsThread = () => {}
+const fetchProfilesFromPrimal = async (pks) => globalThis.__primal(pks)
+const getCachedProfile = (pk) => globalThis.__profiles.get(pk) || null
+const setCachedProfile = (pk, raw) => { globalThis.__profiles.set(pk, raw) }
+const registerEvent = () => {}
+`)
+  .replace(/^import \{ nip19 \} from .*\n/m, 'const nip19 = {}\n')
+  .replace(/^import \{ attachMentionPicker \} from .*\n/m, 'const attachMentionPicker = () => ({ expand: () => \'\' })\n')
+  .replace(/^import \{ reportButton \} from .*\n/m, 'const reportButton = () => null\n')
+  + '\nexport { performZap, fetchPayRequest }\n'
+assert.ok(!/^import /m.test(zapSrc), 'every import stood in for')
+const Z = await import('data:text/javascript;base64,' + Buffer.from(zapSrc, 'utf8').toString('base64'))
+const MAKER = 'b'.repeat(64)
+function zapWorld({ profile = { lud16: 'tj@getalby.com', name: 'Sir TJ' }, pay = {}, ok = true } = {}) {
+  const fetched = []
+  globalThis.__profiles = new Map()
+  globalThis.__primal = async () => new Map(profile ? [[MAKER, profile]] : [])
+  globalThis.fetch = async (url) => {
+    fetched.push(String(url))
+    if (!ok) return { ok: false, json: async () => ({}) }
+    if (String(url).includes('/.well-known/lnurlp/')) {
+      return { ok: true, json: async () => ({ tag: 'payRequest', allowsNostr: true, nostrPubkey: 'c'.repeat(64), callback: 'https://getalby.com/cb', minSendable: 1000, maxSendable: 1e11, ...pay }) }
+    }
+    return { ok: true, json: async () => ({ pr: 'lnbc1u1pfake' }) }
+  }
+  return fetched
+}
+
+await check('the reveal check: a zap endpoint (allowsNostr and a 64-hex nostrPubkey) behind the maker\'s kind 0 lud16, or no button', async () => {
+  let fetched = zapWorld()
+  const t = await Z.resolveZapTarget(MAKER)
+  assert.equal(t.profile.lud16, 'tj@getalby.com'); assert.equal(t.info.allowsNostr, true)
+  assert.deepEqual(fetched, ['https://getalby.com/.well-known/lnurlp/tj'])
+  zapWorld({ pay: { allowsNostr: false } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'no Nostr zaps')
+  zapWorld({ pay: { nostrPubkey: undefined } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'no receipt key')
+  zapWorld({ pay: { nostrPubkey: 'nothex' } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'a malformed receipt key')
+  zapWorld({ pay: { tag: 'withdrawRequest' } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'not a pay request')
+  zapWorld({ pay: { callback: 'http://getalby.com/cb' } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'a callback that is not https')
+  fetched = zapWorld({ profile: { name: 'Dope' } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'no lud16 (Dope Ah Tracks\' maker)')
+  assert.equal(fetched.length, 0, 'and nothing fetched')
+  fetched = zapWorld(); assert.equal(await Z.resolveZapTarget('not-a-key'), null); assert.equal(fetched.length, 0, 'a bad key fetches nothing')
+})
+
+await check('the hostile-address rules, shared by the check and the zap: a bare host name, one @, the local part encoded', async () => {
+  for (const lud16 of ['a@evil.example/x?y=', 'a@b@c.example', 'a@evil.example#frag', 'a@user:pass@evil.example', '@host.example', 'name@']) {
+    const fetched = zapWorld({ profile: { lud16 } })
+    assert.equal(await Z.resolveZapTarget(MAKER), null, lud16)
+    assert.equal(fetched.length, 0, `${lud16}: nothing fetched`)
+  }
+  const fetched = zapWorld({ profile: { lud16: 'x/../y@pay.example:8443' } })
+  await Z.resolveZapTarget(MAKER)
+  assert.deepEqual(fetched, ['https://pay.example:8443/.well-known/lnurlp/x%2F..%2Fy'], 'the local part cannot leave the path')
+})
+
+await check('a profile zap is NIP-57\'s: one p (the maker), no e, no playlist tag; a note\'s zap still names its note', async () => {
+  const signed = []
+  globalThis.window = { LBLogin: { signEvent: async (t) => { signed.push(t); return { ...t, id: 'd'.repeat(64), sig: 'e'.repeat(128), pubkey: 'a'.repeat(64) } }, getNwcStatus: () => ({ connected: false }) } }
+  try {
+    const fetched = zapWorld()
+    const res = await Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: null }, amountSats: 100, message: '' })
+    assert.equal(res.paid, false, 'no wallet here, so the invoice is handed back and nothing pays')
+    const tags = signed[0].tags
+    assert.equal(signed[0].kind, 9734)
+    assert.deepEqual(tags.filter((t) => t[0] === 'p'), [['p', MAKER]])
+    assert.ok(!tags.some((t) => t[0] === 'e' || t[0] === 'a' || t[0] === 'i'), 'no event, no playlist')
+    assert.deepEqual(tags.find((t) => t[0] === 'amount'), ['amount', '100000'])
+    assert.ok(fetched[1].startsWith('https://getalby.com/cb?'), 'the callback, after the pay request')
+    await Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: 'f'.repeat(64) }, amountSats: 100, message: '' })
+    assert.deepEqual(signed[1].tags.filter((t) => t[0] === 'e'), [['e', 'f'.repeat(64)]], 'a boost note\'s zap is unchanged')
+    // The invoice-amount guard still stands in front of either wallet path.
+    zapWorld(); globalThis.fetch = (orig => async (u) => String(u).includes('/cb') ? { ok: true, json: async () => ({ pr: 'lnbc2u1pfake' }) } : orig(u))(globalThis.fetch)
+    await assert.rejects(Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: null }, amountSats: 100, message: '' }), /different amount/)
+  } finally { delete globalThis.window }
+})
+
+await check('the page reveals the zap only after the check, and opens the site\'s zap modal on the maker with no note', () => {
+  const page = read('assets/js/playlist-page.js')
+  const at = page.indexOf("querySelector?.('[data-pl-zap]')")
+  assert.ok(at > 0, 'the page looks for the button')
+  const block = page.slice(at, page.indexOf('\n}\n', at))
+  assert.ok(block.indexOf('resolveZapTarget(pubkey)') < block.indexOf('plZap.hidden = false'), 'revealed only after the check')
+  assert.match(block, /if \(!target \|\| !plZap\.isConnected\) return/, 'a failed check leaves it hidden')
+  assert.match(block, /openZapModal\(\{ pubkey, id: null \}, \{ title, profile: target\.profile \}\)/)
+  assert.ok(!/onShowBoost|onBoostClick/.test(block), 'never the boost path')
+})
+
+await check('a hidden heart is no neighbour: the boost pill keeps the right edge signed out', () => {
+  const theme = read('assets/css/theme.css')
+  assert.match(theme, /\.ob-fav-pill:where\(:not\(\[hidden\]\)\) \+ \.ob-boost-pill \{ margin-left: 0\.4rem; \}/)
+  assert.ok(!/^\.ob-fav-pill \+ \.ob-boost-pill/m.test(theme), 'the old rule, which matched a hidden heart, is gone')
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)

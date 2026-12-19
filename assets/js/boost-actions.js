@@ -19,10 +19,10 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v477'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v477'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v477'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v477'
+} from '/assets/js/boosts-thread.js?v=ob-v480'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v480'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v480'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v480'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {
@@ -628,10 +628,15 @@ export async function repostAnyEvent(ev, btn) {
 }
 
 // ── Zap (NIP-57) ─────────────────────────────────────────────────────
-export async function openZapModal(targetEvent) {
+/* `targetEvent` is the boost note being zapped, or, for a PROFILE zap (a
+ * playlist's maker, round five, 2026-12-19), `{ pubkey, id: null }`: the
+ * zap request then names the person (`p`) and no event (`e`), NIP-57's own
+ * profile zap. `opts.title` is the modal's heading ("Zap Sir TJ"); a
+ * `profile` the caller already resolved is used as it is. */
+export async function openZapModal(targetEvent, opts = {}) {
   if (!ensureLoggedIn()) return
 
-  let profile = getCachedProfile(targetEvent.pubkey)
+  let profile = opts.profile || getCachedProfile(targetEvent.pubkey)
   if (!profile?.lud16 && !profile?.lud06) {
     try {
       const more = await fetchProfilesFromPrimal([targetEvent.pubkey])
@@ -651,10 +656,40 @@ export async function openZapModal(targetEvent) {
     return
   }
 
-  document.body.appendChild(buildZapModal(targetEvent, profile))
+  document.body.appendChild(buildZapModal(targetEvent, profile, opts))
 }
 
-function buildZapModal(targetEvent, recipientProfile) {
+/* Whether `pubkey` can be zapped: its kind 0's Lightning address (lud16)
+ * resolves to a pay request that allows Nostr zaps and names the key that
+ * will sign the receipt (`nostrPubkey`), through the same hostile-address
+ * handling a zap uses (fetchPayRequest). For a button that should appear only
+ * when a zap can work (the playlist maker's, round five): checked in the
+ * browser when the button would be revealed, never per render at the edge.
+ * `{ profile, info }`, or null on any failure. Never throws. */
+export async function resolveZapTarget(pubkey) {
+  if (typeof pubkey !== 'string' || !/^[0-9a-f]{64}$/.test(pubkey)) return null
+  let profile = getCachedProfile(pubkey)
+  if (!profile?.lud16) {
+    try {
+      const more = await fetchProfilesFromPrimal([pubkey])
+      const fresh = more.get(pubkey)
+      if (fresh) {
+        setCachedProfile(pubkey, fresh)
+        profile = getCachedProfile(pubkey) || fresh
+      }
+    } catch {}
+  }
+  if (!profile?.lud16) return null
+  try {
+    const info = await fetchPayRequest(profile.lud16)
+    if (typeof info.nostrPubkey !== 'string' || !/^[0-9a-f]{64}$/i.test(info.nostrPubkey)) return null
+    return { profile, info }
+  } catch {
+    return null
+  }
+}
+
+function buildZapModal(targetEvent, recipientProfile, opts = {}) {
   const backdrop = document.createElement('div')
   backdrop.className = 'zap-backdrop'
   const modal = document.createElement('div')
@@ -676,7 +711,7 @@ function buildZapModal(targetEvent, recipientProfile) {
   modal.appendChild(closeBtn)
 
   const h = document.createElement('h3')
-  h.textContent = 'Zap this boost'
+  h.textContent = opts.title || 'Zap this boost'
   modal.appendChild(h)
 
   const recRow = document.createElement('div')
@@ -880,16 +915,17 @@ function buildInvoiceBlock(invoice) {
   return wrap
 }
 
-async function performZap({
-  recipientLud16, recipientPubkey, recipientName, targetEvent, amountSats, message, onStatus,
-}) {
-  // 1. Resolve LNURL pay endpoint from lud16 (Lightning Address). The
-  // address comes from an arbitrary Nostr profile, so treat every part
-  // of it as hostile: encode the local part so it can't smuggle path
-  // segments into the .well-known URL, and bound both fetches so a
-  // stalling server can't pin the modal on "Fetching pay request…".
-  const [name, domain] = recipientLud16.split('@')
-  if (!name || !domain) throw new Error('Invalid Lightning address')
+/* 1. of a zap, shared with resolveZapTarget: the LNURL pay request behind a
+ * Lightning address (lud16), validated. The address comes from an arbitrary
+ * Nostr profile, so every part of it is hostile: the domain must be a bare
+ * host name, the local part is encoded so it cannot smuggle path segments
+ * into the .well-known URL, and the fetch is bounded so a stalling server
+ * cannot pin the modal on "Fetching pay request…". Throws a reader-facing
+ * message; resolves the pay request. */
+async function fetchPayRequest(lud16, onStatus) {
+  const [name, domain, extra] = String(lud16 || '').trim().split('@')
+  if (!name || !domain || extra !== undefined) throw new Error('Invalid Lightning address')
+  if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(domain)) throw new Error('Invalid Lightning address')
   const lnurlEndpoint = `https://${domain}/.well-known/lnurlp/${encodeURIComponent(name)}`
 
   onStatus?.('Fetching pay request…')
@@ -903,6 +939,14 @@ async function performZap({
   if (typeof lnurlInfo.callback !== 'string' || !lnurlInfo.callback.startsWith('https://')) {
     throw new Error('No callback URL in pay request')
   }
+  return lnurlInfo
+}
+
+async function performZap({
+  recipientLud16, recipientPubkey, recipientName, targetEvent, amountSats, message, onStatus,
+}) {
+  // 1. Resolve the LNURL pay request from lud16, hostile-address rules and all.
+  const lnurlInfo = await fetchPayRequest(recipientLud16, onStatus)
 
   const msats = amountSats * 1000
   if (lnurlInfo.minSendable && msats < lnurlInfo.minSendable) {
@@ -917,6 +961,9 @@ async function performZap({
   // recipient's wallet can attach a kind 9735 receipt to its invoice
   // settlement.
   onStatus?.('Signing zap request…')
+  // A profile zap (a playlist's maker) names the person and no event: NIP-57's
+  // own shape for zapping a profile. No playlist tag rides it (no client
+  // convention for one exists to follow).
   const zapRequest = await window.LBLogin.signEvent({
     kind: 9734,
     content: message || '',
@@ -924,7 +971,7 @@ async function performZap({
       ['relays', ...STATIC_RELAYS],
       ['amount', String(msats)],
       ['p', recipientPubkey],
-      ['e', targetEvent.id],
+      ...(targetEvent?.id ? [['e', targetEvent.id]] : []),
       ['client', 'onlyboosts.social'],
     ],
   })

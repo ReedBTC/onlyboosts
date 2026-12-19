@@ -235,16 +235,16 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v477" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v477" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v477" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v477" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v480" />
   <!-- The album page's two boost sections bring their own sheets: the
        Nostr Community wall's, and the boost cards' (/show's pair). -->
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v477" />
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v477" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v480" />
 </head>
 <body data-playlist-guid="${htmlEscape(guid)}">
 
@@ -668,12 +668,12 @@ ${sections ? `
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v477" defer></script>
-<script src="/assets/js/playlist-page.js?v=ob-v477" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v480" defer></script>
+<script src="/assets/js/playlist-page.js?v=ob-v480" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v477"></script>
-<script src="/assets/js/sw-register.js?v=ob-v477" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v480"></script>
+<script src="/assets/js/sw-register.js?v=ob-v480" defer></script>
 </body>
 </html>`;
 }
@@ -722,6 +722,28 @@ function boostButtonHtml(one, title) {
           </button>`;
 }
 
+/* ⚠️ MONEY PATH: Zap the maker (round five, 2026-12-19). A playlist whose feed
+   declares no channel value block may be one its maker chose not to make
+   boostable (Reed), so there is no Boost; when the feed names its maker's key
+   there is a NIP-57 profile zap to that person instead. Exactly when there is
+   no Boost button, never beside one. It is never called a boost: no boost
+   note, nothing in this page's boosts or figures. Ships hidden;
+   playlist-page.js reveals it only once the maker's Lightning address answers
+   as a zap endpoint (allowsNostr and a nostrPubkey), in the browser, because
+   that is a verb. "Zap <name>" with the profile's name, else "Zap the
+   Curator". docs/money-paths.md, Zapping A Playlist's Maker. */
+function zapButtonHtml(one, maker) {
+  if (valueRecipients(one.value_json).length) return "";
+  const hex = String(one.owner_pubkey || "").toLowerCase();
+  if (!maker?.npub || !/^[0-9a-f]{64}$/.test(hex)) return "";
+  const name = maker.name ? truncate(String(maker.name).trim(), 40) : "";
+  const label = name ? `Zap ${name}` : "Zap the Curator";
+  return `<button type="button" class="btn btn-boost" data-pl-zap data-pubkey="${hex}" data-label="${htmlEscape(label)}" hidden>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="14" height="14"><path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clip-rule="evenodd"/></svg>
+            ${htmlEscape(label)}
+          </button>`;
+}
+
 /* The heart (round three, 2026-12-19): Boost Me Bitch's playlist favorite, a
    feed entry in a musicL run, as a .btn in .show-actions like /show's. Only
    for a playlist Podcast Index holds (the chart record's `in_pi`, OB-back's
@@ -764,6 +786,7 @@ function renderHeader(one, row, art, title, songs, figures, stats, maker, source
         ${drawnFrom}
         <div class="show-actions">
           ${boostButtonHtml(one, title)}
+          ${zapButtonHtml(one, maker)}
           ${heartHtml(one, row, title)}
           ${isSafeUrl(one.feed_url)
             ? `<a class="btn btn-quiet" href="${htmlEscape(one.feed_url)}" target="_blank" rel="noopener">RSS feed</a>`

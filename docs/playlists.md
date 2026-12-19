@@ -116,9 +116,18 @@ Reed's walkthrough of the preview (2026-12-19, ob-v476), five fixes:
 - **`/booster#playlists` rows carry the card's verbs** by the card's rules: the heart only where Podcast Index holds the playlist (`in_pi`), the Boost pill only where its feed declares a value block (`boostable`), the pill paid by the album card's handler off the row's attributes. A member's own playlist that is in neither (Reed's Western Mass list) gets neither.
 - **Favorite Music on `/booster`** reads "The artists, albums, playlists and songs this member favorited".
 
+## Round Five
+
+Reed's second walkthrough (2026-12-19, ob-v477), two changes and one deferral:
+
+- **A playlist with no value block offers a zap to its maker, never a boost.** Reed: "if it doesn't have a value block, then maybe they did that on purpose ... But because you know their npub, you can always zap them." The `/playlist` hero shows **Zap <maker's name>** ("Zap the Curator" with no name) where it shows no Boost, when the feed names its maker's key and that key's Lightning address answers as a zap endpoint, checked in the browser at reveal. The site's zap path as a NIP-57 profile zap (`p` only, no `e`, no playlist tag); not a boost, so no note and nothing in `#boosts` or the figures. Hero only. The rules are in `docs/money-paths.md`, Zapping A Playlist's Maker.
+- **The card's Boost pill sits at the right edge signed out.** A hidden heart still matched `.ob-fav-pill + .ob-boost-pill`, which took the pill's `margin-left: auto`; signed out, the pill sat against the figures and moved right once a member signed in and the heart appeared. The same rule did it on every show and album card in production. `theme.css` now skips a hidden heart (`:where(:not([hidden]))`, same specificity).
+- **The playlist's boost list keeps the newest 50, with no date range, search or Load more; deferred by Reed** (2026-12-19: "we can skip the date range search and load more on Playlist Boost. We can skip that for now."). The corpus endpoint round four proposed (`/api/v1/playlists/<guid>?corpus=1`) is not built.
+
 ## Rules A Change Elsewhere Would Break
 
 - **⚠️ A song's Boost pays the song, never the playlist; the playlist's Boost pays the playlist's block, never a song.** The curator's block reaches no song row (Boost Me Bitch's PR #249 draws the same line); the hero's button sits outside every song row, and no song row carries the playlist's guid or feed.
+- **⚠️ A zap to a playlist's maker is never a boost.** It shows only where the hero shows no Boost, only once the maker's address answers as a zap endpoint, publishes no boost note, and counts nowhere on the page (`docs/money-paths.md`, Zapping A Playlist's Maker).
 - **⚠️ The figures come from `playlist_windows`** (or, before it exists, the KV table for all time). A new playlist surface reads `playlistChart` or `chartRecord`; it never joins the items to the boosts per view for a figure.
 - **⚠️ Feed text is hostile.** Every title, author, description and **section label** is escaped; every URL goes through `isSafeUrl`, and **`source_feed` never reaches an `href`**: the record keeps only an http(s) one and the page links our own `/show/<guid>` for it; the description goes through the rich-text parser; the value block prints names and shares, never an address.
 - **⚠️ `result-row.js`'s new options leave `/search` byte-identical.** `sub2`, `linkShow` and `nofollow` default off; the test pins it.

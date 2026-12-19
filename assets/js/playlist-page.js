@@ -15,14 +15,14 @@
  * /playlists moved to /music/playlists with round two (2026-12-19); its
  * in-place order went with it.
  */
-import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v477'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v477'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v477'
-import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v477'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v477'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v477'
-import { songRowsHtml, playlistViaOf } from '/assets/js/playlist-row.js?v=ob-v477'
-import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v477'
+import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v480'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v480'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v480'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v480'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v480'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v480'
+import { songRowsHtml, playlistViaOf } from '/assets/js/playlist-row.js?v=ob-v480'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v480'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''
@@ -98,6 +98,32 @@ if (plBoost) {
     // hero's one row of actions, the album's), so it is its own "card".
     onShowBoost(plBoost, plBoost)
   })
+}
+
+/* ⚠️ MONEY PATH: Zap the maker (round five). The Function draws the button only
+   for a playlist with no channel value block whose feed names its maker's
+   key, and ships it hidden. It appears only when the maker's Lightning address
+   answers as a zap endpoint (boost-actions.js#resolveZapTarget: allowsNostr
+   and a nostrPubkey, through the zap's own hostile-address handling); a failed
+   check leaves no button. The tap is the site's zap path as a NIP-57 profile
+   zap (the maker's `p`, no `e`): sign-in, the widget's confirmation and the
+   invoice-amount check all as on a boost note's Zap. Not a boost: no note, and
+   nothing here counts it. boost-actions.js loads only when there is a button. */
+const plZap = main.querySelector?.('[data-pl-zap]')
+if (plZap) {
+  const pubkey = plZap.dataset.pubkey || ''
+  import('/assets/js/boost-actions.js?v=ob-v480')
+    .then(async (actions) => {
+      const target = await actions.resolveZapTarget(pubkey)
+      if (!target || !plZap.isConnected) return
+      const title = plZap.dataset.label || 'Zap the Curator'
+      plZap.hidden = false
+      plZap.addEventListener('click', (e) => {
+        e.preventDefault()
+        actions.openZapModal({ pubkey, id: null }, { title, profile: target.profile })
+      })
+    })
+    .catch(() => {})
 }
 
 /* A row's verbs and its artwork's fallback: a dead cover becomes the row's
