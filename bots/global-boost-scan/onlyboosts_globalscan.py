@@ -55,6 +55,7 @@ import fountain                                                 # noqa: E402
 import export as export_mod                                     # noqa: E402
 import duration_probe                                           # noqa: E402
 import similar                                                  # noqa: E402
+import monitor                                                  # noqa: E402
 import podroll                                                  # noqa: E402
 import publishers as publishers_mod                             # noqa: E402
 import playlists as playlists_mod                               # noqa: E402
@@ -1512,6 +1513,16 @@ def cmd_playlists(args):
     print(f"  {total} live playlist(s) stored")
 
 
+def cmd_monitor(args):
+    """The boost monitor (monitor.py): report suspicious boosts as issues in
+    the private alerts repo. Reports only; never hides anything. A failure to
+    open an issue is a warning, never a failed tick."""
+    conn = db.connect(DB_PATH)
+    n = monitor.run(conn, dry_run=args.dry_run)
+    if n:
+        print(f"boost monitor: {n} new incident(s)")
+
+
 def cmd_similar(args):
     """Recompute show_similar and song_similar (similar.py carries the design
     record). Daily, on the podroll run; --dry-run computes and reports only."""
@@ -2066,6 +2077,11 @@ def main():
     pl.add_argument("--dry-run", action="store_true",
                     help="fetch the playlists and report; write nothing")
     pl.set_defaults(func=cmd_playlists)
+
+    mo = sub.add_parser("monitor", help="report suspicious boosts (throwaway-key bursts) as "
+                                         "issues in the private alerts repo; hides nothing")
+    mo.add_argument("--dry-run", action="store_true", help="report what would be opened; open nothing")
+    mo.set_defaults(func=cmd_monitor)
 
     sm = sub.add_parser("similar",
                         help="recompute show_similar: each show's most similar shows "

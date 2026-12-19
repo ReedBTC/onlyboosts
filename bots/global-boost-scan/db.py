@@ -947,6 +947,17 @@ def _migrate(conn):
             # as "not a single", so nothing here ever guesses 0 or 1. Podcasts
             # stay NULL. backfill_track_count.py fills existing rows.
             conn.execute(f"ALTER TABLE shows ADD COLUMN {col} {decl}")
+    # The boost monitor's incidents (monitor.py): one row per reported burst, so
+    # a burst is reported once and a later boost extending it is folded in.
+    conn.execute("""CREATE TABLE IF NOT EXISTS monitor_incidents (
+                      id           INTEGER PRIMARY KEY,
+                      rule         TEXT NOT NULL,
+                      podcast_guid TEXT,
+                      first_ts     INTEGER NOT NULL,
+                      last_ts      INTEGER NOT NULL,
+                      event_ids    TEXT NOT NULL,
+                      issue_url    TEXT,
+                      opened_at    INTEGER NOT NULL)""")
     # Show similarity (similar.py): recomputed whole on the daily podroll run,
     # replaced wholesale in D1 on the podroll rule. rank is 1..TOP per show.
     conn.execute("""CREATE TABLE IF NOT EXISTS show_similar (
