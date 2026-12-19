@@ -13,23 +13,23 @@
  * answers a windowed range with no rows and `pending: true`, and this feed
  * says so in words rather than showing another range's figures.
  */
-import { getPlaylistPage } from '/assets/js/ob-live.js?v=ob-v480'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v480'
+import { getPlaylistPage } from '/assets/js/ob-live.js?v=ob-v481'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v481'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls, RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v480'
-import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v480'
+} from '/assets/js/feed-controls.js?v=ob-v481'
+import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v481'
 import {
   LANG_ALL, languageOptions, langControl, langNote, langNoMatchText, langLabelFor,
-} from '/assets/js/feed-lang.js?v=ob-v480'
-import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v480'
+} from '/assets/js/feed-lang.js?v=ob-v481'
+import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v481'
 import {
   COPY, toCard, playlistCardHtml, playlistRankValue,
   SORT_OPTIONS, RANKED_SORTS, PLAYLIST_CARDS_PER_PAGE,
-} from '/assets/js/playlist-card.js?v=ob-v480'
-import { wirePlaylistCards } from '/assets/js/playlist-card-actions.js?v=ob-v480'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v480'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v480'
+} from '/assets/js/playlist-card.js?v=ob-v481'
+import { wirePlaylistCards } from '/assets/js/playlist-card-actions.js?v=ob-v481'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v481'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v481'
 
 /* The hash's language / view on an already-hydrated feed — the same two doors
  * every ranked renderer keeps; see the twin maps in shows-feed.js. */
