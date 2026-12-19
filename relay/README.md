@@ -71,16 +71,23 @@ docker save onlyboosts/strfry:1.1.3 | gzip -1 | ssh relay-vps 'gunzip | docker l
 ## blossom.onlyboosts.social
 
 A Blossom server on the same VPS, for Reed's personal site published as an
-nsite (Reed, 2026-12-18). It is not part of the relay and the relay carries
+nsite (Reed, 2026-12-18), and the feedback page's voice notes. It is not part of the relay and the relay carries
 none of the nsite's events; the manifest and server list go to ordinary relays.
 
 - **Software**: `ghcr.io/hzrd149/blossom-server:6.5.0`, pinned by digest in
   `docker-compose.yaml` (service `blossom`, container `blossom-onlyboosts`, no
   published port; Caddy proxies `blossom.onlyboosts.social` to `blossom:3000`).
-- **Uploads from Reed's key alone**: `blossom/config.yml` has one storage rule
-  with his pubkey and `upload.requirePubkeyInRule: true`; nothing expires.
+- **Who may upload**: `blossom/config.yml` has `upload.requirePubkeyInRule: true`
+  and two storage rules, first match wins; nothing expires. Reed's key, any
+  type. Since 2026-12-18 (Reed's go) also `audio/*` from the 12 members invited
+  to the `/feedback` page's voice notes: everyone who has boosted from
+  OnlyBoosts (`client_id` onlyboosts), less Reed and the bot. Widening that
+  group is one line per hex key in that rule, then `docker compose restart
+  blossom`. Anyone else gets 401, `X-Reason: Pubkey not authorized by any
+  storage rule`. The type checked is the uploader's own `Content-Type`.
   Mirror, list, media, reports and the landing page are off. Uploads are capped
-  at 50 MB, both there and in Caddy's `request_body`.
+  at 50 MB, both there and in Caddy's `request_body`; the cap is global, since
+  a rule has no size of its own.
 - **A hard 256 MB memory limit** (`mem_limit`, no swap), so it can never starve
   the relay on a 961 MB box with no swap. It idles near 120 MB.
 - **Data** in `~/strfry/blossom/data` (blobs plus a SQLite index, root-owned),

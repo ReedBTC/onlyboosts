@@ -24,7 +24,13 @@ CREATE TABLE IF NOT EXISTS boosts (
   client_via     TEXT,                   -- app a RELAYED boost came from (only under a
                                          -- relaying publisher, e.g. chadf-boostbot). Those
                                          -- apps speak no NIP-73 and are never a client_id.
-  message        TEXT
+  message        TEXT,
+  -- ⚠️ ADDED OUT-OF-BAND (2026-12-19) on the live remote, then backfilled:
+  --   ALTER TABLE boosts ADD COLUMN as_signed_guid TEXT;
+  -- podcast_guid above is the EFFECTIVE guid (canonical over as-signed). This is
+  -- the guid as signed, only where the two differ, else NULL: a song boosted
+  -- through a playlist (the playlist's guid), or a phantom the alias pass folded.
+  as_signed_guid TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_boosts_client ON boosts(client_id);
 CREATE INDEX IF NOT EXISTS idx_boosts_created ON boosts(created_at DESC);
@@ -249,7 +255,14 @@ CREATE TABLE IF NOT EXISTS playlists (
   --   ALTER TABLE playlists ADD COLUMN source_feed TEXT;
   --   ALTER TABLE playlists ADD COLUMN language TEXT;
   source_feed   TEXT,                -- channel txt purpose="source-feed" URL, http(s) only
-  language      TEXT                 -- channel <language> primary subtag; NULL = none declared, never English
+  language      TEXT,                -- channel <language> primary subtag; NULL = none declared, never English
+  --   ALTER TABLE playlists ADD COLUMN in_pi INTEGER;
+  --   ALTER TABLE playlists ADD COLUMN pi_checked_at INTEGER;
+  -- in_pi: 1 = Podcast Index holds the guid (byguid), 0 = it answered no, NULL =
+  -- never asked; an error leaves the last answer. Daily. The heart shows on 1 only
+  -- (BMB writes a playlist favorite to kind 10333 only for one PI holds).
+  in_pi         INTEGER,
+  pi_checked_at INTEGER
 );
 -- position = the remoteItem's index in the feed; a song in an excluded show is
 -- left out, so positions can skip. resolved: 1 = the song is in `episodes`,
@@ -281,10 +294,13 @@ CREATE TABLE IF NOT EXISTS playlist_items (
 );
 CREATE INDEX IF NOT EXISTS idx_playlist_items_item ON playlist_items(item_guid);
 -- Per playlist and boost-time window (Reed 2026-12-19: playlists are a Music
--- chart view like albums), the edge's PLAYLIST_FIGURES_SQL with a cutoff: the
--- distinct (playlist, song) pairs of every shown playlist joined to CREDITED on
--- item_guid. Written by `d1_sync.py --remote-windows` on every tick, changed
--- rows only; a playlist with no boost in a window has no row there.
+-- chart view like albums, counted like one): every credited row whose item is
+-- one of the playlist's songs, or whose boost was SIGNED on the playlist's guid
+-- (a direct boost, or a song boosted through it), each boost once. Only the box
+-- knows the as-signed guid of every boost, so the edge reads this table for every
+-- range and computes none of it. Written on every tick, changed rows only; a
+-- playlist with no boost in a window has no row there. A boost on a playlist is
+-- never a podcasts row (db.not_playlist).
 -- range: '1w' | '1m' | '1y' | 'all'.
 CREATE TABLE IF NOT EXISTS playlist_windows (
   range         TEXT NOT NULL,

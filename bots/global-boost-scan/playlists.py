@@ -50,7 +50,10 @@ Rules:
     is declared, never English (enrich._normalize_language).
   * Figures per boost-time window (1w/1m/1y/all) are db.playlist_window_rows,
     pushed with the show and episode windows on every tick (d1_sync
-    --remote-windows), not by this daily pass.
+    --remote-windows), not by this daily pass. They count the songs' boosts
+    and the playlist's own (signed on its guid), like an album's.
+  * in_pi: whether Podcast Index holds the playlist by guid (pi_holds), asked on
+    this daily pass; the site shows the favorite heart only on a held one.
 
 Songs: the display fields a playlist page needs (title, art, album, artist,
 enclosure, duration) come from `episodes` when we hold the song (resolved=1),
@@ -437,6 +440,30 @@ def resolve_song_feeds(pending, log=print):
     for hits in _by_host(rows, "feed_url", work, log, "song feed(s)"):
         found.update(hits)
     return found
+
+
+def pi_holds(playlist_guids, key, secret, log=print):
+    """{playlist_guid: held} from Podcast Index podcasts/byguid. Boost Me Bitch
+    writes a playlist favorite to kind 10333 only for a playlist PI holds, and
+    the site's heart follows it. Measured 2026-12-19: held is HTTP 200 with
+    `feed` an object carrying an id; not held is HTTP 200, status "true", `feed`
+    an empty list ("No feeds match this guid."). Anything else is an error and
+    the guid is left out, so its last answer stands."""
+    out = {}
+    for g in playlist_guids:
+        try:
+            d = pi_get("podcasts/byguid", {"guid": g}, key, secret)
+            feed = (d or {}).get("feed")
+            if isinstance(feed, dict) and feed.get("id"):
+                out[g] = True
+            elif str((d or {}).get("status")).lower() == "true" and not feed:
+                out[g] = False
+            else:
+                log(f"    pi byguid {g}: unexpected answer, left as it was")
+        except Exception as e:
+            log(f"    pi byguid {g}: {type(e).__name__}, left as it was")
+        time.sleep(0.25)
+    return out
 
 
 def feed_urls_from_pi(feed_guids, key, secret, log=print):

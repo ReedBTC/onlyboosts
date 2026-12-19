@@ -78,8 +78,8 @@ def _boost_rows(conn):
     eg = db.effective_guid("")
     rows = conn.execute(
         f"""SELECT event_id, booster_pubkey, booster_npub, created_at, sats, amount_source,
-                  {eg} AS podcast_guid, item_guid, item_url, client,
-                  client_id, client_via, message
+                  {eg} AS podcast_guid, {db.as_signed_guid("")} AS as_signed_guid,
+                  item_guid, item_url, client, client_id, client_via, message
            FROM boosts WHERE {db.not_excluded('')}""").fetchall()
     for r in rows:
         yield r
@@ -171,7 +171,8 @@ SIMILAR_PER_STMT = 50
 PLAYLIST_ROWS_PER_STMT = 40
 PLAYLIST_COLS = ("playlist_guid", "feed_url", "title", "description", "author", "image",
                  "link", "source", "source_page", "owner_pubkey", "value_json",
-                 "song_count", "updated", "fetched_at", "gone", "source_feed", "language")
+                 "song_count", "updated", "fetched_at", "gone", "source_feed", "language",
+                 "in_pi", "pi_checked_at")
 PLAYLIST_ITEM_COLS = ("playlist_guid", "position", "feed_guid", "item_guid", "feed_url",
                       "medium", "item_title", "item_image", "album_title", "author",
                       "enclosure_url", "duration", "resolved", "section", "section_purpose")
@@ -250,9 +251,10 @@ def build_full_sql(conn):
     for r in _boost_rows(conn):
         out.append(
             "INSERT INTO boosts (event_id,booster_pubkey,booster_npub,created_at,sats,"
-            "amount_source,podcast_guid,item_guid,item_url,client,client_id,client_via,message) VALUES ("
+            "amount_source,podcast_guid,as_signed_guid,item_guid,item_url,client,client_id,client_via,"
+            "message) VALUES ("
             f"{q(r['event_id'])},{q(r['booster_pubkey'])},{q(r['booster_npub'])},{q(r['created_at'])},"
-            f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},"
+            f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},{q(r['as_signed_guid'])},"
             f"{q(r['item_guid'])},{q(r['item_url'])},{q(r['client'])},"
             f"{q(r['client_id'])},{q(r['client_via'])},{q(r['message'])});")
         if r["message"]:
@@ -270,7 +272,8 @@ def build_full_sql(conn):
                s.title, s.image, s.artwork, s.feed_url, s.medium, s.author, s.language,
                s.publisher_guid, s.description, s.newest_item_ts
         FROM {db.credited_rows()} b LEFT JOIN shows s ON s.podcast_guid=b.podcast_guid
-        WHERE b.podcast_guid IS NOT NULL GROUP BY b.podcast_guid""").fetchall():
+        WHERE b.podcast_guid IS NOT NULL AND {db.not_playlist('b.podcast_guid')}
+        GROUP BY b.podcast_guid""").fetchall():
         # `artwork` is the second-chance art URL (<itunes:image> when it differs
         # from <image>); the show page falls back to it when `image` 404s. The
         # remote D1 `podcasts.artwork` column shipped out-of-band (ALTER + backfill),
@@ -360,8 +363,11 @@ def _podcast_upsert_sql(conn, guid):
     """Re-project one podcasts row (aggregates recomputed from ALL its boosts).
 
     Returns [] when the show has no publishable boost left — every caller reads
-    that as "delete it", which is how an excluded show's D1 row goes away.
+    that as "delete it", which is how an excluded show's D1 row goes away — and
+    for a playlist, which is never a show (db.not_playlist).
     """
+    if conn.execute("SELECT 1 FROM playlists WHERE playlist_guid=?", (guid,)).fetchone():
+        return []
     a = conn.execute(
         f"""SELECT b.podcast_guid AS guid, COUNT(DISTINCT b.event_id) AS boost_count,
                   COALESCE(SUM(b.sats),0) AS total_sats,
@@ -446,10 +452,10 @@ def _boost_insert_sql(r, replace=False):
         out.append(f"DELETE FROM boosts_fts WHERE event_id={q(r['event_id'])};")
     out.append(
         f"INSERT OR {'REPLACE' if replace else 'IGNORE'} INTO boosts (event_id,booster_pubkey,"
-        "booster_npub,created_at,sats,amount_source,podcast_guid,item_guid,item_url,client,"
-        "client_id,client_via,message) VALUES ("
+        "booster_npub,created_at,sats,amount_source,podcast_guid,as_signed_guid,item_guid,"
+        "item_url,client,client_id,client_via,message) VALUES ("
         f"{q(r['event_id'])},{q(r['booster_pubkey'])},{q(r['booster_npub'])},{q(r['created_at'])},"
-        f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},"
+        f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},{q(r['as_signed_guid'])},"
         f"{q(r['item_guid'])},{q(r['item_url'])},{q(r['client'])},"
         f"{q(r['client_id'])},{q(r['client_via'])},{q(r['message'])});")
     if r["message"]:
@@ -840,6 +846,7 @@ def build_meta_drift_sql(conn, since, skip_pods=(), skip_items=()):
     for r in conn.execute(
         f"""SELECT s.podcast_guid FROM shows s
             WHERE s.updated_at IS NOT NULL AND s.updated_at >= ?
+              AND {db.not_playlist('s.podcast_guid')}
               AND EXISTS (SELECT 1 FROM {db.credited_rows()} b
                           WHERE b.podcast_guid=s.podcast_guid)""",
             (since,)).fetchall():
@@ -888,7 +895,8 @@ def _delta_select():
     the edge path below has to project the same shape for one event id."""
     eg = db.effective_guid("b")
     return (f"SELECT b.event_id,b.booster_pubkey,b.booster_npub,b.created_at,b.sats,"
-            f"b.amount_source,{eg} AS podcast_guid,b.item_guid,b.item_url,b.client,"
+            f"b.amount_source,{eg} AS podcast_guid,{db.as_signed_guid('b')} AS as_signed_guid,"
+            f"b.item_guid,b.item_url,b.client,"
             f"b.client_id,b.client_via,b.message FROM boosts b")
 
 
@@ -1298,7 +1306,8 @@ def cmd_rebuild_fts(args):
     for a in conn.execute(f"""
         SELECT b.podcast_guid AS guid, s.title, s.author, s.description
         FROM {db.credited_rows()} b LEFT JOIN shows s ON s.podcast_guid=b.podcast_guid
-        WHERE b.podcast_guid IS NOT NULL GROUP BY b.podcast_guid""").fetchall():
+        WHERE b.podcast_guid IS NOT NULL AND {db.not_playlist('b.podcast_guid')}
+        GROUP BY b.podcast_guid""").fetchall():
         if a["title"] or a["author"] or a["description"]:
             stmts.append("INSERT INTO podcasts_fts (podcast_guid,title,author,description) VALUES ("
                          f"{q(a['guid'])},{q(a['title'])},{q(a['author'])},{q(a['description'])});")

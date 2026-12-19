@@ -364,8 +364,11 @@ Reasoning in `docs/data-pipeline.md`.
 - **⚠️ THE INDEX IS LOAD-BEARING FOR LOCAL BITCOINERS' PUBLISH DECISION**: a
   dropped row in `/api/v1/boosts` is a duplicate note there. Flag such a change.
 - **A song boosted off a playlist is credited to the song's feed**, per boost through
-  `canonical_guid`, never an alias; the as-signed playlist guid stays in `boosts.as_signed_guid`.
-  **A playlist guid never becomes a `podcasts` row** (collector and edge ingest).
+  `canonical_guid`, never an alias; the as-signed playlist guid stays on the row
+  (D1: `boosts.as_signed_guid`).
+- **⚠️ A PLAYLIST IS NEVER A SHOW**: a boost on one makes no `podcasts` or
+  `podcast_windows` row, in the collector (`db.not_playlist`) or the edge ingest; its figures are `playlist_windows`,
+  every range (`docs/data-pipeline.md`, A Playlist's Own Boosts).
 - **A boost during a value-time split is credited to song and host in `boost_credits`**, two rows,
   sats by share; the `boosts` row is untouched (`docs/data-pipeline.md`).
 - **The site's own boosts reach D1 at the edge** (`/api/v1/boosts/ingest`); the

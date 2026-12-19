@@ -179,7 +179,7 @@ def export(conn, out_dir, latest_n=1000, per_show=False, log=print):
                MAX(b.created_at) AS latest,
                s.title, s.image, s.artwork, s.feed_url, s.medium, s.author, s.language
         FROM boosts b LEFT JOIN shows s ON s.podcast_guid = {_EFF}
-        WHERE {_EFF} IS NOT NULL AND {db.not_excluded('b')}
+        WHERE {_EFF} IS NOT NULL AND {db.not_excluded('b')} AND {db.not_playlist(_EFF)}
         GROUP BY {_EFF}
         ORDER BY latest DESC""").fetchall()
     fwd_podroll, rev_podroll = _podroll_maps(conn)

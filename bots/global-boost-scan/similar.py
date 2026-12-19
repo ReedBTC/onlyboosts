@@ -64,7 +64,7 @@ def booster_sets(conn):
                    CASE WHEN COALESCE(s.medium,'podcast')='music'
                         THEN 'music' ELSE 'podcast' END
             FROM boosts b LEFT JOIN shows s ON s.podcast_guid = {eg}
-            WHERE {eg} IS NOT NULL AND {db.not_excluded('b')}"""):
+            WHERE {eg} IS NOT NULL AND {db.not_excluded('b')} AND {db.not_playlist(eg)}"""):
         if pk in skip:
             continue
         sets[g].add(pk)
