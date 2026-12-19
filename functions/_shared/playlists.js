@@ -356,6 +356,16 @@ const NEWEST = `ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`;
 export const PLAYLIST_BOOSTS_SQL = `${BOOST_ROW_SELECT}
    WHERE b.item_guid IN (${SONG_SET})
    ${NEWEST}`;
+/* The same rows, each with its boost's as-signed guid (OB-back's
+   `boosts.as_signed_guid`, a primary-key lookup per row), so a song boosted
+   THROUGH this playlist is labelled from what was already read. Measured on
+   the preview (2026-12-19): reading the through-playlist boosts on their own
+   scanned the boosts table (45,075 rows a page view, the column has no
+   index); this costs one row per row shown. A D1 without the column answers
+   "no such column" and the plain read stands in. */
+export const PLAYLIST_BOOSTS_SIGNED_SQL = PLAYLIST_BOOSTS_SQL
+  .replace("pr.name AS pr_name,", "ab.as_signed_guid AS as_signed, pr.name AS pr_name,")
+  .replace("LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey", "LEFT JOIN boosts ab ON ab.event_id = b.event_id\n    LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey");
 /* A boost to the playlist itself is never split (it names no song), so it is
    read off `boosts` alone, where idx_boosts_podcast (podcast_guid,
    created_at DESC) serves both the filter and the order; the credited view
@@ -373,9 +383,6 @@ export const PLAYLIST_DIRECT_BOOSTS_SQL = `
     LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey
    WHERE b.podcast_guid = ?
    ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`;
-export const PLAYLIST_SIGNED_BOOSTS_SQL = `${BOOST_ROW_SELECT}
-   WHERE b.event_id IN (SELECT event_id FROM boosts WHERE as_signed_guid = ?)
-   ${NEWEST}`;
 
 /* The community: the round-two read over the songs' credited rows, and the
    boosts to the playlist itself, each grouped by booster in its own indexed
@@ -409,26 +416,26 @@ const noSuchColumn = (err) => /no such column/i.test(String(err?.message || err)
 /** `{ community, boosts, as_signed, rows_read }` for the page. */
 export async function playlistBoostSections(env, guid, { limit = PLAYLIST_BOOSTS_SHOWN } = {}) {
   const read = (q, ...a) => env.DB.prepare(q).bind(...a).all();
-  // The as-signed read on its own: a D1 without OB-back's column answers
-  // "no such column", and the page reads the sets it has.
+  // The songs' boosts with their as-signed guid where D1 carries it; a D1
+  // without OB-back's column reads them plain, and nothing is labelled "via".
   let asSigned = true;
-  let signed;
-  try { signed = await read(PLAYLIST_SIGNED_BOOSTS_SQL, guid, limit); }
+  let songs;
+  try { songs = await read(PLAYLIST_BOOSTS_SIGNED_SQL, guid, limit); }
   catch (err) {
     if (!noSuchColumn(err)) throw err;
     asSigned = false;
-    signed = { results: [], meta: {} };
+    songs = await read(PLAYLIST_BOOSTS_SQL, guid, limit);
   }
-  const [cSongs, cDirect, songs, direct] = await Promise.all([
+  const [cSongs, cDirect, direct] = await Promise.all([
     read(PLAYLIST_COMMUNITY_SQL, guid),
     read(PLAYLIST_DIRECT_COMMUNITY_SQL, guid),
-    read(PLAYLIST_BOOSTS_SQL, guid, limit),
     read(PLAYLIST_DIRECT_BOOSTS_SQL, guid, limit),
   ]);
-  const signedIds = new Set((signed.results || []).map((r) => r.event_id));
+  // ⚠️ "as signed with THIS playlist's guid", never "has an as-signed guid":
+  // the column is set on every phantom the alias pass folded (2,209 rows).
   const byEvent = new Map();
-  for (const r of [...(songs.results || []), ...(signed.results || [])]) {
-    if (!byEvent.has(r.event_id)) byEvent.set(r.event_id, { ...r, pl_via: signedIds.has(r.event_id) ? "song" : null });
+  for (const r of songs.results || []) {
+    if (!byEvent.has(r.event_id)) byEvent.set(r.event_id, { ...r, pl_via: r.as_signed === guid ? "song" : null });
   }
   for (const r of direct.results || []) {
     if (!byEvent.has(r.event_id)) byEvent.set(r.event_id, { ...r, pl_via: "direct" });
@@ -453,8 +460,8 @@ export async function playlistBoostSections(env, guid, { limit = PLAYLIST_BOOSTS
     as_signed: asSigned,
     rows_read: {
       community: rr(cSongs) + rr(cDirect),
-      boosts: rr(songs) + rr(direct) + rr(signed),
-      parts: { community_songs: rr(cSongs), community_direct: rr(cDirect), boosts_songs: rr(songs), boosts_direct: rr(direct), boosts_signed: rr(signed) },
+      boosts: rr(songs) + rr(direct),
+      parts: { community_songs: rr(cSongs), community_direct: rr(cDirect), boosts_songs: rr(songs), boosts_direct: rr(direct) },
     },
   };
 }

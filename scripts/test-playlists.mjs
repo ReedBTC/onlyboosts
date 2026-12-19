@@ -698,7 +698,7 @@ await check('/playlist/<guid>: the album page\'s order, hero, songs, the Nostr C
   const bsec = html.slice(at('boosts'), at('value-block'))
   const ids = ['e2', 'e1', 'e3'].map((e) => bsec.indexOf(e))
   assert.ok(ids.every((i) => i > 0) && ids[0] < ids[1] && ids[1] < ids[2], 'newest first')
-  assert.match(html, /<!-- rows read: community \d+, boosts \d+ \(community_songs \d+, community_direct \d+, boosts_songs \d+, boosts_direct \d+, boosts_signed \d+\) -->/)
+  assert.match(html, /<!-- rows read: community \d+, boosts \d+ \(community_songs \d+, community_direct \d+, boosts_songs \d+, boosts_direct \d+\) -->/)
   assert.match(html, /T?#\d+ on the Playlist Charts/, 'its place on the chart')
   assert.ok(html.includes('href="/music/playlists" data-show-back'))
   assert.ok(!/Episode \d|#\d+ Episode/.test(html), 'no episode number')
