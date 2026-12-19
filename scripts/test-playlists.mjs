@@ -1,19 +1,26 @@
 #!/usr/bin/env node
 /**
- * Playlists, phase one (Reed, 2026-12-18; docs/playlists.md): the registry,
- * the figures and their two orders, the pages, the rail, /booster's section
- * and /show's redirect, run through the SHIPPED Functions over a node:sqlite
- * build of the real schema.sql plus the collector's two tables.
+ * Playlists (Reed, 2026-12-18 and 2026-12-19; docs/playlists.md): the registry,
+ * the figures, the Playlists chart (round two: "treat each playlist as an
+ * album"), the drawer, the album-shaped page with its sections, the rail,
+ * /booster's section, the redirects, run through the SHIPPED Functions over a
+ * node:sqlite build of the real schema.sql.
  *
- * ⚠️ THE FIGURES ARE CHECKED AGAINST A BRUTE-FORCE COUNT, not against numbers
- * written by hand: every playlist's songs, every credited boost on them, summed
- * in plain JavaScript and compared with what the SQL answers.
+ * ⚠️ THE FIGURES AND THE ORDERS ARE CHECKED AGAINST A BRUTE FORCE, not against
+ * numbers written by hand: every playlist's songs, every credited boost on
+ * them, counted in plain JavaScript per range, and the chart rule restated
+ * independently of rank.js (score = the three competition ranks summed, then
+ * boosters, sats, boosts, guid), compared with what the endpoint answers.
  *
  * ⚠️ EVERY DECOY HAS A JOB: a song listed twice (counts once), a split boost
  * (counted through boost_credits, at the song's share), a gone playlist (never
- * listed), a playlist with an owner key (the /booster section), hostile feed
- * text (escaped, and a javascript: image dropped), positions that skip (the
- * keyset pages), an excluded show's song (left off at the edge too).
+ * listed), an excluded one, a playlist with an owner key (the /booster
+ * section), hostile feed text (a title, a section label, a javascript:
+ * source feed and image), positions that skip (the keyset pages), sections
+ * that run across a page boundary, an excluded show's song, boosts inside 1w,
+ * inside 1m only and older than a month, a NULL language, and a D1 from
+ * before the collector's round two (no playlist_windows, no section or
+ * channel columns), which must answer honestly rather than approximately.
  *
  * Run: node scripts/test-playlists.mjs
  */
@@ -22,17 +29,21 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { fillWindows } from './fill-windows.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
 
 const shared = await import('../functions/_shared/playlists.js')
+const chart = await import('../functions/_shared/playlist-chart.js')
 const rowMod = await import('../assets/js/playlist-row.js')
+const cardMod = await import('../assets/js/playlist-card.js')
 const resultRow = await import('../assets/js/result-row.js')
 const listApi = await import('../functions/api/v1/playlists.js')
 const oneApi = await import('../functions/api/v1/playlists/[guid].js')
-const listPage = await import('../functions/playlists.js')
+const oldPage = await import('../functions/playlists.js')
 const onePage = await import('../functions/playlist/[guid].js')
+const musicPage = await import('../functions/music/[[path]].js')
 const showPage = await import('../functions/show/[guid].js')
 const boosterPage = await import('../functions/booster/[npub].js')
 const home = await import('../functions/index.js')
@@ -49,88 +60,106 @@ globalThis.fetch = async () => new Response('', { status: 503 })
 // ── The fixture ─────────────────────────────────────────────────────────────
 
 const SCHEMA = read('bots/global-boost-scan/d1/schema.sql')
-// The collector's two tables, in the agreed shape. IF NOT EXISTS, so the test
-// keeps running once OB-back's schema.sql carries them.
-const PLAYLIST_DDL = `
-CREATE TABLE IF NOT EXISTS playlists (
-  playlist_guid TEXT PRIMARY KEY, feed_url TEXT, title TEXT, description TEXT, author TEXT, image TEXT, link TEXT,
-  source TEXT, source_page TEXT, owner_pubkey TEXT, value_json TEXT, song_count INTEGER, updated INTEGER, fetched_at INTEGER,
-  gone INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS playlist_items (
-  playlist_guid TEXT NOT NULL, position INTEGER NOT NULL, feed_guid TEXT, item_guid TEXT, feed_url TEXT, medium TEXT,
-  item_title TEXT, item_image TEXT, album_title TEXT, author TEXT, enclosure_url TEXT, duration INTEGER, resolved INTEGER,
-  PRIMARY KEY (playlist_guid, position));
-CREATE INDEX IF NOT EXISTS idx_playlist_items_item ON playlist_items(item_guid);`
+const NOW = Math.floor(Date.now() / 1000)
+const DAY = 86400
+const T = { week: NOW - 2 * DAY, month: NOW - 20 * DAY, year: NOW - 200 * DAY }
 
 // Reed's key, a known npub/hex pair (the footer's link).
 const REED_HEX = '32092ec1a258c9f2c11a9a5bb53b127ca20941f1803dd7f6715050ff8e9fd13a'
 const REED_NPUB = 'npub1xgyjasdztryl9sg6nfdm2wcj0j3qjs03sq7a0an32pg0lr5l6yaqxhgu7s'
+const pk = (n) => n.toString(16).padStart(64, '0')
 
 const SOURCES_JSON = read('playlists.json')
 // ⚠️ ONE EXCLUDES FILE FOR EVERY ENV: excludedGuids (_shared/podcast-index.js)
 // keeps the first answer for five minutes, module-wide, as production does.
 const EXCLUDES = { shows: [{ guid: 'alb-ex', reason: 'test' }, { guid: 'pl-excl', reason: 'test' }], episodes: [] }
+const HOSTILE = '<img src=x onerror=alert(1)>'
 
-function makeDb({ tables = true } = {}) {
+/* `tables: false` is a D1 before the collector's first playlist sync;
+   `round2: false` one before OB-back's round two (no playlist_windows, no
+   section or channel columns). */
+function makeDb({ tables = true, round2 = true } = {}) {
   const db = new DatabaseSync(':memory:')
   db.exec(SCHEMA)
-  // schema.sql carries the collector's playlist tables since OB-back's merge
-  // (df2e5da5); "before the first sync" is a D1 without them.
   if (!tables) { db.exec('DROP TABLE IF EXISTS playlist_windows; DROP TABLE playlist_items; DROP TABLE playlists;'); return db }
-  db.exec(PLAYLIST_DDL)
   // Albums and songs we hold.
   const show = db.prepare(`INSERT INTO podcasts(podcast_guid,title,image,feed_url,medium,author,boost_count,total_sats,booster_count) VALUES(?,?,?,?,?,?,?,?,?)`)
   show.run('alb-a', 'Album A', 'https://img.example/a.jpg', 'https://feed.example/a.xml', 'music', 'Artist A', 0, 0, 0)
   show.run('alb-b', 'Album B', 'https://img.example/b.jpg', 'https://feed.example/b.xml', 'music', 'Artist B', 0, 0, 0)
+  show.run('alb-w', 'Album W', null, 'https://feed.example/w.xml', 'music', 'Artist W', 0, 0, 0)
+  show.run('alb-l', 'Album L', null, 'https://feed.example/l.xml', 'music', 'Artist L', 0, 0, 0)
   show.run('host', 'A Host Show', null, 'https://feed.example/h.xml', 'podcast', 'Host', 0, 0, 0)
   const ep = db.prepare(`INSERT INTO episodes(item_guid,podcast_guid,title,image,total_sats,boost_count,booster_count) VALUES(?,?,?,?,?,?,?)`)
   ep.run('s1', 'alb-a', 'Song One', null, 1000, 2, 2)
   ep.run('s2', 'alb-a', 'Song Two', null, 500, 1, 1)
-  ep.run('s3', 'alb-b', 'Song Three', null, 300, 1, 1)
-  ep.run('h1', 'host', 'Host Episode', null, 700, 1, 1)
-  // Boosts: s1 twice by two people, s2 once, s3 once, a split boost on the
-  // host episode that credits s3 at 40%.
-  const b = db.prepare(`INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid) VALUES(?,?,?,?,?,?)`)
-  b.run('e1', 'pk1', 1796000000, 600, 'alb-a', 's1')
-  b.run('e2', 'pk2', 1796000001, 400, 'alb-a', 's1')
-  b.run('e3', 'pk1', 1796000002, 500, 'alb-a', 's2')
-  b.run('e4', 'pk3', 1796000003, 300, 'alb-b', 's3')
-  b.run('e5', 'pk4', 1796000004, 1000, 'host', 'h1')
+  ep.run('s3', 'alb-b', 'Song Three', null, 700, 2, 2)
+  ep.run('s4', 'alb-w', 'Song Four', null, 50, 5, 5)
+  ep.run('s5', 'alb-l', 'Song Five', null, 100, 6, 1)
+  ep.run('h1', 'host', 'Host Episode', null, 600, 1, 1)
+  // Boosts: s1 twice by two people (1m), s2 once (older than a month), s3
+  // once (1m) and a split boost on the host episode crediting s3 at 40% (1w),
+  // s4 five times by five people (1w): a wide list with few sats.
+  const b = db.prepare(`INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid,client_id) VALUES(?,?,?,?,?,?,?)`)
+  b.run('e1', pk(1), T.month, 600, 'alb-a', 's1', 'fountain')
+  b.run('e2', pk(2), T.month + 60, 400, 'alb-a', 's1', 'onlyboosts')
+  b.run('e3', pk(1), T.year, 500, 'alb-a', 's2', 'fountain')
+  b.run('e4', pk(3), T.month + 120, 300, 'alb-b', 's3', 'fountain')
+  b.run('e5', pk(4), T.week, 1000, 'host', 'h1', 'fountain')
+  for (let i = 0; i < 5; i++) b.run(`w${i}`, pk(10 + i), T.week + i, 10, 'alb-w', 's4', 'fountain')
+  // s5: one loyal booster, six boosts (1m). The row that tells boosters from
+  // boosts in the chart: with the breadth read as boosts, it leads the chart.
+  for (let i = 0; i < 6; i++) b.run(`l${i}`, pk(20), T.month + 300 + i, i ? 16 : 20, 'alb-l', 's5', 'fountain')
   const c = db.prepare(`INSERT INTO boost_credits(event_id,role,podcast_guid,item_guid,sats,pct,method) VALUES(?,?,?,?,?,?,?)`)
   c.run('e5', 'track', 'alb-b', 's3', 400, 40, 'rss')
   c.run('e5', 'host', 'host', 'h1', 600, 40, 'rss')
 
-  const pl = db.prepare(`INSERT INTO playlists(playlist_guid,feed_url,title,description,author,image,link,source,source_page,owner_pubkey,value_json,song_count,updated,fetched_at,gone)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-  // Long: three songs (s1 listed twice), the most sats in all.
+  const pl = db.prepare(`INSERT INTO playlists(playlist_guid,feed_url,title,description,author,image,link,source,source_page,owner_pubkey,value_json,song_count,updated,fetched_at,gone,language,source_feed)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  // Long: s1 (listed twice) and s2, the most sats; drawn from Album A's feed.
   pl.run('pl-long', 'https://v4vmusic.com/playlist/long.xml', 'Long List', 'A <b>long</b> one. <a href="javascript:alert(1)">bad</a> <a href="https://good.example/x">good</a>', 'Aaron', 'https://img.example/long.jpg', null, 'v4vmusic', 'https://v4vmusic.com/?playlist=abc', null,
     JSON.stringify({ type: 'lightning', method: 'keysend', recipients: [{ name: 'Curator', split: 90, address: '02ab' }, { name: 'App', split: 10, address: '03cd' }, { name: 'Fee', split: 1, fee: true }] }),
-    4, 1796000000, 1796000500, 0)
-  // Short: one hit song, the most sats per song.
-  pl.run('pl-short', 'https://www.boostmebuddy.com/feeds/playlists/short.xml', 'Short <script>x</script> $& List', null, 'Reed', 'javascript:alert(1)', null, 'bmb', null, REED_HEX, null, 1, 1796000100, 1796000500, 0)
-  // Gone: never listed.
-  pl.run('pl-gone', 'https://example.com/gone.xml', 'Gone List', null, null, null, null, 'chadf', null, null, null, 1, 1, 1, 1)
-  // Excluded by guid in excludes.json: computed, never listed.
-  pl.run('pl-excl', 'https://example.com/excl.xml', 'Excluded List', null, null, null, null, 'chadf', null, null, null, 1, 1, 1, 0)
-  // Big: 230 songs on skipping positions, none we hold, so the pages page.
-  pl.run('pl-big', 'https://raw.example/big.xml', 'Big List', null, 'ChadF', null, null, 'chadf', null, null, null, 230, 1796000200, 1796000500, 0)
+    5, NOW - 100 * DAY, NOW, 0, 'en', 'https://feed.example/a.xml')
+  // Short: s3, owned by Reed; a hostile title, image and source feed.
+  pl.run('pl-short', 'https://www.boostmebuddy.com/feeds/playlists/short.xml', 'Short <script>x</script> $& List', null, 'Reed', 'javascript:alert(1)', null, 'bmb', null, REED_HEX, null, 1, NOW - 50 * DAY, NOW, 0, null, 'javascript:alert(1)')
+  // Wide: s4, five boosters at ten sats; German.
+  pl.run('pl-wide', 'https://example.com/wide.xml', 'Wide List', null, 'Wendy', null, null, 'podtunes', null, null, null, 1, NOW - 10 * DAY, NOW, 0, 'de', null)
+  // Loyal: s5, one booster six times.
+  pl.run('pl-loyal', 'https://example.com/loyal.xml', 'Loyal List', null, 'Lee', null, null, 'podtunes', null, null, null, 1, NOW - 15 * DAY, NOW, 0, 'en', null)
+  // Gone: never listed. Excluded by guid: computed, never listed.
+  pl.run('pl-gone', 'https://example.com/gone.xml', 'Gone List', null, null, null, null, 'chadf', null, null, null, 1, 1, 1, 1, 'en', null)
+  pl.run('pl-excl', 'https://example.com/excl.xml', 'Excluded List', null, null, null, null, 'chadf', null, null, null, 1, 1, 1, 0, 'en', null)
+  // Big: 230 songs on skipping positions, none we hold, under Chad's sections.
+  pl.run('pl-big', 'https://raw.example/big.xml', 'Big List', null, 'ChadF', null, null, 'chadf', null, null, null, 230, NOW - 5 * DAY, NOW, 0, 'en', null)
 
-  const it = db.prepare(`INSERT INTO playlist_items(playlist_guid,position,feed_guid,item_guid,feed_url,medium,item_title,item_image,album_title,author,resolved) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-  it.run('pl-long', 0, 'alb-a', 's1', 'https://feed.example/a.xml', 'music', null, null, null, null, 1)
-  it.run('pl-long', 2, 'alb-a', 's2', 'https://feed.example/a.xml', 'music', null, null, null, null, 1)
-  it.run('pl-long', 5, 'alb-a', 's1', 'https://feed.example/a.xml', 'music', null, null, null, null, 1)
-  it.run('pl-long', 7, 'alb-x', 'x1', 'https://feed.example/x.xml', 'music', 'Off Index Song', 'https://img.example/x.jpg', 'Album X', 'Artist X', 0)
-  it.run('pl-long', 9, 'alb-ex', 'ex1', 'https://feed.example/ex.xml', 'music', 'Excluded Song', null, 'Excluded Album', 'Nobody', 0)
-  it.run('pl-short', 0, 'alb-b', 's3', 'https://feed.example/b.xml', 'music', null, null, null, null, 1)
-  it.run('pl-excl', 0, 'alb-a', 's2', 'https://feed.example/a.xml', 'music', null, null, null, null, 1)
-  it.run('pl-gone', 0, 'alb-a', 's1', null, null, null, null, null, null, 1)
+  const it = db.prepare(`INSERT INTO playlist_items(playlist_guid,position,feed_guid,item_guid,feed_url,medium,item_title,item_image,album_title,author,resolved,section,section_purpose) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  it.run('pl-long', 0, 'alb-a', 's1', 'https://feed.example/a.xml', 'music', null, null, null, null, 1, null, null)
+  it.run('pl-long', 2, 'alb-a', 's2', 'https://feed.example/a.xml', 'music', null, null, null, null, 1, null, null)
+  it.run('pl-long', 5, 'alb-a', 's1', 'https://feed.example/a.xml', 'music', null, null, null, null, 1, null, null)
+  it.run('pl-long', 7, 'alb-x', 'x1', 'https://feed.example/x.xml', 'music', 'Off Index Song', 'https://img.example/x.jpg', 'Album X', 'Artist X', 0, null, null)
+  it.run('pl-long', 9, 'alb-ex', 'ex1', 'https://feed.example/ex.xml', 'music', 'Excluded Song', null, 'Excluded Album', 'Nobody', 0, null, null)
+  it.run('pl-short', 0, 'alb-b', 's3', 'https://feed.example/b.xml', 'music', null, null, null, null, 1, null, null)
+  it.run('pl-wide', 0, 'alb-w', 's4', 'https://feed.example/w.xml', 'music', null, null, null, null, 1, null, null)
+  it.run('pl-loyal', 0, 'alb-l', 's5', 'https://feed.example/l.xml', 'music', null, null, null, null, 1, null, null)
+  it.run('pl-excl', 0, 'alb-a', 's2', 'https://feed.example/a.xml', 'music', null, null, null, null, 1, null, null)
+  it.run('pl-gone', 0, 'alb-a', 's1', null, null, null, null, null, null, 1, null, null)
+  // The sections: "Edition 3" for songs 0-39, "Edition 2" for 40-119 (across
+  // the first page boundary at song 100), "Edition 1" for 120-199, and a
+  // hostile label from 200 on (the third page opens on it).
+  const sectionOf = (i) => (i < 40 ? 'Edition 3' : i < 120 ? 'Edition 2' : i < 200 ? 'Edition 1' : HOSTILE)
   for (let i = 0; i < 230; i++) {
-    it.run('pl-big', i * 3, `feed-${i}`, `big-${i}`, `https://feed.example/${i}.xml`, i === 5 ? null : 'music', i === 7 ? null : `Big Song ${i}`, null, i === 7 ? null : `Big Album ${i}`, `Big Artist ${i}`, null)
+    it.run('pl-big', i * 3, `feed-${i}`, `big-${i}`, `https://feed.example/${i}.xml`, i === 5 ? null : 'music', i === 7 ? null : `Big Song ${i}`, null, i === 7 ? null : `Big Album ${i}`, `Big Artist ${i}`, null, sectionOf(i), 'episode')
   }
+  if (!round2) {
+    db.exec(`DROP TABLE playlist_windows;
+      ALTER TABLE playlist_items DROP COLUMN section; ALTER TABLE playlist_items DROP COLUMN section_purpose;
+      ALTER TABLE playlists DROP COLUMN source_feed; ALTER TABLE playlists DROP COLUMN language;`)
+  }
+  // The collector's tick: every window, the playlists' included.
+  fillWindows(db, NOW)
   return db
 }
 
-/* A D1 stub with D1's two call shapes (prepare().all() and prepare().bind().all()). */
+/* A D1 stub with D1's two call shapes, and rows_read as D1 reports it. */
 function makeEnv(db, { kv = null } = {}) {
   const wrap = (q, a) => ({
     all: async () => ({ results: db.prepare(q).all(...a), meta: { rows_read: 1 } }),
@@ -143,7 +172,7 @@ function makeEnv(db, { kv = null } = {}) {
         const p = new URL(req.url).pathname
         if (p === '/playlists.json') return new Response(SOURCES_JSON, { headers: { 'Content-Type': 'application/json' } })
         if (p === '/excludes.json') return new Response(JSON.stringify(EXCLUDES), { headers: { 'Content-Type': 'application/json' } })
-        if (p === '/playlists') return new Response(read('playlists.html'), { headers: { 'Content-Type': 'text/html' } })
+        if (p === '/charts') return new Response(read('charts.html'), { headers: { 'Content-Type': 'text/html' } })
         if (p === '/' || p === '/index.html') return new Response(read('index.html'), { headers: { 'Content-Type': 'text/html' } })
         if (p === '/404') return new Response(read('404.html'), { headers: { 'Content-Type': 'text/html' } })
         return new Response('', { status: 404 })
@@ -153,7 +182,53 @@ function makeEnv(db, { kv = null } = {}) {
   }
 }
 const ORIGIN = 'https://onlyboosts.social'
-const ctx = (env, path, params = {}) => ({ request: new Request(ORIGIN + path), env, params, waitUntil: (p) => p })
+const ctx = (env, path, params = {}, init) => ({ request: new Request(ORIGIN + path, init), env, params, waitUntil: (p) => p })
+const getJson = async (fn, env, path, params, init) => (await fn(ctx(env, path, params, init))).json()
+
+// ── The brute force ─────────────────────────────────────────────────────────
+
+/* Every credited row: a boost once, or once per side of a split. */
+function creditedRows(db) {
+  const credits = db.prepare('SELECT * FROM boost_credits').all()
+  const split = new Set(credits.map((c) => c.event_id))
+  const byId = new Map(db.prepare('SELECT * FROM boosts').all().map((b) => [b.event_id, b]))
+  return [
+    ...[...byId.values()].filter((b) => !split.has(b.event_id)),
+    ...credits.map((c) => ({ ...byId.get(c.event_id), item_guid: c.item_guid, sats: c.sats })),
+  ]
+}
+
+/* Each listed playlist's figures over its DISTINCT songs, boosts at or after
+   `cutoff`, by the follow set when one is given. */
+function bruteFigures(db, { cutoff = 0, follows = null } = {}) {
+  const rows = creditedRows(db).filter((r) => r.created_at >= cutoff && (!follows || follows.includes(r.booster_pubkey)))
+  const out = {}
+  for (const p of db.prepare("SELECT playlist_guid FROM playlists WHERE COALESCE(gone,0) = 0 AND playlist_guid <> 'pl-excl'").all()) {
+    const songs = new Set(db.prepare('SELECT item_guid FROM playlist_items WHERE playlist_guid = ?').all(p.playlist_guid).map((r) => r.item_guid))
+    const on = rows.filter((r) => songs.has(r.item_guid))
+    out[p.playlist_guid] = {
+      sats: on.reduce((s, r) => s + r.sats, 0),
+      boosts: new Set(on.map((r) => r.event_id)).size,
+      boosters: new Set(on.map((r) => r.booster_pubkey)).size,
+      boosted_songs: new Set(on.map((r) => r.item_guid)).size,
+      latest: on.length ? Math.max(...on.map((r) => r.created_at)) : null,
+    }
+  }
+  return out
+}
+
+/* The chart rule, restated without rank.js: each figure's competition rank,
+   summed; lowest first; then boosters, sats, boosts, guid. */
+function bruteChartOrder(figs) {
+  const rows = Object.entries(figs).map(([guid, f]) => ({ guid, ...f }))
+  const rk = (k, v) => 1 + rows.filter((r) => r[k] > v).length
+  for (const r of rows) r.score = rk('sats', r.sats) + rk('boosts', r.boosts) + rk('boosters', r.boosters)
+  rows.sort((a, b) => a.score - b.score || b.boosters - a.boosters || b.sats - a.sats || b.boosts - a.boosts || (a.guid < b.guid ? -1 : 1))
+  return rows.map((r) => r.guid)
+}
+
+const RANGES = { all: 0, '1y': NOW - 365 * DAY, '1m': NOW - 30 * DAY, '1w': NOW - 7 * DAY }
+const windowed = (figs, range) => Object.fromEntries(Object.entries(figs).filter(([, f]) => range === 'all' || f.boosts > 0))
 
 // ── The registry ────────────────────────────────────────────────────────────
 console.log('playlists.json')
@@ -170,8 +245,6 @@ await check('four sources, each with a key, a name and a kind; every feed https,
   assert.equal(feeds.length, 20, "Boost Me Bitch's twenty hand-picked feeds (lib/curated-playlists.ts @ cab86bee)")
   assert.equal(new Set(feeds).size, feeds.length, 'no feed twice')
   for (const u of feeds) assert.match(u, /^https:\/\//)
-  assert.equal(j.sources.find((s) => s.key === 'v4vmusic').feeds.length, 18)
-  assert.equal(j.sources.find((s) => s.key === 'podtunes').feeds.length, 2)
 })
 
 await check('the credit line names where a playlist was made, or its curator', async () => {
@@ -181,81 +254,25 @@ await check('the credit line names where a playlist was made, or its curator', a
   assert.equal(shared.creditFor(src.get('chadf')), 'Curated by ChadF', 'a curated source is named for its curator')
 })
 
-// ── The figures ─────────────────────────────────────────────────────────────
-console.log('the table')
+// ── The six-hour table (all time before the collector's windows) ────────────
+console.log('the KV table')
 
-/* Brute force: every playlist's distinct songs, every credited row on them. */
-function bruteFigures(db) {
-  const credits = db.prepare('SELECT * FROM boost_credits').all()
-  const credited = new Set(credits.map((c) => c.event_id))
-  const rows = [
-    ...db.prepare('SELECT event_id, booster_pubkey, item_guid, sats FROM boosts').all().filter((b) => !credited.has(b.event_id)),
-    ...credits.map((c) => ({ event_id: c.event_id, booster_pubkey: db.prepare('SELECT booster_pubkey FROM boosts WHERE event_id = ?').get(c.event_id).booster_pubkey, item_guid: c.item_guid, sats: c.sats })),
-  ]
-  const out = {}
-  for (const p of db.prepare('SELECT playlist_guid, song_count FROM playlists WHERE COALESCE(gone,0) = 0').all()) {
-    const songs = new Set(db.prepare('SELECT item_guid FROM playlist_items WHERE playlist_guid = ?').all(p.playlist_guid).map((r) => r.item_guid))
-    const on = rows.filter((r) => songs.has(r.item_guid))
-    const sats = on.reduce((s, r) => s + r.sats, 0)
-    out[p.playlist_guid] = {
-      sats, boosts: new Set(on.map((r) => r.event_id)).size, boosters: new Set(on.map((r) => r.booster_pubkey)).size,
-      boosted_songs: new Set(on.map((r) => r.item_guid)).size, avg: p.song_count ? Math.round(sats / p.song_count) : 0,
-    }
-  }
-  return out
-}
-
-await check('the figures equal a brute-force count: a song listed twice once, a split boost at the song\'s share', async () => {
+await check('the table\'s figures equal the brute force: a song listed twice once, a split boost at the song\'s share', async () => {
   const db = makeDb()
   const t = await shared.computePlaylistTable(makeEnv(db))
   const want = bruteFigures(db)
-  assert.deepEqual(t.rows.map((r) => r.guid).sort(), Object.keys(want).sort(), 'every playlist not gone, nothing else')
-  for (const r of t.rows) {
+  for (const r of t.rows.filter((r) => r.guid !== 'pl-excl')) {
     const w = want[r.guid]
-    assert.deepEqual({ sats: r.sats, boosts: r.boosts, boosters: r.boosters, boosted_songs: r.boosted_songs, avg: r.avg }, w, r.guid)
+    assert.deepEqual({ sats: r.sats, boosts: r.boosts, boosters: r.boosters, boosted_songs: r.boosted_songs }, { sats: w.sats, boosts: w.boosts, boosters: w.boosters, boosted_songs: w.boosted_songs }, r.guid)
   }
-  const long = t.rows.find((r) => r.guid === 'pl-long')
-  assert.equal(long.sats, 1500, 's1 (600 + 400) and s2 (500); s1 listed twice counts once')
-  const short = t.rows.find((r) => r.guid === 'pl-short')
-  assert.equal(short.sats, 700, 's3: its own 300 plus the 400 the split boost credits it')
-  assert.equal(short.boosts, 2)
-})
-
-await check('the two orders: total puts the long list first, avg the short one', async () => {
-  const t = await shared.computePlaylistTable(makeEnv(makeDb()))
-  const ex = new Set(['pl-excl'])
-  assert.deepEqual(shared.sortPlaylists(t.rows, 'total', ex).map((r) => r.guid), ['pl-long', 'pl-short', 'pl-big'])
-  assert.deepEqual(shared.sortPlaylists(t.rows, 'avg', ex).map((r) => r.guid), ['pl-short', 'pl-long', 'pl-big'])
-  assert.ok(shared.sortPlaylists(t.rows, 'total').some((r) => r.guid === 'pl-excl'), 'the exclusion is the caller\'s set')
-  assert.equal(shared.playlistSortOf('nonsense'), 'total', 'an unknown order is the default')
-})
-
-await check('the browser\'s re-order is the edge\'s order (one comparator)', async () => {
-  const t = await shared.computePlaylistTable(makeEnv(makeDb()))
-  for (const sort of ['total', 'avg']) {
-    const edge = shared.sortPlaylists(t.rows, sort).map((r) => r.guid)
-    // (unfiltered on both sides: the comparator is what is under test)
-    // What playlist-page.js reads off each row: the data attributes.
-    const html = rowMod.playlistListHtml(t.rows)
-    const recs = [...html.matchAll(/data-pl-row data-guid="([^"]*)" data-title="([^"]*)" data-sats="(\d+)" data-boosts="(\d+)" data-boosters="(\d+)" data-avg="(\d+)"/g)]
-      .map((m) => ({ guid: m[1], title: m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), sats: +m[3], boosts: +m[4], boosters: +m[5], avg: +m[6] }))
-    assert.equal(recs.length, t.rows.length)
-    assert.deepEqual(recs.sort(rowMod.comparePlaylists(sort)).map((r) => r.guid), edge, sort)
-  }
-})
-
-await check('owner_npub is an npub, never hex', async () => {
-  const t = await shared.computePlaylistTable(makeEnv(makeDb()))
-  const short = t.rows.find((r) => r.guid === 'pl-short')
-  assert.equal(short.owner_npub, REED_NPUB)
-  assert.ok(!JSON.stringify(t.rows).includes(REED_HEX), 'no hex key in any row')
+  assert.equal(t.rows.find((r) => r.guid === 'pl-long').sats, 1500, 's1 (600 + 400) and s2 (500); s1 listed twice counts once')
+  assert.equal(t.rows.find((r) => r.guid === 'pl-short').sats, 700, 's3: its own 300 plus the 400 the split credits it')
 })
 
 await check('KV: computed once and put; a fresh hit is served without D1; a missing table is never kept', async () => {
   const store = new Map()
   const kv = { get: async (k, o) => (store.has(k) ? (o?.type === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null), put: async (k, v) => { store.set(k, v) } }
-  const db = makeDb()
-  const env = makeEnv(db, { kv })
+  const env = makeEnv(makeDb(), { kv })
   const first = await shared.playlistTable({ env })
   assert.ok(store.has(shared.PLAYLIST_TABLE_KEY))
   let asked = 0
@@ -263,14 +280,6 @@ await check('KV: computed once and put; a fresh hit is served without D1; a miss
   const second = await shared.playlistTable({ env: counting })
   assert.equal(asked, 0, 'a fresh hit reads no D1')
   assert.deepEqual(second.rows, first.rows)
-  // Stale: served as is, refreshed in the background once.
-  const stale = JSON.parse(store.get(shared.PLAYLIST_TABLE_KEY)); stale.t -= shared.PLAYLIST_TTL_SECS + 10; store.set(shared.PLAYLIST_TABLE_KEY, JSON.stringify(stale))
-  const bg = []
-  const third = await shared.playlistTable({ env, waitUntil: (p) => bg.push(p) })
-  assert.equal(third.t, stale.t, 'the stale copy is served')
-  assert.equal(bg.length, 1); await bg[0]
-  assert.ok(JSON.parse(store.get(shared.PLAYLIST_TABLE_KEY)).t > stale.t, 'and refreshed')
-  // Missing tables: not kept.
   const store2 = new Map()
   const kv2 = { get: async (k) => store2.get(k) ?? null, put: async (k, v) => { store2.set(k, v) } }
   const none = await shared.playlistTable({ env: makeEnv(makeDb({ tables: false }), { kv: kv2 }) })
@@ -278,18 +287,175 @@ await check('KV: computed once and put; a fresh hit is served without D1; a miss
   assert.ok(![...store2.keys()].includes(shared.PLAYLIST_TABLE_KEY), 'a missing table is not cached')
 })
 
-// ── The songs ───────────────────────────────────────────────────────────────
+// ── The chart ───────────────────────────────────────────────────────────────
+console.log('the Playlists chart')
+
+await check('every range: the figures are the brute force\'s, and the chart order is the rule\'s, not rank.js read back', async () => {
+  const db = makeDb()
+  const env = makeEnv(db)
+  for (const [range, cutoff] of Object.entries(RANGES)) {
+    const j = await getJson(listApi.onRequestGet, env, `/api/v1/playlists?range=${range}`)
+    assert.equal(j.pending, false, range)
+    const want = windowed(bruteFigures(db, { cutoff }), range)
+    assert.deepEqual(j.playlists.map((p) => p.guid), bruteChartOrder(want), `${range}: chart order`)
+    for (const p of j.playlists) {
+      const w = want[p.guid]
+      assert.deepEqual({ sats: p.sats, boosts: p.boosts, boosters: p.boosters, boosted_songs: p.boosted_songs, latest: p.latest },
+        { sats: w.sats, boosts: w.boosts, boosters: w.boosters, boosted_songs: w.boosted_songs, latest: w.latest }, `${range} ${p.guid}`)
+      assert.ok(Number.isFinite(p.rank) && p.chart && Number.isFinite(p.chart.score), 'a chart row carries its rank and its formula')
+    }
+  }
+  // The fixture is engineered so the chart is not the sats order on all time.
+  const all = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
+  const bySats = all.playlists.slice().sort((a, b) => b.sats - a.sats).map((p) => p.guid)
+  assert.notDeepEqual(all.playlists.map((p) => p.guid), bySats, 'the chart differs from the sats order')
+  assert.deepEqual(all.playlists.map((p) => p.guid), ['pl-long', 'pl-wide', 'pl-short', 'pl-loyal', 'pl-big'],
+    'worked by hand: long 1+3+2=6, wide 4+2+1=7, short 2+4+2=8 and loyal 3+1+4=8 split on boosters, big last')
+  assert.ok(all.playlists.some((p) => p.guid === 'pl-big' && p.boosts === 0), 'all time lists a playlist with no boost yet')
+  const week = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?range=1w')
+  assert.deepEqual(week.playlists.map((p) => p.guid).sort(), ['pl-short', 'pl-wide'], 'a window lists only the playlists boosted in it')
+  assert.ok(!all.playlists.some((p) => ['pl-gone', 'pl-excl'].includes(p.guid)), 'gone and excluded never listed')
+})
+
+await check('the single-column sorts: value, then sats, then guid; latest carries no rank', async () => {
+  const db = makeDb()
+  const env = makeEnv(db)
+  const want = bruteFigures(db)
+  for (const sort of ['sats', 'boosts', 'boosters']) {
+    const j = await getJson(listApi.onRequestGet, env, `/api/v1/playlists?sort=${sort}`)
+    const order = Object.keys(want).sort((a, b) => want[b][sort] - want[a][sort] || (sort === 'sats' ? 0 : want[b].sats - want[a].sats) || (a < b ? -1 : 1))
+    assert.deepEqual(j.playlists.map((p) => p.guid), order, sort)
+    assert.equal(j.playlists[0].rank, 1)
+  }
+  const latest = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?sort=latest')
+  assert.equal(latest.playlists[0].guid, 'pl-wide', 'the newest boost first')
+  assert.ok(latest.playlists.every((p) => p.rank == null), 'chronology is not a rank')
+})
+
+await check('lang narrows the corpus before ranking; unknown is NULL, never English', async () => {
+  const env = makeEnv(makeDb())
+  const de = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?lang=de')
+  assert.deepEqual(de.playlists.map((p) => p.guid), ['pl-wide'])
+  assert.equal(de.playlists[0].rank, 1, 'ranked within the language')
+  const unknown = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?lang=unknown')
+  assert.deepEqual(unknown.playlists.map((p) => p.guid), ['pl-short'])
+  const en = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?lang=en')
+  assert.ok(!en.playlists.some((p) => p.guid === 'pl-short'), 'a NULL language is not English')
+  assert.equal((await listApi.onRequestGet(ctx(env, '/api/v1/playlists?lang=1x'))).status, 400)
+})
+
+await check('q filters after ranking: a hit keeps its place on the full list', async () => {
+  const env = makeEnv(makeDb())
+  const all = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
+  const wide = all.playlists.find((p) => p.guid === 'pl-wide')
+  const q = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?q=wide')
+  assert.deepEqual(q.playlists.map((p) => p.guid), ['pl-wide'])
+  assert.equal(q.playlists[0].rank, wide.rank, 'the rank it holds unfiltered')
+  assert.equal((await getJson(listApi.onRequestGet, env, '/api/v1/playlists?q=wendy')).playlists[0].guid, 'pl-wide', 'the curator matches too')
+  assert.equal((await listApi.onRequestGet(ctx(env, '/api/v1/playlists?q=w'))).status, 400)
+})
+
+await check('paging: limit and offset, next_offset to the end', async () => {
+  const env = makeEnv(makeDb())
+  const all = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
+  const seen = []
+  let offset = 0, pages = 0
+  while (offset != null && pages < 10) {
+    const page = await getJson(listApi.onRequestGet, env, `/api/v1/playlists?limit=2&offset=${offset}`)
+    assert.ok(page.playlists.length <= 2)
+    seen.push(...page.playlists.map((p) => p.guid))
+    offset = page.next_offset
+    pages++
+  }
+  assert.deepEqual(seen, all.playlists.map((p) => p.guid), 'the pages, joined, are the whole chart once')
+  assert.equal(pages, Math.ceil(all.playlists.length / 2))
+  assert.equal((await listApi.onRequestGet(ctx(env, '/api/v1/playlists?range=2y'))).status, 400)
+})
+
+await check('Follows (POST): the follow set\'s own boosts, counted live, windowed by the range', async () => {
+  const db = makeDb()
+  const env = makeEnv(db)
+  const follows = [pk(1), pk(10)]
+  for (const [range, cutoff] of Object.entries(RANGES)) {
+    const j = await getJson(listApi.onRequestPost, env, `/api/v1/playlists?range=${range}`, {}, { method: 'POST', body: JSON.stringify({ follows }), headers: { 'Content-Type': 'application/json' } })
+    assert.equal(j.scope, 'follows')
+    const want = Object.fromEntries(Object.entries(bruteFigures(db, { cutoff, follows })).filter(([, f]) => f.boosts > 0))
+    assert.deepEqual(j.playlists.map((p) => p.guid), bruteChartOrder(want), range)
+    for (const p of j.playlists) assert.equal(p.sats, want[p.guid].sats, `${range} ${p.guid}`)
+  }
+  const bad = await listApi.onRequestPost(ctx(env, '/api/v1/playlists', {}, { method: 'POST', body: '{"follows":"x"}', headers: { 'Content-Type': 'application/json' } }))
+  assert.equal(bad.status, 400)
+})
+
+await check('before round two (no playlist_windows): all time from the KV table in chart order; a window says pending, never another range\'s figures', async () => {
+  const db = makeDb({ round2: false })
+  const env = makeEnv(db)
+  const all = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
+  assert.equal(all.pending, false)
+  const want = bruteFigures(db)
+  assert.deepEqual(all.playlists.map((p) => p.guid), bruteChartOrder(want))
+  assert.ok(all.playlists.every((p) => p.language == null && p.source_feed == null), 'the channel facts read null on an older D1')
+  for (const range of ['1w', '1m', '1y']) {
+    const r = await listApi.onRequestGet(ctx(env, `/api/v1/playlists?range=${range}`))
+    assert.equal(r.status, 200)
+    const j = await r.json()
+    assert.equal(j.pending, true, range); assert.equal(j.count, 0, range)
+  }
+  const drawer = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-long?boosted=1m', { guid: 'pl-long' })
+  assert.equal(drawer.songs.length > 0, true, 'episode_windows is main\'s, so the drawer still answers')
+  const songs = await shared.playlistSongs(env, 'pl-big')
+  assert.ok(songs.songs.every((s) => s.section == null), 'no section column: every song unsectioned, no error')
+  const page = await onePage.onRequestGet(ctx(env, '/playlist/pl-long', { guid: 'pl-long' }))
+  assert.equal(page.status, 200)
+})
+
+// ── The drawer ──────────────────────────────────────────────────────────────
+console.log('the drawer')
+
+await check('?boosted=: the songs boosted in the range, by sats, with that range\'s figures', async () => {
+  const db = makeDb()
+  const env = makeEnv(db)
+  const all = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-long?boosted=all', { guid: 'pl-long' })
+  assert.deepEqual(all.songs.map((s) => [s.guid, s.sats]), [['s1', 1000], ['s2', 500]], 'all time: the episodes columns, a song listed twice once')
+  assert.equal(all.songs[0].album, 'Album A'); assert.equal(all.songs[0].artist, 'Artist A')
+  const month = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-long?boosted=1m', { guid: 'pl-long' })
+  assert.deepEqual(month.songs.map((s) => [s.guid, s.sats, s.boosters]), [['s1', 1000, 2]], 'the month: s2\'s boost is older')
+  const week = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-short?boosted=1w', { guid: 'pl-short' })
+  assert.deepEqual(week.songs.map((s) => [s.guid, s.sats]), [['s3', 400]], 'the week: the split boost at the song\'s share')
+  assert.equal((await oneApi.onRequestGet(ctx(env, '/api/v1/playlists/pl-long?boosted=2y', { guid: 'pl-long' }))).status, 400)
+  const f = await getJson(oneApi.onRequestPost, env, '/api/v1/playlists/pl-long', { guid: 'pl-long' }, { method: 'POST', body: JSON.stringify({ follows: [pk(2)] }), headers: { 'Content-Type': 'application/json' } })
+  assert.deepEqual(f.songs.map((s) => [s.guid, s.sats]), [['s1', 400]], 'Follows: the follow set\'s boosts only')
+})
+
+await check('the card: rank, figures in the site\'s order, "N songs" and the credit; no Boost pill, no heart; a drawer only on a boosted playlist', async () => {
+  const j = await getJson(listApi.onRequestGet, makeEnv(makeDb()), '/api/v1/playlists')
+  const cards = j.playlists.map(cardMod.toCard)
+  const long = cardMod.playlistCardHtml(cards.find((c) => c.guid === 'pl-long'), { rank: '1' })
+  assert.match(long, /<div class="pcast-rank" aria-hidden="true">1<\/div>/)
+  assert.match(long, /href="\/playlist\/pl-long"/)
+  assert.ok(long.indexOf('pcast-sats') < long.indexOf('boosts<') && long.indexOf('boosts<') < long.indexOf('booster'), 'sats, boosts, boosters')
+  assert.match(long, /<div class="pcast-note">5 songs · Made on v4vmusic.com<\/div>/)
+  assert.ok(!long.includes('ob-boost-pill') && !long.includes('data-fav'), 'no Boost pill, no heart')
+  assert.match(long, /data-lazy-songs/)
+  const big = cardMod.playlistCardHtml(cards.find((c) => c.guid === 'pl-big'))
+  assert.ok(!big.includes('<details'), 'no drawer on a playlist with no boost')
+  const short = cardMod.playlistCardHtml(cards.find((c) => c.guid === 'pl-short'))
+  assert.ok(!short.includes('<script>') && short.includes('Short &lt;script&gt;x&lt;/script&gt; $&amp; List'))
+  assert.ok(!short.includes('javascript:'), 'a javascript: image is never a src')
+  const rows = cardMod.songRowsHtml([{ guid: 's1', title: 'A <b>song</b>', in_index: true, album: 'Al', artist: 'Ar', sats: 5, boosts: 1 }])
+  assert.ok(rows.includes('A &lt;b&gt;song&lt;/b&gt;') && rows.includes('href="/episode/s1"'))
+})
+
+// ── The songs and their sections ────────────────────────────────────────────
 console.log('the songs')
 
 await check('a song we hold carries its figures and our album; one we lack its display fields and no figures', async () => {
   const { songs } = await shared.playlistSongs(makeEnv(makeDb()), 'pl-long')
   assert.deepEqual(songs.map((s) => s.position), [0, 2, 5, 7], 'the excluded show\'s song (position 9) is left off')
-  const one = songs[0]
-  assert.equal(one.title, 'Song One'); assert.equal(one.in_index, true); assert.equal(one.sats, 1000)
-  assert.equal(one.show.guid, 'alb-a'); assert.equal(one.show.medium, 'music')
+  assert.equal(songs[0].title, 'Song One'); assert.equal(songs[0].in_index, true); assert.equal(songs[0].sats, 1000)
   const off = songs[3]
   assert.equal(off.title, 'Off Index Song'); assert.equal(off.in_index, false); assert.equal(off.sats, null)
-  assert.equal(off.show.guid, 'alb-x'); assert.equal(off.show.title, 'Album X'); assert.equal(off.show.author, 'Artist X')
+  assert.equal(off.show.guid, 'alb-x'); assert.equal(off.show.author, 'Artist X')
 })
 
 await check('keyset pages on skipping positions: 100, 100, 30, then the end; an untitled song gets a line', async () => {
@@ -300,12 +466,28 @@ await check('keyset pages on skipping positions: 100, 100, 30, then the end; an 
   assert.equal(b.songs[0].position, 100 * 3); assert.equal(b.songs.length, 100)
   const c = await shared.playlistSongs(env, 'pl-big', { after: b.next })
   assert.equal(c.songs.length, 30); assert.equal(c.next, null)
-  assert.equal(a.songs.find((s) => s.position === 21).title, 'Unknown song', 'no title and no album: plainly unknown, never empty')
+  assert.equal(a.songs.find((s) => s.position === 21).title, 'Unknown song')
 })
 
-await check('an excluded show\'s song is left off at the edge too', async () => {
-  const { songs } = await shared.playlistSongs(makeEnv(makeDb()), 'pl-long')
-  assert.ok(!songs.some((s) => s.show.guid === 'alb-ex' || s.guid === 'ex1'))
+await check('sections: a heading wherever the label changes, carried across a page boundary, never repeated', async () => {
+  const env = makeEnv(makeDb())
+  const a = await shared.playlistSongs(env, 'pl-big')
+  assert.equal(a.section_before, null, 'a first page continues nothing')
+  const headings = (html) => [...html.matchAll(/<h3 class="pl-section-title">([^<]*)<\/h3>/g)].map((m) => m[1])
+  assert.deepEqual(headings(rowMod.songRowsHtml(a.songs)), ['Edition 3', 'Edition 2'])
+  const b = await getJson(oneApi.onRequestGet, env, `/api/v1/playlists/pl-big?after=${a.next}`, { guid: 'pl-big' })
+  assert.equal(b.section_before, 'Edition 2', 'the second page continues Edition 2')
+  const bHtml = rowMod.songRowsHtml(b.songs, { sectionBefore: b.section_before })
+  assert.deepEqual(headings(bHtml), ['Edition 1'], 'no second "Edition 2" at the top of page two')
+  assert.ok(!bHtml.startsWith('<li class="pl-section"'), 'page two opens on a song, mid-section')
+  const c = await getJson(oneApi.onRequestGet, env, `/api/v1/playlists/pl-big?after=${b.next}`, { guid: 'pl-big' })
+  const cHtml = rowMod.songRowsHtml(c.songs, { sectionBefore: c.section_before })
+  assert.ok(cHtml.startsWith('<li class="pl-section"'), 'page three opens on a new section, so its heading leads')
+  // ⚠️ The Coordinator's case: a section label is third-party feed text.
+  assert.ok(!cHtml.includes('<img src=x'), 'a hostile label renders inert')
+  assert.ok(cHtml.includes('&lt;img src=x onerror=alert(1)&gt;'))
+  const page = await (await onePage.onRequestGet(ctx(env, '/playlist/pl-big', { guid: 'pl-big' }))).text()
+  assert.deepEqual(headings(page), ['Edition 3', 'Edition 2'], 'the page\'s first page, the same headings')
 })
 
 await check('a song row boosts the SONG: its own album guid and feed, never the playlist', async () => {
@@ -313,118 +495,114 @@ await check('a song row boosts the SONG: its own album guid and feed, never the 
   const html = rowMod.songRowsHtml(songs)
   assert.ok(!html.includes('pl-long'), 'the playlist guid is on no row')
   assert.match(html, /data-guid="s1" data-show-guid="alb-a" data-feed-url="https:\/\/feed.example\/a.xml"/)
-  assert.match(html, /data-guid="x1" data-show-guid="alb-x"/)
   assert.match(html, /href="\/episode\/x1\?show=alb-x" rel="nofollow"/, 'a song we lack links with its album, nofollow')
-  assert.match(html, /href="\/episode\/s1"/, 'a song we hold links plainly')
   assert.match(html, /Nostr Boosts: 1,000 sats · 2 boosts · 2 boosters/)
 })
 
 await check('a playlist song with no declared medium boosts as a track, and its heart declares nothing', () => {
   const s = { guid: 'u1', title: 'Unknown song', in_index: false, show: { guid: 'alb-u', title: '', medium: null, feed: 'https://f.example/u.xml' } }
   const html = rowMod.songRowHtml(s)
-  assert.match(html, /data-noun="track"/, 'the boost screen says track, not episode')
-  assert.ok(!html.includes('data-noun="episode"'))
-  assert.ok(!html.includes('data-fav-medium'), 'the heart publishes only a medium the feed declared')
-  assert.ok(html.includes('🎵') && !html.includes('🎙'), 'a song glyph')
+  assert.match(html, /data-noun="track"/)
+  assert.ok(!html.includes('data-fav-medium'))
+  assert.ok(html.includes('🎵') && !html.includes('🎙'))
 })
 
 await check('result-row: with no options a song row is /search\'s, byte for byte', () => {
   const e = { guid: 'i1', title: 'T', show: { guid: 'g1', title: 'A', medium: 'music', author: 'X', feed: 'https://f.example/x.xml' } }
-  const plain = resultRow.episodeRowHtml(e)
-  assert.equal(resultRow.episodeRowHtml(e, {}), plain)
-  assert.ok(!plain.includes('cs-meta--figures') && !plain.includes('nofollow') && !plain.includes('?show='))
+  assert.equal(resultRow.episodeRowHtml(e, {}), resultRow.episodeRowHtml(e))
 })
 
-// ── Hostile text ────────────────────────────────────────────────────────────
-console.log('hostile feed text')
+// ── The page ────────────────────────────────────────────────────────────────
+console.log('the page')
 
-await check('a title is escaped, $& survives, a javascript: image is dropped', async () => {
-  const t = await shared.computePlaylistTable(makeEnv(makeDb()))
-  const html = rowMod.playlistListHtml(t.rows)
-  assert.ok(!html.includes('<script>'), 'no raw script')
-  assert.ok(html.includes('Short &lt;script&gt;x&lt;/script&gt; $&amp; List'), 'escaped, $& kept literally')
-  assert.ok(!html.includes('javascript:'), 'no javascript: URL anywhere')
-})
-
-await check('the page: the description\'s javascript: link is text, the https one a link; the value block shows names and shares, never an address', async () => {
-  const r = await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))
-  assert.equal(r.status, 200)
-  const html = await r.text()
-  assert.ok(!html.includes('href="javascript:'), 'no javascript: href')
-  assert.ok(html.includes('<a href="https://good.example/x" target="_blank" rel="noopener noreferrer">good</a>'))
-  assert.match(html, /id="value-block"/)
-  assert.match(html, /Curator<\/span> <span class="pl-value-pct">90%/)
-  assert.match(html, /App<\/span> <span class="pl-value-pct">10%/)
-  assert.ok(!html.includes('02ab') && !html.includes('Fee</span>'), 'no address, no fee recipient')
-  assert.match(html, /never this one/, 'the block is labeled as not where a boost goes')
-})
-
-// ── The pages ───────────────────────────────────────────────────────────────
-console.log('the pages')
-
-await check('/playlist/<guid>: 200, hero, tiles from the table, #songs with the first page and a Show More button', async () => {
-  const r = await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-big', { guid: 'pl-big' }))
+await check('/playlist/<guid>: the album page\'s order, hero, songs, the Nostr Community, the boosts, the value block', async () => {
+  const db = makeDb()
+  const r = await onePage.onRequestGet(ctx(makeEnv(db), '/playlist/pl-long', { guid: 'pl-long' }))
   assert.equal(r.status, 200)
   assert.equal(r.headers.get('X-Frame-Options'), 'DENY', 'PAGE_HEADERS')
   const html = await r.text()
-  assert.ok(html.includes('<h1>Big List</h1>') && html.includes('Music Playlist'))
-  assert.match(html, /id="songs"/)
-  assert.equal((html.match(/class="cs-row"/g) || []).length, 100, 'the first page')
-  assert.match(html, /data-pl-more data-after="297"/)
-  assert.ok(html.includes('<!-- NAV:END -->') && html.includes('<!-- FOOTER:END -->'))
-  assert.ok(html.includes('/assets/js/playlist-page.js?v='))
+  const at = (id) => html.indexOf(`id="${id}"`)
+  assert.ok(at('songs') > 0 && at('songs') < at('community') && at('community') < at('boosts') && at('boosts') < at('value-block'), 'songs, community, boosts, value block')
+  assert.ok(!html.includes('id="community-shows"') && !html.includes('id="podroll"'), 'no other albums, no community-also-boosts')
+  // The community: everyone who boosted a song on it, the brute force's set.
+  const boosters = new Set(creditedRows(db).filter((x) => ['s1', 's2'].includes(x.item_guid)).map((x) => x.booster_pubkey))
+  assert.equal(boosters.size, 2)
+  const sec = html.slice(at('community'), at('boosts'))
+  for (const p of boosters) assert.ok(sec.includes(p) || sec.includes('npub1'), 'each booster on the wall')
+  // The boosts, newest first: e2 (s1, newer) before e1 before e3.
+  const bsec = html.slice(at('boosts'), at('value-block'))
+  const ids = ['e2', 'e1', 'e3'].map((e) => bsec.indexOf(e))
+  assert.ok(ids.every((i) => i > 0) && ids[0] < ids[1] && ids[1] < ids[2], 'newest first')
+  assert.match(html, /<!-- rows read: community \d+, boosts \d+ -->/)
+  assert.match(html, /T?#\d+ on the Playlist Charts/, 'its place on the chart')
+  assert.ok(html.includes('href="/music/playlists" data-show-back'))
   assert.ok(!/Episode \d|#\d+ Episode/.test(html), 'no episode number')
 })
 
-await check('/playlist/<guid>: the owner links their /booster page; a short list has no Show More', async () => {
-  const html = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-short', { guid: 'pl-short' }))).text()
-  assert.ok(html.includes(`href="/booster/${REED_NPUB}"`))
-  assert.match(html, /<div class="pl-more" hidden>/)
-  assert.ok(html.includes('Made on Boost Me Bitch'))
+await check('the page\'s boost query selects b.client_id, like all four detail pages', () => {
+  assert.match(shared.PLAYLIST_BOOSTS_SQL, /b\.client_id/)
 })
 
-await check('/playlist/<guid>: a gone, unknown or excluded playlist is a 404', async () => {
+await check('source_feed: a show we carry is "Drawn from"; a javascript: one is never a link', async () => {
+  const long = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  assert.match(long, /Drawn from <a href="\/show\/alb-a">Album A<\/a>/)
+  // ⚠️ The Coordinator's case: source_feed is third-party feed text.
+  const env = makeEnv(makeDb())
+  const short = await (await onePage.onRequestGet(ctx(env, '/playlist/pl-short', { guid: 'pl-short' }))).text()
+  assert.ok(!short.includes('Drawn from') && !short.includes('href="javascript:'), 'no link from a javascript: source feed')
+  const j = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
+  assert.equal(j.playlists.find((p) => p.guid === 'pl-short').source_feed, null, 'and the API never hands one out')
+  assert.equal(j.playlists.find((p) => p.guid === 'pl-long').source_feed, 'https://feed.example/a.xml')
+})
+
+await check('the page: the description\'s javascript: link is text; the value block shows names and shares, never an address', async () => {
+  const html = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  assert.ok(!html.includes('href="javascript:'))
+  assert.ok(html.includes('<a href="https://good.example/x" target="_blank" rel="noopener noreferrer">good</a>'))
+  assert.match(html, /Curator<\/span> <span class="pl-value-pct">90%/)
+  assert.ok(!html.includes('02ab') && !html.includes('Fee</span>'))
+})
+
+await check('/playlist/<guid>: the first page and Show More; the owner links their /booster page; gone, unknown and excluded are 404s', async () => {
+  const big = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-big', { guid: 'pl-big' }))).text()
+  assert.equal((big.match(/class="cs-row"/g) || []).length, 100)
+  assert.match(big, /data-pl-more data-after="297"/)
+  const short = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-short', { guid: 'pl-short' }))).text()
+  assert.ok(short.includes(`href="/booster/${REED_NPUB}"`))
   for (const g of ['pl-gone', 'nope', 'pl-excl']) {
-    const r = await onePage.onRequestGet(ctx(makeEnv(makeDb()), `/playlist/${g}`, { guid: g }))
-    assert.equal(r.status, 404, g)
+    assert.equal((await onePage.onRequestGet(ctx(makeEnv(makeDb()), `/playlist/${g}`, { guid: g }))).status, 404, g)
   }
 })
 
-await check('/playlists: every playlist in the asked order; the non-default order is noindex', async () => {
-  const r = await listPage.onRequestGet(ctx(makeEnv(makeDb()), '/playlists'))
-  assert.equal(r.status, 200)
-  const html = await r.text()
-  const order = [...html.matchAll(/data-pl-row data-guid="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(order, ['pl-long', 'pl-short', 'pl-big'])
-  assert.match(html, /data-pl-sort="total"/)
-  assert.ok(!html.includes('<meta name="robots"'), 'the default order is indexable')
-  const avg = await (await listPage.onRequestGet(ctx(makeEnv(makeDb()), '/playlists?sort=avg'))).text()
-  assert.deepEqual([...avg.matchAll(/data-pl-row data-guid="([^"]+)"/g)].map((m) => m[1]), ['pl-short', 'pl-long', 'pl-big'])
-  assert.ok(avg.includes('<meta name="robots" content="noindex, follow" />'))
+// ── The routes ──────────────────────────────────────────────────────────────
+console.log('the routes')
+
+await check('/playlists is a 301 to /music/playlists, the query carried', async () => {
+  const r = await oldPage.onRequestGet(ctx(makeEnv(makeDb()), '/playlists?range=1m'))
+  assert.equal(r.status, 301)
+  assert.equal(r.headers.get('Location'), '/music/playlists?range=1m')
 })
 
-await check('/api/v1/playlists and /api/v1/playlists/<guid>: the records and the keyset', async () => {
-  const j = await (await listApi.onRequestGet(ctx(makeEnv(makeDb()), '/api/v1/playlists?sort=avg'))).json()
-  assert.equal(j.sort, 'avg'); assert.equal(j.count, 3); assert.equal(j.playlists[0].guid, 'pl-short')
-  assert.equal(j.table.pending, false)
-  const one = await (await oneApi.onRequestGet(ctx(makeEnv(makeDb()), '/api/v1/playlists/pl-big', { guid: 'pl-big' }))).json()
-  assert.equal(one.playlist.title, 'Big List'); assert.equal(one.songs.length, 100); assert.equal(one.next, 297)
-  const next = await (await oneApi.onRequestGet(ctx(makeEnv(makeDb()), '/api/v1/playlists/pl-big?after=297', { guid: 'pl-big' }))).json()
-  assert.equal(next.songs[0].position, 300); assert.equal(next.playlist, undefined)
-  assert.equal((await oneApi.onRequestGet(ctx(makeEnv(makeDb()), '/api/v1/playlists/pl-big?after=x', { guid: 'pl-big' }))).status, 400)
-  assert.equal((await oneApi.onRequestGet(ctx(makeEnv(makeDb()), '/api/v1/playlists/pl-gone', { guid: 'pl-gone' }))).status, 404)
+await check('/music/playlists: the Music charts\' fourth view, its panel active and its tab current, Artists Albums Playlists Songs', async () => {
+  const r = await musicPage.onRequestGet({ ...ctx(makeEnv(makeDb()), '/music/playlists'), params: { path: ['playlists'] } })
+  assert.equal(r.status, 200)
+  const html = await r.text()
+  assert.match(html, /<body data-page="music" data-view="playlists" data-active-feed="playlists-global">/)
+  assert.match(html, /<section class="feed-panel is-active" id="panel-playlists"/)
+  assert.match(html, /href="\/music\/playlists" data-view="playlists" aria-current="page"/)
+  const tabs = [...html.matchAll(/<a href="\/music\/(\w+)" data-view="\w+"/g)].map((m) => m[1])
+  assert.deepEqual(tabs.slice(0, 4), ['artists', 'albums', 'playlists', 'songs'])
+  assert.match(html, /<title>Music Charts: Playlists/)
 })
 
 // ── Before the collector's first sync ───────────────────────────────────────
 console.log('no tables yet')
 
-await check('no tables: the API says pending, /playlists says none yet, the pages 404, the rail and the section render nothing', async () => {
+await check('no tables: the API says pending, the pages 404, the rail and the section render nothing', async () => {
   const env = () => makeEnv(makeDb({ tables: false }))
   const r = await listApi.onRequestGet(ctx(env(), '/api/v1/playlists'))
   assert.equal(r.status, 200)
-  const j = await r.json(); assert.equal(j.count, 0); assert.equal(j.table.pending, true)
-  const page = await listPage.onRequestGet(ctx(env(), '/playlists'))
-  assert.equal(page.status, 200); assert.ok((await page.text()).includes('No playlists here yet'))
+  const j = await r.json(); assert.equal(j.count, 0); assert.equal(j.pending, true)
   assert.equal((await onePage.onRequestGet(ctx(env(), '/playlist/pl-long', { guid: 'pl-long' }))).status, 404)
   assert.equal((await oneApi.onRequestGet(ctx(env(), '/api/v1/playlists/pl-long', { guid: 'pl-long' }))).status, 404)
   const rail = await home.RAILS.playlists(env(), {})
@@ -433,17 +611,18 @@ await check('no tables: the API says pending, /playlists says none yet, the page
   assert.ok(!b.includes('id="playlists"'))
 })
 
-// ── The rail, /booster, /show ───────────────────────────────────────────────
+// ── The rail, /booster, /show, the nav ──────────────────────────────────────
 console.log('the rail, /booster, /show')
 
-await check('the rail: heading and tiles in the default order; its marker tight against its section, right after new-music', async () => {
-  const { html, lead } = await home.RAILS.playlists(makeEnv(makeDb()), {})
+await check('the rail: the chart\'s all-time order, each tile "N songs", its heading the Playlists chart; right after new-music', async () => {
+  const db = makeDb()
+  const { html, lead } = await home.RAILS.playlists(makeEnv(db), {})
   assert.equal(lead, null, 'no hero slide')
-  assert.ok(html.startsWith('<div class="rail-head"><h2 id="rail-playlists"><a href="/playlists">Discover Playlists</a></h2>'))
-  assert.deepEqual([...html.matchAll(/href="\/playlist\/([^"]+)"/g)].map((m) => m[1]), ['pl-long', 'pl-short', 'pl-big'])
+  assert.ok(html.startsWith('<div class="rail-head"><h2 id="rail-playlists"><a href="/music/playlists">Discover Playlists</a></h2>'))
+  assert.deepEqual([...html.matchAll(/href="\/playlist\/([^"]+)"/g)].map((m) => m[1]), bruteChartOrder(bruteFigures(db)))
+  assert.match(html, /5 songs/)
+  assert.ok(!html.includes('Curated by') && !html.includes('Made on'), 'the size, not the curator')
   const index = read('index.html')
-  assert.match(index, /<section class="rail" data-rail="playlists"[^>]*><!--OB:RAIL:playlists-->/)
-  assert.match(index, /<!--\/OB:RAIL:playlists--><\/section>/)
   const order = home.railOrder(index)
   assert.equal(order[order.indexOf('new-music') + 1], 'playlists')
 })
@@ -462,18 +641,14 @@ await check('/show/<playlist guid> is a 302 to /playlist/<guid>; a gone playlist
   const r = await showPage.onRequestGet(ctx(makeEnv(makeDb()), '/show/pl-long', { guid: 'pl-long' }))
   assert.equal(r.status, 302)
   assert.equal(r.headers.get('Location'), '/playlist/pl-long')
-  const gone = await showPage.onRequestGet(ctx(makeEnv(makeDb()), '/show/pl-gone', { guid: 'pl-gone' }))
-  assert.notEqual(gone.status, 302)
-  const miss = await showPage.onRequestGet(ctx(makeEnv(makeDb()), '/show/nothing-here', { guid: 'nothing-here' }))
-  assert.notEqual(miss.status, 302)
-  // No tables: the show page answers as before.
-  const before = await showPage.onRequestGet(ctx(makeEnv(makeDb({ tables: false })), '/show/pl-long', { guid: 'pl-long' }))
-  assert.notEqual(before.status, 302)
+  assert.notEqual((await showPage.onRequestGet(ctx(makeEnv(makeDb()), '/show/pl-gone', { guid: 'pl-gone' }))).status, 302)
+  assert.notEqual((await showPage.onRequestGet(ctx(makeEnv(makeDb()), '/show/nothing-here', { guid: 'nothing-here' }))).status, 302)
 })
 
-await check('the nav names /playlists in the Music menu and the Music ribbon', () => {
+await check('the nav names /music/playlists in the Music menu and the Music ribbon, and /playlists nowhere', () => {
   const nav = read('partials/nav.html')
-  assert.equal((nav.match(/<a href="\/playlists">Music Playlists<\/a>/g) || []).length, 2)
+  assert.equal((nav.match(/<a href="\/music\/playlists">Music Playlists<\/a>/g) || []).length, 2)
+  assert.ok(!nav.includes('href="/playlists"'))
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

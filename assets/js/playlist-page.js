@@ -1,22 +1,26 @@
-/* The verbs of /playlists and /playlist/<guid> (docs/playlists.md). The facts
- * are rendered at the edge (functions/playlists.js, functions/playlist/[guid].js);
- * nothing here is needed to read either page.
+/* The verbs of /playlist/<guid> (docs/playlists.md). The facts are rendered
+ * at the edge (functions/playlist/[guid].js); nothing here is needed to read
+ * the page.
  *
  *   the songs' Boost buttons   revealed, and handed to the same handler a song
  *                              card uses (episode-card-actions.js#onBoostClick),
  *                              which pays the song's own value block
  *   Show More Songs            the next page from /api/v1/playlists/<guid>?after=,
- *                              rendered with the edge's own row and put in place
- *   the order on /playlists    a re-order of the rows already on the page, with
- *                              the edge's comparator, and the address kept
- *                              (replaceState)
+ *                              rendered with the edge's own row and put in place,
+ *                              its first heading decided by the section the page
+ *                              continues (`section_before`)
+ *   #community, #boosts        the album page's verbs: missing profiles filled,
+ *                              each boost note's actions attached
+ *
+ * /playlists moved to /music/playlists with round two (2026-12-19); its
+ * in-place order went with it.
  */
 import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v471'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v471'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v471'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v471'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v471'
 import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v471'
 import { reportButton } from '/assets/js/bug-link.js?v=ob-v471'
-import { songRowsHtml, comparePlaylists, PLAYLIST_ORDERS } from '/assets/js/playlist-row.js?v=ob-v471'
+import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v471'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''
@@ -26,6 +30,10 @@ if (GUID) {
   initBackLink()
   initShowDesc()
   initArt2('.show-art img', 'div', 'show-art-blank')
+  // The album page's two boost sections: profiles the index lacked, filled
+  // after paint, and every boost note's verbs (reply, zap, repost, like).
+  hydrateProfiles()
+  initBoostNoteActions()
 }
 
 /* A row's verbs and its artwork's fallback: a dead cover becomes the row's
@@ -65,7 +73,7 @@ if (more && list && GUID) {
       if (!r.ok) throw Object.assign(new Error(`/api/v1/playlists → ${r.status}`), { reportable: r.status >= 500 })
       const j = await r.json()
       const tpl = document.createElement('template')
-      tpl.innerHTML = songRowsHtml(j.songs || [])
+      tpl.innerHTML = songRowsHtml(j.songs || [], { sectionBefore: j.section_before || null })
       const fresh = [...tpl.content.children]
       list.append(...fresh)
       for (const li of fresh) wireRows(li)
@@ -82,27 +90,4 @@ if (more && list && GUID) {
       more.removeAttribute('aria-busy')
     }
   })
-}
-
-/* ── The order on /playlists ───────────────────────────────────────────── */
-const slot = main.querySelector?.('[data-pl-sort]')
-const rowsList = main.querySelector?.('[data-pl-list]')
-if (slot && rowsList) {
-  const current = slot.getAttribute('data-pl-sort') || 'total'
-  const record = (li) => ({
-    li,
-    guid: li.dataset.guid || '',
-    title: li.dataset.title || '',
-    sats: Number(li.dataset.sats) || 0,
-    boosts: Number(li.dataset.boosts) || 0,
-    boosters: Number(li.dataset.boosters) || 0,
-    avg: Number(li.dataset.avg) || 0,
-  })
-  slot.append(sortControl(PLAYLIST_ORDERS, current, (key) => {
-    const rows = [...rowsList.querySelectorAll(':scope > [data-pl-row]')].map(record).sort(comparePlaylists(key))
-    rowsList.append(...rows.map((r) => r.li))
-    const here = new URL(location.href)
-    if (key === 'total') here.searchParams.delete('sort'); else here.searchParams.set('sort', key)
-    history.replaceState(history.state, '', here)
-  }, { title: 'Order the playlists', tag: 'Order: ' }))
 }

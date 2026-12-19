@@ -30,7 +30,7 @@
 // big reads tripled D1's reads the week this was built, so no page view runs
 // the join. The table records the rows the compute read (`rows_read`, D1's
 // own meta) so the cost is measured, not guessed.
-import { CREDITED } from "./credited.js";
+import { CREDITED, CREDIT_ROW_COLS, CREDIT_ROW_JOINS } from "./credited.js";
 import { excludedGuids } from "./podcast-index.js";
 import { npubEncode } from "../../assets/js/mention-search.js";
 import { comparePlaylists, PLAYLIST_ORDERS } from "../../assets/js/playlist-row.js";
@@ -62,6 +62,13 @@ export const GUID_MAX = 200;
 
 export function isMissingTable(err) {
   return /no such table/i.test(String(err?.message || err));
+}
+
+/* A D1 that has not taken round two's schema (OB-back's playlist_windows, the
+   section and channel columns) answers "no such table" for the one and "no
+   such column" for the others. Either means: read the round-one shape. */
+export function isMissingSchema(err) {
+  return /no such (table|column)/i.test(String(err?.message || err));
 }
 
 /* ── The sources, off playlists.json ────────────────────────────────────── */
@@ -255,8 +262,11 @@ export async function playlistList(context, sort) {
 
 export const PLAYLIST_ONE_SQL = `
   SELECT playlist_guid AS guid, feed_url, title, description, author, image, link,
-         source, source_page, owner_pubkey, value_json, song_count, updated, fetched_at, gone
+         source, source_page, owner_pubkey, value_json, song_count, updated, fetched_at, gone,
+         source_feed, language
     FROM playlists WHERE playlist_guid = ?`;
+// Before OB-back's round-two columns: the same row, the channel facts null.
+const PLAYLIST_ONE_SQL_V1 = PLAYLIST_ONE_SQL.replace("gone,\n         source_feed, language", "gone,\n         NULL AS source_feed, NULL AS language");
 
 /* A page of songs, in feed order, after a position. Each song is joined to
    our own rows where we have it (the song's figures, its album's art and
@@ -266,6 +276,7 @@ export const PLAYLIST_ONE_SQL = `
 export const PLAYLIST_SONGS_SQL = `
   SELECT pi.position, pi.feed_guid, pi.item_guid, pi.feed_url, pi.medium,
          pi.item_title, pi.item_image, pi.album_title, pi.author, pi.duration,
+         pi.section, pi.section_purpose,
          e.item_guid AS e_guid, e.title AS e_title, e.image AS e_image, e.podcast_guid AS e_show,
          e.total_sats, e.boost_count, e.booster_count,
          pc.title AS p_title, pc.image AS p_image, pc.artwork AS p_art2,
@@ -276,6 +287,18 @@ export const PLAYLIST_SONGS_SQL = `
    WHERE pi.playlist_guid = ? AND pi.position > ?
    ORDER BY pi.position
    LIMIT ?`;
+/* The same page on a D1 without the section columns (before OB-back's
+   round-two schema): every song reads as having no section. */
+const PLAYLIST_SONGS_SQL_V1 = PLAYLIST_SONGS_SQL.replace(
+  "pi.section, pi.section_purpose,", "NULL AS section, NULL AS section_purpose,");
+
+/* The section a page opens inside: the label of the song just before
+   `after`, so a page that starts mid-section can name the section it
+   continues (Chad's "166th Edition" headers, round two). */
+const SECTION_BEFORE_SQL = `
+  SELECT section, section_purpose FROM playlist_items
+   WHERE playlist_guid = ? AND position <= ?
+   ORDER BY position DESC LIMIT 1`;
 
 /** A song row → the record the page and the API both render. */
 export function songRecord(r) {
@@ -294,6 +317,11 @@ export function songRecord(r) {
     sats: inIndex ? Number(r.total_sats) || 0 : null,
     boosts: inIndex ? Number(r.boost_count) || 0 : null,
     boosters: inIndex ? Number(r.booster_count) || 0 : null,
+    // Chad's section headers (`<podcast:txt purpose="episode">` or
+    // "playcount" between the remoteItems): the label this song sits under,
+    // or null. The page prints a heading wherever it changes.
+    section: typeof r.section === "string" && r.section.trim() ? r.section.trim() : null,
+    section_purpose: r.section_purpose === "episode" || r.section_purpose === "playcount" ? r.section_purpose : null,
     show: {
       guid: showGuid,
       title: r.p_title || r.album_title || null,
@@ -312,21 +340,161 @@ export async function playlistByGuid(env, guid) {
     return await env.DB.prepare(PLAYLIST_ONE_SQL).bind(guid).first();
   } catch (err) {
     if (isMissingTable(err)) return { missing: true };
-    throw err;
+    if (!/no such column/i.test(String(err?.message || err))) throw err;
+    return await env.DB.prepare(PLAYLIST_ONE_SQL_V1).bind(guid).first();
   }
 }
 
 /** A page of songs after `after` (a position), excluded songs out.
- *  `{ songs, next }`: `next` is the position to ask after, or null at the end. */
+ *  `{ songs, next, section_before }`: `next` is the position to ask after,
+ *  or null at the end; `section_before` is the section the page continues
+ *  (the label of the last song before it), null on a first page or a page
+ *  that opens on a new section. */
 export async function playlistSongs(env, guid, { after = -1, limit = SONGS_PAGE } = {}) {
-  const { results } = await env.DB.prepare(PLAYLIST_SONGS_SQL).bind(guid, after, limit).all();
+  let results, before = null;
+  try {
+    ({ results } = await env.DB.prepare(PLAYLIST_SONGS_SQL).bind(guid, after, limit).all());
+    if (after >= 0) before = await env.DB.prepare(SECTION_BEFORE_SQL).bind(guid, after).first();
+  } catch (err) {
+    if (!/no such column/i.test(String(err?.message || err))) throw err;
+    ({ results } = await env.DB.prepare(PLAYLIST_SONGS_SQL_V1).bind(guid, after, limit).all());
+    before = null;
+  }
   const rows = results || [];
   const excluded = await excludedGuids(env);
   const songs = rows
     .filter((r) => !excluded.has(r.item_guid) && !excluded.has(r.feed_guid) && !excluded.has(r.e_show))
     .map(songRecord);
   const next = rows.length === limit ? Number(rows[rows.length - 1].position) : null;
-  return { songs, next };
+  const sectionBefore = typeof before?.section === "string" && before.section.trim() ? before.section.trim() : null;
+  return { songs, next, section_before: sectionBefore };
+}
+
+/* ── The songs as the boosts see them ──────────────────────────────────────
+   Every query below takes the playlist's songs as one DISTINCT set of item
+   guids (a song listed twice counts once), the set its chart figures are
+   computed over, and filters the credited rows on it in a WHERE: the pushdown
+   credited.js describes keeps each arm of the UNION on its item index. */
+const SONG_SET = `SELECT DISTINCT item_guid FROM playlist_items
+   WHERE playlist_guid = ? AND item_guid IS NOT NULL`;
+
+/* The drawer on a /music/playlists card: the songs boosted in the card's
+   range, by what they took, with the figures of that range (episode_windows
+   for 1w/1m/1y, the episodes columns for all time, the follow set's own
+   boosts for Follows). The rows are what the card's own figures were
+   computed over, the artist drawer's rule one tier over. */
+export const DRAWER_SONGS = 50;
+/* A boosted song has an episodes row (every row there comes from a boost),
+   so the display fields come from it and its album; the playlist's own
+   display fields are not joined back, which would cost a lookup per row. */
+const DRAWER_COLS = `e.title AS e_title, COALESCE(e.podcast_guid, x.b_show) AS show_guid,
+         pc.title AS p_title, pc.author AS p_author, pc.medium AS p_medium`;
+const DRAWER_JOINS = `
+    LEFT JOIN episodes e ON e.item_guid = x.item_guid
+    LEFT JOIN podcasts pc ON pc.podcast_guid = COALESCE(e.podcast_guid, x.b_show)`;
+
+export function drawerSongsSql(range, followsIn, cutoff) {
+  if (followsIn) {
+    return `
+  SELECT x.*, ${DRAWER_COLS}
+    FROM (SELECT b.item_guid, MIN(b.podcast_guid) AS b_show,
+                 COALESCE(SUM(b.sats), 0) AS sats, COUNT(DISTINCT b.event_id) AS boosts,
+                 COUNT(DISTINCT b.booster_pubkey) AS boosters
+            FROM ${CREDITED} b
+           WHERE b.item_guid IN (${SONG_SET})
+             AND b.booster_pubkey IN (${followsIn})${cutoff ? "\n             AND b.created_at >= ?" : ""}
+           GROUP BY b.item_guid) x${DRAWER_JOINS}
+   ORDER BY x.sats DESC, x.boosts DESC, x.item_guid
+   LIMIT ?`;
+  }
+  if (range === "all") {
+    return `
+  SELECT x.*, ${DRAWER_COLS}
+    FROM (SELECT e0.item_guid, e0.podcast_guid AS b_show, COALESCE(e0.total_sats, 0) AS sats,
+                 COALESCE(e0.boost_count, 0) AS boosts, COALESCE(e0.booster_count, 0) AS boosters
+            FROM episodes e0
+           WHERE e0.item_guid IN (${SONG_SET}) AND COALESCE(e0.boost_count, 0) > 0) x${DRAWER_JOINS}
+   ORDER BY x.sats DESC, x.boosts DESC, x.item_guid
+   LIMIT ?`;
+  }
+  return `
+  SELECT x.*, ${DRAWER_COLS}
+    FROM (SELECT w.item_guid, w.b_podcast_guid AS b_show, w.total_sats AS sats,
+                 w.boost_count AS boosts, w.booster_count AS boosters
+            FROM episode_windows w
+           WHERE w.range = ? AND w.item_guid IN (${SONG_SET})) x${DRAWER_JOINS}
+   ORDER BY x.sats DESC, x.boosts DESC, x.item_guid
+   LIMIT ?`;
+}
+
+/** The drawer's rows: `{ songs, rows_read }`, excluded songs out. */
+export async function playlistBoostedSongs(env, guid, { range = "all", followsIn = null, cutoff = null, limit = DRAWER_SONGS } = {}) {
+  const sql = drawerSongsSql(range, followsIn, cutoff);
+  const args = [];
+  if (followsIn) { args.push(guid); if (cutoff) args.push(cutoff); }
+  else if (range === "all") args.push(guid);
+  else args.push(range, guid);
+  args.push(limit);
+  const r = await env.DB.prepare(sql).bind(...args).all();
+  const excluded = await excludedGuids(env);
+  const songs = (r.results || [])
+    .filter((x) => !excluded.has(x.item_guid) && !excluded.has(x.show_guid))
+    .map((x) => ({
+      guid: x.item_guid,
+      title: x.e_title || "Unknown song",
+      in_index: x.e_title != null,
+      album: x.p_title || null,
+      artist: x.p_author || null,
+      sats: Number(x.sats) || 0,
+      boosts: Number(x.boosts) || 0,
+      boosters: Number(x.boosters) || 0,
+    }));
+  return { songs, rows_read: Number(r.meta?.rows_read) || 0 };
+}
+
+/* The page's two boost sections, the album page's, over the playlist's songs.
+   #community: everyone who boosted one of its songs, ranked by sats sent to
+   them, all time (renderSupporters' row shape). #boosts: the newest boosts on
+   its songs (renderBoosts' row shape, `b.client_id` selected like all four
+   detail pages, p_title so the row names the album beside the song). */
+export const PLAYLIST_BOOSTS_SHOWN = 50;
+export const PLAYLIST_COMMUNITY_SQL = `
+  SELECT b.booster_pubkey, b.booster_npub,
+         SUM(COALESCE(b.sats, 0)) AS sats,
+         COUNT(DISTINCT b.event_id) AS boosts,
+         pr.name, pr.display_name, pr.picture
+    FROM ${CREDITED} b
+    LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey
+   WHERE b.item_guid IN (${SONG_SET})
+   GROUP BY b.booster_pubkey
+   ORDER BY sats DESC, boosts DESC, b.booster_pubkey
+   LIMIT 500`;
+export const PLAYLIST_BOOSTS_SQL = `
+  SELECT b.event_id, b.booster_pubkey, b.booster_npub, b.created_at,
+         ${CREDIT_ROW_COLS},
+         b.item_guid, b.podcast_guid, b.message, b.client_id,
+         e.title AS e_title, e.episode_number AS e_num,
+         p.title AS p_title,
+         pr.name AS pr_name, pr.display_name AS pr_dname, pr.picture AS pr_pic
+    FROM ${CREDITED} b
+    LEFT JOIN episodes e ON e.item_guid = b.item_guid
+    LEFT JOIN podcasts p ON p.podcast_guid = b.podcast_guid
+    LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey${CREDIT_ROW_JOINS}
+   WHERE b.item_guid IN (${SONG_SET})
+   ORDER BY b.created_at DESC, b.event_id DESC
+   LIMIT ?`;
+
+/** `{ community, boosts, rows_read }` for the page. */
+export async function playlistBoostSections(env, guid, { limit = PLAYLIST_BOOSTS_SHOWN } = {}) {
+  const [c, b] = await Promise.all([
+    env.DB.prepare(PLAYLIST_COMMUNITY_SQL).bind(guid).all(),
+    env.DB.prepare(PLAYLIST_BOOSTS_SQL).bind(guid, limit).all(),
+  ]);
+  return {
+    community: c.results || [],
+    boosts: b.results || [],
+    rows_read: { community: Number(c.meta?.rows_read) || 0, boosts: Number(b.meta?.rows_read) || 0 },
+  };
 }
 
 /** The playlists one person made (owner_pubkey), table order. */

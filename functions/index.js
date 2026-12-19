@@ -69,7 +69,7 @@ import { headOf, assetGet } from "./_shared/head.js";
 import { PUBLISHERS } from "./api/v1/_common.js";
 import { CREDITED } from "./_shared/credited.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
-import { playlistList, DEFAULT_PLAYLIST_SORT } from "./_shared/playlists.js";
+import { playlistChart } from "./_shared/playlist-chart.js";
 import { playlistRailHtml } from "../assets/js/playlist-row.js";
 
 const TILES = 10;
@@ -356,13 +356,14 @@ export const RAILS = {
   "new-shows": (env) => newRail(env, "new-shows", "podcast"),
   "new-music": (env) => newRail(env, "new-music", "music"),
   /* DISCOVER PLAYLISTS (Reed, 2026-12-18; docs/playlists.md): the playlists
-     we list, most sats on their songs first, out of the KV table every
-     playlist surface reads. Its marker wraps the heading: no playlists, an
-     empty <section>, hidden. No hero slide: a playlist is not a chart place. */
-  "playlists": async (env, ctx) => {
-    const list = await playlistList({ env, waitUntil: ctx?.waitUntil }, DEFAULT_PLAYLIST_SORT);
-    if (list.failed) throw new Error("playlist table unavailable");
-    return rail(playlistRailHtml(list.rows, TILES), null);
+     we list in the Playlists chart's own order, Chart rank over all time, the
+     Music charts' opening view (round two, 2026-12-19: "treat each playlist
+     as an album"), each tile saying how many songs it holds. Its marker wraps
+     the heading: no playlists, an empty <section>, hidden. No hero slide: a
+     playlist is not a chart place on the homepage. */
+  "playlists": async (env) => {
+    const out = await playlistChart({ env }, { range: "all", sort: "chart", limit: TILES });
+    return rail(playlistRailHtml(out.rows, TILES), null);
   },
   /* MOVERS: the biggest climbs on this week's Shows chart against last
      week's, then this week's debuts in chart order. Both weeks are the

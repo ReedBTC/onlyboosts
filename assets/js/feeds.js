@@ -114,6 +114,7 @@ const BOOSTS = '/assets/js/boosts-feed.js?v=ob-v471'
 const PODCASTS = '/assets/js/feeds-podcasts.js?v=ob-v471'
 const SHOWS = '/assets/js/shows-feed.js?v=ob-v471'
 const ARTISTS = '/assets/js/artists-feed.js?v=ob-v471'
+const PLAYLISTS = '/assets/js/playlists-feed.js?v=ob-v471'
 // Each module's entry point, by module. Named rather than sniffed out of the
 // path, so adding a feed is one line here instead of another branch.
 const RENDERERS = {
@@ -121,6 +122,7 @@ const RENDERERS = {
   [PODCASTS]: 'renderPodcasts',
   [SHOWS]: 'renderShows',
   [ARTISTS]: 'renderArtists',
+  [PLAYLISTS]: 'renderPlaylists',
 }
 // `view` is the feed's OPENING state — {lang, range, sort}, off the hash
 // (`#shows?lang=de&range=1m&sort=sats`) and carried in the lb:feed-activate
@@ -145,6 +147,10 @@ const LOADERS = {
    * MUSIC-ONLY server-side since 2026-08-31 (see /api/v1/publishers). */
   'artists-global':   (view) => hydrate('panel-artists', ARTISTS, 'global', undefined, view),
   'artists-follows':  (view) => hydrate('panel-artists-follows', ARTISTS, 'follows', undefined, view),
+  /* Playlists (2026-12-19): the music playlists, ranked like albums over the
+   * boosts to their songs. Music-only by nature, so no medium argument. */
+  'playlists-global':  (view) => hydrate('panel-playlists', PLAYLISTS, 'global', undefined, view),
+  'playlists-follows': (view) => hydrate('panel-playlists-follows', PLAYLISTS, 'follows', undefined, view),
 }
 const loaded = new Set()
 
@@ -260,7 +266,7 @@ document.addEventListener('lb:feed-activate', (e) => {
 // Dropping them from `loaded` re-arms both — the visible one reloads now,
 // the other on its next activation, so an account switch can't leave a
 // stale list behind the tab you aren't looking at.
-const FOLLOWS_FEEDS = ['members-follows', 'episodes-follows', 'songs-follows', 'shows-follows', 'albums-follows', 'artists-follows']
+const FOLLOWS_FEEDS = ['members-follows', 'episodes-follows', 'songs-follows', 'shows-follows', 'albums-follows', 'artists-follows', 'playlists-follows']
 let lastSessionPubkey = getSessionPubkey()
 
 function onSessionChange() {

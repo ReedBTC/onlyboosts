@@ -1,16 +1,25 @@
 // GET /playlist/:guid — one music playlist, server-rendered at the edge
 // (Reed, 2026-12-18; docs/playlists.md is the authority).
 //
-// The detail pages' shape with a playlist as the subject: the back link, the
-// hero, the stat tiles and the sections out of the same shared modules as
-// /show, /episode, /booster and /artist.
+// ⚠️ SHAPED LIKE THE ALBUM PAGE (Reed, 2026-12-19: "treat each playlist as an
+// album"): the album page's hero and tiles, then its tracks, then the people
+// who boosted them, then the boosts on them; the album page's "other albums"
+// and "this community also boosts" are left out, at his word. The sections
+// come out of the same shared modules as /show's (renderSupporters,
+// renderBoosts), over the playlist's songs.
 //
-//   the hero       art, title, who made it and where, its songs, when its
-//                  feed last changed, its feed, Share
-//   the tiles      the Nostr boosts on its SONGS, all time, from the KV table
-//                  every playlist surface reads (_shared/playlists.js)
-//   #songs         the songs in the playlist's own order, the first page
-//                  rendered here, the rest loaded in place by playlist-page.js
+//   the hero       art, title, who made it and where, its songs, its place on
+//                  the Playlists chart, the show it is drawn from when we
+//                  carry it, when its feed last changed, its feed, Share
+//   the tiles      the Nostr boosts on its SONGS, all time: the chart's own
+//                  record (_shared/playlist-chart.js), one figure everywhere
+//   #songs         the songs in the playlist's own order under the curator's
+//                  section headers, the first page rendered here, the rest
+//                  loaded in place by playlist-page.js
+//   #community     everyone who boosted one of its songs, by sats, all time
+//   #boosts        the newest boosts on its songs (D1, not the live relay
+//                  list: a relay filter over up to 2,097 song guids is not a
+//                  filter a relay takes; docs/playlists.md, Round Two)
 //   #value-block   the playlist feed's own value block, names and shares,
 //                  information only
 //
@@ -20,14 +29,20 @@
 // note exactly as a Songs card's. Nothing on this page reads the playlist's
 // value block for a payment, and the note names no playlist.
 //
-// ⚠️ NO PAGE VIEW RUNS THE FIGURES JOIN. The tiles come from the KV table;
-// the songs are one keyset page on (playlist_guid, position), SONGS_PAGE rows
-// and two primary-key joins each.
+// ⚠️ NO PAGE VIEW RUNS THE CHART'S FIGURES. The tiles and the place come from
+// the collector's playlist_windows (or the six-hour KV table before it
+// exists); the songs are one keyset page on (playlist_guid, position). The two
+// boost sections read the credited rows on the playlist's song set, through
+// each arm's item index; the rows each read are in the HTML comment at the
+// foot of <main>, which is how they are measured (docs/playlists.md).
 //
 // NAV/FOOTER markup between the marker comments is GENERATED — edit
 // partials/nav.html or partials/footer.html and run scripts/sync-partials.js.
 // Do not hand-edit it here.
-import { htmlEscape, isSafeUrl, truncate, num, compact, jsonForScript, fmtDate } from "../_shared/detail-page.js";
+import {
+  htmlEscape, isSafeUrl, truncate, num, compact, jsonForScript, fmtDate,
+  lookupMentionNames, renderSupporters, renderBoosts,
+} from "../_shared/detail-page.js";
 import { renderStatTiles } from "../_shared/feed-rank.js";
 import { parseNotes } from "../_shared/rich-text.js";
 import { detailNotFound } from "../_shared/not-found.js";
@@ -35,8 +50,11 @@ import { PAGE_HEADERS } from "../_shared/page-headers.js";
 import { headOf } from "../_shared/head.js";
 import { excludedGuids } from "../_shared/podcast-index.js";
 import {
-  GUID_MAX, SONGS_PAGE, playlistByGuid, playlistSongs, playlistTable, valueRecipients,
+  GUID_MAX, SONGS_PAGE, playlistByGuid, playlistSongs, valueRecipients,
+  playlistBoostSections, PLAYLIST_BOOSTS_SHOWN,
 } from "../_shared/playlists.js";
+import { chartRecord } from "../_shared/playlist-chart.js";
+import { showPageHref } from "../../assets/js/show-link.js";
 import { songRowsHtml, valueBlockHtml, playlistPageHref } from "../../assets/js/playlist-row.js";
 import { boosterPageHref } from "../../assets/js/booster-link.js";
 
@@ -59,17 +77,23 @@ export async function onRequestGet(context) {
   }
   if (!one || one.missing || Number(one.gone) || (await excludedGuids(env)).has(guid)) return notFound(context, guid);
 
-  let page, table;
+  let page, row, sections, source;
   try {
-    [page, table] = await Promise.all([
+    [page, row, sections, source] = await Promise.all([
       playlistSongs(env, guid, { limit: SONGS_PAGE }),
-      playlistTable(context),
+      chartRecord(context, guid),
+      // The two boost sections may fail alone: the page is the songs first.
+      playlistBoostSections(env, guid).catch((err) => {
+        console.warn("[playlist] boost sections failed", err);
+        return null;
+      }),
+      sourceShow(env, one.source_feed),
     ]);
   } catch (err) {
     console.warn("[playlist] songs failed", err);
     return unavailable();
   }
-  const row = (table.rows || []).find((r) => r.guid === guid) || null;
+  const names = sections ? await lookupMentionNames(env, sections.boosts.map((r) => r.message)) : new Map();
 
   // The maker's name, when the feed names a key: the profile's, else the
   // feed's own author line.
@@ -81,7 +105,7 @@ export async function onRequestGet(context) {
     } catch { maker = { npub: row.owner_npub, name: null }; }
   }
 
-  const html = renderPlaylistPage({ one, row, page, maker });
+  const html = renderPlaylistPage({ one, row, page, maker, sections, names, source });
   return new Response(html, {
     status: 200,
     headers: {
@@ -101,9 +125,27 @@ function unavailable() {
   });
 }
 
+/* The show a playlist is drawn from (`<podcast:txt purpose="source-feed">`,
+   on 13 of Chad's lists): linked when our index carries a titled show at that
+   feed URL, so the hero can say "Drawn from Mutton, Mead & Music". One read of
+   `podcasts` by feed URL, only on a playlist that names one; a miss, or a D1
+   without the column, is no link. */
+async function sourceShow(env, feedUrl) {
+  if (typeof feedUrl !== "string" || !/^https?:\/\//i.test(feedUrl)) return null;
+  try {
+    const r = await env.DB.prepare(
+      `SELECT podcast_guid, title FROM podcasts WHERE feed_url = ? AND title IS NOT NULL AND title <> '' LIMIT 1`
+    ).bind(feedUrl).first();
+    return r ? { guid: r.podcast_guid, title: r.title } : null;
+  } catch (err) {
+    console.warn("[playlist] source show lookup failed", err);
+    return null;
+  }
+}
+
 // ── the page ─────────────────────────────────────────────────────────────────
 
-function renderPlaylistPage({ one, row, page, maker }) {
+function renderPlaylistPage({ one, row, page, maker, sections, names, source }) {
   const title = one.title || "Untitled playlist";
   const guid = one.guid;
   const pageUrl = `${SITE_ORIGIN}${playlistPageHref(guid)}`;
@@ -147,7 +189,7 @@ function renderPlaylistPage({ one, row, page, maker }) {
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -197,6 +239,10 @@ function renderPlaylistPage({ one, row, page, maker }) {
   <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v471" />
   <link rel="stylesheet" href="/assets/css/page.css?v=ob-v471" />
   <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v471" />
+  <!-- The album page's two boost sections bring their own sheets: the
+       Nostr Community wall's, and the boost cards' (/show's pair). -->
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v471" />
   <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v471" />
 </head>
 <body data-playlist-guid="${htmlEscape(guid)}">
@@ -309,7 +355,7 @@ function renderPlaylistPage({ one, row, page, maker }) {
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
-                <a href="/playlists">Music Playlists</a>
+                <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
@@ -410,7 +456,7 @@ function renderPlaylistPage({ one, row, page, maker }) {
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
-            <a href="/playlists">Music Playlists</a>
+            <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
@@ -523,15 +569,37 @@ function renderPlaylistPage({ one, row, page, maker }) {
 
 <main class="show-main">
 
-  <a class="show-back" href="/playlists" data-show-back>
-    <span class="show-back-arrow" aria-hidden="true">←</span><span data-back-label>All Playlists</span>
+  <a class="show-back" href="/music/playlists" data-show-back>
+    <span class="show-back-arrow" aria-hidden="true">←</span><span data-back-label>Playlist Charts</span>
   </a>
 
-  ${renderHeader(one, row, art, title, songs, figures, stats, maker)}
+  ${renderHeader(one, row, art, title, songs, figures, stats, maker, source)}
 
   ${renderSongs(page, songs)}
 
+  ${sections ? renderSupporters(sections.community, {
+    sub: `Everyone who has boosted a song on ${htmlEscape(title)} on Nostr, ranked by sats sent to its songs, all time.`,
+    empty: "No boosters recorded for this playlist’s songs yet.",
+  }) : ""}
+
+  ${sections ? renderBoosts(sections.boosts, names, {
+    heading: "Boosts on These Songs",
+    sub: sections.boosts.length >= PLAYLIST_BOOSTS_SHOWN
+      ? `The newest ${PLAYLIST_BOOSTS_SHOWN} boosts sent to this playlist’s songs, wherever they were played, as published to Nostr.`
+      : "Every boost sent to this playlist’s songs, wherever they were played, as published to Nostr.",
+    noun: "song",
+    // The row names the album beside the song: a playlist's songs come from
+    // many albums, the one surface besides /booster where that line earns
+    // its place.
+    showShow: true,
+    // Every row painted is every row shipped: no load-more on this page.
+    total: sections.boosts.length,
+    state: { page: sections.boosts.length },
+  }) : ""}
+
   ${valueBlockHtml(valueRecipients(one.value_json))}
+${sections ? `
+  <!-- rows read: community ${sections.rows_read.community}, boosts ${sections.rows_read.boosts} -->` : ""}
 
 </main>
 
@@ -631,8 +699,16 @@ function creditHtml(one, row, maker) {
   return parts.length ? `<p class="show-credit">${parts.join(" · ")}</p>` : "";
 }
 
-function renderHeader(one, row, art, title, songs, figures, stats, maker) {
+function renderHeader(one, row, art, title, songs, figures, stats, maker, source) {
   const updated = Number(one.updated) ? fmtDate(Number(one.updated)) : null;
+  // The playlist's place on the all-time Playlists chart, the album page's
+  // "#3 on Albums" line in words; nothing for a playlist with no boost yet.
+  const place = row && Number.isFinite(row.rank) && row.boosts > 0
+    ? `<a href="/music/playlists">${row.tied ? "T" : ""}#${num(row.rank)} on the Playlist Charts</a>`
+    : null;
+  const drawnFrom = source?.guid && source.title
+    ? `<p class="show-credit">Drawn from <a href="${htmlEscape(showPageHref(source.guid))}">${htmlEscape(truncate(source.title, 80))}</a></p>`
+    : "";
   return `<header class="show-hero">
     <div class="show-hero-inner">
       <div class="show-art">${
@@ -647,10 +723,12 @@ function renderHeader(one, row, art, title, songs, figures, stats, maker) {
           [
             `${num(songs)} song${songs === 1 ? "" : "s"}`,
             figures.boosted ? `${num(figures.boosted)} with Nostr Boosts` : null,
+            place,
             updated ? `Updated ${htmlEscape(updated)}` : null,
           ].filter(Boolean).join(" · ")
         }</p>
         ${creditHtml(one, row, maker)}
+        ${drawnFrom}
         <div class="show-actions">
           ${isSafeUrl(one.feed_url)
             ? `<a class="btn btn-quiet" href="${htmlEscape(one.feed_url)}" target="_blank" rel="noopener">RSS feed</a>`
@@ -663,7 +741,7 @@ function renderHeader(one, row, art, title, songs, figures, stats, maker) {
     <h2 class="show-stats-title">
       <a href="/about#keysend">Nostr Boost</a> Stats for Its Songs
     </h2>
-    ${renderStatTiles(stats, null, { rankFeed: "Playlists", backHref: "/playlists" })}
+    ${renderStatTiles(stats, null, { rankFeed: "Playlists", backHref: "/music/playlists" })}
   </header>`;
 }
 
@@ -716,6 +794,6 @@ function notFound(context, guid) {
     title: "Playlist Not Found",
     line: `No playlist we list has the guid <code>${htmlEscape(truncate(guid || "", 80))}</code>.`,
     card: `<p>OnlyBoosts lists the music playlists Boost Me Bitch lists: made on Boost Me Bitch, v4vmusic.com and podtunes.app, and curated by ChadF.</p>
-      <p><a href="/playlists">Browse the playlists →</a></p>`,
+      <p><a href="/music/playlists">Browse the playlists →</a></p>`,
   });
 }

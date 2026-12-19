@@ -1140,6 +1140,12 @@ a.boost-who:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px
 .pl-value-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pl-more { display: flex; justify-content: center; margin: 0.9rem 0 0; }
 .pl-more[hidden] { display: none; }
+/* The curator's section headers inside a playlist's songs (round two: Chad's
+   "166th Edition" and "26 plays"), a heading row in the list, in the section
+   heads' own type, smaller. */
+.pl-section { list-style: none; padding: 1.1rem 0.2rem 0.35rem; border-bottom: 1px solid var(--border); }
+.pl-section:first-child { padding-top: 0.2rem; }
+.pl-section-title { margin: 0; font-family: var(--font-display); font-size: 0.98rem; font-weight: 700; color: var(--ink); }
 
 /* The Favorites section on /booster (docs/favorites.md). Four groups on the
    community-row vocabulary: a small heading per group, then .cs-row rows with

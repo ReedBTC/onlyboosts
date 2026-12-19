@@ -42,6 +42,33 @@ export function fillWindows(db, now = Math.floor(Date.now() / 1000)) {
     shows.run(range, cutoff)
     episodes.run(range, cutoff)
   }
+  fillPlaylistWindows(db, now)
+}
+
+/* `playlist_windows` (OB-back's round two, 2026-12-19): per playlist and per
+ * 1w/1m/1y/all, the figures over its DISTINCT songs from the credited rows,
+ * the definition the edge used before the collector took it over
+ * (_shared/playlists.js#PLAYLIST_FIGURES_SQL, plus the cutoff and the latest
+ * boost). A no-op on a database without the table, so a fixture built before
+ * round two, or one that drops it on purpose, is left as it is. */
+export function fillPlaylistWindows(db, now = Math.floor(Date.now() / 1000)) {
+  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'playlist_windows'").get()
+  if (!has) return
+  db.exec('DELETE FROM playlist_windows;')
+  const ins = db.prepare(`
+    INSERT INTO playlist_windows (range, playlist_guid, boost_count, total_sats, booster_count, boosted_songs, latest_ts)
+    SELECT ?, s.playlist_guid,
+           COUNT(DISTINCT b.event_id), COALESCE(SUM(b.sats), 0),
+           COUNT(DISTINCT b.booster_pubkey), COUNT(DISTINCT b.item_guid), MAX(b.created_at)
+      FROM (SELECT DISTINCT pi.playlist_guid, pi.item_guid
+              FROM playlist_items pi
+              JOIN playlists p ON p.playlist_guid = pi.playlist_guid
+             WHERE COALESCE(p.gone, 0) = 0 AND pi.item_guid IS NOT NULL) s
+      JOIN ${CREDITED} b ON b.item_guid = s.item_guid
+     WHERE b.created_at >= ?
+     GROUP BY s.playlist_guid`)
+  for (const [range, days] of Object.entries(WINDOW_DAYS)) ins.run(range, now - days * 86400)
+  ins.run('all', 0)
 }
 
 /** `db.prepare(sql)` for a test's D1 shim, refilling the windows first when
@@ -49,6 +76,6 @@ export function fillWindows(db, now = Math.floor(Date.now() / 1000)) {
  *  answered from a stale window (the collector refills on its tick; a test has
  *  no tick). Every other statement is prepared untouched. */
 export function prepW(db, sql) {
-  if (/\b(podcast|episode)_windows\b/.test(sql)) fillWindows(db)
+  if (/\b(podcast|episode|playlist)_windows\b/.test(sql)) fillWindows(db)
   return db.prepare(sql)
 }

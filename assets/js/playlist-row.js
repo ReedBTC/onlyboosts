@@ -73,9 +73,10 @@ export function playlistLine(p) {
   return [by, p?.credit || null, songs].filter(Boolean).join(' · ')
 }
 
-/** The Nostr boosts on its songs, in the site's order. */
+/** The Nostr boosts on its songs, in the site's order. (Sats per song left
+ *  with round two: a playlist is ranked the way an album is.) */
 export function playlistFigures(p) {
-  return `Nostr Boosts: ${compactSats(p?.sats)} sats · ${plural(p?.boosts, 'boost')} · ${plural(p?.boosters, 'booster')} · ${compactSats(p?.avg)} sats per song`
+  return `Nostr Boosts: ${compactSats(p?.sats)} sats · ${plural(p?.boosts, 'boost')} · ${plural(p?.boosters, 'booster')}`
 }
 
 /* The row carries its figures as data, so the browser re-orders the list
@@ -101,11 +102,16 @@ export function playlistListHtml(rows) {
 
 /* ── The homepage rail ──────────────────────────────────────────────────── */
 
+/* The tile's line is the playlist's size, the feed's own song count (Reed,
+   2026-12-19: "so people kind of know what they're getting themselves into"),
+   not its curator. A count of the songs the feed LISTS, which is a fact about
+   the playlist; not a boosted-song count passing for one (docs/show-pages-spec.md,
+   "No Episode Counts, Anywhere"). */
 export function playlistTile(p) {
   return tileHtml({
     href: playlistPageHref(p?.guid),
     title: p?.title || 'Untitled playlist',
-    sub: p?.credit || (Number(p?.songs) ? plural(p.songs, 'song') : ''),
+    sub: Number(p?.songs) ? plural(p.songs, 'song') : '',
     img: p?.img,
     glyph: '🎵',
   })
@@ -117,7 +123,7 @@ export function playlistTile(p) {
 export function playlistRailHtml(rows, limit = 10) {
   const list = (rows || []).slice(0, limit)
   if (!list.length) return ''
-  return `<div class="rail-head"><h2 id="rail-playlists"><a href="/playlists">Discover Playlists</a></h2>` +
+  return `<div class="rail-head"><h2 id="rail-playlists"><a href="/music/playlists">Discover Playlists</a></h2>` +
     `<span class="rail-more rail-more--note">Music playlists made by listeners and curators</span></div>` +
     `<div class="rail-track">${railListHtml(list.map(playlistTile))}</div>`
 }
@@ -141,9 +147,30 @@ export function songRowHtml(s) {
   })
 }
 
-/** A page of songs as rows. */
-export function songRowsHtml(songs) {
-  return (songs || []).map(songRowHtml).join('')
+/* ── The curator's sections ─────────────────────────────────────────────
+ * Chad's lists put a header between their songs (`<podcast:txt
+ * purpose="episode">166th Edition</podcast:txt>`, or "26 plays" under
+ * purpose="playcount"), and the collector stores the label each song sits
+ * under (playlist_items.section). A heading row is printed wherever the label
+ * changes; `sectionBefore` is the label the page continues, so a page that
+ * opens mid-section prints no heading and one that opens on a new section
+ * prints its own: the heading carries across a page boundary. A list with no
+ * sections prints none. */
+export function sectionHeadingHtml(label) {
+  return `<li class="pl-section"><h3 class="pl-section-title">${esc(label)}</h3></li>`
+}
+
+/** A page of songs as rows, with the section headings. */
+export function songRowsHtml(songs, { sectionBefore = null } = {}) {
+  let current = sectionBefore || null
+  let out = ''
+  for (const s of songs || []) {
+    const label = s?.section || null
+    if (label && label !== current) out += sectionHeadingHtml(label)
+    current = label
+    out += songRowHtml(s)
+  }
+  return out
 }
 
 /* ── The channel value block, for information ───────────────────────────── */
