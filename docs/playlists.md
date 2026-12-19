@@ -20,9 +20,7 @@ Phase one surfaces playlists; it does not make them, pay their curators, or read
 
 - **Nostr playlists (kind 30333).** Reed parked reading them until the standard is discussed. On 2026-12-18 a sample of eight public relays held one playlist-shaped 30333 event (Boost Me Bitch's "Nostr test") among at least 656 unrelated uses of the kind; Chad's draft spec is PC20-Nostr PR #60.
 - **Zapping the maker.** Boost Me Bitch has it (a NIP-57 zap to the maker of a playlist made there). It moves sats, so it waits for its own round.
-- **The playlist heart.** Boost Me Bitch lets a listener favorite a playlist Podcast Index holds (a feed-level kind 10333 entry). It writes the member's favorites list, so it waits for its own round.
-- **Curator payments.** No surface pays a playlist's value block. A song's Boost pays the song. A playlist card on the chart therefore carries no Boost pill, and no heart either (above); both are rounds of their own.
-- **"Boosted From This Playlist" figures.** The boosts signed with a playlist's own guid number 33 in all (OB-back, 2026-12-18), nearly all one booster per playlist; D1 also carries the song's canonical guid on those rows, not the playlist's. Left out until the numbers justify it.
+- *Built in round three (2026-12-19), see that section:* the playlist heart, boosting a playlist's own value block, a song boosted from a playlist's page naming the playlist, and the playlist's own boosts in its figures and its feed.
 - **The footer.** The footer's Browse group lists the five sections, one entry per page of the overlay's top level; New and Noteworthy and the other Music links are not in it either, so Playlists is not.
 
 ## The Sources
@@ -59,7 +57,7 @@ The facts the pages depend on:
 
 A playlist's figures are the **Nostr boosts on its songs**: sats, boosts and boosters over the credited boosts (`CREDITED`, so a boost during a value-time split counts on the song at its share) on the playlist's distinct songs, matched by `item_guid`, the key our `episodes` table and every page use for a song. A song listed twice counts once. `boosted_songs` is how many of its songs have any. Over a range, only the boosts inside it.
 
-**⚠️ No page view computes them.** Since round two they are the collector's `playlist_windows`, one row per playlist per range, the same definition. Before that table exists, all time falls back to the round-one table: every playlist's all-time figures, computed on a miss and kept in KV (`playlists:v1:table`), refreshed in the background after six hours with a lock key, as `chartTable` does; a cold compute reads the boosts once (about 45,000 rows in December 2026) and the playlist items (about 13,900). A windowed range then answers no rows and `pending: true`, which the feed says in words: **never a windowed compute at the edge**, which is the read a page view cost before 2026-12-18. `/booster`'s section still reads the KV table (its rows are all time and few).
+**⚠️ No page view computes them.** They are the collector's `playlist_windows`, one row per playlist per range, **every range, all time included** (round three: OB-back widened the definition to count the playlist's own boosts too, so round one's six-hour KV table that computed all time at the edge is retired, and the edge cannot diverge from the box). Before that table exists every range answers no rows and `pending: true`, which the feed says in words: **never a compute at the edge**, which is the read a page view cost before 2026-12-18. The one live aggregate is the Follows scope (`followsFiguresSql`, the same definition over the follow set). `/booster`'s section reads the chart.
 
 ## The Chart
 
@@ -96,9 +94,20 @@ Reed reviewed the preview on 2026-12-19 ("they're here, so that's pretty cool").
 - **The tiles carry no rank chips.** The album page's chips come from `feedRanks` over the Albums chart's KV tables; the playlist's place is printed once in the hero instead ("#2 on the Playlist Charts").
 - **Rows read, measured on the preview (2026-12-19) on the largest playlist, Mutton, Mead & Music (2,097 songs):** `#community` 12,072, `#boosts` 15,706, per uncached render (the page is `max-age=300`). They are in an HTML comment at the foot of `<main>`. Both read the credited rows on the song set through each arm's item index; precomputing them is the collector's, if the numbers ever say so.
 
+## Round Three
+
+Reed, 2026-12-19, after round two ("I like this. This is good."): "If a playlist has a value block, you should be able to boost it. 100%. We would boost it the same way you'd boost an album ... if a playlist has a boost, it should end up in that playlist's boost feed." And: "Favoriting a playlist ... if he has that in Boost Me Bitch, we should have it." Then, asked: a song boosted from a playlist's page names the playlist ("then sure").
+
+- **Boosting a playlist** (5 of 41 declare a channel block): the card's pill and the hero's **Boost Playlist** button, drawn only where the feed declares one, through the album card's own handler and `/api/value` (the channel block, read live from the RSS). The whole money path is `docs/money-paths.md`, **Boosting A Playlist**: the gate, the note, the song tag's shape (Boost Me Bitch's, read off its notes), where such a boost is filed and for how long, and the ingest rule.
+- **The feed**: `#boosts` and `#community` read three sets, each its own indexed read, joined one row per boost: the songs' boosts, the boosts to the playlist itself (`podcast_guid` = the playlist; "A boost to this playlist"), and, where D1 carries OB-back's `boosts.as_signed_guid`, songs boosted through it ("via this playlist"; without the column, no such label and no error). `as_signed_guid` is set on every phantom the alias pass folded (2,209 rows) and is read here only as "= this playlist's guid".
+- **The figures** count the playlist's own boosts, the collector's widened `playlist_windows` (above). Before OB-back's push they are identical to round two's on all 146 rows, since no playlist has been boosted directly yet.
+- **The heart**: Boost Me Bitch's feed entry in a `musicL` run, on the card and the hero, only where Podcast Index holds the playlist (`in_pi = 1`); Favorite Music on `/booster` gains a Playlists group. `docs/favorites.md`, **A Playlist Favorite**.
+- **A playlist is not a show, anywhere.** No `podcasts` row for a playlist guid (the collector's rule and the edge ingest's), and the two live Shows branches (Follows, an explicit `since`) skip one (`podcasts.js#NOT_A_PLAYLIST`).
+- **Measured on the preview (2026-12-19), Mutton, Mead & Music:** see the rows-read comment at the foot of its page; the boosts figure is now the sum of its three reads.
+
 ## Rules A Change Elsewhere Would Break
 
-- **⚠️ A Boost on a playlist page pays the song, never the playlist.** The playlist's value block is displayed, labelled as not where a boost goes, and read by nothing that pays. No card on the chart carries a Boost pill.
+- **⚠️ A song's Boost pays the song, never the playlist; the playlist's Boost pays the playlist's block, never a song.** The curator's block reaches no song row (Boost Me Bitch's PR #249 draws the same line); the hero's button sits outside every song row, and no song row carries the playlist's guid or feed.
 - **⚠️ The figures come from `playlist_windows`** (or, before it exists, the KV table for all time). A new playlist surface reads `playlistChart` or `chartRecord`; it never joins the items to the boosts per view for a figure.
 - **⚠️ Feed text is hostile.** Every title, author, description and **section label** is escaped; every URL goes through `isSafeUrl`, and **`source_feed` never reaches an `href`**: the record keeps only an http(s) one and the page links our own `/show/<guid>` for it; the description goes through the rich-text parser; the value block prints names and shares, never an address.
 - **⚠️ `result-row.js`'s new options leave `/search` byte-identical.** `sub2`, `linkShow` and `nofollow` default off; the test pins it.

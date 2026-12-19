@@ -54,7 +54,7 @@ finds the paragraph that used to explain any name.
 | `/charts/2026` | "OnlyBoosts 2026 Charts": the year's Top 33 Songs, Artists, Podcasts and Boosters, stat cards, and inline-SVG graphs (the year's boosts by month, Fountain and other apps, #40HPW finishers); `charts-year.html` shell, `functions/_shared/year-{charts,page}.js`; live and edge-cached, not yet frozen. An "app" there is `APP_CLIENTS`, Reed's rule: a place with an interface, never a bot |
 | `/show/<guid>`, `/episode/<item-guid>`, `/booster/<npub>`, `/artist/<guid>` | the four detail pages, edge-rendered |
 | `/search?q=`, `/discover/<key>` | the results page (a list, never rails); the whole list behind a discovery rail |
-| `/playlist/<guid>` | one music playlist Boost Me Bitch lists, in the album page's shape (2026-12-18, round two 2026-12-19, `docs/playlists.md`); the list is `/music/playlists` and `/playlists` 301s there; a song's Boost pays the song, never the playlist |
+| `/playlist/<guid>` | one music playlist Boost Me Bitch lists, in the album page's shape (2026-12-18, rounds two and three 2026-12-19, `docs/playlists.md`); the list is `/music/playlists` and `/playlists` 301s there; a song's Boost pays the song and names the playlist in its tags, the playlist's Boost pays the playlist's block (`docs/money-paths.md`, Boosting A Playlist) |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one #40HPW board as a page; `high-scores` is a path, the board is named Proof of #40HPW |
 | `/about`, `/stats` (placeholder), `/404.html` | |
 
@@ -364,7 +364,8 @@ Reasoning in `docs/data-pipeline.md`.
 - **⚠️ THE INDEX IS LOAD-BEARING FOR LOCAL BITCOINERS' PUBLISH DECISION**: a
   dropped row in `/api/v1/boosts` is a duplicate note there. Flag such a change.
 - **A song boosted off a playlist is credited to the song's feed**, per boost through
-  `canonical_guid`, never an alias; the as-signed playlist guid stays on the row.
+  `canonical_guid`, never an alias; the as-signed playlist guid stays in `boosts.as_signed_guid`.
+  **A playlist guid never becomes a `podcasts` row** (collector and edge ingest).
 - **A boost during a value-time split is credited to song and host in `boost_credits`**, two rows,
   sats by share; the `boosts` row is untouched (`docs/data-pipeline.md`).
 - **The site's own boosts reach D1 at the edge** (`/api/v1/boosts/ingest`); the
