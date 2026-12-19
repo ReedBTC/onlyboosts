@@ -17,8 +17,8 @@
   scroll-margin-top: 90px;
 }
 .fb-card[hidden] { display: none; }
-/* The call leads the page (Reed, 2026-12-19), so its card carries the accent
-   as its hairline; the other ways follow under their own heading. */
+/* The survey leads the page (Reed, 2026-12-19), so its card carries the
+   accent as its hairline; the other ways follow under their own heading. */
 .fb-card--lead { border-color: var(--brand-d); box-shadow: 0 0 0 1px var(--brand-d); }
 .fb-other-h { font-family: var(--font-display); font-size: 1.35rem; color: var(--text); margin-top: 0.8rem; }
 .fb-card h2 {

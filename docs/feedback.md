@@ -2,15 +2,17 @@
 
 *Started 2026-12-18 on branch `feedback`, at Reed's request: "a really nice
 range of options of ways that you would like to leave us feedback ... we want
-to listen to what you want." Reframed 2026-12-19 as an invitation to an
-interview: "lead with, hey, I want to get to know you", the other ways as the
-fallback, all of it "from Reed directly". This is the design record;
+to listen to what you want." On 2026-12-19 it was reframed twice: first as an
+interview ("lead with, hey, I want to get to know you"), which Reed then found
+"too forward", and then as a survey ("something that says like, I really want
+your opinion about this"), the questions leading and every other way to reach
+him below them, all of it "from Reed directly". This is the design record;
 `CLAUDE.md` carries one line pointing here.*
 
 ## What It Is
 
-A page, `/feedback`, titled Schedule an Interview, and a nav button, Schedule
-Interview, inviting the site's own users to it. **The page speaks in Reed's
+A page, `/feedback`, titled Your Opinion of OnlyBoosts, and a nav button,
+📋 Survey, inviting the site's own users to it. **The page speaks in Reed's
 first person throughout** ("I", never "we"): the cards, the privacy line ("read
 only by me"), the thank-you lines and the inbox's public lines. Reed reads what
 arrives on `/feedback-inbox`.
@@ -19,10 +21,10 @@ In page order:
 
 | Way | Where it goes |
 |---|---|
-| Book a Call (leads the page) | the private store, from times Reed offers |
+| The Survey (leads the page, open on its first question) | the private store |
+| Book a Call | the private store, from times Reed offers |
 | Type Your Feedback | the private store |
 | Record a Voice Note (up to ten minutes) | the recording to blossom.onlyboosts.social, its link to the private store |
-| Answer a Few Questions | the private store |
 | Send Me an Email | `mailto:reedbtc@protonmail.com`, shown on the page (Reed's choice, 2026-12-18) |
 | Message Me on Nostr | a NIP-17 private message to Reed's key, written in the widget's window; his npub and Copy npub beside it |
 
@@ -56,9 +58,10 @@ alone, whether the member is invited and whether they have opened the page.
 
 ## The Button
 
-Labelled **Schedule Interview** (aria-label "Schedule an interview" where it is
-the icon alone); it was Share Feedback until Reed found that too generic on
-2026-12-19. `partials/nav.html` carries `<a class="nav-feedback" hidden data-feedback-button>`
+Labelled **📋 Survey** (aria-label "Take my survey"; the clipboard alone where
+it is the icon). It was Share Feedback, which Reed found too generic, then
+Schedule Interview, which was too big and too forward; both on 2026-12-19.
+The pill is narrower than Share Feedback was (measured below). `partials/nav.html` carries `<a class="nav-feedback" hidden data-feedback-button>`
 on every page; `assets/js/feedback-nudge.js` (loaded by `nav.js`) reveals it.
 Who is looking is a verb, so the button is never visible in server-rendered
 HTML, which matters doubly now that the homepage is one shared KV copy.
@@ -128,10 +131,11 @@ server (Reed, 2026-12-18: not Primal), and only its link goes to the store;
 the endpoint refuses a link to any other host. `uploadBlob` takes a `server`
 for this; every other upload, the voice boost's included, still goes to
 Primal. The form says that the file is on OnlyBoosts' own server, that anyone
-holding the link could play it, and that we can delete it.
+holding the link could play it, and that I (Reed) can delete it.
 
-The server takes audio only from the keys it lists (the invited members; the
-rule is OB-back's, on the relay VPS, and waits on Reed's go). Any other key is
+The server takes audio only from the keys it lists: the 12 invited members,
+OB-back's rule on the relay VPS, **live since the evening of 2026-12-18** on
+Reed's go. Any other key is
 refused with a 401 whose `X-Reason` says "not authorized", which the form shows
 as "Voice notes are not open to your account yet."; a 413 is "too large", a
 timeout (60 seconds) says so, and anything else names the status. The page's
@@ -218,12 +222,14 @@ they like most, what frustrates them, and whether we may contact them. The ids
 are what is stored and tallied, so labels can be reworded freely and ids never
 reused.
 
+## Before Main
+
+1. **Reed reviews the nine questions on the preview** ("Lead with them; I'll
+   review"). They are still the first draft in
+   `assets/js/feedback-questions.js`; reword labels freely, never reuse an id.
+2. A real test from a member's signer: one survey, one booking, one voice note
+   and one Nostr message to his apps. None has been sent.
+
 ## What Reed Still Has To Give
 
-1. His edit of the nine questions ("I'll have to think about the questions
-   more"); the draft stands until then.
-2. The times he offers for calls, entered on `/feedback-inbox`.
-3. His go on OB-back's audio rule for blossom.onlyboosts.social; until it is
-   live every voice note is refused with the "not open to your account" line.
-4. A real test: one Nostr message from a member's signer to his apps, and one
-   booking, neither of which has been sent.
+1. The times he offers for calls, entered on `/feedback-inbox`.

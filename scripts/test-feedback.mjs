@@ -624,8 +624,16 @@ await check('the service worker never stores /api/feedback, and the page cannot 
 await check('the nav button ships hidden on every page, and only feedback-nudge.js reveals it', () => {
   const nav = read('partials/nav.html')
   assert.match(nav, /<a class="nav-feedback" href="\/feedback" hidden data-feedback-button/)
-  assert.match(nav, /aria-label="Schedule an interview">/)
-  assert.match(nav, /<span class="nav-feedback-text">Schedule Interview<\/span>/)
+  assert.match(nav, /aria-label="Take my survey">/)
+  assert.match(nav, /<span class="nav-feedback-glyph" aria-hidden="true">📋<\/span>\s*<span class="nav-feedback-text">Survey<\/span>/)
+  // The survey leads the page; every other way follows under one heading.
+  const page = read('feedback.html')
+  const order = ['id="questions"', 'Other Ways to Reach Me', 'id="call"', 'id="write"', 'id="voice"', 'id="email"', 'id="nostr"'].map((x) => page.indexOf(x))
+  assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'survey, then the other ways in order: ' + order)
+  assert.match(page, /<h1>Your Opinion of OnlyBoosts<\/h1>/)
+  assert.match(page, /<section class="fb-card fb-card--lead" id="questions"/)
+  assert.match(page, /<section class="fb-card" id="call"/, 'the call no longer carries the accent')
+  assert.doesNotMatch(page.slice(page.indexOf('<main'), page.indexOf('</main>')), /\u2014|\bwe\b|\bWe\b|\bus\b/, 'first person, no em dash in the copy')
   assert.match(read('assets/js/nav.js'), /import\('\/assets\/js\/feedback-nudge\.js\?v=/)
   for (const page of ['index.html', 'charts.html', 'feedback.html', 'about.html']) {
     assert.match(read(page), /<a class="nav-feedback" href="\/feedback" hidden data-feedback-button/, page)

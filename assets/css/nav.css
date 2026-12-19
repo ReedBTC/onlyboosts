@@ -461,7 +461,7 @@ details.nav-ribbon { position: static; }
 .nav-explore-close:hover { background: rgba(255,255,255,0.18); }
 body.nav-explore-open { overflow: hidden; }
 
-/* ── Schedule Interview (2026-12-18, renamed from Share Feedback 2026-12-19; docs/feedback.md) ──
+/* ── Survey (2026-12-18; Share Feedback, then Schedule Interview, then 📋 Survey on 2026-12-19; docs/feedback.md) ──
    Shown only to an invited member (feedback-nudge.js clears `hidden`). The
    site's one accent, filled at --brand-dd for white text at AA, with a cyan
    ring so it reads against the navy bar; the movement Reed asked for is a
@@ -493,7 +493,9 @@ body.nav-explore-open { overflow: hidden; }
 .nav-feedback:hover { background: var(--brand-ddd); box-shadow: 0 0 0 1px rgba(0, 175, 240, 0.9), 0 0 18px rgba(0, 175, 240, 0.5); }
 .nav-feedback:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 .nav-feedback[aria-current="page"] { box-shadow: 0 0 0 2px var(--brand); }
-.nav-feedback-glyph { width: 17px; height: 17px; flex: none; }
+/* The clipboard is the emoji Reed picked (2026-12-19), drawn in the system's
+   emoji font; inline-block so the nod can turn it. */
+.nav-feedback-glyph { display: inline-block; flex: none; font-size: 15px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
 .nav-feedback::after {
   content: "";
   position: absolute;
@@ -645,10 +647,8 @@ body.nav-explore-open { overflow: hidden; }
 }
 /* ── Tablet: keep one row, tighten the links. ── */
 @media (max-width: 1199px) {
-  /* The round icon alone once the bar's sections and search are crowding it:
-     with the words ("Schedule Interview") it takes 175px of the search, which
-     at full width (the bar stops at 1240px) leaves the search 216px, 127 beside
-     a long account name, and at 1200 176 (measured in Chromium, 2026-12-19). */
+  /* The round icon alone once the bar's sections and search are crowding it
+     (re-measured for "📋 Survey" on 2026-12-19; see docs/feedback.md). */
   .nav-feedback { width: 32px; padding: 0; justify-content: center; }
   .nav-feedback-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

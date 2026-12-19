@@ -8,10 +8,10 @@
  * gets the page's one line. Everything drawn is escaped, and the only links
  * are a member's /booster page and a voice note checked by isSafeUrl.
  */
-import { FEEDBACK_QUESTIONS, questionById, optionLabel } from './feedback-questions.js?v=ob-v472'
-import { npubEncode } from './mention-search.js?v=ob-v472'
-import { voiceClipHtml } from './voice-clip.js?v=ob-v472'
-import { isSafeUrl } from './nostr-text.js?v=ob-v472'
+import { FEEDBACK_QUESTIONS, questionById, optionLabel } from './feedback-questions.js?v=ob-v473'
+import { npubEncode } from './mention-search.js?v=ob-v473'
+import { voiceClipHtml } from './voice-clip.js?v=ob-v473'
+import { isSafeUrl } from './nostr-text.js?v=ob-v473'
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

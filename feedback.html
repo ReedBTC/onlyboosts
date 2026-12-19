@@ -20,8 +20,8 @@
     object-src 'none';
   " />
 
-  <title>Schedule an Interview — OnlyBoosts</title>
-  <meta name="description" content="Book a video or audio call with Reed about OnlyBoosts, or reach him another way: a written note, a voice note, a few questions, email or Nostr." />
+  <title>Survey — OnlyBoosts</title>
+  <meta name="description" content="Reed wants your opinion of OnlyBoosts: a short survey, or a call, a written note, a voice note, email or Nostr." />
   <link rel="canonical" href="https://onlyboosts.social/feedback" />
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
   <!-- An invitation, not a destination (docs/feedback.md): the nav's Share
@@ -41,8 +41,8 @@
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://onlyboosts.social/feedback" />
-  <meta property="og:title" content="Schedule an Interview — OnlyBoosts" />
-  <meta property="og:description" content="Book a video or audio call with Reed about OnlyBoosts, or reach him another way: a written note, a voice note, a few questions, email or Nostr." />
+  <meta property="og:title" content="Survey — OnlyBoosts" />
+  <meta property="og:description" content="Reed wants your opinion of OnlyBoosts: a short survey, or a call, a written note, a voice note, email or Nostr." />
   <meta property="og:site_name" content="OnlyBoosts" />
   <meta property="og:image" content="https://onlyboosts.social/assets/og/onlyboosts.png" />
   <meta property="og:image:width" content="1200" />
@@ -54,13 +54,13 @@
        style covers all needed weights. -->
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v472" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v473" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v473" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v472" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v472" />
-  <link rel="stylesheet" href="/assets/css/feedback.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v473" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v473" />
+  <link rel="stylesheet" href="/assets/css/feedback.css?v=ob-v473" />
 </head>
 <body>
 
@@ -365,16 +365,17 @@
          place). It sits before the theme toggle, so the toggle is beside the
          account control (Reed, the same day). The overlay and the footer
          carry About as well. -->
-    <!-- Schedule Interview (Reed, 2026-12-18; named 2026-12-19, when "Share
-         Feedback" read as too generic; docs/feedback.md). Shipped hidden on
+    <!-- Survey (Reed, 2026-12-18; Share Feedback, then Schedule Interview,
+         then on 2026-12-19 "📋 Survey": an interview read as too forward and
+         the button as too big; docs/feedback.md). Shipped hidden on
          every page and revealed only by /assets/js/feedback-nudge.js, for a
          signed-in member who has sent a boost from this site: who is looking
          is a verb, so nothing here is ever rendered visible at the edge. The
          glint runs until the member has opened /feedback once. On a phone it
          is the round icon alone and takes the row's slack ahead of About. -->
-    <a class="nav-feedback" href="/feedback" hidden data-feedback-button aria-label="Schedule an interview">
-      <svg class="nav-feedback-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.4A7.5 7.5 0 1 1 20 12.5Z"></path><path d="M12.5 9.2l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="currentColor" stroke="none"></path></svg>
-      <span class="nav-feedback-text">Schedule Interview</span>
+    <a class="nav-feedback" href="/feedback" hidden data-feedback-button aria-label="Take my survey">
+      <span class="nav-feedback-glyph" aria-hidden="true">📋</span>
+      <span class="nav-feedback-text">Survey</span>
     </a>
     <a class="nav-about" href="/about">About</a>
     <!-- Dark-mode toggle. Shows the theme you would SWITCH TO (moon in
@@ -394,36 +395,46 @@
 <!-- NAV:END -->
 
 <header class="page-header">
-  <span class="page-eyebrow">Interviews</span>
-  <h1>Schedule an Interview</h1>
-  <p>A conversation with me about OnlyBoosts and where it goes next.</p>
+  <span class="page-eyebrow">Survey</span>
+  <h1>Your Opinion of OnlyBoosts</h1>
+  <p>OnlyBoosts is built for the people who use it.</p>
 </header>
 
 <main class="page-main" data-feedback-page>
   <div class="page-inner page-inner--wide fb">
-    <!-- Reed, 2026-12-19: "lead with, hey, I want to get to know you", in his
-         own voice ("just say I"), the call first and every other way to reach
-         him below it as the fallback. -->
-    <p class="fb-lead">I want to get to know the people who use OnlyBoosts. Book a video or audio call with me, and tell me what you like about the site, what you do not and what I should build next. If a call does not suit you, the other ways to reach me are below.</p>
+    <!-- Reed, 2026-12-19: "I really want your opinion", in his own voice
+         ("just say I"); the survey leads ("Lead with them; I'll review") and
+         every other way to reach him follows it. -->
+    <p class="fb-lead">I really want your opinion of OnlyBoosts. The site is built for the people who use it, so tell me what you like about it, what you do not and what I should build next. The survey below is nine short questions, most of them a single tap, and any of them can be skipped.</p>
 
     <!-- Who is sending. A verb (it depends on who is looking), so it ships
          empty and feedback-page.js fills it. -->
     <div class="fb-who" data-fb-who role="status"></div>
+
+    <!-- The survey opens on its first question (feedback-page.js); without
+         script the Start button stands in. The questions are draft copy for
+         Reed to review before main (docs/feedback.md). -->
+    <section class="fb-card fb-card--lead" id="questions" aria-labelledby="fb-questions-h">
+      <h2 id="fb-questions-h">The Survey</h2>
+      <div class="fb-survey" data-fb-survey data-fb-open>
+        <button type="button" class="fb-primary" data-fb-start>Start the Survey</button>
+      </div>
+    </section>
+
+    <h2 class="fb-other-h">Other Ways to Reach Me</h2>
 
     <!-- Book a Call (Reed, 2026-12-18): no outside calendar. I offer times on
          /feedback-inbox; a member picks one, a video or an audio call and an
          email address, and I email the invitation. The open times are live,
          so feedback-page.js fills the list from /api/feedback/slots and draws
          them in the viewer's own time zone. -->
-    <section class="fb-card fb-card--lead" id="call" aria-labelledby="fb-call-h">
+    <section class="fb-card" id="call" aria-labelledby="fb-call-h">
       <h2 id="fb-call-h">Book a Call</h2>
-      <p>Pick a time that suits you, choose video or audio, and leave an email address; I will send you an invitation for the time you pick.</p>
+      <p>Pick a time that suits you for a video or audio call with me, and leave an email address; I will send you an invitation for the time you pick.</p>
       <div class="fb-call" data-fb-call>
         <p class="fb-status">Loading the open times…</p>
       </div>
     </section>
-
-    <h2 class="fb-other-h">Other Ways to Reach Me</h2>
 
     <section class="fb-card" id="write" aria-labelledby="fb-write-h">
       <h2 id="fb-write-h">Type Your Feedback</h2>
@@ -444,14 +455,6 @@
       <div class="fb-row">
         <p class="fb-status" data-fb-voice-status role="status"></p>
         <button type="button" class="fb-primary" data-fb-voice>Record a Voice Note</button>
-      </div>
-    </section>
-
-    <section class="fb-card" id="questions" aria-labelledby="fb-questions-h">
-      <h2 id="fb-questions-h">Answer a Few Questions</h2>
-      <p>Nine short questions about how you use the site and what you would like to see, most of them a single tap. Any question can be skipped.</p>
-      <div class="fb-survey" data-fb-survey>
-        <button type="button" class="fb-primary" data-fb-start>Start the Questions</button>
       </div>
     </section>
 
@@ -545,15 +548,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v472"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v473"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v472" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v473" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v472" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v473" defer></script>
 
-<script type="module" src="/assets/js/feedback-page.js?v=ob-v472"></script>
-<script src="/assets/js/nav.js?v=ob-v472" defer></script>
+<script type="module" src="/assets/js/feedback-page.js?v=ob-v473"></script>
+<script src="/assets/js/nav.js?v=ob-v473" defer></script>
 </body>
 </html>

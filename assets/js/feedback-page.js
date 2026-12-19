@@ -8,9 +8,9 @@
  * send goes through `LBLogin.sendFeedback`, which signs it inside the widget;
  * the page never holds a signature.
  */
-import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v472'
-import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v472'
-import { copyNpub } from './copy-npub.js?v=ob-v472'
+import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v473'
+import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v473'
+import { copyNpub } from './copy-npub.js?v=ob-v473'
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -73,7 +73,7 @@ function paintWho() {
   } else if (hasSavedSession() && !window.LBLogin) {
     el.textContent = 'Loading your account…'
   } else {
-    el.innerHTML = 'Log in to book a call or send me anything here. It is sent with your npub, so I can reply. <button type="button" class="fb-link" data-fb-login>Log In</button>'
+    el.innerHTML = 'Log in to answer the survey or send me anything here. It is sent with your npub, so I can reply. <button type="button" class="fb-link" data-fb-login>Log In</button>'
   }
 }
 
@@ -369,5 +369,8 @@ if (root) {
     setStatus(root.querySelector('[data-fb-voice-status]'), 'Thank you. Your voice note was sent to me.')
   })
   paintWho()
+  // The survey leads the page (Reed, 2026-12-19), so it opens on its first
+  // question; focus stays where it was, so the page does not jump.
+  if (root.querySelector('[data-fb-survey][data-fb-open]')) paintSurvey(false)
   loadSlots()
 }
