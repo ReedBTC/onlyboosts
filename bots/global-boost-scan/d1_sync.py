@@ -164,6 +164,13 @@ def build_similar_sql(conn):
             for r in rows[i:i + SIMILAR_PER_STMT])
         out.append("INSERT INTO show_similar (podcast_guid,other_guid,score,"
                    f"shared_boosters,rank) VALUES {vals};")
+    # song_similar rides the same push, replaced the same way.
+    out.append("DELETE FROM song_similar;")
+    rows = db.song_similar_rows(conn)
+    for i in range(0, len(rows), SIMILAR_PER_STMT):
+        vals = ",".join("(" + ",".join(q(r[c]) for c in db.SONG_SIMILAR_COLS) + ")"
+                        for r in rows[i:i + SIMILAR_PER_STMT])
+        out.append(f"INSERT INTO song_similar ({','.join(db.SONG_SIMILAR_COLS)}) VALUES {vals};")
     return out
 
 
@@ -270,7 +277,7 @@ def build_full_sql(conn):
                COUNT(DISTINCT b.item_guid) AS episode_count,
                MAX(b.created_at) AS latest_ts, MIN(b.created_at) AS first_boost_ts,
                s.title, s.image, s.artwork, s.feed_url, s.medium, s.author, s.language,
-               s.publisher_guid, s.description, s.newest_item_ts
+               s.publisher_guid, s.description, s.newest_item_ts, s.track_count
         FROM {db.credited_rows()} b LEFT JOIN shows s ON s.podcast_guid=b.podcast_guid
         WHERE b.podcast_guid IS NOT NULL AND {db.not_playlist('b.podcast_guid')}
         GROUP BY b.podcast_guid""").fetchall():
@@ -280,11 +287,11 @@ def build_full_sql(conn):
         # so it's projected here and in the --remote-delta path below.
         out.append(
             "INSERT INTO podcasts (podcast_guid,title,image,artwork,feed_url,medium,author,language,"
-            "publisher_guid,description,newest_item_ts,boost_count,total_sats,booster_count,episode_count,"
+            "publisher_guid,description,newest_item_ts,track_count,boost_count,total_sats,booster_count,episode_count,"
             "latest_ts,first_boost_ts) VALUES ("
             f"{q(a['guid'])},{q(a['title'])},{q(a['image'])},{q(a['artwork'])},{q(a['feed_url'])},"
             f"{q(a['medium'])},{q(a['author'])},{q(a['language'])},{q(a['publisher_guid'])},"
-            f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['boost_count'])},{q(a['total_sats'])},"
+            f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['track_count'])},{q(a['boost_count'])},{q(a['total_sats'])},"
             f"{q(a['booster_count'])},{q(a['episode_count'])},{q(a['latest_ts'])},"
             f"{q(a['first_boost_ts'])});")
         if a["title"] or a["author"] or a["description"]:
@@ -329,7 +336,7 @@ def build_full_sql(conn):
 
     out.extend(build_podroll_sql(conn))
     out.extend(build_publishers_sql(conn))
-    out.extend(build_similar_sql(conn))
+    out.extend(build_similar_sql(conn))    # show_similar and song_similar, each emptied first
     out.extend(CREDITS_DDL)
     out.append("DELETE FROM boost_credits;")
     out.extend(_credit_insert_sql(c) for c in conn.execute(
@@ -375,7 +382,7 @@ def _podcast_upsert_sql(conn, guid):
                   COUNT(DISTINCT b.item_guid) AS episode_count,
                   MAX(b.created_at) AS latest_ts, MIN(b.created_at) AS first_boost_ts,
                   s.title, s.image, s.artwork, s.feed_url, s.medium, s.author, s.language,
-                  s.publisher_guid, s.description, s.newest_item_ts
+                  s.publisher_guid, s.description, s.newest_item_ts, s.track_count
            FROM {db.credited_rows(podcast=True)} b LEFT JOIN shows s ON s.podcast_guid=b.podcast_guid
            GROUP BY b.podcast_guid""", (guid, guid)).fetchone()
     if not a:
@@ -383,11 +390,11 @@ def _podcast_upsert_sql(conn, guid):
     # `artwork` (second-chance art URL) is projected here and in the full load;
     # the remote D1 column exists.
     out = ["INSERT OR REPLACE INTO podcasts (podcast_guid,title,image,artwork,feed_url,medium,author,language,"
-           "publisher_guid,description,newest_item_ts,boost_count,total_sats,booster_count,episode_count,"
+           "publisher_guid,description,newest_item_ts,track_count,boost_count,total_sats,booster_count,episode_count,"
            "latest_ts,first_boost_ts) VALUES ("
            f"{q(a['guid'])},{q(a['title'])},{q(a['image'])},{q(a['artwork'])},{q(a['feed_url'])},"
            f"{q(a['medium'])},{q(a['author'])},{q(a['language'])},{q(a['publisher_guid'])},"
-           f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['boost_count'])},{q(a['total_sats'])},"
+           f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['track_count'])},{q(a['boost_count'])},{q(a['total_sats'])},"
            f"{q(a['booster_count'])},{q(a['episode_count'])},{q(a['latest_ts'])},"
            f"{q(a['first_boost_ts'])});",
            f"DELETE FROM podcasts_fts WHERE podcast_guid={q(guid)};"]
@@ -1216,7 +1223,7 @@ def cmd_remote_windows(args):
 
 
 def cmd_remote_similar(args):
-    """Push the show-similarity projection alone (full replace). Run after the
+    """Push the show- and song-similarity projections alone (full replace). Run after the
     collector's `similar` pass on the daily podroll run; the boost delta
     never touches this table."""
     cf = _cf(load_config(CREDENTIALS))
@@ -1235,7 +1242,8 @@ def cmd_remote_similar(args):
             print(f"[error] similar batch {i // BATCH} failed: {detail}")
             return
     n = conn.execute("SELECT COUNT(*) FROM show_similar").fetchone()[0]
-    print(f"D1 show_similar: replaced with {n} row(s)")
+    m = conn.execute("SELECT COUNT(*) FROM song_similar").fetchone()[0]
+    print(f"D1 show_similar: replaced with {n} row(s); song_similar with {m}")
 
 
 def cmd_remote_clients(args):
