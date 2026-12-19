@@ -30,6 +30,7 @@ import { nip19 } from 'nostr-tools'
 import { NDKEvent } from '@nostr-dev-kit/ndk'
 import { getNDK, signWithTimeout, publishRelaySet, ackedWhereRead } from './ndk.js'
 import { withTimeout } from './utils.js'
+import { callbackHostAllowed } from './callbackHost.js'
 
 // ─── Recipient constants ────────────────────────────────────────────────────
 // ⚠️  These move REAL SATS. Any change here changes where users' money goes.
@@ -325,23 +326,16 @@ async function fetchJsonCappedOnce(url, errLabel) {
   try { return JSON.parse(text) } catch { throw new Error('Response was not valid JSON') }
 }
 
-// Cross-domain LNURL callbacks we've explicitly decided to trust, keyed by
-// lud16 domain. Some custodial wallets serve `.well-known/lnurlp` from their
-// brand domain but issue invoices from a separate API domain. LUD-06 treats
+// Cross-domain LNURL callbacks we've explicitly decided to trust. Some
+// custodial wallets serve `.well-known/lnurlp` from their brand domain but
+// issue invoices from a separate API domain, and some host addresses on other
+// people's domains (Alby: mattfinlay@phafe.com, 2026-12-19). LUD-06 treats
 // `callback` as opaque and does not require it to share the lud16 host, so a
-// strict same-domain rule is stricter than spec — it aborts the leg before an
+// strict same-domain rule is stricter than spec: it aborts the leg before an
 // invoice is ever requested, and the recipient's wallet is never contacted.
 // Every website boost to a walletofsatoshi.com guest split failed this way.
-//
-// Keep this narrow and exact-match: the guard exists so a compromised lud16
-// server can't redirect the callback to an arbitrary host, and each entry
-// gives up that protection for one domain. Verify a provider genuinely uses
-// the host before adding it.
-const CALLBACK_HOST_ALLOWLIST = {
-  // Wallet of Satoshi serves lud16 from walletofsatoshi.com, invoices from
-  // livingroomofsatoshi.com (its long-standing API domain).
-  'walletofsatoshi.com': ['livingroomofsatoshi.com'],
-}
+// The rule and both lists live in ./callbackHost.js; functions/api/lnurl.js
+// restates them and scripts/test-lnurl-callback.mjs holds the two equal.
 
 /**
  * ⚠️ A LIGHTNING ADDRESS WHOSE SERVER SENDS NO CORS HEADERS CANNOT BE PAID FROM
@@ -445,7 +439,7 @@ export async function fetchLnurlMeta(lud16) {
     throw new Error('LNURL metadata missing valid https callback URL')
   }
   // Constrain the callback host to the lud16 domain (or a subdomain
-  // of it), plus the explicit cross-domain exceptions above. Without
+  // of it), plus the explicit cross-domain exceptions (./callbackHost.js). Without
   // this, a compromised lud16 server can return a `callback` pointing
   // at any HTTPS URL — internal corp endpoints, attacker logging
   // endpoints, hangs — and we'd happily issue the request from the
@@ -453,12 +447,7 @@ export async function fetchLnurlMeta(lud16) {
   try {
     const cbHost = new URL(data.callback).hostname.toLowerCase()
     const lud16Host = domain.toLowerCase()
-    const allowed = CALLBACK_HOST_ALLOWLIST[lud16Host] || []
-    if (
-      cbHost !== lud16Host &&
-      !cbHost.endsWith('.' + lud16Host) &&
-      !allowed.includes(cbHost)
-    ) {
+    if (!callbackHostAllowed(lud16Host, cbHost)) {
       throw new Error(`callback host ${cbHost} does not belong to ${lud16Host}`)
     }
   } catch (e) {

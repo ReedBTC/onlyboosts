@@ -26,7 +26,7 @@
  * the address, which is what keeps this from being an open proxy: a caller
  * cannot steer the outbound fetch at all. The callback returned by the
  * recipient's own metadata is held to the same host rule the client applies
- * (`CALLBACK_HOST_ALLOWLIST`), so a compromised lud16 server cannot redirect
+ * (`callbackHostAllowed`), so a compromised lud16 server cannot redirect
  * the invoice request onto an unrelated host using our egress.
  *
  * Two modes, mirroring the two browser fetches it replaces:
@@ -55,11 +55,25 @@ const MAX_COMMENT_CHARS = 500;
 // Function has no build step and cannot import from `login-widget/src`.
 const LUD16_RE = /^[a-zA-Z0-9_.+-]+@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
 
-// Mirrors CALLBACK_HOST_ALLOWLIST in boostagram.js. Wallet of Satoshi serves
-// its lud16 from one domain and its invoices from another.
+// ⚠️ RESTATES login-widget/src/lib/callbackHost.js, which has the reasoning;
+// this Function cannot import from the widget source. Wallet of Satoshi
+// serves its lud16 from one domain and its invoices from another; Alby hosts
+// addresses on other people's domains (mattfinlay@phafe.com, 2026-12-19).
+// scripts/test-lnurl-callback.mjs runs the same cases on both copies.
 const CALLBACK_HOST_ALLOWLIST = {
   "walletofsatoshi.com": ["livingroomofsatoshi.com"],
 };
+const CALLBACK_HOSTS_ANY_DOMAIN = ["getalby.com"];
+
+/** True when an address on `lud16Host` may ask `cbHost` for its invoice. */
+export function callbackHostAllowed(lud16Host, cbHost) {
+  const domain = String(lud16Host || "").toLowerCase();
+  const host = String(cbHost || "").toLowerCase();
+  if (!domain || !host) return false;
+  if (host === domain || host.endsWith("." + domain)) return true;
+  if ((CALLBACK_HOST_ALLOWLIST[domain] || []).includes(host)) return true;
+  return CALLBACK_HOSTS_ANY_DOMAIN.includes(host);
+}
 
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
@@ -123,12 +137,7 @@ export async function onRequestGet(context) {
     return json({ reason: "LNURL callback was not a valid URL" }, 502);
   }
   const cbHost = cbUrl.hostname.toLowerCase();
-  const allowed = CALLBACK_HOST_ALLOWLIST[domain] || [];
-  if (
-    cbHost !== domain &&
-    !cbHost.endsWith("." + domain) &&
-    !allowed.includes(cbHost)
-  ) {
+  if (!callbackHostAllowed(domain, cbHost)) {
     return json(
       { reason: `LNURL callback host ${cbHost} does not belong to ${domain}` },
       502,
