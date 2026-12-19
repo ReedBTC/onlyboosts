@@ -21,13 +21,18 @@ export const WINDOW_DAYS = Object.freeze({ '1w': 7, '1m': 30, '1y': 365 })
 
 export function fillWindows(db, now = Math.floor(Date.now() / 1000)) {
   db.exec('DELETE FROM podcast_windows; DELETE FROM episode_windows;')
+  // The collector's rule since round three: a boost whose guid is a playlist
+  // never makes a podcast_windows row (the edge's live branches hold the same
+  // rule, podcasts.js#NOT_A_PLAYLIST).
+  const hasPlaylists = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'playlists'").get()
   const shows = db.prepare(`
     INSERT INTO podcast_windows (range, podcast_guid, boost_count, total_sats, booster_count, episode_count, latest_ts)
     SELECT ?, b.podcast_guid,
            COUNT(DISTINCT b.event_id), COALESCE(SUM(b.sats), 0),
            COUNT(DISTINCT b.booster_pubkey), COUNT(DISTINCT b.item_guid), MAX(b.created_at)
       FROM ${CREDITED} b
-     WHERE b.created_at >= ? AND b.podcast_guid IS NOT NULL
+     WHERE b.created_at >= ? AND b.podcast_guid IS NOT NULL${hasPlaylists ? `
+       AND NOT EXISTS (SELECT 1 FROM playlists pl WHERE pl.playlist_guid = b.podcast_guid)` : ''}
      GROUP BY b.podcast_guid`)
   const episodes = db.prepare(`
     INSERT INTO episode_windows (range, item_guid, b_podcast_guid, boost_count, total_sats, booster_count, latest_ts)

@@ -1591,6 +1591,9 @@ It rides the right end of the card's Nostr Stats line, pinned by its own
 | `/show` hero button | `show-page.js#initBoosting` | this show's |
 | `/episode` hero button | `episode-page.js#initBoosting` | this episode |
 | `/episode`, `/booster` cards | `episode-card-actions.js#onBoostClick` | another episode |
+| Playlists cards (`/music/playlists`) | `show-card-actions.js#onShowBoost`, through `playlist-card-actions.js` | that playlist's feed block |
+| `/playlist` hero button | `show-card-actions.js#onShowBoost`, through `playlist-page.js` | this playlist's feed block |
+| `/playlist` song rows | `episode-card-actions.js#onBoostClick` | that song (the note also names the playlist) |
 
 **`boost-button.js` is chrome, not a money path.** It builds a button and reports
 clicks; each caller owns its own resolve-and-pay sequence, because what a boost
@@ -1607,6 +1610,22 @@ the one the surface is about.** The target guid and feed URL come off the row's
 own data attributes and are threaded through `resolveValue` *and* `openBoost`
 together — passing a guid to one and not the other would resolve one show's
 splits and label the published note with another's.
+
+### Boosting A Playlist
+
+*2026-12-19, round three of playlists (`docs/playlists.md`).* Reed: "If a playlist has a value block, you should be able to boost it. 100%. We would boost it the same way you'd boost an album." Five of the 41 playlists declare a channel `<podcast:value>` (three of v4vmusic.com's, podtunes' two charts).
+
+**The path is the album's, unchanged.** The `/music/playlists` card's pill and the `/playlist` hero's **Boost Playlist** button both call `show-card-actions.js#onShowBoost`, the album card's own handler, off the album card's attribute contract (`data-guid`, `data-feed-url`, `data-title`, `data-noun="playlist"`): `/api/value` with the playlist's guid and feed URL and no item, which reads the playlist feed's CHANNEL block from the RSS first (`source: rss`, measured on all five on 2026-12-19), Podcast Index as the fallback, the stored feed URL before the guid. No third resolve-and-pay sequence was written. The note is a show-level boost note (`["i","podcast:guid:<playlist>"]`, its `k`, no item), which the oracle's `validateBoostTemplate` takes as it takes an album's (`test-sign-boost.mjs`). The one widget change is a word: a `musicL` subject with no item says **Boost playlist** (`ExternalBoostModal.jsx#boostNoun`).
+
+- **⚠️ Drawn only where the feed declares a block**, from the stored `value_json` (`boostable` on the playlist record); **what is paid is always the live `/api/value` answer at click time**, never the stored copy, and the API hands out no address.
+- **⚠️ The curator's block never pays a song** (Boost Me Bitch's PR #249 draws the same line). A song is boosted from its own row, which pays the song's own block; the hero's button sits outside every song row (`[data-rr]`), and no row carries the playlist's guid or feed (`test-playlists.mjs`).
+- Most of these blocks are keysend legs (node addresses), so a wallet that cannot keysend meets them the way it meets an album's: the screen says so before Send (A Split The Wallet Cannot Reach Is Said Before Send).
+
+**A song boosted from a playlist's page names the playlist** (Reed, 2026-12-19: "If you boost a song while you're viewing it from the playlist page ... then sure"). Only a song row's Boost on `/playlist/<guid>` (`playlist-page.js` passes `playlistGuid`; no other caller does, and the `/music/playlists` drawer has no song Boost). **The payment is unchanged**: the song's own block at the song's splits, through `onBoostClick` exactly as on `/search`. **Only the note's tags change**, to Boost Me Bitch's shape, read off its own through-playlist notes on `relay.onlyboosts.social` (35 of them; its shape since 2026-11-18, 19 notes): the song's feed `podcast:guid` and its `k`, the song's `podcast:item:guid` and its `k`, then the playlist's `podcast:guid` **last, with no `k`**. The song's feed keeps the feed position, where every other app credits a boost. (Boost Me Bitch's earlier shape, 16 notes before 2026-11-18, put the playlist guid in the feed position and dropped the song's feed; that is not copied.) The note's text is the song's, unchanged. Never on a song played inside an episode, which already names two items (`externalBoostagram.js`).
+
+**Where the boost is filed.** The collector and the edge ingest take the last `podcast:guid` as a note's as-signed guid, so such a boost's D1 row is written by the edge under **the playlist's guid** with the song as its item; the collector's next tick (about two minutes) replaces it under the song's feed through `canonical_guid`, keeping the playlist guid in `boosts.as_signed_guid`. In that window the playlist's page lists it and the song's album does not; no stub `podcasts` row is written for a playlist guid (below), and the episode stub, where one is needed, takes the song's own feed.
+
+**The edge ingest writes no show for a playlist** (`functions/api/v1/boosts/ingest.js`). When a boost's guid is one of ours in `playlists`, the title-only stub `podcasts` row (and its FTS row) is skipped: a stub would put the playlist on the Shows charts, since `musicL` is not `music`. **The boost row itself is always written**; nothing is dropped from `/api/v1/boosts`, which Local Bitcoiners' bot reads. The collector holds the same rule (a boost whose effective guid is a playlist never produces a `podcasts`, `podcast_windows` or shard show row, and a recount deletes one the edge missed).
 
 ### A Song Is Boosted From Its Own Button
 

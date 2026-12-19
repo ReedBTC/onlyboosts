@@ -375,4 +375,42 @@ await check('a limiter that cannot be read is 503, not an open door', async () =
   assert.equal(res.status, 503)
 })
 
+// ── A playlist is not a show (round three, 2026-12-19) ─────────────────────
+// The fixture gains one playlist the index carries, and a song feed it does not.
+const PL = 'playlist-guid-1'
+db.prepare(`INSERT INTO playlists (playlist_guid, title, song_count, gone) VALUES (?, 'A Playlist', 3, 0)`).run(PL)
+
+await check('a boost to a playlist itself: the boost row is written, no podcasts stub, no podcasts_fts row', async () => {
+  const { res, data } = await post({ event: signed(template({ showTitle: 'A Playlist', podcastGuid: PL, itemGuid: '', episodeTitle: '' })), episode: { showTitle: 'A Playlist' } })
+  assert.equal(res.status, 200, JSON.stringify(data))
+  assert.equal(data.playlist, true); assert.equal(data.stubs.podcast, false)
+  assert.equal(count('SELECT COUNT(*) AS n FROM boosts WHERE podcast_guid = ?', PL), 1, 'the boost row is never dropped')
+  assert.equal(count('SELECT COUNT(*) AS n FROM podcasts WHERE podcast_guid = ?', PL), 0, 'no show for a playlist')
+  assert.equal(count("SELECT COUNT(*) AS n FROM podcasts_fts WHERE podcast_guid = ?", PL), 0)
+})
+
+await check('a song boosted from the playlist\'s page: filed under the playlist until the collector\'s tick, its episode stub under the song\'s own feed', async () => {
+  const songFeed = 'song-feed-guid-1', song = 'song-item-guid-1'
+  const { res, data } = await post({ event: signed(template({ showTitle: 'Song Album', podcastGuid: songFeed, itemGuid: song, episodeTitle: 'A Song', playlistGuid: PL })), episode: { title: 'A Song', showTitle: 'Song Album' } })
+  assert.equal(res.status, 200, JSON.stringify(data))
+  assert.equal(data.playlist, true)
+  assert.deepEqual(row('SELECT podcast_guid, item_guid FROM boosts WHERE item_guid = ?', song), { podcast_guid: PL, item_guid: song }, 'the as-signed guid, as the collector files it before canonical_guid')
+  assert.equal(count('SELECT COUNT(*) AS n FROM podcasts WHERE podcast_guid IN (?, ?)', PL, songFeed), 0, 'no show stub for either guid')
+  assert.equal(row('SELECT podcast_guid FROM episodes WHERE item_guid = ?', song).podcast_guid, songFeed, 'the song\'s page belongs to its album')
+})
+
+await check('an ordinary unknown show still gets its stub (the playlist rule asks only about playlists)', async () => {
+  const { res, data } = await post({ event: signed(template({ showTitle: 'Unknown Show', podcastGuid: 'unknown-show-guid', itemGuid: 'unknown-ep' })), episode: { title: 'Ep', showTitle: 'Unknown Show' } })
+  assert.equal(res.status, 200, JSON.stringify(data))
+  assert.equal(data.playlist, false); assert.equal(data.stubs.podcast, true)
+  assert.equal(count('SELECT COUNT(*) AS n FROM podcasts WHERE podcast_guid = ?', 'unknown-show-guid'), 1)
+})
+
+await check('no playlists table (before the first sync): answered "not a playlist", the boost still indexed', async () => {
+  const { playlistGuidKnown } = await import('../functions/api/v1/boosts/ingest.js')
+  const bare = new DatabaseSync(':memory:')
+  const d1 = { prepare: (q) => ({ bind: (...a) => ({ first: async () => bare.prepare(q).get(...a) ?? null }) }) }
+  assert.equal(await playlistGuidKnown(d1, PL), false)
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)

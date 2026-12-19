@@ -506,6 +506,18 @@ await check('a song names the playlist only when boosted from the playlist\'s ow
   assert.ok(/const podcastGuid = d\.showGuid \|\| null/.test(eca) && /playlistGuid: playlistGuid \|\| '',/.test(eca))
 })
 
+await check('a boost to a playlist never lists the playlist as a show: all time, the windows, an explicit since, Follows', async () => {
+  const env = makeEnv(makeDb())
+  const guids = async (qs, init) => (await getJson(init ? podcastsApi.onRequestPost : podcastsApi.onRequestGet, env, `/api/v1/podcasts?${qs}`, {}, init)).podcasts.map((p) => p.guid)
+  for (const side of ['not_medium=music', 'medium=music']) {
+    for (const qs of [side, `${side}&range=1w`, `${side}&since=${NOW - 10 * DAY}`]) {
+      assert.ok(!(await guids(qs)).includes('pl-wide'), qs)
+    }
+    const f = await guids(`${side}&range=1w`, { method: 'POST', body: JSON.stringify({ follows: [pk(30)] }), headers: { 'Content-Type': 'application/json' } })
+    assert.ok(!f.includes('pl-wide'), `${side} Follows`)
+  }
+})
+
 // ── The songs and their sections ────────────────────────────────────────────
 console.log('the songs')
 
