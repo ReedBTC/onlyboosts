@@ -1,6 +1,6 @@
 # Don't Recommend
 
-A member presses **Don't Recommend** on a song or an album in OnlyBoosts Radio, the Android app, and the site stops recommending it too. Reed asked for this on 2026-12-19: "when someone clicks Don't Recommend, I want it to also carry through to the website." Built on branch `dont-recommend` (ob-v478). The contract between the two writers is the app's `docs/dont-recommend.md` (`~/onlyboosts-app`), which this site agreed on 2026-12-12. This file covers the site's half.
+A member presses **Don't Recommend** on a song or an album in OnlyBoosts Radio, the Android app, and the site stops recommending it too. Reed asked for this on 2026-12-19: "when someone clicks Don't Recommend, I want it to also carry through to the website." Built on branch `dont-recommend` (ob-v478, ob-v479). The contract between the two writers is the app's `docs/dont-recommend.md` (`~/onlyboosts-app`), which this site agreed on 2026-12-12. This file covers the site's half.
 
 ## Assumptions And Limits
 
@@ -35,8 +35,9 @@ This is exactly what the app's `ListsCache.excludes` compares. The site lowercas
 2. **The copy.** The parsed keys are kept in `localStorage` (`onlyboosts:dont-recommend`), with the member's pubkey and the id and `created_at` of the event they came from. The copy holds keys, never the ciphertext.
 3. **The decrypt, once per change.** If the newest event has the kept id, nothing is opened. Otherwise the widget is asked once.
 4. **What keeps the copy.** The copy in hand stays on an untrusted read, on no event at all, on an event older than the kept one, on a decrypt the signer refuses, and on a plaintext that is not a tag array. A read that cannot say never becomes "nothing excluded". The app never deletes the event (an undo writes it again, shorter), so "no event" over a kept copy means a relay lost it, not that the member cleared it.
-5. **No NIP-44.** A signer without NIP-44 filters nothing and says nothing.
-6. **One account at a time.** A logout or another account removes the copy (`lb:session-change`, and every call checks the session's pubkey).
+5. **A declined decrypt.** A decrypt the signer declines, or a plaintext it cannot read, is remembered for that event in this tab session (`sessionStorage`), so a "no" is not asked on every page load. A changed list, or a new session, asks again.
+6. **No NIP-44.** A signer without NIP-44 filters nothing and says nothing.
+7. **One account at a time.** A logout or another account removes the copy (`lb:session-change`, and every call checks the session's pubkey).
 
 **The signer cost:**
 
@@ -44,6 +45,7 @@ This is exactly what the app's `ListsCache.excludes` compares. The site lowercas
 |---|---|
 | Signed in, list unchanged | **None.** The widget is not even asked. |
 | Signed in, list changed (or first visit) | **One** decrypt. |
+| Signed in, that decrypt declined earlier in this tab session | **None.** |
 
 `nip44SelfAvailable` reads the signer's capabilities locally (NDK's NIP-07, NIP-46 and private-key signers all answer without a request).
 

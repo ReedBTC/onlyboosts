@@ -214,6 +214,21 @@ await check('a read that cannot say keeps the copy: untrusted, no event, an olde
   assert.equal(D.loadCached(store, pk).id, ev.id, 'the copy never moved')
 })
 
+await check('a declined decrypt is not asked again for that event in this tab session; a changed list asks again', async () => {
+  const w = world(); const store = makeStore(); const session = makeStore(); w.hold(listEvent(TAGS))
+  const c = counter(async () => { throw new Error('declined') })
+  const r1 = await D.refreshDontRecommend(pk, deps(w, store, c, { session }))
+  assert.equal(r1.status, 'unreadable'); assert.equal(c.decrypts, 1)
+  const r2 = await D.refreshDontRecommend(pk, deps(w, store, c, { session }))
+  assert.equal(r2.status, 'declined'); assert.equal(c.opened, 1, 'the next page load does not ask'); assert.equal(c.decrypts, 1)
+  w.hold(listEvent([albumTag('NEW')]))
+  const ok = counter()
+  const r3 = await D.refreshDontRecommend(pk, deps(w, store, ok, { session }))
+  assert.equal(r3.status, 'changed'); assert.equal(ok.decrypts, 1)
+  const r4 = await D.refreshDontRecommend(pk, deps(w, store, c, { session: makeStore() }))
+  assert.equal(r4.status, 'cached', 'a new tab session with a copy in hand asks nothing either')
+})
+
 await check('no NIP-44 in the signer: nothing is filtered and nothing is said', async () => {
   const w = world(); w.hold(listEvent(TAGS)); const c = counter(null)
   const r = await D.refreshDontRecommend(pk, deps(w, makeStore(), c))

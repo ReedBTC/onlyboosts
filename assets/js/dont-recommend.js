@@ -26,7 +26,8 @@
  * kept in this browser with the id of the event they came from. A page load
  * reads the relays (no signer), and only an event with a different id is
  * decrypted. An unchanged list costs nothing; a changed one costs one
- * decrypt. Signed out, nothing is read.
+ * decrypt, and a decrypt the signer declines is not asked again for that
+ * event in this tab session. Signed out, nothing is read.
  *
  * ⚠️ A READ THAT CANNOT SAY NEVER EMPTIES THE LIST. An untrusted read, no
  * event at all, an older event than the one kept, or a content this signer
@@ -40,14 +41,16 @@
  * `window.LBLogin`. The event itself is checked here first (this member's,
  * this kind, this `d`) so nothing else is ever handed to it.
  */
-import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v478'
-import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v478'
+import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v479'
+import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v479'
 
 export const DONT_RECOMMEND_KIND = 30078
 export const DONT_RECOMMEND_D = 'onlyboosts:dont-recommend'
 /** The most of each kind the endpoint takes (`/api/v1/recommend`'s `exclude`). */
 export const EXCLUDE_MAX = 500
 export const CACHE_KEY = 'onlyboosts:dont-recommend'
+/** sessionStorage: the one event this tab session could not open. */
+export const REFUSED_KEY = 'onlyboosts:dont-recommend:declined'
 /** Fired on window when a changed list has been opened: `{ pubkey, list }`. */
 export const DONT_RECOMMEND_EVENT = 'ob:dont-recommend'
 
@@ -180,7 +183,7 @@ export function clearCachedUnless(store, pubkey) {
  * 'changed', and null with nothing kept.
  */
 export async function refreshDontRecommend(pubkey, deps = {}) {
-  const { store } = deps
+  const { store, session } = deps
   const cached = loadCached(store, pubkey)
   const keep = (status, decrypts = 0) => ({ list: cached, status, decrypts })
   if (typeof pubkey !== 'string' || !HEX64.test(pubkey)) return { list: null, status: 'signed-out', decrypts: 0 }
@@ -194,13 +197,26 @@ export async function refreshDontRecommend(pubkey, deps = {}) {
   if (cached && ev.id === cached.id) return keep('cached')
   if (cached && ev.created_at < cached.created_at) return keep('stale')
   if (!isOwnDontRecommendEvent(ev, pubkey)) return keep('refused')
+  // A decrypt this event already failed in this browser session (a declined
+  // prompt, a signer that cannot) is not asked again until the list changes
+  // or the session ends: a "no" is never asked on every page load.
+  const triedKey = `${pubkey}:${ev.id}`
+  let tried = null
+  try { tried = session?.getItem?.(REFUSED_KEY) } catch {}
+  if (tried === triedKey) return keep('declined')
   let decrypt = null
   try { decrypt = await deps.opener?.() } catch { decrypt = null }
   if (typeof decrypt !== 'function') return keep('no-decrypt')
   let text
-  try { text = await decrypt(ev.content) } catch { return keep('unreadable', 1) }
+  try { text = await decrypt(ev.content) } catch {
+    try { session?.setItem?.(REFUSED_KEY, triedKey) } catch {}
+    return keep('unreadable', 1)
+  }
   const list = parseDontRecommend(text)
-  if (!list) return keep('unreadable', 1)
+  if (!list) {
+    try { session?.setItem?.(REFUSED_KEY, triedKey) } catch {}
+    return keep('unreadable', 1)
+  }
   saveCached(store, pubkey, { id: ev.id, created_at: ev.created_at, keys: list.keys })
   return { list: { id: ev.id, created_at: ev.created_at, ...list }, status: 'changed', decrypts: 1 }
 }
@@ -261,7 +277,9 @@ export function dontRecommendFor(pubkey) {
   clearCachedUnless(store, pubkey)
   const cached = loadCached(store, pubkey)
   if (!inflight || inflight.pubkey !== pubkey) {
-    const p = refreshDontRecommend(pubkey, { store, opener: () => openerFor(pubkey) })
+    let session = null
+    try { session = window.sessionStorage } catch {}
+    const p = refreshDontRecommend(pubkey, { store, session, opener: () => openerFor(pubkey) })
       .then((r) => {
         if (r.status === 'changed') {
           try { window.dispatchEvent(new CustomEvent(DONT_RECOMMEND_EVENT, { detail: { pubkey, list: r.list } })) } catch {}
