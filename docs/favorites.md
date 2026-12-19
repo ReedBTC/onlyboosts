@@ -228,6 +228,7 @@ Surfaces, 2026-09-08:
 | `/artist` hero and its community rows | artist | `functions/artist/[guid].js` |
 | Playlists cards (`/music/playlists`) | show, medium `musicL`, only where Podcast Index holds the playlist | `playlist-card.js`, ahead of the Boost pill |
 | `/playlist` hero | show, medium `musicL`, as a `.btn` in `.show-actions`, same condition | `functions/playlist/[guid].js` |
+| `/booster#playlists` rows | show, medium `musicL`, same condition | `playlist-row.js#playlistRowHtml` |
 
 **Episode hearts are revealed like show hearts since 2026-10-03**, when the
 migration gate (`ITEMS_ALLOWED`, false from 2026-09-08) came out of

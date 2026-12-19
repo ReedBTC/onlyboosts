@@ -428,25 +428,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v476" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v476" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v476" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v477" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v476" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v477" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v477" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v476" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v476" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v476" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v477" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v477" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v477" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -880,12 +880,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v476" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v476" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v477" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v477" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v476"></script>
-<script src="/assets/js/sw-register.js?v=ob-v476" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v477"></script>
+<script src="/assets/js/sw-register.js?v=ob-v477" defer></script>
 </body>
 </html>`;
 }
@@ -1112,12 +1112,12 @@ function renderBoosted(shows, episodes) {
 // ⚠️ THREE DRAWERS SINCE 2026-11-08 (Reed's call: each kind of entry gets
 // its own home): Podcasts You Follow, with the owner's Import / Export OPML
 // on its controls band; Favorite Podcast Episodes; Favorite Music, grouped
-// Artists / Albums / Songs under the Show menu. One section, the frozen
+// Artists / Albums / Playlists / Songs under the Show menu. One section, the frozen
 // `#favorites`; favorites-section.js#DRAWERS names the keys and fills each.
 const FAV_DRAWERS = [
   ["follows", "Podcasts You Follow", "The podcasts on this member’s follows list, from any Podcasting 2.0 app"],
   ["episodes", "Favorite Podcast Episodes", "The podcast episodes this member favorited"],
-  ["music", "Favorite Music", "The artists, albums and songs this member favorited"],
+  ["music", "Favorite Music", "The artists, albums, playlists and songs this member favorited"],
 ];
 function renderFavorites() {
   const drawers = FAV_DRAWERS.map(([key, title, sub]) => `

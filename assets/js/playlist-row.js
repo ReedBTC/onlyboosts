@@ -18,10 +18,11 @@
  * A song our index does not hold links to its episode page with its album
  * (`?show=`), which asks Podcast Index, and carries no figures.
  */
-import { resultRowHtml, episodeRowHtml } from './result-row.js?v=ob-v476'
-import { tileHtml, railListHtml } from './rail-tile.js?v=ob-v476'
-import { num } from './boost-list.js?v=ob-v476'
-import { isSafeUrl } from './nostr-text.js?v=ob-v476'
+import { resultRowHtml, episodeRowHtml } from './result-row.js?v=ob-v477'
+import { tileHtml, railListHtml } from './rail-tile.js?v=ob-v477'
+import { num } from './boost-list.js?v=ob-v477'
+import { isSafeUrl } from './nostr-text.js?v=ob-v477'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v477'
 
 function esc(s) {
   return String(s ?? '')
@@ -60,8 +61,17 @@ export function playlistFigures(p) {
 }
 
 /* The row carries its figures as data, the facts a later verb can read
-   without asking the server again. */
+   without asking the server again.
+
+   ⚠️ THE CARD'S VERBS, BY THE CARD'S RULES (Reed, 2026-12-19: a playlist with
+   a heart on /music/playlists had none on its maker's /booster row). The heart
+   only where Podcast Index holds the playlist (`in_pi`), the Boost pill only
+   where its feed declares a value block (`boostable`), each shipped hidden
+   and revealed by script, the pill paid by the album card's own handler
+   (show-card-actions.js#onShowBoost) off the row's attributes: data-guid and
+   data-title from the row below, data-feed-url and data-noun from `boost`. */
 export function playlistRowHtml(p) {
+  const guid = typeof p?.guid === 'string' ? p.guid : ''
   const row = resultRowHtml({
     href: playlistPageHref(p?.guid),
     title: p?.title || 'Untitled playlist',
@@ -69,6 +79,10 @@ export function playlistRowHtml(p) {
     sub2: playlistFigures(p),
     img: p?.img,
     glyph: '🎵',
+    fav: p?.in_pi === true && guid && p?.title ? favoriteButtonHtml({ kind: 'show', guid, medium: 'musicL', label: p.title }) : '',
+    boost: p?.boostable === true && guid && p?.title
+      ? { kind: 'show', data: { 'data-feed-url': isSafeUrl(p.feed) ? p.feed : '', 'data-noun': 'playlist' } }
+      : null,
   })
   const data = ` data-pl-row data-guid="${esc(p?.guid || '')}" data-title="${esc(p?.title || '')}" data-sats="${Number(p?.sats) || 0}" data-boosts="${Number(p?.boosts) || 0}" data-boosters="${Number(p?.boosters) || 0}"`
   return row.replace('<li class="cs-row"', () => `<li class="cs-row"${data}`)
@@ -125,6 +139,23 @@ export function songRowHtml(s) {
     nofollow: !s?.in_index,
     asSong: true,
   })
+}
+
+/* ── A live boost's label (round four) ───────────────────────────────────
+ * Which of /playlist's two labels a boost record earns, read off the record
+ * alone (a relay note's, or the index's row that confirms it): filed under
+ * the playlist with no song, a boost to the playlist ('direct'); naming a song
+ * and the playlist (filed under it before the collector's tick, or with the
+ * playlist's guid among the note's) a song boosted through it ('song');
+ * otherwise nothing. The server rows read the same from D1. */
+export function playlistViaOf(rec, playlistGuid) {
+  if (!rec || typeof rec !== 'object' || !playlistGuid) return null
+  const showGuid = rec.podcast?.guid || null
+  const song = rec.episode?.guid || null
+  const named = Array.isArray(rec.guids) ? rec.guids : []
+  if (showGuid === playlistGuid && !song) return 'direct'
+  if (song && (showGuid === playlistGuid || named.includes(playlistGuid))) return 'song'
+  return null
 }
 
 /* ── The curator's sections ─────────────────────────────────────────────

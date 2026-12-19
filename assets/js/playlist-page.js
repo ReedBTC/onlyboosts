@@ -15,13 +15,14 @@
  * /playlists moved to /music/playlists with round two (2026-12-19); its
  * in-place order went with it.
  */
-import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v476'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v476'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v476'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v476'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v476'
-import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v476'
-import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v476'
+import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v477'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v477'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v477'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v477'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v477'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v477'
+import { songRowsHtml, playlistViaOf } from '/assets/js/playlist-row.js?v=ob-v477'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v477'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''
@@ -37,18 +38,65 @@ if (GUID) {
   initBoostNoteActions()
 }
 
+/* ── #boosts goes live (round four, Reed, 2026-12-19: "I thought because we
+ * were posting all these notes to the relay that they would get picked up in
+ * the feed automatically") ─────────────────────────────────────────────────
+ * The album page's own arrangement (show-page.js): the section's handle from
+ * boost-section.js, kept live off OnlyBoosts' relay by the playlist's own guid.
+ * Both shapes carry it: a boost to the playlist (its podcast:guid and k) and a
+ * song boosted from this page (the song's pairs, then the playlist's
+ * podcast:guid last). A song boosted elsewhere, without the playlist's tag,
+ * arrives when the index has it, as on every page.
+ *
+ * ⚠️ NO BAND AND NO LOAD MORE HERE YET. The album's section sorts, ranges and
+ * searches a corpus fetched from /api/v1/podcasts/<guid>?corpus=1; a playlist
+ * has no such endpoint, so its controls are taken off before the section
+ * starts and the list stays the server's newest 50 (every row it holds is
+ * shipped, so nothing asks for more). The live path needs neither. */
+const boostSectionEl = main.querySelector?.('[data-boost-section]')
+if (GUID && boostSectionEl) {
+  boostSectionEl.querySelector('[data-bs-controls]')?.remove()
+  const section = initBoostSection({
+    fetchCorpus: async () => { throw new Error('no corpus for a playlist yet') },
+    sortTitle: 'Sort the boosts to this playlist',
+    emptyText: 'Nothing was boosted in this time range.',
+  })
+  // The label the server rows carry, read off the record: a boost filed under
+  // the playlist with no song is a boost to it; one that names a song and the
+  // playlist (as signed, or the playlist's guid among the note's) came
+  // through it. Kept per note, so the index's row that confirms a card later
+  // (after the collector's tick has moved it to the song's feed) keeps it.
+  const via = new Map()
+  const label = (rec) => {
+    if (!rec || typeof rec !== 'object') return rec
+    const v = via.get(rec.id) || playlistViaOf(rec, GUID)
+    if (v) { via.set(rec.id, v); rec.pl_via = v }
+    return rec
+  }
+  const live = section?.live
+  startLiveBoosts(live && {
+    live: {
+      ...live,
+      add: (rec, opts) => live.add(label(rec), opts),
+      confirm: (rec) => live.confirm(label(rec)),
+    },
+  }, { '#i': [`podcast:guid:${GUID}`] })
+}
+
 /* ⚠️ MONEY PATH: Boost This Playlist (round three). The hero's button pays
    the playlist feed's own channel block through the album card's handler
-   (show-card-actions.js#onShowBoost), off its container's attributes; the
+   (show-card-actions.js#onShowBoost), off the button's own attributes; the
    Function draws it only for a feed that declares a block. Revealed here,
    resolved on click, as a card's pill is. A song row's Boost (below) is a
    different button and pays the song. */
-const plBoost = main.querySelector?.('[data-pl-boost-target] [data-boost-show]')
+const plBoost = main.querySelector?.('[data-pl-boost-target][data-boost-show]')
 if (plBoost) {
   plBoost.hidden = false
   plBoost.addEventListener('click', (e) => {
     e.preventDefault()
-    onShowBoost(plBoost.closest('[data-pl-boost-target]'), plBoost)
+    // The button carries the attribute contract itself (it sits in the
+    // hero's one row of actions, the album's), so it is its own "card".
+    onShowBoost(plBoost, plBoost)
   })
 }
 

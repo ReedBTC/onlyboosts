@@ -10,7 +10,7 @@ Phase one surfaces playlists; it does not make them, pay their curators, or read
 
 - `/music/playlists`, the fourth view of the Music charts (Artists, Albums, Playlists, Songs): every playlist we list, ranked like an album over the Nostr boosts on its songs. `/playlists` answers 301 there, the query string carried.
 - `/playlist/<guid>`, one playlist in the album page's shape: the hero, the stat tiles, the songs in order under the curator's section headers with each song's own Boost, the people who boosted its songs, the boosts on its songs, and the feed's value block for information.
-- The homepage rail **Discover Playlists** (key `playlists`), right after New and Noteworthy Music, in the chart's all-time order.
+- The homepage rail **Discover Playlists** (key `playlists`), the fifth rail since 2026-12-19, under #40HPW and above the personal rails so a signed-out visitor sees it (Reed; it followed New and Noteworthy Music before), in the chart's all-time order.
 - `/booster/<npub>#playlists`, the playlists a member made.
 - `/show/<guid>` of a playlist we list answers 302 to `/playlist/<guid>`, so a playlist has one page.
 - `GET`/`POST /api/v1/playlists` (the chart) and `GET`/`POST /api/v1/playlists/<guid>` (one playlist, its songs, and a card's drawer).
@@ -104,6 +104,17 @@ Reed, 2026-12-19, after round two ("I like this. This is good."): "If a playlist
 - **The heart**: Boost Me Bitch's feed entry in a `musicL` run, on the card and the hero, only where Podcast Index holds the playlist (`in_pi = 1`); Favorite Music on `/booster` gains a Playlists group. `docs/favorites.md`, **A Playlist Favorite**.
 - **A playlist is not a show, anywhere.** No `podcasts` row for a playlist guid (the collector's rule and the edge ingest's), and the two live Shows branches (Follows, an explicit `since`) skip one (`podcasts.js#NOT_A_PLAYLIST`).
 - **Measured on the preview (2026-12-19), rows read per uncached render** (the comment at the foot of `<main>` names each read): Mutton, Mead & Music (2,097 songs) `#community` 12,072 + 1, `#boosts` 17,234 + 1 (round two's 15,706 plus the as-signed join, which runs before the sort); Mike's Mix Tape (181 songs) 1,510 + 1 and 2,212 + 1. A first cut read the community through one combined query and the through-playlist boosts on their own and cost 58,672 and 60,782 on Mutton, Mead & Music; both were rewritten before review. The labels checked against real data: all 11 through-playlist boosts within a page's newest 50 carry "via this playlist" (35 such boosts exist; the rest are older than the newest 50 on their playlist).
+
+## Round Four
+
+Reed's walkthrough of the preview (2026-12-19, ob-v476), five fixes:
+
+- **The rail moved up.** Discover Playlists is the fifth homepage rail, under #40HPW and above the personal rails: "I want people who aren't logged in to be able to see the playlists." The first four rails still need no login; `test-discover-home.mjs` pins the order. Its heading links `/music/playlists` (it linked `/playlists`, which 301s).
+- **The hero is the album's one row**: Boost Playlist, Favorite, RSS feed, Share, in `.show-actions` (Boost sat on a row of its own and the heart was missed under it). The button carries the album card's attribute contract itself.
+- **`#boosts` is live.** Reed expected his two test boosts on the page at once. `playlist-page.js` now starts the album page's live watch (`boost-section.js#startLiveBoosts`) on the playlist's own guid, `#i` = `podcast:guid:<playlist>`, which both shapes carry: a boost to the playlist (its `i` and `k`) and a song boosted from this page (the playlist's guid last). A live card carries the server rows' label, read off the record (`playlist-row.js#playlistViaOf`, kept per note so the index's confirming row keeps it), and the album, through the live module's own lookup, for a song. **A song boosted elsewhere, without the playlist's tag, arrives when the index has it**, as on every page; and a playlist with no boost yet has no list for a live card to join, as on `/show`.
+- **The list is still the newest 50, with no band.** The album's section sorts, ranges, searches and pages a corpus from `/api/v1/podcasts/<guid>?corpus=1`; a playlist has no corpus endpoint, so the band is taken off before the section starts. Adopting the album's section needs one, `/api/v1/playlists/<guid>?corpus=1`, the whole history (songs' boosts and boosts to the playlist, labelled) in the published record shape and paged as the album's is: proposed, not built. 27 of 42 playlists have more than 50 boosts (Mutton, Mead & Music 1,529).
+- **`/booster#playlists` rows carry the card's verbs** by the card's rules: the heart only where Podcast Index holds the playlist (`in_pi`), the Boost pill only where its feed declares a value block (`boostable`), the pill paid by the album card's handler off the row's attributes. A member's own playlist that is in neither (Reed's Western Mass list) gets neither.
+- **Favorite Music on `/booster`** reads "The artists, albums, playlists and songs this member favorited".
 
 ## Rules A Change Elsewhere Would Break
 

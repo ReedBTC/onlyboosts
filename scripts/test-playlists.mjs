@@ -40,6 +40,7 @@ const rowMod = await import('../assets/js/playlist-row.js')
 const cardMod = await import('../assets/js/playlist-card.js')
 const resultRow = await import('../assets/js/result-row.js')
 const valueBlock = await import('../assets/js/value-block.js')
+const boostList = await import('../assets/js/boost-list.js')
 const podcastsApi = await import('../functions/api/v1/podcasts.js')
 const resolveApi = await import('../functions/api/v1/favorites/resolve.js')
 const favButton = await import('../assets/js/favorite-button.js')
@@ -491,8 +492,11 @@ await check('the five real playlist blocks parse whole: every leg, its weight, t
 
 await check('the hero: a Boost Playlist button on a playlist with a value block, outside every song row, with the album card\'s attributes; none without', async () => {
   const html = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
-  const m = html.match(/<div class="pl-boost" data-pl-boost-target data-guid="pl-long" data-title="Long List" data-noun="playlist" data-feed-url="https:\/\/v4vmusic.com\/playlist\/long.xml">\s*<button type="button" class="btn btn-boost" data-boost-show hidden>/)
-  assert.ok(m, 'the button and its target')
+  const m = html.match(/<button type="button" class="btn btn-boost" data-boost-show data-pl-boost-target data-guid="pl-long" data-title="Long List" data-noun="playlist" data-feed-url="https:\/\/v4vmusic.com\/playlist\/long.xml" hidden>/)
+  assert.ok(m, 'the button and its attribute contract')
+  // The album hero's ONE row (Reed, 2026-12-19): Boost, Favorite, RSS, Share.
+  const row = html.slice(html.indexOf('<div class="show-actions">'), html.indexOf('</div>', html.indexOf('<div class="show-actions">')))
+  assert.ok(row.includes('data-pl-boost-target') && row.indexOf('data-pl-boost-target') < row.indexOf('RSS feed') && row.indexOf('RSS feed') < row.indexOf('data-share-page'), 'Boost leads the one row, then RSS and Share')
   assert.ok(m.index < html.indexOf('id="songs"'), 'in the hero, above the songs')
   // ⚠️ A song's Boost pays the song: no row carries the playlist's guid or feed.
   const rows = html.slice(html.indexOf('data-pl-songs'), html.indexOf('</ul>', html.indexOf('data-pl-songs')))
@@ -506,7 +510,7 @@ await check('the hero: a Boost Playlist button on a playlist with a value block,
 })
 
 await check('one handler: the hero and the card pay through the album card\'s onShowBoost, and the screen says "Boost playlist"', () => {
-  assert.match(read('assets/js/playlist-page.js'), /onShowBoost\(plBoost\.closest\('\[data-pl-boost-target\]'\), plBoost\)/)
+  assert.match(read('assets/js/playlist-page.js'), /onShowBoost\(plBoost, plBoost\)/)
   assert.match(read('assets/js/playlist-card-actions.js'), /onShowBoost\(card, btn\)/)
   assert.match(read('assets/js/show-card-actions.js'), /medium: noun === 'album' \? 'music' : noun === 'playlist' \? 'musicL' : ''/)
   assert.match(read('login-widget/src/components/ExternalBoostModal.jsx'), /isPlaylistFeed \? 'playlist' : isMusicFeed \? 'album' : 'show'/)
@@ -787,7 +791,7 @@ await check('no tables: the API says pending, the pages 404, the rail and the se
 // ── The rail, /booster, /show, the nav ──────────────────────────────────────
 console.log('the rail, /booster, /show')
 
-await check('the rail: the chart\'s all-time order, each tile "N songs", its heading the Playlists chart; right after new-music', async () => {
+await check('the rail: the chart\'s all-time order, each tile "N songs", its heading the Playlists chart; the fifth rail, under #40HPW', async () => {
   const db = makeDb()
   const { html, lead } = await home.RAILS.playlists(makeEnv(db), {})
   assert.equal(lead, null, 'no hero slide')
@@ -797,7 +801,9 @@ await check('the rail: the chart\'s all-time order, each tile "N songs", its hea
   assert.ok(!html.includes('Curated by') && !html.includes('Made on'), 'the size, not the curator')
   const index = read('index.html')
   const order = home.railOrder(index)
-  assert.equal(order[order.indexOf('new-music') + 1], 'playlists')
+  assert.equal(order[order.indexOf('hpw-week') + 1], 'playlists', 'the fifth rail, under #40HPW (Reed, 2026-12-19)')
+  const all = [...index.matchAll(/data-rail="([a-z0-9-]+)"/g)].map((m) => m[1])
+  assert.ok(all.indexOf('playlists') === 4 && all.indexOf('playlists') < all.indexOf('personal'), 'the fifth rail, above the personal rails: a signed-out visitor sees it')
 })
 
 await check('/booster: the owner\'s page lists their playlist under #playlists, after #favorites; others get nothing', async () => {
@@ -858,6 +864,67 @@ await check('the nav names /music/playlists in the Music menu and the Music ribb
   const nav = read('partials/nav.html')
   assert.equal((nav.match(/<a href="\/music\/playlists">Music Playlists<\/a>/g) || []).length, 2)
   assert.ok(!nav.includes('href="/playlists"'))
+})
+
+// ── Round four (Reed's walkthrough, 2026-12-19) ─────────────────────────────
+console.log('round four')
+
+await check('#boosts goes live: the page starts the relay watch on the playlist\'s own guid, its band off, and the state carries the label option', async () => {
+  const page = read('assets/js/playlist-page.js')
+  assert.match(page, /startLiveBoosts\(live && \{/)
+  assert.match(page, /\{ '#i': \[`podcast:guid:\$\{GUID\}`\] \}/)
+  assert.match(page, /boostSectionEl\.querySelector\('\[data-bs-controls\]'\)\?\.remove\(\)/, 'no band without a corpus behind it')
+  const html = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  const state = JSON.parse(html.match(/<script type="application\/json" data-boost-state>([\s\S]*?)<\/script>/)[1])
+  assert.equal(state.row.playlistVia, true, 'a live row is built with the label option, as the server rows are')
+})
+
+await check('a live boost\'s label, off both of the real note shapes and off the index\'s row', async () => {
+  // The browser module, its nostr-tools import pointed at the package (the
+  // arrangement test-live-boosts.mjs uses).
+  const NT = new URL('../login-widget/node_modules/nostr-tools/lib/esm/index.js', import.meta.url).href
+  const liveSrc = read('assets/js/live-boosts.js').replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+  const L = await import('data:text/javascript;base64,' + Buffer.from(liveSrc, 'utf8').toString('base64'))
+  const { buildExternalNoteTemplate } = await import('../login-widget/src/lib/externalBoostagram.js')
+  const note = (over) => ({ ...buildExternalNoteTemplate({ paidSats: 100, legsPaid: 1, legsTotal: 1, message: '', showTitle: 'S', episodeTitle: '', bmbUrl: '', ...over }), id: 'f'.repeat(64), pubkey: 'a'.repeat(64) })
+  // A boost to the playlist itself: its podcast:guid and k, no item.
+  const direct = L.recordFromEvent(note({ podcastGuid: 'pl-long', itemGuid: '' }))
+  assert.equal(rowMod.playlistViaOf(direct, 'pl-long'), 'direct')
+  // A song boosted from the page: the song's pairs, the playlist's guid last.
+  const through = L.recordFromEvent(note({ podcastGuid: 'alb-a', itemGuid: 's1', episodeTitle: 'Song One', playlistGuid: 'pl-long' }))
+  assert.equal(through.podcast.guid, 'alb-a', 'the card\'s show is the song\'s album')
+  assert.equal(rowMod.playlistViaOf(through, 'pl-long'), 'song')
+  // The index's row before the collector's tick: filed under the playlist, the song its item.
+  assert.equal(rowMod.playlistViaOf({ id: 'x', podcast: { guid: 'pl-long' }, episode: { guid: 's1' } }, 'pl-long'), 'song')
+  // An ordinary song boost, or another playlist's: no label.
+  assert.equal(rowMod.playlistViaOf(L.recordFromEvent(note({ podcastGuid: 'alb-a', itemGuid: 's1' })), 'pl-long'), null)
+  assert.equal(rowMod.playlistViaOf(through, 'pl-other'), null)
+  // The row the live card is drawn with carries it, and the label shows.
+  const rows = boostList.rowsFromRecords([{ ...direct, pl_via: 'direct' }, { ...through, pl_via: 'song' }])
+  const html = boostList.boostRows(rows, new Map(), { noun: 'song', showTarget: true, showShow: true, playlistVia: true })
+  assert.match(html, /A boost to this playlist/); assert.match(html, /via this playlist/)
+  assert.ok(!/pl_via/.test(JSON.stringify(boostList.rowsFromRecords([{ id: 'y', ts: 1, podcast: {}, episode: {}, booster: {} }]))), 'absent everywhere else')
+})
+
+await check('/booster#playlists rows carry the card\'s verbs by the card\'s rules: the heart where Podcast Index holds it, the pill where its feed has a value block', async () => {
+  const db = makeDb({ inPi: true })
+  // Long List (held, with a value block) becomes Reed's too, beside Short List (neither).
+  db.prepare("UPDATE playlists SET owner_pubkey = ? WHERE playlist_guid = 'pl-long'").run(REED_HEX)
+  const html = await (await boosterPage.onRequestGet(ctx(makeEnv(db), `/booster/${REED_NPUB}`, { npub: REED_NPUB }))).text()
+  const sec = html.slice(html.indexOf('id="playlists"'))
+  const rowOf = (g) => { const i = sec.indexOf(`data-pl-row data-guid="${g}"`); return sec.slice(i, sec.indexOf('</li>', i)) }
+  const long = rowOf('pl-long'), short = rowOf('pl-short')
+  assert.match(long, /data-fav="show" data-fav-id="podcast:guid:pl-long" data-fav-medium="musicL"/)
+  assert.match(long, /data-rr data-feed-url="https:\/\/v4vmusic.com\/playlist\/long.xml" data-noun="playlist"/)
+  assert.match(long, /class="ob-boost-pill" hidden data-rr-boost="show"/)
+  assert.ok(!short.includes('data-fav') && !short.includes('ob-boost-pill'), 'not held, no value block: neither')
+  const bp = read('assets/js/booster-page.js')
+  assert.match(bp, /if \(row\) onShowBoost\(row, btn\)/, 'paid by the album card\'s handler')
+})
+
+await check('/booster Favorite Music names playlists in its line', async () => {
+  const html = await (await boosterPage.onRequestGet(ctx(makeEnv(makeDb()), `/booster/${REED_NPUB}`, { npub: REED_NPUB }))).text()
+  assert.ok(html.includes('The artists, albums, playlists and songs this member favorited'))
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

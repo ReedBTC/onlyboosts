@@ -156,6 +156,10 @@ was picked from is in the session memory; direction A won, with the sans.
   (Reed, the same day): `hpwRailHtml` in `rail-tile.js`, "Last Week's
   #40HPW Challenge" before the flip, its marker pair wrapping heading and
   note; `members-board.js` opens `/charts#hpw`'s weekly board on that week.
+- **DISCOVER PLAYLISTS IS THE FIFTH RAIL SINCE 2026-12-19**, under #40HPW and
+  above the personal rails (Reed: "I want people who aren't logged in to be
+  able to see the playlists"); it sat after New and Noteworthy Music from
+  2026-12-18. The first four rails still need no login. `docs/playlists.md`.
 - **THE HEAD FROM 2026-11-23 TO 2026-11-29 (Reed's order)**: Top Podcasts of the Last
   Week (`shows-week`, trailing 7 days, no longer the Pacific week) and Top
   Songs of the Last Week (`songs-week`, moved up from the foot), both

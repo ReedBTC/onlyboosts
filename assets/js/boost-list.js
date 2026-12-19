@@ -30,17 +30,17 @@
  */
 import {
   htmlEscape, isSafeUrl, truncate, renderMessage,
-} from './nostr-text.js?v=ob-v476';
-import { episodePageHref, showPageHref } from './show-link.js?v=ob-v476';
+} from './nostr-text.js?v=ob-v477';
+import { episodePageHref, showPageHref } from './show-link.js?v=ob-v477';
 /* ⚠️ THE REAL MODULE, NOT A FOURTH COPY OF THE RULE. booster-link.js has been
  * dependency-free since it was written, so esbuild inlines it here exactly as it
  * does nostr-text.js, and the boost rows link a booster by the same test every
  * feed surface uses rather than by a transcription of it. This is the collapse
  * that functions/_shared/detail-page.js#boosterPageUrl said was available; that
  * name is now an alias for this function rather than a second copy of it. */
-import { boosterPageHref } from './booster-link.js?v=ob-v476';
-import { httpsUrl } from './cover-art.js?v=ob-v476';
-import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v476';
+import { boosterPageHref } from './booster-link.js?v=ob-v477';
+import { httpsUrl } from './cover-art.js?v=ob-v477';
+import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v477';
 
 // ── The formatters the row needs ─────────────────────────────────────────────
 //
@@ -153,6 +153,10 @@ export function rowsFromRecords(records) {
     pr_dname: b.booster?.dname ?? null,
     pr_name: b.booster?.name ?? null,
     pr_pic: b.booster?.pic ?? null,
+    // /playlist's own reading of a row ('direct' or 'song'), set on a live
+    // record by playlist-page.js (round four, 2026-12-19) for the row's label
+    // (`playlistVia`); absent everywhere else, so every other row is the same.
+    ...(b.pl_via ? { pl_via: b.pl_via } : {}),
     // The split of a boost made during a song (creditRecord in _common.js),
     // flattened to the columns the page queries select; see splitLineHtml.
     ...(b.credit ? {

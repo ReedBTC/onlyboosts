@@ -1594,6 +1594,7 @@ It rides the right end of the card's Nostr Stats line, pinned by its own
 | Playlists cards (`/music/playlists`) | `show-card-actions.js#onShowBoost`, through `playlist-card-actions.js` | that playlist's feed block |
 | `/playlist` hero button | `show-card-actions.js#onShowBoost`, through `playlist-page.js` | this playlist's feed block |
 | `/playlist` song rows | `episode-card-actions.js#onBoostClick` | that song (the note also names the playlist) |
+| `/booster#playlists` rows | `show-card-actions.js#onShowBoost`, through `booster-page.js` | that playlist's feed block (only where it declares one) |
 
 **`boost-button.js` is chrome, not a money path.** It builds a button and reports
 clicks; each caller owns its own resolve-and-pay sequence, because what a boost
