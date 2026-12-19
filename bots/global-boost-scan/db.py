@@ -275,7 +275,9 @@ CREATE TABLE IF NOT EXISTS playlists (
     gone            INTEGER NOT NULL DEFAULT 0,
     d1_hash         TEXT,
     source_feed     TEXT,              -- the channel txt purpose="source-feed" URL
-    language        TEXT               -- channel <language>, primary subtag; NULL = none declared
+    language        TEXT,              -- channel <language>, primary subtag; NULL = none declared
+    in_pi           INTEGER,           -- 1 Podcast Index holds the guid, 0 it says no, NULL never asked
+    pi_checked_at   INTEGER            -- when in_pi was last answered (an error leaves both)
 );
 CREATE TABLE IF NOT EXISTS playlist_items (
     playlist_guid   TEXT NOT NULL,
@@ -534,6 +536,25 @@ def effective_guid(alias="b"):
     return f"COALESCE({p}canonical_guid, {p}podcast_guid)"
 
 
+def as_signed_guid(alias="b"):
+    """The guid as signed, where it differs from the effective one; else NULL.
+    D1's `boosts.podcast_guid` is the effective guid, so this is the only way a
+    reader there learns a song boost came through a playlist (OB-web, 2026-12-19)."""
+    p = f"{alias}." if alias else ""
+    return (f"(CASE WHEN {p}canonical_guid IS NOT NULL "
+            f"AND {p}canonical_guid IS NOT {p}podcast_guid THEN {p}podcast_guid END)")
+
+
+def not_playlist(col):
+    """A playlist is not a show (Reed, 2026-12-19: a playlist is boosted like an
+    album, and its boosts are its own). A boost on a playlist guid with no song
+    to credit it to keeps the playlist as its effective guid; it stays in `boosts`
+    and counts for its booster and its playlist (playlist_window_rows), but no
+    podcasts row, podcast_windows row, show shard or similarity row is ever made
+    for it. Matched on `playlists` alone: a list feed nobody lists is still a show."""
+    return f"COALESCE({col}, '') NOT IN (SELECT playlist_guid FROM playlists)"
+
+
 # ── what a total counts: the credited rows ────────────────────────────────────
 # ⚠️ EVERY AGGREGATE (podcasts / episodes total_sats, boost_count, booster_count,
 # episode_count, latest_ts, first_boost_ts) COUNTS THESE ROWS, NOT `boosts`. A
@@ -595,6 +616,7 @@ def window_rows(conn, now=None):
                            COUNT(DISTINCT booster_pubkey), COUNT(DISTINCT item_guid),
                            MAX(created_at)
                     FROM {src} x WHERE created_at >= ? AND podcast_guid IS NOT NULL
+                      AND {not_playlist('podcast_guid')}
                     GROUP BY podcast_guid""", (cut,)):
             out[("podcast_windows", rng, r[0])] = tuple(r[1:])
         for r in conn.execute(
@@ -628,10 +650,14 @@ def playlist_window_rows(conn, now=None):
     """{("playlist_windows", range, playlist_guid): (boost_count, total_sats,
     booster_count, boosted_songs, latest_ts)} for 1w/1m/1y/all.
 
-    The edge's PLAYLIST_FIGURES_SQL (functions/_shared/playlists.js) with a
-    time cutoff: the DISTINCT (playlist, song) pairs of every playlist the site
-    shows (not gone, not excluded, the song not excluded) joined to the
-    credited rows on item_guid. A playlist with no boost in a window has no row."""
+    A playlist counts like an album (Reed, 2026-12-19): its songs' boosts and
+    its own. Over every playlist the site shows (not gone, not excluded), a
+    credited row counts when its item is one of the playlist's songs (the song
+    not excluded) OR the boost was signed on the playlist's guid: a direct boost
+    to the playlist (no item) or a song boosted through it. One source filtered,
+    not a union, so a through-playlist song boost is one boost and its sats once.
+    boosted_songs ignores the direct boosts' NULL item. A playlist with no boost
+    in a window has no row. The edge reads this table for every range."""
     now = now or int(time.time())
     cuts = {r: (now - d * 86400 if d else None) for r, d in PLAYLIST_WINDOW_DAYS.items()}
     cols = ",\n".join(
@@ -642,15 +668,28 @@ def playlist_window_rows(conn, now=None):
             MAX(CASE WHEN {w} THEN x.created_at END)"""
         for w in (f"x.created_at >= {int(c)}" if c is not None else "1" for c in cuts.values()))
     out = {}
+    # Two arms joined to the credited rows, then UNION (not UNION ALL): a song
+    # boosted through the playlist is the same credited row from both arms and
+    # collapses to one, so its sats are summed once. An OR join here took minutes.
     for r in conn.execute(
-            f"""SELECT s.playlist_guid, {cols}
-                FROM (SELECT DISTINCT i.playlist_guid, i.item_guid
-                      FROM playlist_items i JOIN playlists p ON p.playlist_guid = i.playlist_guid
-                      WHERE p.gone = 0 AND i.item_guid IS NOT NULL AND i.item_guid != ''
-                        AND NOT {show_excluded('p.playlist_guid', 'p.feed_url')}
-                        AND NOT ({_playlist_song_excluded('i')})) s
-                JOIN {credited_rows()} x ON x.item_guid = s.item_guid
-                GROUP BY s.playlist_guid"""):
+            f"""WITH p AS (SELECT playlist_guid FROM playlists
+                         WHERE gone = 0 AND NOT {show_excluded('playlist_guid', 'feed_url')}),
+                 x AS MATERIALIZED (SELECT * FROM {credited_rows()}),
+                 hits AS (
+                   SELECT s.playlist_guid, x.event_id, x.booster_pubkey, x.created_at,
+                          x.podcast_guid, x.item_guid, x.sats
+                   FROM (SELECT DISTINCT i.playlist_guid, i.item_guid
+                         FROM playlist_items i JOIN p ON p.playlist_guid = i.playlist_guid
+                         WHERE i.item_guid IS NOT NULL AND i.item_guid != ''
+                           AND NOT ({_playlist_song_excluded('i')})) s
+                   JOIN x ON x.item_guid = s.item_guid
+                   UNION
+                   SELECT b.podcast_guid, x.event_id, x.booster_pubkey, x.created_at,
+                          x.podcast_guid, x.item_guid, x.sats
+                   FROM boosts b JOIN p ON p.playlist_guid = b.podcast_guid
+                   JOIN x ON x.event_id = b.event_id)
+                SELECT x.playlist_guid, {cols} FROM hits x
+                GROUP BY x.playlist_guid"""):
         for k, rng in enumerate(cuts):
             f = tuple(r[1 + 5 * k: 6 + 5 * k])
             if f[0]:
@@ -871,6 +910,11 @@ def _migrate(conn):
     for col in ("source_feed", "language"):
         if col not in pl_cols:
             conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} TEXT")
+    # 2026-12-19 (OB-web, Reed: BMB favorites a playlist publicly only when
+    # Podcast Index holds it): whether it does, refreshed on the daily pass.
+    for col in ("in_pi", "pi_checked_at"):
+        if col not in pl_cols:
+            conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} INTEGER")
     pli_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_items)")}
     for col in ("section", "section_purpose"):
         if col not in pli_cols:
@@ -1836,6 +1880,14 @@ def mark_playlist_failed(conn, feed_url, status, now=None):
            WHERE feed_url=?""", (now or int(time.time()), status, gone, feed_url))
 
 
+def set_playlists_in_pi(conn, answers, now=None):
+    """{playlist_guid: held} from playlists.pi_holds. A guid it could not ask
+    about is absent, so its last answer stands."""
+    now = now or int(time.time())
+    conn.executemany("UPDATE playlists SET in_pi=?, pi_checked_at=? WHERE playlist_guid=?",
+                     [(int(held), now, g) for g, held in answers.items()])
+
+
 def mark_playlists_left(conn, sources_read, feed_urls):
     """A playlist whose source answered but no longer names it is gone. Sources
     that failed this run say nothing, so their playlists are left alone."""
@@ -2239,13 +2291,16 @@ def item_owner_guids(conn, item_guid):
         """SELECT DISTINCT e.podcast_guid FROM episodes e
            LEFT JOIN shows s ON s.podcast_guid = e.podcast_guid
            WHERE e.item_guid = ? AND e.podcast_guid IS NOT NULL
-             AND COALESCE(s.medium, '') NOT GLOB ?""",
+             AND COALESCE(s.medium, '') NOT GLOB ?
+             AND e.podcast_guid NOT IN (SELECT playlist_guid FROM playlists)""",
         (item_guid, LIST_MEDIUM_GLOB)).fetchall()]
 
 
 def is_list_feed(conn, guid):
-    return conn.execute("SELECT 1 FROM shows WHERE podcast_guid=? AND medium GLOB ?",
-                        (guid, LIST_MEDIUM_GLOB)).fetchone() is not None
+    """A list feed by its medium, or a playlist we list before it has a shows row."""
+    return conn.execute("SELECT 1 FROM shows WHERE podcast_guid=? AND medium GLOB ? "
+                        "UNION ALL SELECT 1 FROM playlists WHERE playlist_guid=?",
+                        (guid, LIST_MEDIUM_GLOB, guid)).fetchone() is not None
 
 
 def playlists_cooling(conn):

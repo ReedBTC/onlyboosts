@@ -693,7 +693,9 @@ What a change elsewhere would break:
   the alias rungs. Measured on 2026-11-19 there are 37 such podcast boosts, and
   this pass leaves them alone on purpose.
 - **The as-signed `podcast_guid` stays on the row**, so which playlist a boost came
-  through is still there for whatever playlist support becomes.
+  through is still there. D1's `boosts.podcast_guid` is the effective guid, so D1
+  carries it separately as `boosts.as_signed_guid`, set only where the two differ
+  (2026-12-19; `db.as_signed_guid`).
 - **D1 is told the way `apply_aliases` tells it**: the boost is un-synced and queued
   for reprojection, and the playlist's row is recounted, which deletes it once
   nothing is left on it. The item's `enrich_failed` row is cleared too, because it
@@ -707,6 +709,38 @@ song feed we had no show row for yet, which the next `enrich` fetches). Of
 those, 21 were Reed's and 19 were ChadF's. 234 stay unplaced, almost all item-only
 notes whose item no feed we know carries; `episode-row` places each one on the
 first tick after its episode is enriched.
+
+## A Playlist's Own Boosts
+
+Reed, 2026-12-19: a playlist with a value block is boosted the way an album is,
+and a boost on a playlist belongs to that playlist. Two kinds of boost carry a
+playlist's guid as signed: a **direct** boost to the playlist (no item; the site's
+own note is a show-level boost with `i` = `podcast:guid:<playlist guid>`), and a
+song boosted **through** it (BoostMeBuddy's tagging), which the rungs above credit
+to the song.
+
+- **⚠️ A PLAYLIST IS NEVER A SHOW.** A direct boost is never credited, so its
+  effective guid stays the playlist's. It stays in `boosts`, reaches D1 under the
+  playlist guid and counts for its booster. However, `db.not_playlist` keeps it out
+  of every show projection: `podcasts` (full load, `_podcast_upsert_sql`, the
+  metadata-drift loop and the FTS rebuild), `podcast_windows`, the static shards'
+  show index and `show_similar`. The medium split would otherwise file a `musicL`
+  feed under Shows. The edge ingest makes no stub `podcasts` row for a playlist
+  guid either. It is matched on `playlists` alone, so a list feed that no
+  playlists.json source names is still a show if boosted directly (a known gap).
+- **`playlist_windows` counts a playlist like an album**: the credited rows on
+  its songs, plus every boost signed on its guid, each boost once
+  (`db.playlist_window_rows`). Only the box knows the as-signed guid of every
+  boost, so the site reads this table for every range, `all` included.
+- **`playlists.in_pi`** is whether Podcast Index holds the playlist by guid,
+  asked on the daily playlists pass; an error leaves the last answer. Boost Me
+  Bitch writes a playlist favorite to kind 10333 only when it is held, and the
+  site's heart follows it. On 2026-12-19, 21 of 41 were held, and 3 of the 5 with
+  a value block.
+
+On the day this shipped there were no direct playlist boosts. The 33 boosts
+through a playlist were all on songs still on that playlist, so every playlist's
+figures were unchanged.
 
 ## Songs Played Inside An Episode: `boost_credits`
 

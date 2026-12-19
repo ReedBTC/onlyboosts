@@ -224,6 +224,46 @@ conn.execute("UPDATE playlists SET gone=1")
 check(db.playlist_window_rows(conn, NOW) == {}, "a gone playlist has no figures")
 conn.execute("UPDATE playlists SET gone=0")
 
+print("a playlist's own boosts (Reed 2026-12-19: counted like an album)")
+SONG_X = "0d9a3a43-6c1e-4b8e-a0c4-1f0e5d4b9a77"     # a song no longer on the list
+conn.execute("INSERT INTO boosts (event_id, booster_pubkey, created_at, sats, podcast_guid, item_guid, "
+             "canonical_guid, excluded) VALUES ('e4', 'pk4', ?, 50, ?, NULL, NULL, 0), "
+             "('e5', 'pk', ?, 9, ?, ?, ?, 0)", (NOW - 2 * 86400, LIST, NOW - 3 * 86400, LIST, SONG_X, ALBUM))
+conn.execute("UPDATE boosts SET canonical_guid=? WHERE event_id='e1'", (ALBUM,))
+w = db.playlist_window_rows(conn, NOW)
+check(w.get(("playlist_windows", "1w", LIST)) == (3, 80, 2, 2, NOW),
+      "1w: e1 once (on the list AND signed on it), the direct e4, and e5 through it off-list; "
+      "boosted_songs ignores e4's NULL item")
+pw = db.window_rows(conn, NOW)
+check(not any(k[2] == LIST for k in pw) and ("podcast_windows", "1w", ALBUM) in pw,
+      "a direct playlist boost makes no podcast_windows row; the song's album does")
+check(d1_sync._podcast_upsert_sql(conn, LIST) == [], "nor a podcasts row (a reproject deletes it)")
+rows = {r["event_id"]: r for r in conn.execute(d1_sync._delta_select())}
+check((rows["e4"]["podcast_guid"], rows["e4"]["as_signed_guid"]) == (LIST, None)
+      and (rows["e5"]["podcast_guid"], rows["e5"]["as_signed_guid"]) == (ALBUM, LIST)
+      and rows["e2"]["as_signed_guid"] is None,
+      "D1 gets the as-signed guid only where it differs from the effective one")
+check(db.is_list_feed(conn, LIST) and not db.is_list_feed(conn, ALBUM),
+      "a listed playlist is a list feed before it has a shows row")
+
+print("in_pi")
+answers = {LIST: {"status": "true", "feed": {"id": 7, "podcastGuid": LIST}},
+           ALBUM: {"status": "true", "feed": [], "description": "No feeds match this guid."},
+           OTHER: {"status": "false", "description": "Server busy"}}
+real_get, real_sleep = pl.pi_get, pl.time.sleep
+pl.pi_get = lambda path, params, k, s: answers[params["guid"]]
+pl.time.sleep = lambda _: None
+held = pl.pi_holds([LIST, ALBUM, OTHER, BANNED], "k", "s", log=lambda m: None)
+check(held == {LIST: True, ALBUM: False}, "held, not held; a bad answer and an exception are left out")
+db.set_playlists_in_pi(conn, held, NOW)
+check(tuple(conn.execute("SELECT in_pi, pi_checked_at FROM playlists WHERE playlist_guid=?",
+                   (LIST,)).fetchone()) == (1, NOW), "stored with its time")
+db.set_playlists_in_pi(conn, {}, NOW + 1)
+check(conn.execute("SELECT in_pi FROM playlists WHERE playlist_guid=?", (LIST,)).fetchone()[0] == 1,
+      "an unanswered day keeps the last answer")
+pl.pi_get, pl.time.sleep = real_get, real_sleep
+check("in_pi" in d1_sync.PLAYLIST_COLS and "pi_checked_at" in d1_sync.PLAYLIST_COLS, "both reach D1")
+
 conn.execute("UPDATE playlists SET d1_hash='x'")
 conn.execute("INSERT INTO excluded_ids (kind, id) VALUES ('show', ?)", (LIST,))
 g = d1_sync.build_playlists_sql(conn)
