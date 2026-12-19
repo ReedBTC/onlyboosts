@@ -33,7 +33,9 @@ export const FEEDBACK_BODY_MAX = 32 * 1024;
 // runaway script, not a security boundary: every send is signed.
 export const FEEDBACK_DAILY_LIMIT = 10;
 export const FEEDBACK_READ_CAP = 2000;
-export const VOICE_SECONDS_MAX = 180;
+// Reed, 2026-12-19: up to ten minutes for the feedback voice note (the boost
+// recorder keeps its three).
+export const VOICE_SECONDS_MAX = 600;
 
 // ⚠️ VOICE NOTES LIVE ON THE SITE'S OWN BLOSSOM SERVER, AND ONLY THERE (Reed,
 // 2026-12-18: not Primal). What it answers for an upload is the server, the
@@ -148,7 +150,7 @@ export function buildEntry(data, { pubkey, id, ts, host }) {
     const url = v && typeof v.url === "string" ? v.url : "";
     const seconds = Math.round(Number(v?.seconds));
     if (!VOICE_URL_RE.test(url)) return { error: "That recording's address is not one this form makes." };
-    if (!Number.isFinite(seconds) || seconds < 1 || seconds > VOICE_SECONDS_MAX) return { error: "A voice note runs one second to three minutes." };
+    if (!Number.isFinite(seconds) || seconds < 1 || seconds > VOICE_SECONDS_MAX) return { error: "A voice note runs one second to ten minutes." };
     entry.voice = { url, seconds };
     if (text) entry.text = text;
   }

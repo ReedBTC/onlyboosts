@@ -1,5 +1,5 @@
 /**
- * Leave a Voice Note, from /feedback (docs/feedback.md).
+ * Record a Voice Note, from /feedback (docs/feedback.md), up to ten minutes.
  *
  * The boost form's recorder (VoiceRecorder.jsx) with a Send button: the clip
  * goes to the site's own Blossom server, blossom.onlyboosts.social (Reed,
@@ -23,6 +23,10 @@ import { postFeedback } from '../lib/feedback.js'
 import VoiceRecorder from './VoiceRecorder.jsx'
 
 const NOTE_MAX = 1000
+// Reed, 2026-12-19: "up to 10 minutes for this particular voice note". The
+// boost recorder keeps its 3:00; 10 minutes of the recorder's 64 kbps MP3 is
+// about 4.8 MB, far under the Blossom server's 50 MB cap.
+const FEEDBACK_VOICE_MAX_SECONDS = 600
 const FEEDBACK_BLOSSOM = 'https://blossom.onlyboosts.social'
 const UPLOAD_TIMEOUT_MS = 60_000
 // What the server answers: itself, the blob's sha256, and maybe an extension.
@@ -111,10 +115,10 @@ export default function FeedbackVoiceModal({ onClose, onSent }) {
   return (
     <>
       <div className="fixed inset-0 bg-[var(--scrim,rgba(11,58,82,0.55))] z-[80]" aria-hidden="true" />
-      <div className="fixed inset-0 z-[81] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-label="Leave a voice note">
+      <div className="fixed inset-0 z-[81] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-label="Record a voice note">
         <div className="bg-[var(--modal-bg,#f4fafd)] border border-[var(--modal-line,#b9d4e6)] rounded-lg w-full max-w-md flex flex-col max-h-[90vh] shadow-[0_24px_60px_-12px_rgba(11,58,82,0.28)]">
           <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--modal-line,#b9d4e6)] shrink-0">
-            <h2 className="text-base font-semibold text-[var(--ink,#0f2733)] font-[family-name:var(--font-display,'Playfair_Display',Georgia,serif)]">Leave a Voice Note</h2>
+            <h2 className="text-base font-semibold text-[var(--ink,#0f2733)] font-[family-name:var(--font-display,'Playfair_Display',Georgia,serif)]">Record a Voice Note</h2>
             <button
               onClick={onClose}
               disabled={working}
@@ -127,7 +131,7 @@ export default function FeedbackVoiceModal({ onClose, onSent }) {
 
           {phase === 'done' ? (
             <div className="px-4 py-8 text-center space-y-4">
-              <p className="text-sm text-[var(--ink,#0f2733)] font-medium">Thank you. Your voice note was sent.</p>
+              <p className="text-sm text-[var(--ink,#0f2733)] font-medium">Thank you. Your voice note was sent to me.</p>
               <button
                 onClick={onClose}
                 className="px-4 py-2 rounded-lg bg-[var(--modal-field,#ffffff)] hover:bg-[var(--modal-inset,#e6f1f9)] text-sm text-[var(--ink,#0f2733)] transition-colors"
@@ -138,7 +142,7 @@ export default function FeedbackVoiceModal({ onClose, onSent }) {
           ) : (
             <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
               <p className="text-sm text-[var(--ink,#0f2733)] leading-snug">
-                Record up to three minutes, listen back, then send it.
+                Record up to ten minutes, listen back, then send it to me.
               </p>
               <VoiceRecorder
                 clip={clip}
@@ -146,6 +150,7 @@ export default function FeedbackVoiceModal({ onClose, onSent }) {
                 filename={feedbackVoiceFilename()}
                 disabled={working}
                 onBusyChange={setBusy}
+                maxSeconds={FEEDBACK_VOICE_MAX_SECONDS}
               />
               <label className="block">
                 <span className="block text-xs text-[var(--muted,#5a7488)] mb-1">Add a line of text (optional)</span>
@@ -158,7 +163,7 @@ export default function FeedbackVoiceModal({ onClose, onSent }) {
                 />
               </label>
               <p className="text-[11px] text-[var(--muted,#5a7488)] leading-snug">
-                Your recording is kept on OnlyBoosts&rsquo; own file server, and only its link is sent to us. Anyone holding the link could play it, and we can delete it.
+                Your recording is kept on OnlyBoosts&rsquo; own file server, and only its link is sent to me. Anyone holding the link could play it, and I can delete it.
               </p>
               {error && <p className="text-[12px] text-[var(--danger,#b3261e)]">{error}</p>}
               <div className="flex justify-end pt-1">

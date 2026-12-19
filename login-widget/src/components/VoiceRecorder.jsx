@@ -136,7 +136,12 @@ function ClipPlayer({ clip }) {
   )
 }
 
-export default function VoiceRecorder({ clip, onChange, filename, disabled = false, onBusyChange }) {
+// `maxSeconds`: the longest recording this form takes. The boost form leaves
+// it at VOICE_MAX_SECONDS (3:00, Reed's limit on LB); the feedback voice note
+// passes 600 (Reed, 2026-12-19: "up to 10 minutes for this particular voice
+// note"). The countdown, its amber last half minute and an attached file's
+// limit all follow it.
+export default function VoiceRecorder({ clip, onChange, filename, disabled = false, onBusyChange, maxSeconds = VOICE_MAX_SECONDS }) {
   const [phase, setPhase] = useState('idle')   // 'idle' | 'starting' | 'recording' | 'finishing'
   const [error, setError] = useState('')
   const [elapsed, setElapsed] = useState(0)
@@ -179,6 +184,7 @@ export default function VoiceRecorder({ clip, onChange, filename, disabled = fal
     // runs, so the old clip cannot leave with a payment meanwhile.
     setPhase('starting')
     startVoiceRecording({
+      maxSeconds,
       onProgress: ({ seconds, level }) => {
         if (!mountedRef.current) return
         setElapsed(seconds)
@@ -224,7 +230,7 @@ export default function VoiceRecorder({ clip, onChange, filename, disabled = fal
     // As in startRecording: the old clip stays until this one is accepted.
     setPhase('finishing')
     try {
-      const res = await encodeVoiceFile(file)
+      const res = await encodeVoiceFile(file, { maxSeconds })
       if (!mountedRef.current) return
       setPhase('idle')
       accept(res)
@@ -235,7 +241,7 @@ export default function VoiceRecorder({ clip, onChange, filename, disabled = fal
     }
   }
 
-  const left = Math.max(0, VOICE_MAX_SECONDS - elapsed)
+  const left = Math.max(0, maxSeconds - elapsed)
   // Ceil, so the clock shows 3:00 at the start and reaches 0:00 only at the
   // cut, the way a countdown reads.
   const leftShown = formatClock(Math.ceil(left))
@@ -281,7 +287,7 @@ export default function VoiceRecorder({ clip, onChange, filename, disabled = fal
             </button>
           )}
           <p className="mt-1.5 text-[10px] text-[var(--muted,#5a7488)] leading-snug">
-            {canRecord ? `Up to ${formatClock(VOICE_MAX_SECONDS)}. You can listen back before you send it. ` : `This browser can’t record here; you can attach a recording of up to ${formatClock(VOICE_MAX_SECONDS)}. `}
+            {canRecord ? `Up to ${formatClock(maxSeconds)}. You can listen back before you send it. ` : `This browser can’t record here; you can attach a recording of up to ${formatClock(maxSeconds)}. `}
             <button
               type="button"
               onClick={() => fileRef.current?.click()}

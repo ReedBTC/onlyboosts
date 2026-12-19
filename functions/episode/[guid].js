@@ -451,22 +451,22 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v470" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v470" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v470" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v470" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v472" />
   <!-- The hero, the community wall and the boost list are the show page's, so
        this page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v470" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v470" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v472" />
   <!-- The episode card, for the community-episodes section: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v470" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v472" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar. Only this page's community section needs them; /show does not. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v470" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v470" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v470" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v472" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v472" />
 </head>
 <body data-episode-guid="${htmlEscape(ep.item_guid)}"${ep.podcast_guid ? ` data-show-guid="${htmlEscape(ep.podcast_guid)}"` : ""}${piOnly ? " data-pi-only" : ""}>
 
@@ -771,15 +771,16 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
          place). It sits before the theme toggle, so the toggle is beside the
          account control (Reed, the same day). The overlay and the footer
          carry About as well. -->
-    <!-- Share Feedback (Reed, 2026-12-18; docs/feedback.md). Shipped hidden on
+    <!-- Schedule Interview (Reed, 2026-12-18; named 2026-12-19, when "Share
+         Feedback" read as too generic; docs/feedback.md). Shipped hidden on
          every page and revealed only by /assets/js/feedback-nudge.js, for a
          signed-in member who has sent a boost from this site: who is looking
          is a verb, so nothing here is ever rendered visible at the edge. The
          glint runs until the member has opened /feedback once. On a phone it
          is the round icon alone and takes the row's slack ahead of About. -->
-    <a class="nav-feedback" href="/feedback" hidden data-feedback-button aria-label="Share feedback">
+    <a class="nav-feedback" href="/feedback" hidden data-feedback-button aria-label="Schedule an interview">
       <svg class="nav-feedback-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.4A7.5 7.5 0 1 1 20 12.5Z"></path><path d="M12.5 9.2l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="currentColor" stroke="none"></path></svg>
-      <span class="nav-feedback-text">Share Feedback</span>
+      <span class="nav-feedback-text">Schedule Interview</span>
     </a>
     <a class="nav-about" href="/about">About</a>
     <!-- Dark-mode toggle. Shows the theme you would SWITCH TO (moon in
@@ -900,12 +901,12 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
 
 <script type="application/json" id="episode-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v470" defer></script>
-<script src="/assets/js/episode-page.js?v=ob-v470" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v472" defer></script>
+<script src="/assets/js/episode-page.js?v=ob-v472" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v470"></script>
-<script src="/assets/js/sw-register.js?v=ob-v470" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v472"></script>
+<script src="/assets/js/sw-register.js?v=ob-v472" defer></script>
 </body>
 </html>`;
 }

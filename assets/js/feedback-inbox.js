@@ -8,10 +8,10 @@
  * gets the page's one line. Everything drawn is escaped, and the only links
  * are a member's /booster page and a voice note checked by isSafeUrl.
  */
-import { FEEDBACK_QUESTIONS, questionById, optionLabel } from './feedback-questions.js?v=ob-v470'
-import { npubEncode } from './mention-search.js?v=ob-v470'
-import { voiceClipHtml } from './voice-clip.js?v=ob-v470'
-import { isSafeUrl } from './nostr-text.js?v=ob-v470'
+import { FEEDBACK_QUESTIONS, questionById, optionLabel } from './feedback-questions.js?v=ob-v472'
+import { npubEncode } from './mention-search.js?v=ob-v472'
+import { voiceClipHtml } from './voice-clip.js?v=ob-v472'
+import { isSafeUrl } from './nostr-text.js?v=ob-v472'
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -228,7 +228,7 @@ async function readyWidget() {
 }
 
 function signedOut() {
-  box.innerHTML = '<p class="fb-status">This page is for the site\u2019s owner. <button type="button" class="fb-link" data-fb-login>Log In</button> with the owner\u2019s key to read it.</p>'
+  box.innerHTML = '<p class="fb-status">This inbox is mine alone. <button type="button" class="fb-link" data-fb-login>Log In</button> with my key to read it.</p>'
 }
 
 let loading = 0
@@ -245,7 +245,7 @@ async function load() {
     if (mine === loading) paint(data)
   } catch (e) {
     if (mine !== loading) return
-    line(e && e.status === 403 ? 'This page is for the site\u2019s owner.' : ((e && e.message) || 'Could not read the feedback. Try again.'))
+    line(e && e.status === 403 ? 'This inbox is mine alone.' : ((e && e.message) || 'Could not read the feedback. Try again.'))
   }
 }
 

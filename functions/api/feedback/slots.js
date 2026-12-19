@@ -34,7 +34,7 @@ export async function onRequestPut({ request, env }) {
   if (body.length > FEEDBACK_BODY_MAX) return reply({ error: "That is too long to save." }, 413);
   const auth = await verifyNip98(request, { body, kv });
   if (!auth.ok) return reply({ error: auth.error }, auth.status);
-  if (!FEEDBACK_READERS.has(auth.pubkey)) return reply({ error: "Only the site's owner can change the times." }, 403);
+  if (!FEEDBACK_READERS.has(auth.pubkey)) return reply({ error: "Only I can change the times." }, 403);
   let data;
   try { data = JSON.parse(body); } catch { return reply({ error: "Nothing was sent." }, 400); }
   if (!Array.isArray(data?.slots)) return reply({ error: "Send the times as a list." }, 400);

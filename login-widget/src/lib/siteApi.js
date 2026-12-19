@@ -43,13 +43,19 @@ export const SITE_SIGN_KINDS = Object.freeze([1, 6, 7, 16, 9734, 10333])
  *  relay list (0, 10002) are signed by its local key, never a remote signer.
  *  ⚠️ 27235 IS HERE AND NOT IN SITE_SIGN_KINDS: the page asks the widget to
  *  send or read feedback (lib/feedback.js), and never holds a signature that
- *  would let it call any other endpoint as the member. */
-export const SIGNER_PERM_KINDS = Object.freeze([...SITE_SIGN_KINDS, 24242, 27235, 30078])
+ *  would let it call any other endpoint as the member. Since 2026-12-19 also
+ *  NIP-17's seal (13) and a member's private-message relay list (10050), for
+ *  Message Me on Nostr (lib/nip17.js); the wrap (1059) and its relay auth are
+ *  signed by a one-time key, never the member's. Same rule: the widget signs
+ *  them, the page's `signEvent` never does. */
+export const SIGNER_PERM_KINDS = Object.freeze([...SITE_SIGN_KINDS, 13, 10050, 24242, 27235, 30078])
 
 /** The `perms` a nostrconnect:// request names: one scope per kind, never a
  *  blanket `sign_event`. A signer that ignores `perms` is left as it was. */
 export function signerPerms() {
-  return ['get_public_key', ...SIGNER_PERM_KINDS.map((k) => `sign_event:${k}`)]
+  // nip44_encrypt is named for the NIP-17 seal (and favorites' private half),
+  // so a signer that honours `perms` does not prompt for each encryption.
+  return ['get_public_key', 'nip44_encrypt', ...SIGNER_PERM_KINDS.map((k) => `sign_event:${k}`)]
 }
 
 /** The account settings (assets/js/account-settings.js, since 2026-09-08):

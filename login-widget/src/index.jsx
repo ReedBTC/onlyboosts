@@ -1,6 +1,6 @@
 import './styles.css'
 import { createRoot } from 'react-dom/client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { NDKEvent, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk'
 import BoostButton from './components/BoostButton.jsx'
@@ -19,6 +19,8 @@ import OnboardingModal from './components/OnboardingModal.jsx'
 import PayConfirmModal from './components/PayConfirmModal.jsx'
 import ProfileEditModal from './components/ProfileEditModal.jsx'
 import FeedbackVoiceModal from './components/FeedbackVoiceModal.jsx'
+import NostrMessageModal from './components/NostrMessageModal.jsx'
+import { inspectRelays, sendToReed } from './lib/nip17.js'
 import { postFeedback, getFeedback, putSlots } from './lib/feedback.js'
 import {
   loadSession, restoreSession, clearSession,
@@ -35,7 +37,7 @@ import {
   readAccountKey, accountMeta, saveAccountMeta, isBackedUp, forgetAccountKey,
   unpublishedFor, clearUnpublished,
 } from './lib/localAccount.js'
-import { isCleanPaymentDecline } from './lib/utils.js'
+import { isCleanPaymentDecline, withTimeout } from './lib/utils.js'
 import { applyRecipientOverrides } from './lib/recipientOverrides.js'
 import { pushToast } from './lib/toast.js'
 import { uploadToBlossom } from './lib/blossom.js'
@@ -735,6 +737,62 @@ function VoiceFeedbackHost() {
   )
 }
 
+// ── Message Me on Nostr host (lib/nip17.js, docs/feedback.md) ────────────────
+// ⚠️ THE SENDER IS NOT ON window.LBLogin. The page's `openNostrMessage` opens
+// this window and nothing more; the recipient is fixed in lib/nip17.js, and
+// the member's signer is reached only from here, after they type and press
+// Send.
+const nostrMessageListeners = new Set()
+let nostrMessageOpen = false
+function setNostrMessageOpen(v) {
+  nostrMessageOpen = !!v
+  for (const fn of nostrMessageListeners) {
+    try { fn(nostrMessageOpen) } catch {}
+  }
+}
+
+// The member's signer as lib/nip17.js needs it: NIP-44 to one key, and a
+// template signed as is (a seal's tags must stay empty; no client tag is
+// added, as this NDK has no clientName). Each call is bounded.
+function dmSigner() {
+  const ndk = getNDK()
+  return {
+    encrypt: (pubkey, text) => withTimeout(ndk.signer.encrypt(ndk.getUser({ pubkey }), text, 'nip44'), 60_000, 'Your signer did not answer. Try again.'),
+    sign: async (tmpl) => {
+      const ev = new NDKEvent(ndk)
+      ev.kind = tmpl.kind
+      ev.content = tmpl.content
+      ev.tags = tmpl.tags
+      ev.created_at = tmpl.created_at
+      await signWithTimeout(ev)
+      return ev.rawEvent()
+    },
+  }
+}
+
+function NostrMessageHost() {
+  const user = useSharedUser()
+  const realUser = (user && !isStubUser(user)) ? user : null
+  const [open, setOpen] = useState(nostrMessageOpen)
+  useEffect(() => {
+    const fn = (v) => setOpen(v)
+    nostrMessageListeners.add(fn)
+    return () => { nostrMessageListeners.delete(fn) }
+  }, [])
+  const me = realUser?.pubkey || null
+  const inspect = useCallback(() => (me ? inspectRelays(me) : Promise.reject(new Error('Log in to continue.'))), [me])
+  const send = useCallback(async (text, addRelays, inspected) => {
+    await requireSigner()
+    if (!me || currentUser?.pubkey !== me) throw new Error('Your account changed. Close this and try again.')
+    return sendToReed({ me, content: text, inspected, addRelays, signer: dmSigner() })
+  }, [me])
+  if (!open || !me) return null
+  return createPortal(
+    <div className="lb-w"><NostrMessageModal inspect={inspect} send={send} onClose={() => setNostrMessageOpen(false)} /></div>,
+    document.body,
+  )
+}
+
 // ── Payment confirmation host (lib/siteApi.js) ────────────────────────────────
 // A payment the page asks for through the global waits on this: the widget
 // draws the question itself, and only a press on its own button answers yes.
@@ -1058,6 +1116,7 @@ const api = {
     createRoot(makeHost('lb-onboarding-host')).render(<OnboardingHost />)
     createRoot(makeHost('lb-bug-report-host')).render(<BugReportHost />)
     createRoot(makeHost('lb-voice-feedback-host')).render(<VoiceFeedbackHost />)
+    createRoot(makeHost('lb-nostr-message-host')).render(<NostrMessageHost />)
     createRoot(makeHost('lb-pay-confirm-host')).render(<PayConfirmHost />)
     createRoot(makeHost('lb-profile-edit-host')).render(<ProfileEditHost />)
     createRoot(makeHost('lb-toast-host')).render(<ToastHost />)
@@ -1557,6 +1616,17 @@ const api = {
   async saveFeedbackSlots(slots) {
     await requireSigner()
     return putSlots(Array.isArray(slots) ? slots : [])
+  },
+  /** Open Message Me on Nostr (lib/nip17.js). Opens the window and nothing
+   *  more: the page cannot pass a recipient or a message. Signed out, it
+   *  opens the login instead and answers false. */
+  openNostrMessage() {
+    if (!currentUser || isStubUser(currentUser)) {
+      if (!currentUser) api.requestLogin()
+      return false
+    }
+    setNostrMessageOpen(true)
+    return true
   },
   /** Open Leave a Voice Note. Signed out, it opens the login instead and
    *  answers false; the page offers the button again after the login. */

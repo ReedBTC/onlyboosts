@@ -8,9 +8,9 @@
  * send goes through `LBLogin.sendFeedback`, which signs it inside the widget;
  * the page never holds a signature.
  */
-import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v470'
-import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v470'
-import { copyNpub } from './copy-npub.js?v=ob-v470'
+import { FEEDBACK_QUESTIONS, ANSWER_TEXT_MAX } from './feedback-questions.js?v=ob-v472'
+import { markFeedbackSeen } from './feedback-nudge.js?v=ob-v472'
+import { copyNpub } from './copy-npub.js?v=ob-v472'
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -68,12 +68,12 @@ function paintWho() {
   if (!el) return
   const u = currentUser()
   if (u) {
-    el.innerHTML = `Sending as <strong>${esc(displayName(u))}</strong>. What you send carries your npub, so we can reply.`
+    el.innerHTML = `Sending as <strong>${esc(displayName(u))}</strong>. What you send carries your npub, so I can reply.`
     markFeedbackSeen(u.pubkey)
   } else if (hasSavedSession() && !window.LBLogin) {
     el.textContent = 'Loading your account…'
   } else {
-    el.innerHTML = 'Log in to send feedback. It is sent with your npub, so we can reply. <button type="button" class="fb-link" data-fb-login>Log In</button>'
+    el.innerHTML = 'Log in to book a call or send me anything here. It is sent with your npub, so I can reply. <button type="button" class="fb-link" data-fb-login>Log In</button>'
   }
 }
 
@@ -117,7 +117,7 @@ function paintSurvey(focus = true) {
   const box = root.querySelector('[data-fb-survey]')
   if (!box) return
   if (survey.done) {
-    box.innerHTML = '<p class="fb-thanks">Thank you. Your answers were sent.</p>'
+    box.innerHTML = '<p class="fb-thanks">Thank you. Your answers were sent to me.</p>'
     return
   }
   box.innerHTML = stepHtml()
@@ -206,7 +206,7 @@ async function sendText() {
   try {
     await L.sendFeedback({ type: 'text', text })
     ta.value = ''
-    setStatus(status, 'Thank you. Your feedback was sent.')
+    setStatus(status, 'Thank you. Your feedback was sent to me.')
   } catch (e) {
     setStatus(status, (e && e.message) || 'Could not send. Try again in a moment.', true)
   } finally {
@@ -265,7 +265,7 @@ function callFormHtml() {
   return `<p class="fb-hint">Times are shown in your time zone${VIEWER_TZ ? ` (${esc(VIEWER_TZ.replace(/_/g, ' '))})` : ''}.</p>
     <div class="fb-days">${days}</div>
     <div class="fb-field"><span class="fb-label" id="fb-mode-l">Kind of call</span><div class="fb-opts" role="radiogroup" aria-labelledby="fb-mode-l">${mode('video', 'Video call')}${mode('audio', 'Audio call')}</div></div>
-    <label class="fb-field"><span class="fb-label">Your email address, for the invitation</span><input type="email" class="fb-input" maxlength="254" autocomplete="email" data-fb-email value="${esc(call.email)}"></label>
+    <label class="fb-field"><span class="fb-label">Your email address, for my invitation</span><input type="email" class="fb-input" maxlength="254" autocomplete="email" data-fb-email value="${esc(call.email)}"></label>
     <label class="fb-field"><span class="fb-label">Anything you would like to cover (optional)</span><textarea class="fb-textarea" rows="3" maxlength="1000" data-fb-call-note>${esc(call.note)}</textarea></label>
     <div class="fb-row"><p class="fb-status" data-fb-call-status role="status"></p><button type="button" class="fb-primary" data-fb-book>Book This Time</button></div>`
 }
@@ -274,7 +274,7 @@ function paintCall(statusText = '', isError = false) {
   const box = root.querySelector('[data-fb-call]')
   if (!box) return
   if (call.done) {
-    box.innerHTML = `<p class="fb-thanks">Thank you. Reed will email you an invitation for ${esc(longTime(call.done))}.</p>`
+    box.innerHTML = `<p class="fb-thanks">Thank you. I will email you an invitation for ${esc(longTime(call.done))}.</p>`
     return
   }
   if (call.failed) {
@@ -338,6 +338,18 @@ function onCallInput(e) {
   else if (e.target.matches('[data-fb-call-note]')) call.note = e.target.value
 }
 
+// ── Message Me on Nostr ──────────────────────────────────────────────────
+/* Opens the widget's window (NostrMessageModal); the page passes nothing to
+ * it, so it cannot choose the recipient or the words. */
+async function openNostr() {
+  const status = root.querySelector('[data-fb-nostr-status]')
+  const L = await widget()
+  if (!L) { setStatus(status, 'The sign-in did not load. Reload the page and try again.', true); return }
+  if (!L.getUser()) { setStatus(status, 'Log in, then press Write a Message again.'); L.requestLogin(); return }
+  setStatus(status, '')
+  if (!L.openNostrMessage()) setStatus(status, 'Your sign-in is still loading. Try again in a moment.')
+}
+
 // ── Wiring ────────────────────────────────────────────────────────────────
 if (root) {
   root.addEventListener('click', (e) => {
@@ -346,6 +358,7 @@ if (root) {
     if (t.hasAttribute('data-fb-login')) { widget().then((L) => L && L.requestLogin()); return }
     if (t.hasAttribute('data-fb-send-text')) { sendText(); return }
     if (t.hasAttribute('data-fb-voice')) { openVoice(); return }
+    if (t.hasAttribute('data-fb-nostr')) { openNostr(); return }
     if (t.hasAttribute('data-copy-npub')) { copyNpub(t.getAttribute('data-copy-npub')); return }
     if (onCallClick(t)) return
     onSurveyClick(e)
@@ -353,7 +366,7 @@ if (root) {
   root.addEventListener('input', (e) => { onSurveyInput(e); onCallInput(e) })
   window.addEventListener('lb:session-change', paintWho)
   window.addEventListener('ob:feedback-sent', () => {
-    setStatus(root.querySelector('[data-fb-voice-status]'), 'Thank you. Your voice note was sent.')
+    setStatus(root.querySelector('[data-fb-voice-status]'), 'Thank you. Your voice note was sent to me.')
   })
   paintWho()
   loadSlots()

@@ -1,4 +1,4 @@
-/* The nav's Share Feedback button: shown to members invited to give feedback,
+/* The nav's Schedule Interview button (named Share Feedback until 2026-12-19): shown to members invited to give feedback,
  * and moving until they have looked (docs/feedback.md).
  *
  * Reed, 2026-12-18: "not a pop-up, but, like, maybe some movement at the top

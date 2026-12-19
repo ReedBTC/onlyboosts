@@ -116,7 +116,7 @@ export async function onRequestGet({ request, env }) {
   if (typeof kv.list !== "function") return reply({ error: "Feedback is not available right now." }, 503);
   const auth = await verifyNip98(request, { kv });
   if (!auth.ok) return reply({ error: auth.error }, auth.status);
-  if (!FEEDBACK_READERS.has(auth.pubkey)) return reply({ error: "This page is for the site's owner." }, 403);
+  if (!FEEDBACK_READERS.has(auth.pubkey)) return reply({ error: "This inbox is mine alone." }, 403);
   const { entries, truncated } = await readEntries(kv);
   const slots = await slotsWithBookings(kv);
   return reply({ count: entries.length, truncated, entries, slots });

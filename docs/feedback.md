@@ -2,23 +2,29 @@
 
 *Started 2026-12-18 on branch `feedback`, at Reed's request: "a really nice
 range of options of ways that you would like to leave us feedback ... we want
-to listen to what you want." This is the design record; `CLAUDE.md` carries
-one line pointing here.*
+to listen to what you want." Reframed 2026-12-19 as an invitation to an
+interview: "lead with, hey, I want to get to know you", the other ways as the
+fallback, all of it "from Reed directly". This is the design record;
+`CLAUDE.md` carries one line pointing here.*
 
 ## What It Is
 
-A page, `/feedback`, offering several ways to tell OnlyBoosts what works, what
-does not and what to build next, and a button in the nav bar inviting the
-site's own users to it. Reed reads what arrives on `/feedback-inbox`.
+A page, `/feedback`, titled Schedule an Interview, and a nav button, Schedule
+Interview, inviting the site's own users to it. **The page speaks in Reed's
+first person throughout** ("I", never "we"): the cards, the privacy line ("read
+only by me"), the thank-you lines and the inbox's public lines. Reed reads what
+arrives on `/feedback-inbox`.
+
+In page order:
 
 | Way | Where it goes |
 |---|---|
-| Answer a Few Questions | the private store |
+| Book a Call (leads the page) | the private store, from times Reed offers |
 | Type Your Feedback | the private store |
-| Leave a Voice Note | the recording to blossom.onlyboosts.social, its link to the private store |
-| Book a Call With Reed | the private store, from times Reed offers |
-| Send Us an Email | `mailto:reedbtc@protonmail.com`, shown on the page (Reed's choice, 2026-12-18) |
-| Message Us on Nostr | Reed's npub ("Nostr can use my npub"): a `nostr:` link and the site's Copy npub |
+| Record a Voice Note (up to ten minutes) | the recording to blossom.onlyboosts.social, its link to the private store |
+| Answer a Few Questions | the private store |
+| Send Me an Email | `mailto:reedbtc@protonmail.com`, shown on the page (Reed's choice, 2026-12-18) |
+| Message Me on Nostr | a NIP-17 private message to Reed's key, written in the widget's window; his npub and Copy npub beside it |
 
 Never Reed's personal account email; the protonmail address is the one he
 gave for this page.
@@ -50,7 +56,9 @@ alone, whether the member is invited and whether they have opened the page.
 
 ## The Button
 
-`partials/nav.html` carries `<a class="nav-feedback" hidden data-feedback-button>`
+Labelled **Schedule Interview** (aria-label "Schedule an interview" where it is
+the icon alone); it was Share Feedback until Reed found that too generic on
+2026-12-19. `partials/nav.html` carries `<a class="nav-feedback" hidden data-feedback-button>`
 on every page; `assets/js/feedback-nudge.js` (loaded by `nav.js`) reveals it.
 Who is looking is a verb, so the button is never visible in server-rendered
 HTML, which matters doubly now that the homepage is one shared KV copy.
@@ -110,7 +118,11 @@ member's `/booster` link, the answers, the text and a player for a voice note.
 ## The Voice Note
 
 The boost form's recorder (`VoiceRecorder.jsx`) in its own window
-(`FeedbackVoiceModal.jsx`), three minutes at most. The recording is uploaded
+(`FeedbackVoiceModal.jsx`), **ten minutes at most** (Reed, 2026-12-19: "up to
+10 minutes for this particular voice note"). The maximum is the recorder's
+`maxSeconds` prop; the boost form passes none and keeps `VOICE_MAX_SECONDS`,
+3:00. Ten minutes of the recorder's 64 kbps MP3 is about 4.8 MB, far under the
+server's 50 MB cap, and the endpoint takes 1 to 600 seconds. The recording is uploaded
 under the member's key to **blossom.onlyboosts.social**, the site's own Blossom
 server (Reed, 2026-12-18: not Primal), and only its link goes to the store;
 the endpoint refuses a link to any other host. `uploadBlob` takes a `server`
@@ -153,6 +165,49 @@ outside calendar.
   video or audio, the email as a `mailto:`, the member's page, the note), then
   the slot editor.
 
+## Message Me on Nostr (NIP-17)
+
+Reed, 2026-12-19: "a button that opens up a modal ... that will send me a DM
+... if they don't have NIP17 relays ... would you like to add one?"
+
+- **The construction** (`login-widget/src/lib/nip17.js`, NIP-17 over NIP-59): a
+  kind 14 rumor (unsigned, the member's pubkey, `p` = Reed, the text) sealed in
+  a kind 13 signed by the member, its content NIP-44 encrypted by the member's
+  signer to the recipient, then wrapped in a kind 1059 from a one-time key,
+  NIP-44 to the recipient. Seal and wrap carry a random created_at up to two
+  days back. A seal from a signer that signed as someone else, or added tags,
+  is refused before anything is wrapped.
+- **⚠️ The recipient is locked**: `DM_RECIPIENT` is Reed's key and `sendToReed`
+  takes no recipient. Nothing that sends is on `window.LBLogin`; the page's
+  `openNostrMessage()` opens the window, and the member's signer is reached
+  only from the widget after they type and press Send. A page script cannot
+  message anyone as the member.
+- **Delivery**: to Reed's kind 10050 relays, read live from purplepag.es and a
+  few large relays; failing those, his 10002 write relays (the window says
+  so); failing every read, the relays his 10050 named on 2026-05-05. Success is
+  one of his relays accepting. The member's own copy (a second seal and wrap,
+  to themselves) goes to their 10050 relays, so their messages app shows what
+  they sent; its failure is reported, never fatal. Every publish is bounded (8
+  seconds a relay), and a relay that asks for NIP-42 auth is answered with the
+  wrap's one-time key, never the member's.
+- **⚠️ A member's 10050 is never written over.** Their list is read from their
+  10002 relays plus purplepag.es, and "none" is concluded only when every relay
+  asked has answered (the favorites lesson). Only then does the window say
+  that they have no relays for private messages, so Reed cannot reply on
+  Nostr, and offer to add some: relay.0xchat.com, auth.nostr1.com and nos.lol
+  ticked, relay.primal.net offered, the exact event shown before they choose,
+  and Add and Send or Send Without Adding. The list goes to their 10002 write
+  relays plus purplepag.es. A list that exists, or could not be checked, is
+  never offered, and `sendToReed` refuses an `addRelays` in any state but
+  "none" (test-feedback pins it, red when the guard is removed).
+- **relay.onlyboosts.social is not a DM relay** and is never offered or used:
+  its policy refuses kind 1059, and strfry 1.1.3 cannot keep a reader out of
+  someone else's messages.
+- **The signer**: kinds 13 and 10050 are in `SIGNER_PERM_KINDS` and not in
+  `SITE_SIGN_KINDS`; `signerPerms()` names `nip44_encrypt` for a remote signer.
+  A member approves up to five steps: two encryptions and two seals (Reed's
+  copy and their own), and the relay list when they add one.
+
 ## The Questions
 
 Nine, in `assets/js/feedback-questions.js`, marked as draft copy for Reed. One
@@ -170,3 +225,5 @@ reused.
 2. The times he offers for calls, entered on `/feedback-inbox`.
 3. His go on OB-back's audio rule for blossom.onlyboosts.social; until it is
    live every voice note is refused with the "not open to your account" line.
+4. A real test: one Nostr message from a member's signer to his apps, and one
+   booking, neither of which has been sent.

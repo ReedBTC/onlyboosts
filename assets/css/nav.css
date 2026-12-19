@@ -461,7 +461,7 @@ details.nav-ribbon { position: static; }
 .nav-explore-close:hover { background: rgba(255,255,255,0.18); }
 body.nav-explore-open { overflow: hidden; }
 
-/* ── Share Feedback (2026-12-18, docs/feedback.md) ──
+/* ── Schedule Interview (2026-12-18, renamed from Share Feedback 2026-12-19; docs/feedback.md) ──
    Shown only to an invited member (feedback-nudge.js clears `hidden`). The
    site's one accent, filled at --brand-dd for white text at AA, with a cyan
    ring so it reads against the navy bar; the movement Reed asked for is a
@@ -646,9 +646,9 @@ body.nav-explore-open { overflow: hidden; }
 /* ── Tablet: keep one row, tighten the links. ── */
 @media (max-width: 1199px) {
   /* The round icon alone once the bar's sections and search are crowding it:
-     with the words it takes 162px of the search, which at full width (the
-     bar stops at 1240px) leaves the search 229px, and below 1200 less than
-     190 (measured in Chromium, 2026-12-18). */
+     with the words ("Schedule Interview") it takes 175px of the search, which
+     at full width (the bar stops at 1240px) leaves the search 216px, 127 beside
+     a long account name, and at 1200 176 (measured in Chromium, 2026-12-19). */
   .nav-feedback { width: 32px; padding: 0; justify-content: center; }
   .nav-feedback-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
