@@ -361,7 +361,9 @@ export const PLAYLIST_BOOSTS_SQL = `${BOOST_ROW_SELECT}
    THROUGH this playlist is labelled from what was already read. Measured on
    the preview (2026-12-19): reading the through-playlist boosts on their own
    scanned the boosts table (45,075 rows a page view, the column has no
-   index); this costs one row per row shown. A D1 without the column answers
+   index); this costs about 1,500 rows more than the plain read on the
+   largest playlist (17,234 against 15,706: the join runs before the sort). A
+   D1 without the column answers
    "no such column" and the plain read stands in. */
 export const PLAYLIST_BOOSTS_SIGNED_SQL = PLAYLIST_BOOSTS_SQL
   .replace("pr.name AS pr_name,", "ab.as_signed_guid AS as_signed, pr.name AS pr_name,")
