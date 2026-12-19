@@ -325,24 +325,23 @@ export async function playlistBoostedSongs(env, guid, { range = "all", followsIn
   return { songs, rows_read: Number(r.meta?.rows_read) || 0 };
 }
 
-/* The page's two boost sections, the album page's, over the playlist's songs.
-   #community: everyone who boosted one of its songs, ranked by sats sent to
-   them, all time (renderSupporters' row shape). #boosts: the newest boosts on
-   its songs (renderBoosts' row shape, `b.client_id` selected like all four
-   detail pages, p_title so the row names the album beside the song). */
+/* The page's two boost sections, the album page's, over everything the
+   playlist's figures count (round three, 2026-12-19): its songs' boosts (the
+   credited rows on its song set), the boosts sent to the playlist itself
+   (`podcast_guid` = the playlist: a direct boost, no song), and, where D1
+   carries OB-back's `boosts.as_signed_guid`, the songs boosted THROUGH it
+   (signed with the playlist's guid, filed under the song's feed). Each set is
+   its own indexed read; they are joined in JavaScript, one row per boost
+   (DISTINCT event_id), so no OR defeats an index.
+   #community: everyone behind those boosts, ranked by sats, all time
+   (renderSupporters' row shape). #boosts: the newest of them, each marked
+   `pl_via` 'direct' or 'song' for the row's label (renderBoosts' shape,
+   `b.client_id` selected like all four detail pages, p_title so the row names
+   the album beside the song). ⚠️ `as_signed_guid` is set on every phantom the
+   collector's alias pass folded (2,209 rows), not only playlists; it is read
+   here only as "= this playlist's guid", never as a playlist marker. */
 export const PLAYLIST_BOOSTS_SHOWN = 50;
-export const PLAYLIST_COMMUNITY_SQL = `
-  SELECT b.booster_pubkey, b.booster_npub,
-         SUM(COALESCE(b.sats, 0)) AS sats,
-         COUNT(DISTINCT b.event_id) AS boosts,
-         pr.name, pr.display_name, pr.picture
-    FROM ${CREDITED} b
-    LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey
-   WHERE b.item_guid IN (${SONG_SET})
-   GROUP BY b.booster_pubkey
-   ORDER BY sats DESC, boosts DESC, b.booster_pubkey
-   LIMIT 500`;
-export const PLAYLIST_BOOSTS_SQL = `
+const BOOST_ROW_SELECT = `
   SELECT b.event_id, b.booster_pubkey, b.booster_npub, b.created_at,
          ${CREDIT_ROW_COLS},
          b.item_guid, b.podcast_guid, b.message, b.client_id,
@@ -352,21 +351,87 @@ export const PLAYLIST_BOOSTS_SQL = `
     FROM ${CREDITED} b
     LEFT JOIN episodes e ON e.item_guid = b.item_guid
     LEFT JOIN podcasts p ON p.podcast_guid = b.podcast_guid
-    LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey${CREDIT_ROW_JOINS}
+    LEFT JOIN profiles pr ON pr.pubkey = b.booster_pubkey${CREDIT_ROW_JOINS}`;
+const NEWEST = `ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`;
+export const PLAYLIST_BOOSTS_SQL = `${BOOST_ROW_SELECT}
    WHERE b.item_guid IN (${SONG_SET})
-   ORDER BY b.created_at DESC, b.event_id DESC
-   LIMIT ?`;
+   ${NEWEST}`;
+export const PLAYLIST_DIRECT_BOOSTS_SQL = `${BOOST_ROW_SELECT}
+   WHERE b.podcast_guid = ?
+   ${NEWEST}`;
+export const PLAYLIST_SIGNED_BOOSTS_SQL = `${BOOST_ROW_SELECT}
+   WHERE b.event_id IN (SELECT event_id FROM boosts WHERE as_signed_guid = ?)
+   ${NEWEST}`;
+
+/* The community over the same three sets, one row per boost before the sums
+   (a boost that is both a song's and the playlist's counts once). */
+export function playlistCommunitySql({ asSigned = true } = {}) {
+  return `
+  WITH hits AS (
+    SELECT b.event_id, b.booster_pubkey, b.booster_npub, b.sats
+      FROM ${CREDITED} b WHERE b.item_guid IN (${SONG_SET})
+    UNION ALL
+    SELECT b.event_id, b.booster_pubkey, b.booster_npub, b.sats
+      FROM boosts b WHERE b.podcast_guid = ?${asSigned ? `
+    UNION ALL
+    SELECT b.event_id, b.booster_pubkey, b.booster_npub, b.sats
+      FROM boosts b WHERE b.as_signed_guid = ?` : ""}
+  ), one AS (
+    SELECT event_id, MAX(booster_pubkey) AS booster_pubkey, MAX(booster_npub) AS booster_npub, MAX(sats) AS sats
+      FROM hits GROUP BY event_id
+  )
+  SELECT one.booster_pubkey, MAX(one.booster_npub) AS booster_npub,
+         SUM(COALESCE(one.sats, 0)) AS sats, COUNT(*) AS boosts,
+         pr.name, pr.display_name, pr.picture
+    FROM one
+    LEFT JOIN profiles pr ON pr.pubkey = one.booster_pubkey
+   GROUP BY one.booster_pubkey
+   ORDER BY sats DESC, boosts DESC, one.booster_pubkey
+   LIMIT 500`;
+}
+export const PLAYLIST_COMMUNITY_SQL = playlistCommunitySql({ asSigned: false });
+
+const noSuchColumn = (err) => /no such column/i.test(String(err?.message || err));
 
 /** `{ community, boosts, rows_read }` for the page. */
 export async function playlistBoostSections(env, guid, { limit = PLAYLIST_BOOSTS_SHOWN } = {}) {
-  const [c, b] = await Promise.all([
-    env.DB.prepare(PLAYLIST_COMMUNITY_SQL).bind(guid).all(),
-    env.DB.prepare(PLAYLIST_BOOSTS_SQL).bind(guid, limit).all(),
+  const read = (q, ...a) => env.DB.prepare(q).bind(...a).all();
+  // The as-signed reads first: a D1 without OB-back's column answers "no
+  // such column", and the page then reads the two sets it has.
+  let asSigned = true;
+  let c, signed;
+  try {
+    [c, signed] = await Promise.all([
+      read(playlistCommunitySql({ asSigned: true }), guid, guid, guid),
+      read(PLAYLIST_SIGNED_BOOSTS_SQL, guid, limit),
+    ]);
+  } catch (err) {
+    if (!noSuchColumn(err)) throw err;
+    asSigned = false;
+    c = await read(playlistCommunitySql({ asSigned: false }), guid, guid);
+    signed = { results: [], meta: {} };
+  }
+  const [songs, direct] = await Promise.all([
+    read(PLAYLIST_BOOSTS_SQL, guid, limit),
+    read(PLAYLIST_DIRECT_BOOSTS_SQL, guid, limit),
   ]);
+  const signedIds = new Set((signed.results || []).map((r) => r.event_id));
+  const byEvent = new Map();
+  for (const r of [...(songs.results || []), ...(signed.results || [])]) {
+    if (!byEvent.has(r.event_id)) byEvent.set(r.event_id, { ...r, pl_via: signedIds.has(r.event_id) ? "song" : null });
+  }
+  for (const r of direct.results || []) {
+    if (!byEvent.has(r.event_id)) byEvent.set(r.event_id, { ...r, pl_via: "direct" });
+  }
+  const boosts = [...byEvent.values()]
+    .sort((a, b) => (b.created_at - a.created_at) || (a.event_id < b.event_id ? 1 : a.event_id > b.event_id ? -1 : 0))
+    .slice(0, limit);
+  const rr = (x) => Number(x?.meta?.rows_read) || 0;
   return {
     community: c.results || [],
-    boosts: b.results || [],
-    rows_read: { community: Number(c.meta?.rows_read) || 0, boosts: Number(b.meta?.rows_read) || 0 },
+    boosts,
+    as_signed: asSigned,
+    rows_read: { community: rr(c), boosts: rr(songs) + rr(direct) + rr(signed) },
   };
 }
 

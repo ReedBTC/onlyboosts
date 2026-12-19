@@ -80,7 +80,7 @@ const HOSTILE = '<img src=x onerror=alert(1)>'
 /* `tables: false` is a D1 before the collector's first playlist sync;
    `round2: false` one before OB-back's round two (no playlist_windows, no
    section or channel columns). */
-function makeDb({ tables = true, round2 = true } = {}) {
+function makeDb({ tables = true, round2 = true, asSigned = false } = {}) {
   const db = new DatabaseSync(':memory:')
   db.exec(SCHEMA)
   if (!tables) { db.exec('DROP TABLE IF EXISTS playlist_windows; DROP TABLE playlist_items; DROP TABLE playlists;'); return db }
@@ -154,6 +154,14 @@ function makeDb({ tables = true, round2 = true } = {}) {
   const sectionOf = (i) => (i < 40 ? 'Edition 3' : i < 120 ? 'Edition 2' : i < 200 ? 'Edition 1' : HOSTILE)
   for (let i = 0; i < 230; i++) {
     it.run('pl-big', i * 3, `feed-${i}`, `big-${i}`, `https://feed.example/${i}.xml`, i === 5 ? null : 'music', i === 7 ? null : `Big Song ${i}`, null, i === 7 ? null : `Big Album ${i}`, `Big Artist ${i}`, null, sectionOf(i), 'episode')
+  }
+  // OB-back's round three: the as-signed guid where it differs from the
+  // effective one. e2 is a song boost made THROUGH Long List (BMB's shape),
+  // e4 a boost signed with some folded phantom, which must mean nothing here.
+  if (asSigned) {
+    db.exec("ALTER TABLE boosts ADD COLUMN as_signed_guid TEXT")
+    db.prepare("UPDATE boosts SET as_signed_guid = 'pl-long' WHERE event_id = 'e2'").run()
+    db.prepare("UPDATE boosts SET as_signed_guid = 'phantom-guid' WHERE event_id = 'e4'").run()
   }
   if (!round2) {
     db.exec(`DROP TABLE playlist_windows;
@@ -515,6 +523,38 @@ await check('a boost to a playlist never lists the playlist as a show: all time,
     }
     const f = await guids(`${side}&range=1w`, { method: 'POST', body: JSON.stringify({ follows: [pk(30)] }), headers: { 'Content-Type': 'application/json' } })
     assert.ok(!f.includes('pl-wide'), `${side} Follows`)
+  }
+})
+
+await check('#boosts and #community: a boost to the playlist itself is there, labelled; its booster is on the wall', async () => {
+  const html = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-wide', { guid: 'pl-wide' }))).text()
+  const bsec = html.slice(html.indexOf('id="boosts"'))
+  assert.ok(bsec.includes('data-event-id="d1"'), 'the direct boost is listed')
+  assert.match(bsec, /<span class="ob-boost-show ob-boost-pl">A boost to this playlist<\/span>/)
+  const wall = html.slice(html.indexOf('id="community"'), html.indexOf('id="boosts"'))
+  assert.ok(wall.includes(pk(30)) || wall.includes('d1'), 'the direct booster is on the wall')
+  assert.equal((bsec.match(/data-boost-note/g) || []).length, 6, 'its five song boosts and the one to the playlist, once each')
+})
+
+await check('#boosts with as_signed_guid on D1: a song boosted through the playlist is labelled "via this playlist", once; a phantom\'s as-signed guid means nothing', async () => {
+  const html = await (await onePage.onRequestGet(ctx(makeEnv(makeDb({ asSigned: true })), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  const bsec = html.slice(html.indexOf('id="boosts"'))
+  const e2 = bsec.slice(bsec.indexOf('data-event-id="e2"'), bsec.indexOf('</article>', bsec.indexOf('data-event-id="e2"')))
+  assert.match(e2, /via this playlist/)
+  assert.equal((bsec.match(/data-event-id="e2"/g) || []).length, 1, 'DISTINCT event_id: the song arm and the as-signed arm list it once')
+  const e1 = bsec.slice(bsec.indexOf('data-event-id="e1"'), bsec.indexOf('</article>', bsec.indexOf('data-event-id="e1"')))
+  assert.ok(!/via this playlist|A boost to this playlist/.test(e1), 'an ordinary song boost carries no label')
+  const short = await (await onePage.onRequestGet(ctx(makeEnv(makeDb({ asSigned: true })), '/playlist/pl-short', { guid: 'pl-short' }))).text()
+  assert.ok(!/via this playlist/.test(short), 'e4\'s phantom as-signed guid labels nothing')
+  // Without the column (today's D1): the same page, no "via" label, no error.
+  const plain = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  assert.ok(plain.includes('data-event-id="e2"') && !/via this playlist/.test(plain))
+})
+
+await check('the boost row\'s label is /playlist\'s alone: off by default, the state carries it only when set', () => {
+  assert.match(read('functions/playlist/[guid].js'), /playlistVia: true,/)
+  for (const f of ['functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js']) {
+    assert.ok(!/playlistVia/.test(read(f)), f)
   }
 })
 

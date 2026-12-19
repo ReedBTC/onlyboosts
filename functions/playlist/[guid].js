@@ -578,20 +578,23 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
   ${renderSongs(page, songs)}
 
   ${sections ? renderSupporters(sections.community, {
-    sub: `Everyone who has boosted a song on ${htmlEscape(title)} on Nostr, ranked by sats sent to its songs, all time.`,
-    empty: "No boosters recorded for this playlist’s songs yet.",
+    sub: `Everyone who has boosted ${htmlEscape(title)} or one of its songs on Nostr, ranked by sats, all time.`,
+    empty: "No boosters recorded for this playlist or its songs yet.",
   }) : ""}
 
   ${sections ? renderBoosts(sections.boosts, names, {
-    heading: "Boosts on These Songs",
+    heading: "Boosts to This Playlist and Its Songs",
     sub: sections.boosts.length >= PLAYLIST_BOOSTS_SHOWN
-      ? `The newest ${PLAYLIST_BOOSTS_SHOWN} boosts sent to this playlist’s songs, wherever they were played, as published to Nostr.`
-      : "Every boost sent to this playlist’s songs, wherever they were played, as published to Nostr.",
+      ? `The newest ${PLAYLIST_BOOSTS_SHOWN} boosts sent to this playlist or to one of its songs, wherever the song was played, as published to Nostr.`
+      : "Every boost sent to this playlist or to one of its songs, wherever the song was played, as published to Nostr.",
     noun: "song",
     // The row names the album beside the song: a playlist's songs come from
     // many albums, the one surface besides /booster where that line earns
     // its place.
     showShow: true,
+    // Round three: a boost to the playlist itself, and a song boosted through
+    // it (where D1 carries the as-signed guid), say so.
+    playlistVia: true,
     // Every row painted is every row shipped: no load-more on this page.
     total: sections.boosts.length,
     state: { page: sections.boosts.length },
