@@ -84,6 +84,28 @@ check(pl.parse_playlist_feed(no_owner)[0]["owner_pubkey"] is None,
       "a podcast:person npub is never the owner")
 m2, why = pl.parse_playlist_feed(V4V_XML.replace("MusicL", "music"))
 check(m2 is None and why == "medium music", "an album feed is not a playlist")
+check(meta["source_feed"] == "https://example.invalid/show.xml", "the channel's source-feed txt")
+check(meta["language"] is None, "no <language> is NULL, never English")
+check(pl.parse_playlist_feed(V4V_XML.replace("<podcast:medium>", "<language>en-US</language><podcast:medium>"))[0]
+      ["language"] == "en", "<language> is kept as its primary subtag")
+check(all(i["section"] is None and i["section_purpose"] is None for i in items), "no section header, no section")
+# ChadF's shape: channel txt headers between the remoteItems, in document order.
+CHAD_XML = V4V_XML.replace(
+    f'<podcast:remoteItem feedGuid="{ALBUM}" itemGuid="{SONG_A}"',
+    f'<podcast:txt purpose="episode"><![CDATA[166th  Edition]]></podcast:txt>\n'
+    f'  <podcast:remoteItem feedGuid="{ALBUM}" itemGuid="{SONG_A}"').replace(
+    f'<podcast:remoteItem feedGuid="{BANNED}"',
+    f'<podcast:txt purpose="playcount">26 plays</podcast:txt>\n'
+    f'  <podcast:txt purpose="source-feed">https://example.invalid/other.xml</podcast:txt>\n'
+    f'  <podcast:remoteItem feedGuid="{BANNED}"')
+cm, ci = pl.parse_playlist_feed(CHAD_XML)
+check([(i["section"], i["section_purpose"]) for i in ci]
+      == [("166th Edition", "episode"), ("166th Edition", "episode"), ("26 plays", "playcount")],
+      "each song carries the nearest episode/playcount txt above it; other purposes are not sections")
+check([i["position"] for i in ci] == [1, 3, 4], "a header is not a position")
+check(cm["source_feed"] == "https://example.invalid/show.xml", "the first source-feed txt wins")
+check(pl.parse_playlist_feed(CHAD_XML.replace("purpose=\"episode\">", "purpose=\"Episode\">"))[1][0]["section"]
+      == "166th Edition", "purpose is matched case-blind")
 check(pl.npub_hex(REED_NPUB) == REED_HEX and pl.npub_hex(REED_NPUB[:-1] + "q") is None
       and pl.npub_hex("nope") is None, "npub decoding checks the checksum")
 
@@ -147,6 +169,8 @@ check((b["item_title"], b["album_title"], b["enclosure_url"], b["resolved"], b["
       "a looked-up song carries the cache, resolved=0; our show's title and art win")
 prow = db.playlist_rows(conn)[0]
 check(prow["song_count"] == 2 and prow["owner_pubkey"] == REED_HEX, "song_count counts what is shown")
+check(prow["source_feed"] == "https://example.invalid/show.xml" and prow["language"] is None,
+      "source_feed and language are stored")
 
 print("failures and leaving")
 db.mark_playlist_failed(conn, r["feed_url"], "err-ConnectionError", NOW)
@@ -182,6 +206,24 @@ conn.execute("UPDATE playlists SET d1_hash=?", (groups[0][1],))
 check(d1_sync.build_playlists_sql(conn) == [], "nothing changed, nothing written")
 conn.execute("UPDATE playlist_songs SET title='Song B (remaster)'")
 check(len(d1_sync.build_playlists_sql(conn)) == 1, "a song's new title is a change")
+
+print("playlist windows")
+conn.execute("INSERT INTO boosts (event_id, booster_pubkey, created_at, sats, podcast_guid, item_guid, excluded) "
+             "VALUES ('e2', 'pk2', ?, 100, ?, ?, 0), ('e3', 'pk3', ?, 7, ?, ?, 0)",
+             (NOW - 40 * 86400, ALBUM, SONG_A, NOW, BANNED, SONG_C))
+w = db.playlist_window_rows(conn, NOW)
+check(w.get(("playlist_windows", "1w", LIST)) == (1, 21, 1, 1, NOW), "1w: e1 on song B")
+check(w.get(("playlist_windows", "1y", LIST)) == (2, 121, 2, 2, NOW)
+      and w.get(("playlist_windows", "all", LIST)) == (2, 121, 2, 2, NOW),
+      "a 40-day boost on song A joins 1y and all; the excluded song's boost never counts")
+check(("playlist_windows", "1m", LIST) in w and set(k[0] for k in w) == {"playlist_windows"}, "only this table")
+stmts, ups, dels = d1_sync.build_windows_sql(w, {})
+check(len(ups) == 4 and stmts[0].startswith("INSERT OR REPLACE INTO playlist_windows (range,playlist_guid,"),
+      "playlist_windows rides the windows push")
+conn.execute("UPDATE playlists SET gone=1")
+check(db.playlist_window_rows(conn, NOW) == {}, "a gone playlist has no figures")
+conn.execute("UPDATE playlists SET gone=0")
+
 conn.execute("UPDATE playlists SET d1_hash='x'")
 conn.execute("INSERT INTO excluded_ids (kind, id) VALUES ('show', ?)", (LIST,))
 g = d1_sync.build_playlists_sql(conn)

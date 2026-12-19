@@ -38,6 +38,19 @@ Rules:
     whole-feed entry) is not a song and is left out.
   * Songs in an excluded show (excludes.json) are left out at projection time;
     positions keep their feed index, so they can skip.
+  * Sections (2026-12-19, OB-web for Reed's "treat each playlist as an album"):
+    a channel <podcast:txt> whose purpose is episode or playcount heads the
+    songs after it in document order (Chad's "166th Edition", "26 plays"),
+    stored per song as section/section_purpose, NULL before the first one.
+    Taken at parse time, so an exclusion never shifts a label. Measured that
+    day: 10,494 songs under an episode header, 1,900 under a playcount, all 17
+    of Chad's lists; nobody else's carry them.
+  * source_feed is the channel txt purpose="source-feed" URL (http(s) only, 13
+    lists); language is the channel <language> primary subtag, NULL when none
+    is declared, never English (enrich._normalize_language).
+  * Figures per boost-time window (1w/1m/1y/all) are db.playlist_window_rows,
+    pushed with the show and episode windows on every tick (d1_sync
+    --remote-windows), not by this daily pass.
 
 Songs: the display fields a playlist page needs (title, art, album, artist,
 enclosure, duration) come from `episodes` when we hold the song (resolved=1),
@@ -67,7 +80,7 @@ from urllib.parse import urlparse
 
 import safe_fetch
 
-from enrich import (_tag, clean_html, fetch_feed, parse_feed_episodes,
+from enrich import (_normalize_language, _tag, clean_html, fetch_feed, parse_feed_episodes,
                     pi_get, _parse_iso8601)
 from podroll import (HOST_DELAY, HOST_WORKERS, RETRY_429, _ATTR_RE, _ITEM_RE,
                      _norm, channel_head, fetch_feed_head)
@@ -180,6 +193,24 @@ def channel_owner(head):
     return None
 
 
+SECTION_PURPOSES = ("episode", "playcount")   # a channel txt with these heads the songs after it
+SECTION_MAX = 200
+
+
+def _txt_text(text):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", text))).strip()
+
+
+def source_feed(head):
+    """The channel's <podcast:txt purpose="source-feed"> URL (http(s) only), else None."""
+    for attrs, text in _TXT_RE.findall(head):
+        if (_attrs(attrs).get("purpose") or "").strip().lower() == "source-feed":
+            url = _txt_text(text)
+            if re.match(r"https?://", url, re.I):
+                return url
+    return None
+
+
 def parse_playlist_feed(xml):
     """(meta, items) for a musicL feed; (None, reason) for anything else."""
     head = channel_head(xml)
@@ -201,9 +232,25 @@ def parse_playlist_feed(xml):
         "owner_pubkey": channel_owner(head),
         "value_json": _value_json(head),
         "updated": _epoch(_tag(head, "lastBuildDate")) or _epoch(_tag(head, "pubDate")),
+        "source_feed": source_feed(head),
+        "language": _normalize_language(_tag(head, "language")),
     }
-    items, skipped = [], 0
-    for position, (_prefix, raw) in enumerate(_ITEM_RE.findall(head)):
+    # Section headers (ChadF's lists): a channel txt whose purpose is episode or
+    # playcount labels every song after it, in document order, until the next.
+    # The label is taken here, before exclusions, so a left-out song never
+    # shifts it; positions still count every remoteItem.
+    marks = sorted([(m.start(), "txt", m) for m in _TXT_RE.finditer(head)]
+                   + [(m.start(), "item", m) for m in _ITEM_RE.finditer(head)], key=lambda t: t[0])
+    items, skipped, position, section = [], 0, -1, (None, None)
+    for _at, kind, m in marks:
+        if kind == "txt":
+            purpose = (_attrs(m.group(1)).get("purpose") or "").strip().lower()
+            if purpose in SECTION_PURPOSES:
+                text = _txt_text(m.group(2))[:SECTION_MAX]
+                section = (text, purpose) if text else (None, None)
+            continue
+        position += 1
+        raw = m.group(2)
         a = _attrs(raw)
         med = (_norm(a.get("medium")) or "").lower() or None
         fg, ig = _norm(a.get("feedguid")), _norm(a.get("itemguid"))
@@ -211,7 +258,8 @@ def parse_playlist_feed(xml):
             skipped += 1
             continue
         items.append({"position": position, "feed_guid": fg, "item_guid": ig,
-                      "feed_url": _norm(a.get("feedurl")), "medium": med})
+                      "feed_url": _norm(a.get("feedurl")), "medium": med,
+                      "section": section[0], "section_purpose": section[1]})
     meta["skipped"] = skipped
     return meta, items
 

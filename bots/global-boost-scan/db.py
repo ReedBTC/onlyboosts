@@ -273,7 +273,9 @@ CREATE TABLE IF NOT EXISTS playlists (
     checked_at      INTEGER,           -- last attempt
     status          TEXT,              -- ok | http-<n> | err-<Type> | skip-<why> | left-source
     gone            INTEGER NOT NULL DEFAULT 0,
-    d1_hash         TEXT
+    d1_hash         TEXT,
+    source_feed     TEXT,              -- the channel txt purpose="source-feed" URL
+    language        TEXT               -- channel <language>, primary subtag; NULL = none declared
 );
 CREATE TABLE IF NOT EXISTS playlist_items (
     playlist_guid   TEXT NOT NULL,
@@ -282,6 +284,8 @@ CREATE TABLE IF NOT EXISTS playlist_items (
     item_guid       TEXT,
     feed_url        TEXT,              -- the remoteItem's feedUrl, if it gave one
     medium          TEXT,
+    section         TEXT,              -- the nearest channel txt above it, purpose episode|playcount
+    section_purpose TEXT,              -- that txt's purpose; both NULL before the first one
     PRIMARY KEY (playlist_guid, position)
 );
 CREATE INDEX IF NOT EXISTS idx_playlist_items_item ON playlist_items(item_guid);
@@ -617,6 +621,43 @@ def record_windows_pushed(conn, upserts, deletes):
                      list(deletes))
 
 
+PLAYLIST_WINDOW_DAYS = {**WINDOW_DAYS, "all": None}
+
+
+def playlist_window_rows(conn, now=None):
+    """{("playlist_windows", range, playlist_guid): (boost_count, total_sats,
+    booster_count, boosted_songs, latest_ts)} for 1w/1m/1y/all.
+
+    The edge's PLAYLIST_FIGURES_SQL (functions/_shared/playlists.js) with a
+    time cutoff: the DISTINCT (playlist, song) pairs of every playlist the site
+    shows (not gone, not excluded, the song not excluded) joined to the
+    credited rows on item_guid. A playlist with no boost in a window has no row."""
+    now = now or int(time.time())
+    cuts = {r: (now - d * 86400 if d else None) for r, d in PLAYLIST_WINDOW_DAYS.items()}
+    cols = ",\n".join(
+        f"""COUNT(DISTINCT CASE WHEN {w} THEN x.event_id END),
+            COALESCE(SUM(CASE WHEN {w} THEN x.sats END), 0),
+            COUNT(DISTINCT CASE WHEN {w} THEN x.booster_pubkey END),
+            COUNT(DISTINCT CASE WHEN {w} THEN x.item_guid END),
+            MAX(CASE WHEN {w} THEN x.created_at END)"""
+        for w in (f"x.created_at >= {int(c)}" if c is not None else "1" for c in cuts.values()))
+    out = {}
+    for r in conn.execute(
+            f"""SELECT s.playlist_guid, {cols}
+                FROM (SELECT DISTINCT i.playlist_guid, i.item_guid
+                      FROM playlist_items i JOIN playlists p ON p.playlist_guid = i.playlist_guid
+                      WHERE p.gone = 0 AND i.item_guid IS NOT NULL AND i.item_guid != ''
+                        AND NOT {show_excluded('p.playlist_guid', 'p.feed_url')}
+                        AND NOT ({_playlist_song_excluded('i')})) s
+                JOIN {credited_rows()} x ON x.item_guid = s.item_guid
+                GROUP BY s.playlist_guid"""):
+        for k, rng in enumerate(cuts):
+            f = tuple(r[1 + 5 * k: 6 + 5 * k])
+            if f[0]:
+                out[("playlist_windows", rng, r[0])] = f
+    return out
+
+
 def not_excluded(alias="b"):
     p = f"{alias}." if alias else ""
     return f"({p}excluded = 0 AND {p}dup_of IS NULL)"
@@ -823,6 +864,17 @@ def _migrate(conn):
         # refresh gate keeps it moving (daily for a show with a recent episode,
         # monthly for a dormant one, which is the one that does not change).
         conn.execute("ALTER TABLE shows ADD COLUMN newest_item_ts INTEGER")
+    # 2026-12-19 (OB-web, Reed's "treat each playlist as an album"): the channel's
+    # source-feed link and language, and ChadF's in-list section headers per song.
+    # Existing rows stay NULL until the next playlists pass rewrites them.
+    pl_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlists)")}
+    for col in ("source_feed", "language"):
+        if col not in pl_cols:
+            conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} TEXT")
+    pli_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_items)")}
+    for col in ("section", "section_purpose"):
+        if col not in pli_cols:
+            conn.execute(f"ALTER TABLE playlist_items ADD COLUMN {col} TEXT")
     if "feed_moved_to" not in show_cols:
         # 2026-11-27: where the show's feed now lives, when the podroll sweep's
         # fetch of `feed_url` was answered by permanent redirects only (301/308).
@@ -1749,8 +1801,8 @@ def upsert_playlist(conn, r, now=None):
     conn.execute(
         """INSERT INTO playlists (playlist_guid, feed_url, title, description, author,
                image, link, source, source_page, owner_pubkey, value_json, updated,
-               fetched_at, checked_at, status, gone)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',0)
+               fetched_at, checked_at, status, gone, source_feed, language)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',0,?,?)
            ON CONFLICT(playlist_guid) DO UPDATE SET
              feed_url=excluded.feed_url, title=excluded.title,
              description=excluded.description, author=excluded.author,
@@ -1758,17 +1810,21 @@ def upsert_playlist(conn, r, now=None):
              source_page=excluded.source_page, owner_pubkey=excluded.owner_pubkey,
              value_json=excluded.value_json, updated=excluded.updated,
              fetched_at=excluded.fetched_at, checked_at=excluded.checked_at,
-             status='ok', gone=0""",
+             status='ok', gone=0, source_feed=excluded.source_feed,
+             language=excluded.language""",
         (m["playlist_guid"][:KEY_MAX], r["feed_url"], m.get("title"),
          (m.get("description") or "")[:FEED_DESCRIPTION_MAX] or None, m.get("author"),
          m.get("image"), m.get("link"), r["source"], r.get("source_page"), owner,
-         m.get("value_json"), m.get("updated"), now, now))
+         m.get("value_json"), m.get("updated"), now, now, m.get("source_feed"),
+         m.get("language")))
     conn.execute("DELETE FROM playlist_items WHERE playlist_guid=?", (m["playlist_guid"],))
     conn.executemany(
         """INSERT INTO playlist_items (playlist_guid, position, feed_guid, item_guid,
-                                       feed_url, medium) VALUES (?,?,?,?,?,?)""",
+                                       feed_url, medium, section, section_purpose)
+           VALUES (?,?,?,?,?,?,?,?)""",
         [(m["playlist_guid"], it["position"], (it["feed_guid"] or "")[:KEY_MAX],
-          (it["item_guid"] or "")[:KEY_MAX], it.get("feed_url"), it.get("medium"))
+          (it["item_guid"] or "")[:KEY_MAX], it.get("feed_url"), it.get("medium"),
+          it.get("section"), it.get("section_purpose"))
          for it in r["items"]])
 
 
@@ -1863,7 +1919,8 @@ def playlist_item_rows(conn, playlist_guid):
                    COALESCE(s.author, c.author) AS author,
                    COALESCE(e.enclosure_url, c.enclosure_url) AS enclosure_url,
                    COALESCE(e.duration, c.duration) AS duration,
-                   CASE WHEN e.item_guid IS NOT NULL THEN 1 ELSE c.resolved END AS resolved
+                   CASE WHEN e.item_guid IS NOT NULL THEN 1 ELSE c.resolved END AS resolved,
+                   i.section, i.section_purpose
             FROM playlist_items i
             LEFT JOIN episodes e ON e.item_guid = i.item_guid
             LEFT JOIN shows s ON s.podcast_guid = i.feed_guid

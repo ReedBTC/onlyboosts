@@ -244,7 +244,12 @@ CREATE TABLE IF NOT EXISTS playlists (
   song_count    INTEGER,             -- rows in playlist_items (exclusions applied)
   updated       INTEGER,
   fetched_at    INTEGER,
-  gone          INTEGER NOT NULL DEFAULT 0
+  gone          INTEGER NOT NULL DEFAULT 0,
+  -- ⚠️ ADDED OUT-OF-BAND (2026-12-19) on the live remote:
+  --   ALTER TABLE playlists ADD COLUMN source_feed TEXT;
+  --   ALTER TABLE playlists ADD COLUMN language TEXT;
+  source_feed   TEXT,                -- channel txt purpose="source-feed" URL, http(s) only
+  language      TEXT                 -- channel <language> primary subtag; NULL = none declared, never English
 );
 -- position = the remoteItem's index in the feed; a song in an excluded show is
 -- left out, so positions can skip. resolved: 1 = the song is in `episodes`,
@@ -264,9 +269,33 @@ CREATE TABLE IF NOT EXISTS playlist_items (
   enclosure_url TEXT,
   duration      INTEGER,             -- seconds
   resolved      INTEGER,
+  -- ⚠️ ADDED OUT-OF-BAND (2026-12-19) on the live remote:
+  --   ALTER TABLE playlist_items ADD COLUMN section TEXT;
+  --   ALTER TABLE playlist_items ADD COLUMN section_purpose TEXT;
+  -- The text of the nearest channel <podcast:txt> above the song whose purpose
+  -- is episode or playcount (ChadF's "166th Edition", "26 plays"), in document
+  -- order; both NULL before the first one. Taken before exclusions.
+  section         TEXT,
+  section_purpose TEXT,
   PRIMARY KEY (playlist_guid, position)
 );
 CREATE INDEX IF NOT EXISTS idx_playlist_items_item ON playlist_items(item_guid);
+-- Per playlist and boost-time window (Reed 2026-12-19: playlists are a Music
+-- chart view like albums), the edge's PLAYLIST_FIGURES_SQL with a cutoff: the
+-- distinct (playlist, song) pairs of every shown playlist joined to CREDITED on
+-- item_guid. Written by `d1_sync.py --remote-windows` on every tick, changed
+-- rows only; a playlist with no boost in a window has no row there.
+-- range: '1w' | '1m' | '1y' | 'all'.
+CREATE TABLE IF NOT EXISTS playlist_windows (
+  range         TEXT NOT NULL,
+  playlist_guid TEXT NOT NULL,
+  boost_count   INTEGER NOT NULL,
+  total_sats    INTEGER NOT NULL,
+  booster_count INTEGER NOT NULL,
+  boosted_songs INTEGER NOT NULL,     -- distinct item_guid among the window's boosts
+  latest_ts     INTEGER,
+  PRIMARY KEY (range, playlist_guid)
+);
 -- Windowed figures (Reed, 2026-12-18: precompute the charts, after D1 reads
 -- tripled). Per show and per episode inside each boost-time window, the numbers
 -- the windowed branches of /api/v1/podcasts and /api/v1/episodes used to GROUP

@@ -171,10 +171,10 @@ SIMILAR_PER_STMT = 50
 PLAYLIST_ROWS_PER_STMT = 40
 PLAYLIST_COLS = ("playlist_guid", "feed_url", "title", "description", "author", "image",
                  "link", "source", "source_page", "owner_pubkey", "value_json",
-                 "song_count", "updated", "fetched_at", "gone")
+                 "song_count", "updated", "fetched_at", "gone", "source_feed", "language")
 PLAYLIST_ITEM_COLS = ("playlist_guid", "position", "feed_guid", "item_guid", "feed_url",
                       "medium", "item_title", "item_image", "album_title", "author",
-                      "enclosure_url", "duration", "resolved")
+                      "enclosure_url", "duration", "resolved", "section", "section_purpose")
 
 
 def build_playlists_sql(conn):
@@ -213,6 +213,8 @@ WINDOW_COLS = {
                         "episode_count", "latest_ts"),
     "episode_windows": ("item_guid", "b_podcast_guid", "boost_count", "total_sats",
                         "booster_count", "latest_ts"),
+    "playlist_windows": ("playlist_guid", "boost_count", "total_sats", "booster_count",
+                         "boosted_songs", "latest_ts"),
 }
 
 
@@ -1166,10 +1168,11 @@ def cmd_remote_playlists(args):
 
 
 def cmd_remote_windows(args):
-    """Push the windowed figures (podcast_windows, episode_windows) that changed
-    since the last push. Runs on every collector tick after --remote-delta; a
-    tick with no new boost and nothing ageing out of a window writes nothing.
-    --full first empties both tables there and the local record, then sends all."""
+    """Push the windowed figures (podcast_windows, episode_windows,
+    playlist_windows) that changed since the last push. Runs on every collector
+    tick after --remote-delta; a tick with no new boost and nothing ageing out of
+    a window writes nothing. --full first empties the three tables there and the
+    local record, then sends all."""
     cf = _cf(load_config(CREDENTIALS))
     if not cf:
         print("[error] CF_ACCOUNT_ID / CF_D1_DATABASE_ID / CF_API_TOKEN missing from credentials.env")
@@ -1177,13 +1180,14 @@ def cmd_remote_windows(args):
     conn = db.connect(DB_PATH)
     started = time.time()
     if args.full:
-        ok, detail = _d1_exec(*cf, "DELETE FROM podcast_windows; DELETE FROM episode_windows;")
+        ok, detail = _d1_exec(*cf, "DELETE FROM podcast_windows; DELETE FROM episode_windows; "
+                                 "DELETE FROM playlist_windows;")
         if not ok:
             print(f"[error] windows: could not empty the tables: {detail}")
             return
         conn.execute("DELETE FROM windows_pushed")
         conn.commit()
-    current = db.window_rows(conn)
+    current = {**db.window_rows(conn), **db.playlist_window_rows(conn)}
     stmts, upserts, deletes = build_windows_sql(current, db.windows_pushed(conn))
     if not stmts:
         print("D1 windows: nothing changed")
