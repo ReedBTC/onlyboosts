@@ -1269,6 +1269,10 @@ def _store_podroll(conn, results):
                                   pub.get("guid"), pub.get("url"))
         if r.get("moved_to") and r["moved_to"] != r["feed_url"]:
             db.record_feed_move(conn, r["podcast_guid"], r["moved_to"])
+        # A music feed's own track count, where Podcast Index gave none
+        # (db.set_rss_track_count does the medium and source checks).
+        if r.get("tracks"):
+            db.set_rss_track_count(conn, r["podcast_guid"], r["tracks"])
         db.mark_podroll_checked(conn, r["podcast_guid"], r["status"])
     conn.commit()
     return counts, edges
@@ -1509,7 +1513,7 @@ def cmd_playlists(args):
 
 
 def cmd_similar(args):
-    """Recompute the show-similarity table (similar.py carries the design
+    """Recompute show_similar and song_similar (similar.py carries the design
     record). Daily, on the podroll run; --dry-run computes and reports only."""
     conn = db.connect(DB_PATH)
     t0 = time.time()
@@ -1517,12 +1521,17 @@ def cmd_similar(args):
     for sd, st in stats["sides"].items():
         print(f"  {sd:<8} candidates={st['candidates']:>5}  pairs={st['pairs']:>7}  "
               f"with-neighbours={st['with_neighbours']:>5}  rows={st['rows']:>6}")
+    srows, sst = similar.compute_songs(conn, top=args.top, min_boosters=args.min_boosters)
+    print(f"  songs    candidates={sst['candidates']:>5}  pairs={sst['pairs']:>7}  "
+          f"with-neighbours={sst['with_neighbours']:>5}  rows={sst['rows']:>6}")
     if args.dry_run:
-        print(f"  [dry-run] {len(rows)} row(s) computed in {time.time() - t0:.1f}s; nothing written")
+        print(f"  [dry-run] {len(rows)} show + {len(srows)} song row(s) computed in "
+              f"{time.time() - t0:.1f}s; nothing written")
         return
     db.replace_show_similar(conn, rows)
-    print(f"similar: {len(rows)} row(s) over {stats['shows']} boosted show(s) "
-          f"in {time.time() - t0:.1f}s")
+    db.replace_song_similar(conn, srows)
+    print(f"similar: {len(rows)} row(s) over {stats['shows']} boosted show(s), "
+          f"{len(srows)} over {sst['songs']} boosted song(s) in {time.time() - t0:.1f}s")
 
 
 def cmd_export(args):

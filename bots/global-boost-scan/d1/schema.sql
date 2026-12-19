@@ -110,13 +110,13 @@ CREATE TABLE IF NOT EXISTS podcasts (
   -- newest episode is over 183 days old (Reed's call); albums are never
   -- filtered on it. Kept fresh by the collector's show refresh gate.
   newest_item_ts INTEGER,
-  -- ⚠️ ADDED OUT-OF-BAND (2026-12-19, OB-back's change; this line is the site's
-  -- copy of the shape OB-back confirmed, and theirs is the authority):
-  --   ALTER TABLE podcasts ADD COLUMN track_count INTEGER;
-  -- Music rows only: Podcast Index's episodeCount, the RSS item count as
-  -- fallback, playable music items. NULL = not read, NEVER a single; a single
-  -- is exactly 1. NOT podcast_windows.episode_count, which counts the songs
-  -- BOOSTED in a window. The Albums chart leaves singles out (_shared/singles.js).
+  -- ⚠️ ADDED OUT-OF-BAND (2026-12-19): ALTER TABLE podcasts ADD COLUMN track_count INTEGER;
+  -- Music only: the feed's playable items, Podcast Index's episodeCount first and
+  -- the feed's own <item>/<enclosure> count where PI has none (db.py's shows
+  -- migration has the detail). A single is exactly 1; NULL is UNKNOWN, which the
+  -- site reads as "not a single" (Reed, 2026-12-19: singles come off the Albums
+  -- chart). Podcasts are always NULL. Kept fresh by the show refresh gate and
+  -- the daily podroll sweep.
   track_count   INTEGER,
   boost_count   INTEGER,
   total_sats    INTEGER,
@@ -371,6 +371,26 @@ CREATE TABLE IF NOT EXISTS show_similar (
   PRIMARY KEY (podcast_guid, rank)
 );
 CREATE INDEX IF NOT EXISTS idx_show_similar_other ON show_similar(other_guid);
+
+-- Song similarity (2026-12-19, Reed's songs-first go; similar.py#compute_songs).
+-- show_similar's rule one level down: for every song (a music item_guid) with
+-- >= 3 distinct boosters, its 20 most similar songs by the same cosine, where a
+-- boost during a value-time split counts on the song it played over
+-- (boost_credits role='track'). Keyed on item_guid alone, like episodes. Same-
+-- album pairs are kept; the homepage rail applies its own album and artist caps
+-- (OB-web, 2026-12-19), and the feed guids ride each row so that cap needs no
+-- join. Replaced wholesale with show_similar by `d1_sync.py --remote-similar`.
+CREATE TABLE IF NOT EXISTS song_similar (
+  item_guid          TEXT NOT NULL,
+  other_item_guid    TEXT NOT NULL,  -- joins episodes.item_guid (always a boosted song)
+  podcast_guid       TEXT,           -- item_guid's feed (canonical, never a playlist)
+  other_podcast_guid TEXT,           -- other_item_guid's feed
+  score              REAL NOT NULL,  -- cosine, 0 < score <= 1
+  shared_boosters    INTEGER NOT NULL,
+  rank               INTEGER NOT NULL, -- 1..20 within item_guid; score desc, shared desc, guid asc
+  PRIMARY KEY (item_guid, rank)
+);
+CREATE INDEX IF NOT EXISTS idx_song_similar_other ON song_similar(other_item_guid);
 
 -- ⚠️ CREATE TABLE IF NOT EXISTS DOES NOT ADD A COLUMN to an existing remote
 -- table, so applying this file is NOT how the five fields below reach a D1 that

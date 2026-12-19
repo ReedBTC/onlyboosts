@@ -54,7 +54,10 @@ function makeDb({ songSimilar = true } = {}) {
   const db = new DatabaseSync(':memory:')
   db.exec(read('bots/global-boost-scan/d1/schema.sql'))
   try { db.exec('ALTER TABLE podcasts ADD COLUMN newest_item_ts INTEGER') } catch (e) { if (!/duplicate column/.test(e.message)) throw e }
-  if (songSimilar) db.exec(SONG_SIMILAR_DDL)
+  // schema.sql carries OB-back's table since 2046a55f; the DDL here is its
+  // shape, kept for a schema without it. songSimilar: false is a D1 before it.
+  if (songSimilar) { if (!/CREATE TABLE IF NOT EXISTS song_similar/.test(read('bots/global-boost-scan/d1/schema.sql'))) db.exec(SONG_SIMILAR_DDL) }
+  else db.exec('DROP TABLE IF EXISTS song_similar')
   const pod = db.prepare('INSERT INTO podcasts(podcast_guid,title,image,feed_url,medium,author,publisher_guid,total_sats,booster_count,boost_count) VALUES(?,?,?,?,?,?,?,?,?,?)')
   for (const [g, t, m, author, pub] of [
     ['alb-seed', 'Seed Album', 'music', 'Seed Artist', 'pub-s'],
