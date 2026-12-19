@@ -4,7 +4,7 @@
 //           songs_limit?: n (default and most 100),
 //           exclude?: { feeds?: [feedGuid], publishers?: [publisherGuid], items?: [{feed, item}] } }
 //   200   { seeds, sides: { podcast, music }, podcasts: [row], music: [row], because: [{ seed, rows, why }],  (up to five)
-//           songs: [song] }
+//           songs: [song], because_songs: [{ seed: { guid, title, feed, album, medium }, rows: [song], why }] }
 //
 // `songs` (2026-12-19, Reed: songs first class) is Songs Recommended For You,
 // the homepage's music rail and OnlyBoosts Radio's For You; how it is built is
@@ -14,7 +14,11 @@
 // because: { kind: 'favorite'|'boost', feed, item?, title } | null }. A
 // favorite `{feed, item}` seeds the songs and its feed seeds the album side,
 // as a favorited episode's feed always did; a bare feed guid favorited whole
-// takes its songs out of `songs`.
+// takes its songs out of `songs`. `because_songs` (Reed, 2026-12-19: "Because
+// you boosted X Rails, that should be as songs") is up to five Because rails
+// seeded by a SONG, each capped as a rail is (2 an album, 3 an artist) and at
+// most `limit` long; the site shows them where `because` has a music rail,
+// which an older reader still finds there unchanged.
 //
 // `pubkey` is optional since 2026-11-07 (Reed's ask): a visitor with no
 // Nostr account can hand over the feeds of an imported OPML file alone and
@@ -217,7 +221,7 @@ async function becauseOf(env, hex, seedsJson, boosted, favorites, limit, exclude
  *  is a Nostr event only the browser reads, and booster-page.js asks again
  *  with it. `hex` may be null for a favorites-only visitor (2026-11-07). */
 export async function recommendationsFor(env, hex, favorites = [], limit = 10, exclude = null, songs = null) {
-  const empty = { seeds: 0, sides: { podcast: 0, music: 0 }, podcasts: [], music: [], because: [], songs: [] };
+  const empty = { seeds: 0, sides: { podcast: 0, music: 0 }, podcasts: [], music: [], because: [], songs: [], because_songs: [] };
   if (hex && PUBLISHERS.includes(hex)) return empty;
   const { seeds, boosted } = await seedsOf(env, hex, favorites);
   if (!seeds.length) return empty;
@@ -230,10 +234,10 @@ export async function recommendationsFor(env, hex, favorites = [], limit = 10, e
     recommendFor(env, seedsJson, true, limit, undefined, showExclude),
     becauseOf(env, hex, seedsJson, boosted, favorites, limit, showExclude).catch((e) => { console.warn("[recommend] because", e?.message); return []; }),
     sidesOf(env, seedsJson).catch((e) => { console.warn("[recommend] sides", e?.message); return { podcast: 0, music: 0 }; }),
-    recommendSongs(env, hex, { feeds: seeds, albumFavs: songs?.albumFavs ?? favorites, favItems: songs?.favItems ?? [] }, exclude, songs?.limit ?? SONGS_MAX)
-      .catch((e) => { console.warn("[recommend] songs", e?.message); return []; }),
+    recommendSongs(env, hex, { feeds: seeds, albumFavs: songs?.albumFavs ?? favorites, favItems: songs?.favItems ?? [] }, exclude, songs?.limit ?? SONGS_MAX, { becauseLimit: limit })
+      .catch((e) => { console.warn("[recommend] songs", e?.message); return { songs: [], because: [] }; }),
   ]);
-  return { seeds: seeds.length, sides, podcasts, music, because, songs: songRows };
+  return { seeds: seeds.length, sides, podcasts, music, because, songs: songRows.songs, because_songs: songRows.because };
 }
 
 /** How many seeds sit on each side of the medium split (the index's rows

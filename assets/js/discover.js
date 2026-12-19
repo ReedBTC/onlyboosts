@@ -29,19 +29,19 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v485'
-import { CARROT, carrotState, HOOKS, capSongs, songTile } from '/assets/js/recommend-rails.js?v=ob-v485'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v485'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v485'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v485'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v485'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v485'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v485'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v485'
-import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v485'
-import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v485'
-import { playlistRailHtml } from '/assets/js/playlist-row.js?v=ob-v485'
-import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v485'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v487'
+import { CARROT, carrotState, HOOKS, capSongs, songTile, becauseRails, becauseSeedHref } from '/assets/js/recommend-rails.js?v=ob-v487'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v487'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v487'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v487'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v487'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v487'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v487'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v487'
+import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v487'
+import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v487'
+import { playlistRailHtml } from '/assets/js/playlist-row.js?v=ob-v487'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v487'
 
 const TILES = 10
 
@@ -223,11 +223,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v485')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v487')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v485')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v487')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -486,16 +486,19 @@ function paintBecause(proto, entries) {
     sec.setAttribute('aria-labelledby', id)
     const h2 = sec.querySelector('h2')
     if (h2) h2.id = id
+    // A song rail (2026-12-19, Reed: the music Because rails are songs) names
+    // the song and links its page; recommend-rails.js#becauseRails says which.
+    const name = b.seed.title || (b.song ? 'this song' : 'this show')
     const a = sec.querySelector('[data-because-seed]')
-    if (a) { a.textContent = b.seed.title || 'this show'; a.href = `/show/${encodeURIComponent(b.seed.guid)}` }
+    if (a) { a.textContent = name; a.href = becauseSeedHref(b) }
     // "you boosted", "you follow" (a podcast on the favorites list) or "you
-    // favorited" (an album there): the seed's pool, off the endpoint's `why`.
+    // favorited" (music there): the seed's pool, off the endpoint's `why`.
     const verb = sec.querySelector('[data-because-verb]')
     if (verb) verb.textContent = `you ${becauseVerb(b.seed, b.why)}`
     const sub = sec.querySelector('[data-because-sub]')
-    if (sub) sub.textContent = `What the other boosters of ${b.seed.title || 'this show'} also boost`
+    if (sub) sub.textContent = `What the other boosters of ${name} also boost`
     const track = sec.querySelector('.rail-track')
-    if (track) track.innerHTML = railListHtml(b.rows.map(bare(b.seed.medium === 'music' ? albumTile : showTile)))
+    if (track) track.innerHTML = railListHtml(b.song ? capSongs(b.rows, { max: TILES }).map(bare(songTile)) : b.rows.map(bare(b.seed.medium === 'music' ? albumTile : showTile)))
     proto.before(sec)
     wireArt(sec)
   })
@@ -608,7 +611,7 @@ async function paintRecommended(sections, pubkey, favorites = [], dr = null) {
       else if (pubkey) lockedCardNote(music, HOOKS.musicThin.title, HOOKS.musicThin.text, HOOKS.musicThin.actions)
       else conceal(music)
     }
-    paintBecause(because, Array.isArray(j.because) ? j.because.filter((b) => b?.seed && b.rows?.length) : [])
+    paintBecause(because, becauseRails(j))
   } catch (e) {
     console.warn('[discover] recommend', e)
     setCarrot(sections, pubkey ? null : 'imported')
@@ -750,7 +753,7 @@ window.addEventListener(DONT_RECOMMEND_EVENT, (e) => {
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v485') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v487') } catch {}
   return window.OBFavorites || null
 }
 

@@ -43,6 +43,7 @@
  * Every statement opens with `/* songs *\/` so test-dont-recommend.mjs can
  * hold the endpoint's older statements byte-identical beside these. */
 import { CREDITED } from "./credited.js";
+import { capSongs } from "../../assets/js/song-caps.js";
 
 export const SONGS_MAX = 100;
 /** How many seed songs and seed feeds the queries take. */
@@ -206,8 +207,16 @@ async function popularSongs(env, args, limit) {
  * @param {object|null} exclude    { feeds, publishers, items } JSON strings, lowercased
  * @param {number} limit
  */
-export async function recommendSongs(env, hex, { feeds = [], albumFavs = [], favItems = [] } = {}, exclude = null, limit = SONGS_MAX) {
+export async function recommendSongs(env, hex, seeds = {}, exclude = null, limit = SONGS_MAX, { becauseLimit = 0 } = {}) {
   const boosted = await boostedSongs(env, hex);
+  const [songs, because] = await Promise.all([
+    songList(env, boosted, seeds, exclude, limit),
+    becauseLimit > 0 ? becauseSongs(env, boosted, seeds, exclude, becauseLimit) : [],
+  ]);
+  return { songs, because };
+}
+
+async function songList(env, boosted, { feeds = [], albumFavs = [], favItems = [] } = {}, exclude = null, limit = SONGS_MAX) {
   const favSet = new Set(favItems.map((s) => s.item));
   const feedOf = new Map([...boosted, ...favItems].map((s) => [s.item, s.feed]));
   const seedItems = [...new Set([...favItems.map((s) => s.item), ...boosted.map((s) => s.item)])].slice(0, SEED_MAX);
@@ -244,6 +253,119 @@ export async function recommendSongs(env, hex, { feeds = [], albumFavs = [], fav
   }
   if (out.length < limit) {
     for (const r of await popularSongs(env, args(), limit - out.length)) add(r, null);
+  }
+  return out;
+}
+
+/* ── Because You Boosted <song> (Reed, 2026-12-19: "Because you boosted X
+ * Rails, that should be as songs, not as albums ... Switch those to songs").
+ *
+ * THE SEED IS A SONG: one the member boosted (most boosted first, a
+ * time-split credit included), then one on their favorites list (`why`
+ * 'follow', which the heading words "favorited"). An album boosted with no
+ * song named is NOT a seed here: the heading would name a song the member
+ * never boosted. Its music still seeds Songs Recommended For You.
+ *
+ * A seed's rail: its song_similar neighbours sharing two or more boosters
+ * (the Because floor; absent table, none), then the songs of the albums
+ * similar to the seed's album at the same floor, every album's best first.
+ * Left out, as everywhere: the member's seed songs, every song of an album
+ * favorited whole, and Don't Recommend's albums, artists and songs.
+ *
+ * THE PICK IS THE SHOWS' (becauseOf in recommend.js), counted on what a
+ * CAPPED rail shows (song-caps.js, Reed: the caps are the homepage rails'):
+ * of up to BECAUSE_POOL seeds that have neighbours, the rail with the most
+ * songs not already shown goes first, recounted after every rail, BECAUSE_MIN
+ * or more, BECAUSE_MAX rails. A song is on one rail only. Three statements
+ * for the lot, not two per seed. */
+const BECAUSE_MAX = 5;
+const BECAUSE_MIN = 4;
+const BECAUSE_POOL = 12;
+const BECAUSE_FILL_PER_ALBUM = 2;
+
+async function becauseSongs(env, boosted, { albumFavs = [], favItems = [] } = {}, exclude = null, limit = 10) {
+  const why = new Map();
+  for (const s of boosted.slice(0, 50)) why.set(s.item, "boosted");
+  for (const s of favItems) if (!why.has(s.item) && why.size < 100) why.set(s.item, "follow");
+  if (!why.size) return [];
+  const mine = [...why.keys()];
+  const seedItems = [...new Set([...favItems.map((s) => s.item), ...boosted.map((s) => s.item)])].slice(0, SEED_MAX);
+  const args = [JSON.stringify(albumFavs), exclude?.feeds ?? "[]", exclude?.publishers ?? "[]", exclude?.items ?? "[]", JSON.stringify(seedItems)];
+  const pick = (withSongs) => env.DB.prepare(
+    `/* songs */ WITH mine AS (SELECT value AS item, key AS ord FROM json_each(?1))
+     SELECT mine.item, mine.ord, e.title, e.podcast_guid AS feed, p.title AS album
+       FROM mine
+       JOIN episodes e ON e.item_guid = mine.item
+       JOIN podcasts p ON p.podcast_guid = e.podcast_guid
+      WHERE COALESCE(p.medium, '') = 'music' AND COALESCE(e.title, '') <> ''
+        AND (${withSongs ? "EXISTS (SELECT 1 FROM song_similar s WHERE s.item_guid = mine.item AND s.shared_boosters >= 2) OR " : ""}EXISTS (SELECT 1 FROM show_similar ss WHERE ss.podcast_guid = e.podcast_guid AND ss.shared_boosters >= 2))
+      ORDER BY mine.ord
+      LIMIT ?2`
+  ).bind(JSON.stringify(mine), BECAUSE_POOL).all();
+  let seeded;
+  let haveSongs = true;
+  try { seeded = (await pick(true)).results || []; }
+  catch (e) {
+    if (!/no such table/i.test(String(e?.message))) throw e;
+    haveSongs = false;
+    seeded = (await pick(false)).results || [];
+  }
+  if (!seeded.length) return [];
+  const poolJson = JSON.stringify(seeded.map((r) => r.item));
+  const [near, fill] = await Promise.all([
+    haveSongs ? env.DB.prepare(
+      `/* songs */ WITH pool AS (SELECT value AS item FROM json_each(?1))
+       SELECT s.item_guid AS seed, s.rank AS r, ${SONG_COLS}
+         FROM pool
+         JOIN song_similar s ON s.item_guid = pool.item
+         JOIN episodes e ON e.item_guid = s.other_item_guid
+         JOIN podcasts p ON p.podcast_guid = e.podcast_guid
+        WHERE s.shared_boosters >= 2 AND s.rank <= ?2${SONG_FILTER}
+        ORDER BY s.item_guid, s.rank`
+    ).bind(poolJson, 20, ...args).all().then((r) => r.results || []).catch((e) => {
+      if (/no such table/i.test(String(e?.message))) return [];
+      throw e;
+    }) : [],
+    env.DB.prepare(
+      `/* songs */ WITH pool AS (SELECT value AS item FROM json_each(?1)),
+       albums AS (
+         SELECT pool.item AS seed, ss.other_guid AS guid, ss.rank AS arank
+           FROM pool
+           JOIN episodes se ON se.item_guid = pool.item
+           JOIN show_similar ss ON ss.podcast_guid = se.podcast_guid
+          WHERE ss.shared_boosters >= 2
+       ),
+       songs AS (
+         SELECT albums.seed, albums.arank, ${SONG_COLS},
+                ROW_NUMBER() OVER (PARTITION BY albums.seed, e.podcast_guid ORDER BY e.total_sats DESC, e.item_guid) AS pos
+           FROM albums
+           JOIN podcasts p ON p.podcast_guid = albums.guid
+           JOIN episodes e ON e.podcast_guid = albums.guid
+          WHERE 1 = 1${SONG_FILTER}
+       )
+       SELECT * FROM songs WHERE pos <= ?2 ORDER BY seed, pos, arank, item_guid`
+    ).bind(poolJson, BECAUSE_FILL_PER_ALBUM, ...args).all().then((r) => r.results || []),
+  ]);
+  const rowsOf = new Map(seeded.map((r) => [r.item, []]));
+  for (const r of [...near, ...fill]) {
+    const list = rowsOf.get(r.seed);
+    if (list && !list.some((x) => x.guid === r.item_guid)) list.push(songRecord(r, null));
+  }
+  const pool = seeded.map((r) => ({
+    ord: Number(r.ord),
+    seed: { guid: r.item, title: r.title, feed: r.feed, album: r.album, medium: "music" },
+    why: why.get(r.item) || "boosted",
+    rows: rowsOf.get(r.item) || [],
+  }));
+  const shown = new Set();
+  const out = [];
+  while (out.length < BECAUSE_MAX && pool.length) {
+    for (const c of pool) c.fresh = capSongs(c.rows.filter((r) => !shown.has(r.guid)), { max: limit });
+    pool.sort((a, b) => b.fresh.length - a.fresh.length || a.ord - b.ord);
+    const next = pool.shift();
+    if (next.fresh.length < BECAUSE_MIN) break;
+    for (const r of next.fresh) shown.add(r.guid);
+    out.push({ seed: next.seed, why: next.why, rows: next.fresh });
   }
   return out;
 }

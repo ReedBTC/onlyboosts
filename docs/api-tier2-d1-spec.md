@@ -301,3 +301,12 @@ is unchanged. Songs Recommended For You, read by the homepage, the owner's
   boosted songs presented as theirs.
   `song_similar` is OB-back's table, absent on D1 until its change reaches
   main; until then the read answers nothing and the fill is the list.
+- **`because_songs`** (2026-12-19, Reed: the music Because rails are songs):
+  up to five `{ seed: { guid, title, feed, album, medium: 'music' }, why:
+  'boosted' | 'follow', rows: [song] }`, each seeded by a SONG the member
+  boosted or favorited (never an album boosted with no song), its rows the
+  seed's `song_similar` neighbours at two shared boosters and then its similar
+  albums' best songs, a song on one rail only, at most `limit` rows, **capped
+  as a rail is** (2 an album, 3 an artist: these are the site's rails, which
+  Reed's caps cover; the app reads `songs`). `because` is unchanged, album
+  rails included, for a reader that predates this.

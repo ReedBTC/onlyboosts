@@ -407,7 +407,7 @@ const post = async (handler, body, log = ran) => {
 /* The songs (2026-12-19) are a field and statements of their own, each
    opening with `/* songs *\/`; everything else is held to the base. */
 const notSongs = (log) => log.filter(([sql]) => !sql.trimStart().startsWith('/* songs */'))
-const withoutSongs = (text) => { const j = JSON.parse(text); assert.ok(Array.isArray(j.songs), 'songs is always an array'); delete j.songs; return JSON.stringify(j) }
+const withoutSongs = (text) => { const j = JSON.parse(text); assert.ok(Array.isArray(j.songs) && Array.isArray(j.because_songs), 'songs and because_songs are always arrays'); delete j.songs; delete j.because_songs; return JSON.stringify(j) }
 const norm = (log) => notSongs(log).map(([s, x]) => [s, x.map((v) => (typeof v === 'number' && v > 1e9 ? 'ts' : v))])
 
 await check('without exclude, the SQL, the bindings and the answer\'s bytes are the endpoint\'s before this change, the songs aside', async () => {

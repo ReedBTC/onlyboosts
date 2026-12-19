@@ -264,7 +264,9 @@ await check('the named album and artist were the neighbours\' strongest: left ou
   const exclude = { feeds: ['alb-dr'], publishers: ['pub-x'] }
   const { j, log } = await post({ pubkey: ME, favorites: FAVS, songs_limit: 2, exclude })
   assert.deepEqual(ids(j.songs), ['fx', 'n1a'])
-  assert.ok(log.filter(([s]) => s.startsWith('/* songs */')).every(([s]) => s.includes('json_each(?4)') || !s.includes('JOIN episodes') && !s.includes('FROM episodes')))
+  // Every statement that lists candidate songs carries the list; the seed pick reads only the member's own songs.
+  const lists = log.filter(([s]) => s.startsWith('/* songs */') && s.includes('e.enclosure_url'))
+  assert.ok(lists.length >= 3 && lists.every(([s]) => s.includes('json_each(?4)') && s.includes('json_each(?5)') && s.includes('json_each(?6)')))
   // Without the list, the disliked album and artist lead.
   const { j: k } = await post({ pubkey: ME, favorites: FAVS, songs_limit: 3 })
   assert.deepEqual(ids(k.songs), ['fx', 'dr1', 'pub1'])
@@ -292,12 +294,92 @@ await check('another error is not swallowed as "no table": the songs come back e
   assert.ok(j.music.length >= 1)
 })
 
+console.log('\nBecause You Boosted <song> (2026-12-19):')
+
+const rails = (j) => j.because_songs.map((b) => [b.seed.guid, b.why, ids(b.rows)])
+
+await check('a song seeds the rail: its neighbours at two shared boosters, then its similar albums\' best; the biggest rail first, four or more', async () => {
+  const { j } = await post({ pubkey: ME, favorites: FAVS })
+  // s-seed1's neighbours (dr1, pub1, n1a, s-seed2; fav1 on a favorited album, the seed
+  // f-item, the podcast ep1 and the one-booster n2a left out), then Big, N1 and
+  // Disliked's best, round-robin. f-item's rail holds three, cr1's one: neither is shown.
+  assert.deepEqual(rails(j), [['s-seed1', 'boosted', ['dr1', 'pub1', 'n1a', 's-seed2', 'big1', 'big2', 'n1b']]])
+  assert.deepEqual(j.because_songs[0].seed, { guid: 's-seed1', title: 'Seed Song', feed: 'alb-seed', album: 'Seed Album', medium: 'music' })
+  assert.ok(Array.isArray(j.because) && j.because.every((b) => b.seed && b.rows), 'the album and show rails are still there, as they were')
+})
+
+await check('a favorited song is a seed too ("follow", worded favorited); a song is on one rail only; every rail is capped as a rail is', async () => {
+  const db = makeDb()
+  const s = db.prepare('INSERT INTO song_similar(item_guid,other_item_guid,podcast_guid,other_podcast_guid,score,shared_boosters,rank) VALUES(?,?,?,?,?,?,?)')
+  s.run('f-item', 'n1a', 'alb-f2', 'alb-n1', 0.3, 3, 3)    // already on the first rail
+  s.run('f-item', 'pop2', 'alb-f2', 'alb-pop', 0.3, 3, 4)
+  s.run('f-item', 'pop1', 'alb-f2', 'alb-pop', 0.3, 3, 5)
+  // Four songs cr1's rail could still show, three of them Big Album's: capped, three.
+  s.run('cr1', 'big3', 'alb-cr', 'alb-big', 0.6, 4, 2)
+  s.run('cr1', 'big4', 'alb-cr', 'alb-big', 0.6, 4, 3)
+  s.run('cr1', 'big5', 'alb-cr', 'alb-big', 0.6, 4, 4)
+  s.run('cr1', 'n2a', 'alb-cr', 'alb-n2', 0.5, 2, 5)
+  const { j } = await post({ pubkey: ME, favorites: FAVS }, { db })
+  assert.deepEqual(rails(j), [
+    ['s-seed1', 'boosted', ['dr1', 'pub1', 'n1a', 's-seed2', 'big1', 'big2', 'n1b']],
+    ['f-item', 'follow', ['fx', 'pop2', 'pop1', 'n3a', 'n3b']],
+  ], 'n1a once; cr1 holds n2a and three of Big Album (n1b is shown already), which a rail shows two of: three, under four, no rail')
+  for (const b of j.because_songs) {
+    const per = (k) => Object.values(b.rows.reduce((m, r) => ({ ...m, [k(r)]: (m[k(r)] || 0) + 1 }), {}))
+    assert.ok(per((r) => r.show.guid).every((n) => n <= 2) && per((r) => r.show.publisher || r.show.author).every((n) => n <= 3), b.seed.guid)
+  }
+  const RR = await import('../assets/js/recommend-rails.js')
+  assert.equal(RR.becauseVerb(j.because_songs[1].seed, j.because_songs[1].why), 'favorited')
+})
+
+await check('an album boosted with no song named is not a seed: the heading would name a song nobody boosted', async () => {
+  const db = makeDb()
+  db.prepare('INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid) VALUES(?,?,?,?,?,?)').run('e7', ME, nowS - 10, 50000, 'alb-x', null)
+  db.prepare('INSERT INTO show_similar(podcast_guid,other_guid,score,shared_boosters,rank) VALUES(?,?,?,?,?)').run('alb-x', 'alb-big', 0.9, 9, 1)
+  const { j } = await post({ pubkey: ME }, { db })
+  assert.ok(j.because_songs.every((b) => b.seed.guid !== 'alb-x' && b.seed.feed !== 'alb-x'))
+  assert.ok(j.songs.some((r) => r.because?.feed === 'alb-x' && !r.because.item), 'its album still seeds Songs Recommended For You')
+})
+
+await check('Don\'t Recommend empties the song rails too: an album, an artist, and a song as its pair', async () => {
+  const { j } = await post({ pubkey: ME, favorites: FAVS, exclude: { feeds: ['alb-dr'], publishers: ['PUB-X'], items: [{ feed: 'alb-big', item: 'big2' }] } })
+  // big2 gone, big3 is Big Album's second.
+  assert.deepEqual(rails(j), [['s-seed1', 'boosted', ['n1a', 's-seed2', 'big1', 'big3', 'n1b']]])
+})
+
+await check('before song_similar is on D1, a rail is its similar albums\' songs alone', async () => {
+  const { j } = await post({ pubkey: ME, favorites: FAVS }, { db: makeDb({ songSimilar: false }) })
+  assert.deepEqual(rails(j), [['s-seed1', 'boosted', ['big1', 'n1a', 'dr1', 'big2', 'n1b']]])
+})
+
+await check('the rails shown: `because` in its order, each music rail taking the next song rail, leftovers after; an older answer as it was', async () => {
+  const RR = await import('../assets/js/recommend-rails.js')
+  const show = (g, medium = 'podcast') => ({ seed: { guid: g, title: g, medium }, rows: [{ guid: 'r' }], why: 'boosted' })
+  const song = (g) => ({ seed: { guid: g, title: g, feed: 'f', medium: 'music' }, rows: [{ guid: 'r', show: { guid: 'a' } }], why: 'boosted' })
+  const pick = (a, o) => RR.becauseRails(a, o).map((b) => `${b.song ? 'song' : 'show'}:${b.seed.guid}`)
+  assert.deepEqual(pick({ because: [show('p1'), show('a1', 'music'), show('p2'), show('a2', 'music')], because_songs: [song('s1'), song('s2'), song('s3')] }),
+    ['show:p1', 'song:s1', 'show:p2', 'song:s2', 'song:s3'])
+  assert.deepEqual(pick({ because: [show('a1', 'music'), show('p1')], because_songs: [] }), ['show:p1'], 'a music rail with no song rail to take its place goes')
+  assert.deepEqual(pick({ because: [show('p1'), show('a1', 'music')] }), ['show:p1', 'show:a1'], 'no because_songs: the answer as it was')
+  assert.deepEqual(pick({ because: [], because_songs: [song('s1'), song('s2')] }, { max: 1 }), ['song:s1'])
+  const html = RR.recommendRailsHtml({ podcasts: [], songs: [], because: [show('a1', 'music')], because_songs: [{ ...song('item 1'), seed: { guid: 'item 1', title: 'A <Song>', feed: 'alb', medium: 'music' }, rows: [{ guid: 'n1', title: 'Neighbour', show: { guid: 'x', title: 'X' } }] }] })
+  assert.ok(html.includes('Because you boosted <a href="/episode/item%201?show=alb">A &lt;Song&gt;</a>'), html)
+  assert.ok(html.includes('/episode/n1') && !html.includes('/show/a1'), 'song tiles, the album rail gone')
+  const disc = read('assets/js/discover.js')
+  assert.ok(disc.includes('paintBecause(because, becauseRails(j))') && disc.includes('a.href = becauseSeedHref(b)') && disc.includes('b.song ? capSongs(b.rows, { max: TILES }).map(bare(songTile))'))
+})
+
+await check('Don\'t Recommend in the browser: a song rail loses what the list names, an emptied one goes', async () => {
+  const src = read('assets/js/dont-recommend.js')
+  assert.ok(src.includes('because_songs: answer.because_songs') && src.includes('.filter((b) => b.rows?.length)'))
+})
+
 console.log('\nThe query plans:')
 
 await check('no songs statement scans boosts, episodes, podcasts or song_similar; the popular fill walks its index', async () => {
   const { log, db } = await post({ pubkey: ME, favorites: FAVS })
   const songs = log.filter(([s]) => s.startsWith('/* songs */'))
-  assert.equal(songs.length, 4, 'seeds, neighbours, fill, popular')
+  assert.equal(songs.length, 7, 'seeds, neighbours, fill, popular; and the Because rails\' pick, neighbours and fill')
   for (const [sql, args] of songs) {
     const plan = db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map((r) => r.detail)
     // A SCAN of a co-routine or a materialized CTE reads its own rows, not a table.

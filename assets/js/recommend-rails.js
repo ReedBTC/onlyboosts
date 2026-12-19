@@ -21,41 +21,49 @@
  * ⚠️ IMPORTS ITS SIBLING AS './rail-tile.js?v=…' like every two-sided module;
  * the Function reaches it by relative path and esbuild inlines it. No
  * Date.now(), no locale. */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v485'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v487'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
 
-/* ⚠️ THE SONG RAILS ARE CAPPED, THE ENDPOINT IS NOT (Reed, 2026-12-19). The
- * endpoint's `songs` serve OnlyBoosts Radio too, which takes them as they come
- * ("what the app sees, I don't think we have to have that limitation"); a
- * rail of ten would fill with one album, so the rails take at most
- * SONGS_PER_ALBUM of an album and SONGS_PER_ARTIST of an artist, in the
- * endpoint's order. The artist is the album's publisher feed where it
- * declares one, else its author's name, else the album itself. */
-export const SONGS_PER_ALBUM = 2
-export const SONGS_PER_ARTIST = 3
-export function capSongs(songs, { perAlbum = SONGS_PER_ALBUM, perArtist = SONGS_PER_ARTIST, max = 10 } = {}) {
-  const albums = new Map()
-  const artists = new Map()
-  const out = []
-  for (const s of Array.isArray(songs) ? songs : []) {
-    if (out.length >= max) break
-    if (!s || typeof s.guid !== 'string') continue
-    const album = String(s.show?.guid || '')
-    const pub = typeof s.show?.publisher === 'string' && s.show.publisher ? s.show.publisher.toLowerCase() : ''
-    const author = typeof s.show?.author === 'string' ? s.show.author.trim().toLowerCase() : ''
-    const artist = pub ? 'p:' + pub : author ? 'a:' + author : 'f:' + album
-    if ((albums.get(album) || 0) >= perAlbum || (artists.get(artist) || 0) >= perArtist) continue
-    albums.set(album, (albums.get(album) || 0) + 1)
-    artists.set(artist, (artists.get(artist) || 0) + 1)
-    out.push(s)
-  }
-  return out
-}
+/* The caps (2 an album, 3 an artist on a rail; the endpoint's `songs` are
+ * uncapped): song-caps.js, shared with the edge's Because rails. */
+export { capSongs, SONGS_PER_ALBUM, SONGS_PER_ARTIST } from './song-caps.js?v=ob-v487'
+import { capSongs } from './song-caps.js?v=ob-v487'
+import { episodePageHref } from './show-link.js?v=ob-v487'
 /** A recommended song's tile: the song tile of Top Songs From Your Nostr
  *  Follows. Callers wrap it in `bare`, the personal rails' rule. */
 export const songTile = (r, i) => episodeTile(r, i, '🎵')
+
+/* ⚠️ THE MUSIC BECAUSE RAILS ARE SONGS (Reed, 2026-12-19: "Because you boosted
+ * X Rails, that should be as songs, not as albums ... Switch those to songs").
+ * The endpoint keeps `because` as it was (an older reader still finds its
+ * album rails there) and adds `because_songs`, each rail seeded by a song and
+ * already capped as a rail is. The rails shown are `because` in its order,
+ * each music rail in it taking the next song rail instead, and song rails
+ * left over following while there is room: the member's mix of podcast and
+ * music rails stays what the size-first pick made it. An answer from before
+ * `because_songs` is shown as it was. Entries carry `song: true` for a song
+ * rail. One function for the homepage and the owner's /booster. */
+export const BECAUSE_RAILS = 5
+export function becauseRails(answer, { max = BECAUSE_RAILS } = {}) {
+  const shows = (Array.isArray(answer?.because) ? answer.because : []).filter((b) => b?.seed?.guid && b.rows?.length)
+  if (!Array.isArray(answer?.because_songs)) return shows.slice(0, max).map((b) => ({ ...b, song: false }))
+  const songs = answer.because_songs.filter((b) => b?.seed?.guid && b.rows?.length)
+  const out = []
+  let next = 0
+  for (const b of shows) {
+    if (out.length >= max) break
+    if (b.seed.medium !== 'music') out.push({ ...b, song: false })
+    else if (next < songs.length) out.push({ ...songs[next++], song: true })
+  }
+  while (out.length < max && next < songs.length) out.push({ ...songs[next++], song: true })
+  return out
+}
+/** Where a Because rail's seed links: a song its page, a show or album its. */
+export function becauseSeedHref(b) {
+  return b?.song ? episodePageHref(b.seed.guid, b.seed.title, b.seed.feed || null) : `/show/${encodeURIComponent(b?.seed?.guid || '')}`
+}
 
 /** The verb a Because rail's heading uses for its seed. */
 export function becauseVerb(seed, why) {
@@ -174,7 +182,7 @@ function rail(key, title, sub, list) {
 export function recommendRailsHtml(recs, { owner = false, feeds = [], songMax = 20 } = {}) {
   const pods = recs?.podcasts || []
   const music = capSongs(recs?.songs, { max: songMax })
-  const because = (recs?.because || []).filter((b) => b?.seed?.guid && b.rows?.length)
+  const because = becauseRails(recs)
   if (!pods.length && !music.length && !because.length && !owner) return ''
   const sides = recs?.sides && typeof recs.sides === 'object' ? recs.sides : null
   const out = []
@@ -185,11 +193,12 @@ export function recommendRailsHtml(recs, { owner = false, feeds = [], songMax = 
   if (music.length) out.push(rail('recommended-music', 'Recommended Songs', MSUB, railListHtml(music.map(bare(songTile)))))
   else if (owner) out.push(rail('recommended-music', 'Recommended Songs', MSUB, lockedRailHtml(sides?.music > 0 ? HOOKS.musicThin : HOOKS.musicNone)))
   because.forEach((b, i) => {
-    const t = esc(clip(String(b.seed.title || 'this show'), 80))
+    const t = esc(clip(String(b.seed.title || (b.song ? 'this song' : 'this show')), 80))
     const verb = becauseVerb(b.seed, b.why)
+    const tiles = b.song ? capSongs(b.rows, { max: songMax }).map(bare(songTile)) : b.rows.map(bare(b.seed.medium === 'music' ? albumTile : showTile))
     out.push(rail(`because-${i}`,
-      `Because you ${verb} <a href="/show/${encodeURIComponent(b.seed.guid)}">${t}</a>`,
-      `What the other boosters of ${t} also boost`, railListHtml(b.rows.map(bare(b.seed.medium === 'music' ? albumTile : showTile)))))
+      `Because you ${verb} <a href="${esc(becauseSeedHref(b))}">${t}</a>`,
+      `What the other boosters of ${t} also boost`, railListHtml(tiles)))
   })
   if (owner) out.push(carrotRailHtml(carrotState({ signedIn: true, sides, pods: pods.length, albums: music.length, listEmpty: !feeds.length })))
   return out.join('')

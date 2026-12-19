@@ -51,12 +51,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v485" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v485" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v487" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v487" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v485" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v485" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v487" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v487" />
 </head>
 <body>
 
@@ -683,6 +683,7 @@
 
         <h3>Because You Boosted, Because You Follow</h3>
         <p>One rail per show, for up to five of the shows you have boosted or follow. Each rail is that show&rsquo;s own similar-show list from step one, keeping only the neighbours that share two or more boosters with it, minus anything among your seeds. The heading says which kind of seed the show is: &ldquo;Because you boosted&rdquo; for a show you boosted, &ldquo;Because you follow&rdquo; for a podcast on your favorites list and &ldquo;Because you favorited&rdquo; for an album there. The five are the shows with the most to recommend: of your twelve most-boosted shows and the shows you follow that have such neighbours, the one with the largest list is shown first, then the largest of what remains, and so on. A show appears on the first rail that reaches it and on no other, so each later rail is counted after the earlier ones have taken their shows, and a rail that would hold fewer than four shows is not shown.</p>
+        <p>On the music side these rails are seeded by a song, not an album: &ldquo;Because you boosted&rdquo; followed by the song&rsquo;s title, or &ldquo;Because you favorited&rdquo; for a song on your favorites list. A song&rsquo;s rail lists the songs most similar to it that share two or more boosters with it, then the songs of the albums most similar to its album, the most boosted song of each album first. An album you boosted without naming a song seeds no such rail, since the heading would name a song you did not boost. Each music rail holds at most two songs from one album and three from one artist, is counted at that size when the rails are chosen, and takes the place a music rail held in the order above; songs you have boosted or favorited, and the songs of albums you have favorited, are left out as they are everywhere else.</p>
 
         <h3>Latest From Podcasts You Follow</h3>
         <p>The newest episodes of the podcasts on your follows list, newest first, read from Podcast Index when the rail is drawn, since this index holds only episodes that have been boosted. A list imported from your podcast app without an account feeds it the same way. Up to forty of the podcasts you follow are asked about at a time, the ones with the newest episode first. The homepage shows the ten newest; your own member page shows twenty, and View more at the end of the row reads further back, to one hundred.</p>
@@ -962,15 +963,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v485"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v487"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v485" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v487" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v485" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v487" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v485" defer></script>
+<script src="/assets/js/nav.js?v=ob-v487" defer></script>
 
 </body>
 </html>

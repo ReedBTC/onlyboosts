@@ -437,6 +437,19 @@ indexed Nostr boost; nothing about a visitor is stored.
   I don't think we have to have that limitation"); the rails take at most 2
   songs of an album and 3 of an artist (`recommend-rails.js#capSongs`). The
   rail keeps the id `rail-recommended-music`, the nav's address.
+- **Because You Boosted <song>** (Reed, 2026-12-19: "Because you boosted X
+  Rails, that should be as songs, not as albums ... Switch those to songs").
+  The endpoint's `because_songs`: the seed is a SONG the member boosted
+  (CREDITED, most boosted first) or favorited ("favorited"); an album
+  boosted with no song named is not a seed (the heading would name a song
+  never boosted). A rail: the seed's `song_similar` neighbours at >= 2
+  shared boosters, then the songs of `show_similar`'s neighbours of its
+  album at >= 2, every album's best first. The pick is the shows' (biggest
+  rail first, a song on one rail only, >= 4, up to 5, from 12 seeds),
+  counted on the rail as capped (2 an album, 3 an artist). The site shows
+  `because` in its order with each music rail replaced by the next song
+  rail, leftovers after (`recommend-rails.js#becauseRails`); `because`
+  itself is unchanged for older readers.
 - **Because You Boosted X / Because You Follow X**: up to five rails, one per
   seed; each rail is that show's own top-20 list at `shared_boosters >= 2`,
   minus the member's seeds. Since 2026-11-07 the pool is the boosted seeds

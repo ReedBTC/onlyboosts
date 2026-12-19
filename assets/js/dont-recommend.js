@@ -43,8 +43,8 @@
  * `window.LBLogin`. The event itself is checked here first (this member's,
  * this kind, this `d`) so nothing else is ever handed to it.
  */
-import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v485'
-import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v485'
+import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v487'
+import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v487'
 
 export const DONT_RECOMMEND_KIND = 30078
 export const DONT_RECOMMEND_D = 'onlyboosts:dont-recommend'
@@ -149,6 +149,12 @@ export function filterRecommendations(answer, list) {
     podcasts: Array.isArray(answer.podcasts) ? answer.podcasts.filter(keep) : answer.podcasts,
     music: Array.isArray(answer.music) ? answer.music.filter(keep) : answer.music,
     ...(Array.isArray(answer.songs) ? { songs: answer.songs.filter(keepSong) } : {}),
+    // The song Because rails (2026-12-19): a rail that loses every row goes.
+    ...(Array.isArray(answer.because_songs) ? {
+      because_songs: answer.because_songs
+        .map((b) => ({ ...b, rows: Array.isArray(b?.rows) ? b.rows.filter(keepSong) : b?.rows }))
+        .filter((b) => b.rows?.length),
+    } : {}),
     because: Array.isArray(answer.because)
       ? answer.because.map((b) => ({ ...b, rows: Array.isArray(b?.rows) ? b.rows.filter(keep) : b?.rows })).filter((b) => b.rows?.length)
       : answer.because,
