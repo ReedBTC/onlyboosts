@@ -552,7 +552,10 @@ def not_playlist(col):
     and counts for its booster and its playlist (playlist_window_rows), but no
     podcasts row, podcast_windows row, show shard or similarity row is ever made
     for it. Matched on `playlists` alone: a list feed nobody lists is still a show."""
-    return f"COALESCE({col}, '') NOT IN (SELECT playlist_guid FROM playlists)"
+    # The IS NOT NULL is load-bearing: one NULL in a NOT IN list makes it NULL for
+    # every row, and every show would drop out (TEXT PRIMARY KEY allows NULL).
+    return (f"COALESCE({col}, '') NOT IN "
+            f"(SELECT playlist_guid FROM playlists WHERE playlist_guid IS NOT NULL)")
 
 
 # ── what a total counts: the credited rows ────────────────────────────────────
