@@ -65,6 +65,17 @@ globalThis.fetch = async () => new Response('', { status: 503 })
 // ── The fixture ─────────────────────────────────────────────────────────────
 
 const SCHEMA = read('bots/global-boost-scan/d1/schema.sql')
+// schema.sql carries boosts.as_signed_guid and playlists.in_pi since OB-back's
+// round three reached main; the default D1 here is the one from before it
+// (each case adds them back by flag), so their definitions come out of the
+// text. Fails loudly if the schema's wording moves.
+const SCHEMA_BEFORE_ROUND3 = (() => {
+  const out = SCHEMA
+    .replace(/,(\s*--[^\n]*\n)*\s*as_signed_guid TEXT\s*\n\);/, '\n);')
+    .replace(/\n\s*in_pi\s+INTEGER,/, '')
+  if (/^\s*(as_signed_guid\s+TEXT|in_pi\s+INTEGER)/m.test(out)) throw new Error('schema.sql moved: update SCHEMA_BEFORE_ROUND3')
+  return out
+})()
 const NOW = Math.floor(Date.now() / 1000)
 const DAY = 86400
 const T = { week: NOW - 2 * DAY, month: NOW - 20 * DAY, year: NOW - 200 * DAY }
@@ -85,7 +96,7 @@ const HOSTILE = '<img src=x onerror=alert(1)>'
    section or channel columns). */
 function makeDb({ tables = true, round2 = true, asSigned = false, inPi = false } = {}) {
   const db = new DatabaseSync(':memory:')
-  db.exec(SCHEMA)
+  db.exec(SCHEMA_BEFORE_ROUND3)
   if (!tables) { db.exec('DROP TABLE IF EXISTS playlist_windows; DROP TABLE playlist_items; DROP TABLE playlists;'); return db }
   // Albums and songs we hold.
   const show = db.prepare(`INSERT INTO podcasts(podcast_guid,title,image,feed_url,medium,author,boost_count,total_sats,booster_count) VALUES(?,?,?,?,?,?,?,?,?)`)
