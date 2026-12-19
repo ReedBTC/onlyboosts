@@ -242,18 +242,18 @@ await check('rows: every link is a page here (2026-12-11), a nameless entry show
   assert.doesNotMatch(xss, /javascript:/)
 })
 
-await check('three drawers (2026-11-08): Podcasts You Follow with the OPML band, Favorite Podcast Episodes, Favorite Music with the Show menu over Artists / Albums / Songs', () => {
+await check('three drawers (2026-11-08): Podcasts You Follow with the OPML band, Favorite Podcast Episodes, Favorite Music with the Show menu over Artists / Albums / Playlists / Songs (playlists 2026-12-19)', () => {
   assert.deepEqual(S.DRAWERS.map((d) => [d.key, d.title, d.groups.join('+'), d.menu, d.opml, d.titles]), [
     ['follows', 'Podcasts You Follow', 'shows', false, true, false],
     ['episodes', 'Favorite Podcast Episodes', 'episodes', false, false, false],
-    ['music', 'Favorite Music', 'artists+albums+songs', true, false, true],
+    ['music', 'Favorite Music', 'artists+albums+playlists+songs', true, false, true],
   ])
   for (const d of S.DRAWERS) assert.ok(d.empty.owner && d.empty.visitor, `${d.key} says what fills it`)
-  assert.deepEqual(S.GROUP_OPTIONS.map(([k]) => k), ['all', 'artists', 'albums', 'songs'], 'the music drawer\'s menu')
+  assert.deepEqual(S.GROUP_OPTIONS.map(([k]) => k), ['all', 'artists', 'albums', 'playlists', 'songs'], 'the music drawer\'s menu')
   const groups = S.groupEntries(entries, resolved)
   assert.equal(S.visibleGroups(groups, 'all').length, groups.length)
   assert.deepEqual(S.visibleGroups(groups, 'songs').map((g) => g.key), ['songs'])
-  assert.deepEqual(S.visibleGroups(groups, 'playlists').map((g) => g.key), groups.map((g) => g.key))
+  assert.deepEqual(S.visibleGroups(groups, 'podroll').map((g) => g.key), groups.map((g) => g.key), 'an unknown key shows everything')
   assert.doesNotMatch(S.groupsHtml(groups.filter((g) => g.key === 'shows'), { titles: false }), /fav-group-title/, 'a one-group drawer prints no heading')
   assert.match(S.groupsHtml(groups.filter((g) => g.key === 'albums')), /<h3 class="fav-group-title">Albums<\/h3>/, 'the music drawer keeps its headings')
   const src = readFileSync(join(ROOT, 'assets/js/favorites-section.js'), 'utf8')
@@ -277,6 +277,20 @@ await check('the booster page ships the hidden shell with the frozen id, and imp
   assert.match(page, /initFavoritesSection\(\{\s*pubkey: PK,\s*root: document\.querySelector\('\[data-booster-favorites\]'\),/)
   // Since 2026-11-07 the section hands the list to the recommendation rails.
   assert.match(page, /onEntries: \(entries, \{ owner \} = \{\}\) => \{\n\s+const feeds = feedGuidsOf\(entries\)\n\s+repaintLatest\(feeds, !!owner\)[\s\S]*?repaintRecommended\(feeds, !!owner\)/)
+})
+
+await check('[playlists] a musicL feed favorite lands in Favorite Music\'s Playlists group, spelled musicL, linked to /playlist; never under Following', () => {
+  const pl = [
+    { kind: 'podcast:guid', id: 'podcast:guid:pl-1', medium: 'musicL', half: 'public' },
+    { kind: 'podcast:guid', id: 'podcast:guid:pl-2', medium: 'musicl', half: 'private' },
+  ]
+  const groups = S.groupEntries(pl, { feeds: { 'pl-1': { title: 'A Playlist', medium: 'musicL', href: '/playlist/pl-1' } } })
+  const g = groups.find((x) => x.key === 'playlists')
+  assert.deepEqual(g.rows.map((r) => [r.guid, r.medium, r.href]), [['pl-1', 'musicL', '/playlist/pl-1'], ['pl-2', 'musicL', '/playlist/pl-2']],
+    'the namespace spelling on every row (a folded "musicl" would open a second run), the page link without a lookup too')
+  assert.ok(!groups.some((x) => x.key === 'shows'))
+  assert.deepEqual(S.DRAWERS.find((d) => d.key === 'music').groups, ['artists', 'albums', 'playlists', 'songs'])
+  assert.ok(S.GROUP_OPTIONS.some(([k]) => k === 'playlists'))
 })
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')

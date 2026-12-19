@@ -23,21 +23,21 @@
  * objects with different hooks, and merging them would put a switch inside the
  * seam.
  */
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v479'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v479'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v479'
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v479'
-import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v479'
-import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v479'
-import { getShowEpisodes, getShowEpisodesFollows } from '/assets/js/ob-live.js?v=ob-v479'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v479'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v482'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v482'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v482'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v482'
+import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v482'
+import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v482'
+import { getShowEpisodes, getShowEpisodesFollows } from '/assets/js/ob-live.js?v=ob-v482'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v482'
 // The row renderer, for a drawer that fills on open. THE SAME FUNCTION the card
 // module would have run inline, so a fetched row is byte-identical to one the
 // edge could have shipped. show-card.js is already in the graph on every surface
 // this module runs on, so a static import costs nothing.
 import {
   episodeRowsHtml, sortEpisodeRows, copyFor, num,
-} from '/assets/js/show-card.js?v=ob-v479'
+} from '/assets/js/show-card.js?v=ob-v482'
 
 const VALUE_API = '/api/value'   // Podcast Index value-block proxy (splits)
 const DRAWER_EPISODES = 50       // episodes listed per expanded show
@@ -263,9 +263,10 @@ export async function onShowBoost(card, btn) {
           itemGuid: '',
           bmbUrl: episodeBoostLink({ itemGuid: '', podcastGuid: guid || null, feedId: null }) || '',
           feedUrl: feed || '',   // the boostagram's `url` (bLIP-10)
-          // The card's noun says the feed's medium ("album" is music): the
-          // boost screen then says "Boost album" rather than "Boost show".
-          medium: noun === 'album' ? 'music' : '',
+          // The card's noun says the feed's medium ("album" is music, a
+          // "playlist" a musicL list): the boost screen then says "Boost
+          // album" or "Boost playlist" rather than "Boost show".
+          medium: noun === 'album' ? 'music' : noun === 'playlist' ? 'musicL' : '',
         },
         recipientsBundle: { recipients, totalWeight },
       })

@@ -41,16 +41,16 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v479'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v479'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v479'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v479'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v479'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v479'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v479'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v479'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v482'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v482'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v482'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v482'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v482'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v482'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v482'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v482'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v479'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v482'
 
 const state = {
   pubkey: null,
@@ -663,7 +663,10 @@ async function exportOpml() {
       const deps = window.LBLogin ? await widgetDeps(window.LBLogin) : {}
       const r = await fetchFavorites(pubkey, { ...deps, pubkey, store: window.localStorage })
       if (!r.trusted) { showToast(MESSAGES.degraded, true); return { status: 'degraded' } }
-      const guids = [...new Set(r.entries.filter((e) => e.kind === 'podcast:guid').map((e) => feedGuidOf(e.id)).filter(Boolean))]
+      // A playlist is not a subscription: OPML is a podcast app's follow list,
+      // so a favorited playlist (musicL, by the list's hint or the lookup's)
+      // is never written into it.
+      const guids = [...new Set(r.entries.filter((e) => e.kind === 'podcast:guid' && !isPlaylistMedium(e.medium)).map((e) => feedGuidOf(e.id)).filter(Boolean))]
       if (!guids.length) { showToast('Nothing to export yet: follow a podcast first.', true); return { status: 'empty' } }
       const resp = await fetch('/api/v1/favorites/resolve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feeds: guids }),
@@ -671,6 +674,7 @@ async function exportOpml() {
       const named = resp.ok ? (await resp.json())?.feeds || {} : {}
       for (const g of guids) {
         const row = named[g]
+        if (isPlaylistMedium(row?.medium)) continue
         if (row?.feed) shows.push({ url: row.feed, title: row.title || g })
         else missing++
       }
@@ -707,7 +711,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v479')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v482')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -1041,17 +1045,20 @@ function plainCard(kind, info, why, offers) {
   }
 }
 
-/* What a row is, in a word, and what it says until its name arrives. */
-function kindWord(c, music = c.medium === 'music') {
-  if (c.kind === 'item') return music ? 'Song' : 'Episode'
+/* What a row is, in a word, and what it says until its name arrives. A
+   playlist (a musicL feed, round three) is its own word; an album stays
+   "music if either the lookup or the list says so", as it always read. */
+const isPlaylistMedium = (m) => String(m || '').trim().toLowerCase() === 'musicl'
+function kindWord(c, music = c.medium === 'music', playlist = isPlaylistMedium(c.medium)) {
+  if (c.kind === 'item') return music || playlist ? 'Song' : 'Episode'
   if (c.kind === 'artist') return 'Artist'
-  return music ? 'Album' : 'Podcast'
+  return playlist ? 'Playlist' : music ? 'Album' : 'Podcast'
 }
 function placeholderName(c) {
   const music = c.medium === 'music'
   if (c.kind === 'item') return music ? 'A song' : 'An episode'
   if (c.kind === 'artist') return 'An artist'
-  return music ? 'An album' : 'A podcast'
+  return isPlaylistMedium(c.medium) ? 'A playlist' : music ? 'An album' : 'A podcast'
 }
 
 /* The rows' names and artwork, from the same resolver the /booster section
@@ -1082,7 +1089,7 @@ async function nameRows(wrap, rows) {
     if (c.kind === 'feed' && p.g) {
       const r = named?.feeds?.[p.g]
       title = r?.title
-      if (r) sub = kindWord(c, r.medium === 'music' || c.medium === 'music')
+      if (r) sub = kindWord(c, r.medium === 'music' || c.medium === 'music', isPlaylistMedium(r.medium) || isPlaylistMedium(c.medium))
       chain = withThumb({ kind: 'podcast', id: p.g }, coverChain(r?.image, r?.artwork))
     } else if (c.kind === 'artist' && p.g) {
       const r = named?.publishers?.[p.g]

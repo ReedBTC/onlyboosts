@@ -1,7 +1,7 @@
 // THE FIVE PAGES ONE SHELL SERVES, rendered at the edge.
 //
 //   /podcasts/shows · /podcasts/episodes          the Podcast Charts
-//   /music/artists · /music/albums · /music/songs   the Music Charts
+//   /music/artists · /music/albums · /music/playlists · /music/songs   the Music Charts
 //   /boosts                                       the boost feed
 //   /members                                      the wall and the bots
 //   /charts                                          the weekly boards, one page (2026-11-22)
@@ -52,7 +52,7 @@ const SITE = "https://onlyboosts.social";
  * boards), and a page's `feed` is the feed type its views name. */
 export const PAGES = {
   podcasts: { views: ["shows", "episodes"], feed: true },
-  music: { views: ["artists", "albums", "songs"], feed: true },
+  music: { views: ["artists", "albums", "playlists", "songs"], feed: true },
   boosts: { views: ["members"], feed: true },
   members: { views: [], feed: false },
   charts: { views: [], feed: false },
@@ -68,6 +68,7 @@ const META = {
   "podcasts/episodes": { title: "Podcast Charts: Episodes", path: "/podcasts/episodes", card: "podcast-charts", desc: "Every podcast episode with a boost on Nostr, ranked by the OnlyBoosts Charts: all time or this week, month or year, globally or from the accounts you follow." },
   "music/artists": { title: "Music Charts: Artists", path: "/music/artists", card: "music-charts", desc: "Every artist with a boost on Nostr, ranked by the OnlyBoosts Charts over their albums and songs." },
   "music/albums": { title: "Music Charts: Albums", path: "/music/albums", card: "music-charts", desc: "Every album with a boost on Nostr, ranked by the OnlyBoosts Charts: all time or this week, month or year." },
+  "music/playlists": { title: "Music Charts: Playlists", path: "/music/playlists", card: "music-charts", desc: "Every music playlist Boost Me Bitch lists, ranked by the OnlyBoosts Charts over the Nostr boosts to its songs: all time or this week, month or year." },
   "music/songs": { title: "Music Charts: Songs", path: "/music/songs", card: "music-charts", desc: "Every song with a boost on Nostr, ranked by the OnlyBoosts Charts: all time or this week, month or year." },
   "boosts/members": { title: "Boosts", path: "/boosts", card: "boosts", desc: "Every Podcasting 2.0 boost published to Nostr, as it was sent, newest first: read the boostagrams globally or from who you follow, and boost back with Lightning." },
   "members/": { title: "Members", path: "/members", card: "top-members", desc: "The members of OnlyBoosts: everyone who has boosted a podcast or musician and shared the boost with their Nostr identity, ranked, and the bots that publish boosts for apps that do not." },

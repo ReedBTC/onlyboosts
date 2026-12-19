@@ -231,6 +231,14 @@ export async function onRequestPost({ request, env }) {
 
 /** One page of the ranked show list, as records. See readParams above for why
  *  this is separate from the handler that serves it over HTTP. */
+/* ⚠️ A PLAYLIST IS NOT A SHOW (round three, 2026-12-19). A boost to a
+ * playlist itself is filed under the playlist's guid (the collector and the
+ * edge ingest both), and the collector never writes it a `podcasts` row, so
+ * the all-time and windowed paths cannot list it. The two branches that GROUP
+ * the boosts live (Follows, an explicit `since`) would list it as an untitled
+ * show; this keeps it off them. One primary-key probe per group. */
+const NOT_A_PLAYLIST = "NOT EXISTS (SELECT 1 FROM playlists pl WHERE pl.playlist_guid = b.podcast_guid)";
+
 export async function globalPodcasts(env, p) {
   const s = SORTS[p.sortKey];
   const args = [];
@@ -244,7 +252,7 @@ export async function globalPodcasts(env, p) {
      * already-escaped SQL fragment built in onRequestPost from pubkeys that
      * each passed toHexPubkey — never caller input, same discipline as the
      * episodes POST. */
-    const where = [`b.booster_pubkey IN (${p.followsIn})`, "b.podcast_guid IS NOT NULL"];
+    const where = [`b.booster_pubkey IN (${p.followsIn})`, "b.podcast_guid IS NOT NULL", NOT_A_PLAYLIST];
     if (p.cutoff) { where.push("b.created_at >= ?"); args.push(p.cutoff); }
     if (p.medium) { where.push("COALESCE(pc.medium,'podcast') = ?"); args.push(p.medium); }
     if (p.notMedium) { where.push("COALESCE(pc.medium,'podcast') <> ?"); args.push(p.notMedium); }
@@ -300,7 +308,7 @@ export async function globalPodcasts(env, p) {
     // never was; see "No Episode Counts, Anywhere" in docs/show-pages-spec.md.
     // Rows with no podcast_guid (~2% of boosts) are dropped because there is no
     // show to be a card for; they still appear in the Boosts feed.
-    const where = ["b.created_at >= ?", "b.podcast_guid IS NOT NULL"];
+    const where = ["b.created_at >= ?", "b.podcast_guid IS NOT NULL", NOT_A_PLAYLIST];
     args.push(p.cutoff);
     if (p.medium) { where.push("COALESCE(pc.medium,'podcast') = ?"); args.push(p.medium); }
     if (p.notMedium) { where.push("COALESCE(pc.medium,'podcast') <> ?"); args.push(p.notMedium); }

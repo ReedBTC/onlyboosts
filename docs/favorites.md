@@ -226,6 +226,9 @@ Surfaces, 2026-09-08:
 | `/episode` hero | episode | `functions/episode/[guid].js` |
 | Artists cards | artist | `publisher-card.js`, alone at the right end of the stats line (no boost pill there) |
 | `/artist` hero and its community rows | artist | `functions/artist/[guid].js` |
+| Playlists cards (`/music/playlists`) | show, medium `musicL`, only where Podcast Index holds the playlist | `playlist-card.js`, ahead of the Boost pill |
+| `/playlist` hero | show, medium `musicL`, as a `.btn` in `.show-actions`, same condition | `functions/playlist/[guid].js` |
+| `/booster#playlists` rows | show, medium `musicL`, same condition | `playlist-row.js#playlistRowHtml` |
 
 **Episode hearts are revealed like show hearts since 2026-10-03**, when the
 migration gate (`ITEMS_ALLOWED`, false from 2026-09-08) came out of
@@ -269,6 +272,16 @@ until 2026-11-08 the signed-in gate came first, and a button that arrived
 before any read was hidden with no read ever asked for. The owner's Follow
 buttons stayed hidden on Reed's phone (a desktop passed on timing). `paint`
 now asks for the read before it reads the gate.
+
+### A Playlist Favorite
+
+*2026-12-19, round three of playlists (`docs/playlists.md`).* Reed: "Favoriting a playlist ... if he has that in Boost Me Bitch, we should have it." Boost Me Bitch writes it as an ordinary **feed favorite in a `musicL` run**: `["medium","musicL"]` then `["i","podcast:guid:<playlist guid>"]`, and offers it only for a playlist Podcast Index holds, since another app can resolve only a feed Podcast Index knows. This site does the same.
+
+- **The heart** is `favoriteButtonHtml({ kind: 'show', guid, medium: 'musicL' })`, on the Playlists card and the `/playlist` hero, only where `playlists.in_pi = 1` (OB-back's column: 1 held, 0 not, NULL never asked; NULL and a D1 without the column both mean no heart). It ships `hidden` and is revealed for a signed-in member, as every heart; a card painted after load is painted by the controller's observer.
+- **It says Favorite, never Follow**: `wordsFor` treats `musicL` as music (case-folded for the words alone). A podcast show is still followed.
+- **⚠️ The medium is never rewritten.** The heart hands the writer `musicL` exactly, and the `/booster` section keeps that spelling on its rows: `mediumOf` folds case for the heading, and a folded `musicl` handed back to the writer would open a second run beside Boost Me Bitch's `musicL`. The vendored merge is untouched and carries the entry as it carries any feed entry; `test-favorites-sync.mjs` holds a Boost Me Bitch-shaped list (podcast, `musicL` and `music` runs) through a public merge, a playlist added into the existing run and removed, a private merge, and a Put back byte for byte.
+- **On `/booster`**, Favorite Music gains a **Playlists** group beside Artists, Albums and Songs (the charts' order), and the Show menu an entry for it. `/api/v1/favorites/resolve` names a playlist from our `playlists` table (title, image, `medium: musicL`, `href: /playlist/<guid>`) before Podcast Index is asked.
+- **A playlist is not a subscription.** OPML export (a podcast app's follow list) skips a `musicL` entry. The Latest and recommendation rails seed by feed guid, and a playlist's guid holds no episodes, so it adds nothing there.
 
 ## The Section On `/booster`
 

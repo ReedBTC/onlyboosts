@@ -40,18 +40,18 @@
  * bundle having shrunk — measured, it grew by 12.3KB gzipped. See the header of
  * feeds-podcasts.js.
  */
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v479'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v479'
-import { copyText, showToast, copyNpub } from '/assets/js/copy-npub.js?v=ob-v479'
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v479'
-import { wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v479'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v482'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v482'
+import { copyText, showToast, copyNpub } from '/assets/js/copy-npub.js?v=ob-v482'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v482'
+import { wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v482'
 // The row renderer, for a drawer that fills on open. THE SAME FUNCTION the edge
 // and the inline card run, so a row fetched here is byte-identical to one that
 // shipped in the document. episode-card.js is already in the graph on every
 // surface this module runs on, so a static import costs nothing.
-import { boostRowsHtml, namesFrom } from '/assets/js/episode-card.js?v=ob-v479'
-import { normalizeBoosts, toEpisodeShape } from '/assets/js/ob-data.js?v=ob-v479'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v479'
+import { boostRowsHtml, namesFrom } from '/assets/js/episode-card.js?v=ob-v482'
+import { normalizeBoosts, toEpisodeShape } from '/assets/js/ob-data.js?v=ob-v482'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v482'
 
 const VALUE_API = '/api/value'   // Podcast Index value-block proxy (splits)
 
@@ -261,7 +261,10 @@ async function showArtist(podcastGuid) {
 
 /* Exported for the homepage hero (discover.js), whose episode slide carries
    the same data attributes an episode card does. */
-export async function onBoostClick(card, btn) {
+/* `playlistGuid` is the one option: a song boosted from /playlist/<guid>
+   (playlist-page.js passes it, and no other caller does) names the playlist
+   in the note's tags. It changes nothing about what is paid. */
+export async function onBoostClick(card, btn, { playlistGuid = null } = {}) {
   const d = card.dataset
   const noun = d.noun || 'episode'
   const feedId = d.feedId || null
@@ -320,6 +323,8 @@ export async function onBoostClick(card, btn) {
           // The boostagram's `url` (bLIP-10: the RSS feed URL). Same source the
           // value lookup above used, so the two cannot name different feeds.
           feedUrl: feedUrl || '',
+          // The playlist this song was boosted from, on /playlist/<guid> only.
+          playlistGuid: playlistGuid || '',
           // A music feed's song names its artist in the note; '' otherwise.
           ...(await factsP.then(({ medium, artist }) => ({
             artist,
@@ -502,7 +507,7 @@ function wireBoostMenu(row) {
 async function copyNevent(eventId, author) {
   let nevent = ''
   try {
-    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v479')
+    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v482')
     nevent = nip19.neventEncode({ id: eventId, author: author || undefined })
   } catch {}
   if (!nevent) { showToast('Could not build nevent', true); return }
@@ -530,7 +535,7 @@ async function copyNevent(eventId, author) {
 async function attachActionBars(details) {
   let actions
   try {
-    actions = await import('/assets/js/boost-actions.js?v=ob-v479')
+    actions = await import('/assets/js/boost-actions.js?v=ob-v482')
     // The signer. Without it the bar still renders and each button reports that
     // it needs a sign-in, which is the same behaviour every other surface has.
     await ensureLoginWidget()

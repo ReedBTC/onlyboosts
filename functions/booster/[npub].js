@@ -63,6 +63,8 @@ import { headOf } from "../_shared/head.js";
 import { detailNotFound } from "../_shared/not-found.js";
 import { npubEncode } from "../../assets/js/mention-search.js";
 import { PAGE_HEADERS } from "../_shared/page-headers.js";
+import { playlistsOwnedBy } from "../_shared/playlist-chart.js";
+import { playlistRowHtml } from "../../assets/js/playlist-row.js";
 const SITE_ORIGIN = "https://onlyboosts.social";
 const OG_FALLBACK = `${SITE_ORIGIN}/assets/og/onlyboosts.png`; // the generic preview card (assets/brand/og_card.html)
 
@@ -140,6 +142,11 @@ export async function onRequestGet(context) {
        LEFT JOIN podcasts p ON p.podcast_guid = b.podcast_guid
       WHERE b.booster_pubkey = ? AND b.item_guid IS NOT NULL
       GROUP BY b.item_guid ORDER BY sats DESC, boosts DESC, b.item_guid LIMIT ?`, ROLLUP_CAP);
+  /* The playlists this member made (2026-12-18, docs/playlists.md): the
+     ones whose feed names this key, out of the KV table every playlist
+     surface reads. Rare (five of 41 on the first run), so most pages render
+     no section at all. Allowed to fail, like the rails. */
+  const playlistsP = playlistsOwnedBy(context, hex).catch((e) => { console.warn("[booster] playlists", e?.message); return []; });
   const [prof, totals, boosts] = await Promise.all([
     // ⚠️ COLUMNS NAMED, never SELECT *. The five beyond the original set landed
     // on 2026-08-13 and are nullable at very different rates: about 54%,
@@ -200,6 +207,7 @@ export async function onRequestGet(context) {
       bioProfiles: await lookupMentionProfiles(env, [prof?.about || ""]),
       ranks: null,
       noBoosts: true,
+      playlists: await playlistsP,
     }), {
       status: 200,
       headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
@@ -241,6 +249,7 @@ export async function onRequestGet(context) {
     ranks,
     shows: await showsP,
     episodes: await episodesP,
+    playlists: await playlistsP,
   });
 
   return new Response(html, {
@@ -284,7 +293,7 @@ function toHexPubkey(s) {
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
-function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles, ranks, shows = [], episodes = [], noBoosts = false }) {
+function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles, ranks, shows = [], episodes = [], noBoosts = false, playlists = [] }) {
   const realName = prof?.display_name || prof?.name || null;
   const label = realName || shortId(npub, hex);
   const pageUrl = `${SITE_ORIGIN}/booster/${encodeURIComponent(npub || hex)}`;
@@ -357,7 +366,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -419,25 +428,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v479" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v479" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v479" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v479" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v482" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v482" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v482" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v482" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v479" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v479" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v482" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v482" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v479" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v482" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v479" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v479" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v479" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v479" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v482" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v482" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v482" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v482" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v479" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v482" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -549,6 +558,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
@@ -649,6 +659,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
@@ -773,6 +784,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   ${renderHeader({ hex, npub, prof, label, realName, pic, banner, stats, ranks, totals, bioProfiles, noBoosts })}
 
   ${renderFavorites()}
+  ${renderPlaylists(playlists)}
   ${renderBoosted(shows, episodes)}
 
   ${noBoosts ? renderNoBoosts() : ""}
@@ -868,12 +880,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v479" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v479" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v482" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v482" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v479"></script>
-<script src="/assets/js/sw-register.js?v=ob-v479" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v482"></script>
+<script src="/assets/js/sw-register.js?v=ob-v482" defer></script>
 </body>
 </html>`;
 }
@@ -1100,12 +1112,12 @@ function renderBoosted(shows, episodes) {
 // ⚠️ THREE DRAWERS SINCE 2026-11-08 (Reed's call: each kind of entry gets
 // its own home): Podcasts You Follow, with the owner's Import / Export OPML
 // on its controls band; Favorite Podcast Episodes; Favorite Music, grouped
-// Artists / Albums / Songs under the Show menu. One section, the frozen
+// Artists / Albums / Playlists / Songs under the Show menu. One section, the frozen
 // `#favorites`; favorites-section.js#DRAWERS names the keys and fills each.
 const FAV_DRAWERS = [
   ["follows", "Podcasts You Follow", "The podcasts on this member’s follows list, from any Podcasting 2.0 app"],
   ["episodes", "Favorite Podcast Episodes", "The podcast episodes this member favorited"],
-  ["music", "Favorite Music", "The artists, albums and songs this member favorited"],
+  ["music", "Favorite Music", "The artists, albums, playlists and songs this member favorited"],
 ];
 function renderFavorites() {
   const drawers = FAV_DRAWERS.map(([key, title, sub]) => `
@@ -1127,6 +1139,28 @@ function renderFavorites() {
   </section>`;
 }
 
+
+/* #playlists (2026-12-18, Reed: a person gets credit for the playlists they
+   made). A playlist counts as this member's when the collector found their
+   key on it: Boost Me Bitch's own account for a playlist made there, or the
+   channel's <podcast:txt purpose="npub"> on any other feed (never an item's
+   or a podcast:person's). The frozen id, `#playlists`. Nothing at all for a
+   member with none. */
+function renderPlaylists(rows) {
+  if (!Array.isArray(rows) || !rows.length) return "";
+  return `<section class="show-section show-section--bare" id="playlists" data-booster-playlists>
+    <details class="ep-drawer cs-drawer" open>
+      <summary>
+        <span class="cs-head">
+          <span class="cs-head-title">Music Playlists by This Member</span>
+          <span class="cs-head-sub">Playlists whose feed names this member as its maker</span>
+        </span>
+        <span class="drawer-hint" aria-hidden="true"></span>
+      </summary>
+      <ul class="ep-list cs-list">${rows.map(playlistRowHtml).join("")}</ul>
+    </details>
+  </section>`;
+}
 
 /* #boosts for a member with none (2026-12-09). The frozen id is kept, so a
    link to #boosts lands here, but none of the list's hooks are: no state, no

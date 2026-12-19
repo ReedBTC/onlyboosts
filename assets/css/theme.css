@@ -558,8 +558,11 @@ a.msg-media img {
   white-space: nowrap;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
-/* Beside the boost pill the heart yields the right edge to it. */
-.ob-fav-pill + .ob-boost-pill { margin-left: 0.4rem; }
+/* Beside the boost pill the heart yields the right edge to it. A HIDDEN heart
+   (signed out) is no neighbour: `+` still matches it, and the boost pill lost
+   its `auto` and sat against the figures on every show, album and playlist
+   card until 2026-12-19. `:where` keeps the rule at its old (0,2,0). */
+.ob-fav-pill:where(:not([hidden])) + .ob-boost-pill { margin-left: 0.4rem; }
 .ob-fav-pill[hidden] { display: none; }
 .ob-fav-pill .ob-fav-icon { font-size: 1.05em; line-height: 1; }
 /* A podcast show's button reads Follow with a plus that becomes a check

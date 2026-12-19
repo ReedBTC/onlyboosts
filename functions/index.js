@@ -69,6 +69,8 @@ import { headOf, assetGet } from "./_shared/head.js";
 import { PUBLISHERS } from "./api/v1/_common.js";
 import { CREDITED } from "./_shared/credited.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
+import { playlistChart } from "./_shared/playlist-chart.js";
+import { playlistRailHtml } from "../assets/js/playlist-row.js";
 
 const TILES = 10;
 
@@ -353,6 +355,16 @@ export const RAILS = {
      3 of them with three boosters; 21 in 90 days with two). */
   "new-shows": (env) => newRail(env, "new-shows", "podcast"),
   "new-music": (env) => newRail(env, "new-music", "music"),
+  /* DISCOVER PLAYLISTS (Reed, 2026-12-18; docs/playlists.md): the playlists
+     we list in the Playlists chart's own order, Chart rank over all time, the
+     Music charts' opening view (round two, 2026-12-19: "treat each playlist
+     as an album"), each tile saying how many songs it holds. Its marker wraps
+     the heading: no playlists, an empty <section>, hidden. No hero slide: a
+     playlist is not a chart place on the homepage. */
+  "playlists": async (env) => {
+    const out = await playlistChart({ env }, { range: "all", sort: "chart", limit: TILES });
+    return rail(playlistRailHtml(out.rows, TILES), null);
+  },
   /* MOVERS: the biggest climbs on this week's Shows chart against last
      week's, then this week's debuts in chart order. Both weeks are the
      same query /api/v1/charts answers, read to 100 places. */
