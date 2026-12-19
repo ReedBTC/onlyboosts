@@ -263,3 +263,9 @@ under the first seed that reaches it only; empty when none. Reads `show_similar`
 distinct-booster cosine, top 20 per show) through one bound JSON array of
 seeds; see the file's header for the floor and the partition. Not cached:
 it is one member's one request, and nothing is stored per member.
+
+**`exclude` (2026-12-19).** An optional `exclude: { feeds: [guid], publishers: [guid] }`
+carries the member's Don't Recommend list (`docs/dont-recommend.md`). Up to
+500 of each are taken, lowercased, and left out in SQL before the `LIMIT`, so
+the rails still fill. It applies to both lists and the Because rows, and is
+never stored or logged. Without it the endpoint is unchanged byte for byte.

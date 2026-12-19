@@ -215,6 +215,7 @@ DISPLAY_NAMES = {
     "candr-boost":     "CandR Boost Bot",
     "boostafterboost": "BoostAfterBoost",
     "libre-relay-bot": "Libre Relay Bot",
+    "onlyboosts-radio": "OnlyBoosts Radio",
 }
 
 # Self-identified names that are the same product under two spellings. Kept

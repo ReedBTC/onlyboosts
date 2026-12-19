@@ -41,6 +41,7 @@ finds the paragraph that used to explain any name.
 | Dark mode | `docs/dark-mode.md` |
 | Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
 | Playlists: the sources, the tables, the figures (`playlist_windows`), the Playlists chart, the album-shaped page, round two's exceptions, what is left out | `docs/playlists.md` |
+| Don't Recommend from OnlyBoosts Radio honoured in the recommendation rails (the read, the copy, the gate, `exclude`) | `docs/dont-recommend.md` |
 
 ## Pages
 
@@ -121,9 +122,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Fifty test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Fifty-one test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all fifty before a merge.
+all fifty-one before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -364,8 +365,11 @@ Reasoning in `docs/data-pipeline.md`.
 - **⚠️ THE INDEX IS LOAD-BEARING FOR LOCAL BITCOINERS' PUBLISH DECISION**: a
   dropped row in `/api/v1/boosts` is a duplicate note there. Flag such a change.
 - **A song boosted off a playlist is credited to the song's feed**, per boost through
-  `canonical_guid`, never an alias; the as-signed playlist guid stays in `boosts.as_signed_guid`.
-  **A playlist guid never becomes a `podcasts` row** (collector and edge ingest).
+  `canonical_guid`, never an alias; the as-signed playlist guid stays on the row
+  (D1: `boosts.as_signed_guid`).
+- **⚠️ A PLAYLIST IS NEVER A SHOW**: a boost on one makes no `podcasts` or
+  `podcast_windows` row (`db.not_playlist`); its figures are `playlist_windows`,
+  every range (`docs/data-pipeline.md`, A Playlist's Own Boosts).
 - **A boost during a value-time split is credited to song and host in `boost_credits`**, two rows,
   sats by share; the `boosts` row is untouched (`docs/data-pipeline.md`).
 - **The site's own boosts reach D1 at the edge** (`/api/v1/boosts/ingest`); the

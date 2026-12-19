@@ -133,7 +133,7 @@ print("   ", line)
 allsql = "\n".join(pushed)
 check("edge: 1 replaced, 1 repushed, 1 removed, 1 orphaned, 1 pending" in line, "the delta reports every edge case")
 check(allsql.index("DELETE FROM boosts_edge WHERE event_id='A';")
-      < allsql.index("INSERT OR REPLACE INTO boosts (event_id,booster_pubkey,booster_npub,created_at,sats,amount_source,podcast_guid,item_guid,item_url,client,client_id,client_via,message) VALUES ('A'"),
+      < allsql.index("INSERT OR REPLACE INTO boosts (event_id,booster_pubkey,booster_npub,created_at,sats,amount_source,podcast_guid,as_signed_guid,item_guid,item_url,client,client_id,client_via,message) VALUES ('A'"),
       "edge statements precede the delta's")
 conn = db.connect(path, apply_exclusions=False)
 check(conn.execute("SELECT COUNT(*) FROM d1_boosts_synced WHERE event_id='A'").fetchone()[0] == 1, "A marked synced after the push")

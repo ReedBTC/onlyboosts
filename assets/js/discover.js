@@ -41,6 +41,7 @@ import { languageName } from '/assets/js/lang-name.js?v=ob-v480'
 import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v480'
 import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v480'
 import { playlistRailHtml } from '/assets/js/playlist-row.js?v=ob-v480'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v480'
 
 const TILES = 10
 
@@ -533,7 +534,7 @@ function headExtra(head, ...nodes) {
    onFavoritesRead below), and the endpoint sums the collector's similarity
    scores over them. A seed is never recommended, so following a show takes
    it off the rails. /about#recommendations is the method in full. */
-let lastRecommend = { sections: null, pubkey: null, feeds: '' }
+let lastRecommend = { sections: null, pubkey: null, feeds: '', favorites: [], dr: null, drKey: '' }
 /* A rail seeded by a list imported without an account says so, and opens the
    list (the panel's manage view) from its head. */
 function importedNote(section) {
@@ -546,17 +547,23 @@ function importedNote(section) {
   b.textContent = 'Manage'
   headExtra(head, document.createTextNode('From your imported OPML · '), b)
 }
-async function paintRecommended(sections, pubkey, favorites = []) {
-  lastRecommend = { sections, pubkey, feeds: favorites.join(',') }
+/* `dr` is the member's Don't Recommend list (dont-recommend.js, 2026-12-19):
+   its shows and albums go to the endpoint as `exclude` and come out of the
+   answer here too. Signed out, or with no list, the request is unchanged. */
+async function paintRecommended(sections, pubkey, favorites = [], dr = null) {
+  const drKey = listKey(dr)
+  lastRecommend = { sections, pubkey, feeds: favorites.join(','), favorites, dr, drKey }
   const rec = sections.find((s) => s.dataset.rail === 'recommended')
   const music = sections.find((s) => s.dataset.rail === 'recommended-music')
   const because = sections.find((s) => s.dataset.rail === 'because')
+  const exclude = pubkey ? excludeBody(dr) : null
   try {
-    const j = await getJson('/api/v1/recommend', {
+    const answer = await getJson('/api/v1/recommend', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...(pubkey ? { pubkey } : {}), limit: TILES, ...(favorites.length ? { favorites } : {}) }),
+      body: JSON.stringify({ ...(pubkey ? { pubkey } : {}), limit: TILES, ...(favorites.length ? { favorites } : {}), ...(exclude ? { exclude } : {}) }),
     })
-    if (lastRecommend.pubkey !== pubkey || lastRecommend.sections !== sections) return
+    if (lastRecommend.pubkey !== pubkey || lastRecommend.sections !== sections || lastRecommend.drKey !== drKey) return
+    const j = pubkey ? filterRecommendations(answer, dr) : answer
     const pods = j.podcasts?.length ? j.podcasts : null
     const albums = j.music?.length ? j.music : null
     // No seeds, nothing to recommend from: the rails stay hidden (a signed-in
@@ -684,11 +691,16 @@ async function paintPersonal() {
     // took. A read that outlasts the wait still lands through
     // ob:favorites-read.
     let feeds = api?.feeds?.() || []
+    // The Don't Recommend list, read beside the favorites: this browser's
+    // copy at once, or the first read within the same wait. A list that
+    // lands later repaints through the event below.
+    const drRead = dontRecommendNow(res.pubkey, FAVORITES_WAIT_MS).catch(() => null)
     if (api?.ensureRead) {
       feeds = await Promise.race([api.ensureRead().catch(() => feeds), new Promise((r) => setTimeout(() => r(null), FAVORITES_WAIT_MS))]) ?? (api.feeds?.() || [])
     }
+    const dr = await drRead
     if (my !== personalRun) return
-    paintRecommended(sections, res.pubkey, feeds)
+    paintRecommended(sections, res.pubkey, feeds, dr)
     paintLatest(sections, feeds, { pubkey: res.pubkey })
   }
 }
@@ -706,10 +718,20 @@ function onFavoritesRead(e) {
   if (!mine) return
   const feeds = Array.isArray(d.feeds) ? d.feeds : []
   if (!feeds.length || feeds.join(',') === lastRecommend.feeds) return
-  paintRecommended(sections, pubkey, feeds)
+  paintRecommended(sections, pubkey, feeds, lastRecommend.dr)
   paintLatest(sections, feeds, { local: !pubkey, pubkey })
 }
 window.addEventListener('ob:favorites-read', onFavoritesRead)
+
+/* The Don't Recommend list opened after the rails were painted (a change
+   made in the app since this browser last looked): paint them again
+   without what it names. */
+window.addEventListener(DONT_RECOMMEND_EVENT, (e) => {
+  const d = e.detail || {}
+  const { sections, pubkey, favorites } = lastRecommend
+  if (!sections || !pubkey || d.pubkey !== pubkey || listKey(d.list) === lastRecommend.drKey) return
+  paintRecommended(sections, pubkey, favorites || [], d.list)
+})
 
 /* The favorites controller, which nav.js loads lazily; awaited here so an
    early click or an early paint never finds window.OBFavorites missing. The

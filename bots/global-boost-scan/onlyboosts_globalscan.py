@@ -1463,6 +1463,18 @@ def cmd_playlists(args):
     if left:
         print(f"  {left} playlist(s) no longer named by their source: marked gone")
 
+    # Whether Podcast Index holds each playlist: the site's heart follows BMB,
+    # which writes a playlist favorite to kind 10333 only when it does.
+    key, secret = _pi_creds()
+    if key and secret:
+        live = [g for (g,) in conn.execute("SELECT playlist_guid FROM playlists WHERE gone=0")]
+        held = playlists_mod.pi_holds(live, key, secret, log=log)
+        db.set_playlists_in_pi(conn, held, now)
+        conn.commit()
+        print(f"  Podcast Index holds {sum(held.values())} of {len(live)}"
+              + (f" ({len(live) - len(held)} unanswered, left as they were)"
+                 if len(held) < len(live) else ""))
+
     # Songs: display fields for those with no episodes row, one fetch per song feed.
     pending = db.playlist_songs_pending(conn, playlists_mod.SONG_RETRY, now)
     if not pending or args.resolve_songs == 0:
