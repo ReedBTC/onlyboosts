@@ -100,7 +100,7 @@ export async function onRequestGet(context) {
     // No episode_count: it is deliberately never displayed (see the stats
     // block below), and selecting it invites someone to put the tile back.
     `SELECT podcast_guid, title, image, artwork, feed_url, medium, author,
-            boost_count, total_sats, booster_count, latest_ts
+            boost_count, total_sats, booster_count, latest_ts, track_count
      FROM podcasts WHERE podcast_guid = ?`
   ).bind(guid).first();
 
@@ -294,6 +294,14 @@ export async function onRequestGet(context) {
 
   const boostRows = boosts.results || [];
   const names = await lookupMentionNames(env, boostRows.map((r) => r.message));
+  /* ⚠️ A SINGLE'S HERO HEART IS ITS SONG'S (Reed, 2026-12-19; favorite-button.js#keysFor).
+   * A single is a music feed of one track (track_count = 1, OB-back's count,
+   * NULL never a single), and its song is the one row `episodes` holds for
+   * it. Anything else (no row, or more rows than the count says) keeps the
+   * album's heart, as before. */
+  if (show.medium === "music" && show.track_count === 1 && (eps.results || []).length === 1) {
+    show.single_item = eps.results[0].item_guid;
+  }
 
   const html = renderShowPage({
     show,
@@ -611,20 +619,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v489" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v489" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v489" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v489" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v489" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v489" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v489" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v490" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v490" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v490" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v490" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v490" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v490" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v490" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v489" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v489" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v490" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v490" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
@@ -1059,12 +1067,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v489" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v489" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v490" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v490" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v489"></script>
-<script src="/assets/js/sw-register.js?v=ob-v489" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v490"></script>
+<script src="/assets/js/sw-register.js?v=ob-v490" defer></script>
 </body>
 </html>`;
 }
@@ -1242,7 +1250,9 @@ function renderHeader(show, art, title, copy, art2, description, ranks, piOnly =
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="14" height="14"><path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clip-rule="evenodd"/></svg>
             ${copy.boostBtn}
           </button>
-          ${favoriteButtonHtml({ kind: "show", guid: show.podcast_guid, medium: show.medium ?? null, label: title, extraClass: "btn" })}
+          ${show.single_item
+            ? favoriteButtonHtml({ kind: "episode", guid: show.podcast_guid, itemGuid: show.single_item, single: true, medium: show.medium ?? null, label: title, extraClass: "btn" })
+            : favoriteButtonHtml({ kind: "show", guid: show.podcast_guid, medium: show.medium ?? null, label: title, extraClass: "btn" })}
           ${isSafeUrl(show.feed_url)
             ? `<a class="btn btn-quiet" href="${htmlEscape(show.feed_url)}" target="_blank" rel="noopener">RSS feed</a>`
             : ""}

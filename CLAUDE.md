@@ -122,9 +122,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Fifty-two test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Fifty-three test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all fifty-two before a merge.
+all fifty-three before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -364,6 +364,9 @@ Reasoning in `docs/data-pipeline.md`.
   undocumented on the site.
 - **⚠️ THE INDEX IS LOAD-BEARING FOR LOCAL BITCOINERS' PUBLISH DECISION**: a
   dropped row in `/api/v1/boosts` is a duplicate note there. Flag such a change.
+- **⚠️ A SINGLE IS A SONG, NOT AN ALBUM** (Reed, 2026-12-19): `podcasts.track_count = 1`,
+  NULL never; off the Albums chart and the music album search before ranking, kept
+  on an artist's list (`_shared/singles.js`); its heart saves the song (`docs/favorites.md`).
 - **A song boosted off a playlist is credited to the song's feed**, per boost through
   `canonical_guid`, never an alias; the as-signed playlist guid stays on the row
   (D1: `boosts.as_signed_guid`).

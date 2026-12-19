@@ -61,7 +61,8 @@ const POPULAR_WALK = 3000;
 const SONG_COLS = `e.item_guid, e.title, e.image, e.enclosure_url,
        e.total_sats, e.boost_count, e.booster_count,
        p.podcast_guid, p.title AS p_title, p.image AS p_image, p.artwork AS p_artwork,
-       p.feed_url AS p_feed, p.medium AS p_medium, p.author AS p_author, p.publisher_guid AS p_publisher`;
+       p.feed_url AS p_feed, p.medium AS p_medium, p.author AS p_author, p.publisher_guid AS p_publisher,
+       p.track_count AS p_tracks`;
 
 /* ?3 album favorites (feed guids), ?4 excluded feeds, ?5 excluded artists,
  * ?6 excluded songs ([feed, item] pairs), all lowercased by the caller but
@@ -88,6 +89,9 @@ function songRecord(r, because) {
       guid: r.podcast_guid, title: r.p_title, img: r.p_image, art2: r.p_artwork || null,
       feed: r.p_feed, medium: r.p_medium || "music", author: r.p_author,
       publisher: r.p_publisher || null,
+      // A one-track release (OB-app's flag, 2026-12-19): true only on a
+      // track count of exactly 1; an unread count (NULL) is false.
+      single: r.p_tracks === 1,
     },
     sats: r.total_sats, boosts: r.boost_count, boosters: r.booster_count,
     because,

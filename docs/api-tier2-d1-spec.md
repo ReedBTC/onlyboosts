@@ -310,3 +310,14 @@ is unchanged. Songs Recommended For You, read by the homepage, the owner's
   as a rail is** (2 an album, 3 an artist: these are the site's rails, which
   Reed's caps cover; the app reads `songs`). `because` is unchanged, album
   rails included, for a reader that predates this.
+- **`single`** (phase two, with `podcasts.track_count`): `show.single` is true
+  on a track count of exactly 1, false on more and on an unread count.
+
+**Singles (2026-12-19, phase two).** A single is a music feed of one track
+(`podcasts.track_count = 1`; NULL is unread, never a single), and it is a
+song, not an album: `/api/v1/podcasts?medium=music` (the Albums chart, every
+sort and range, Follows and `since` included) and
+`/api/v1/search?type=podcasts&medium=music` leave it out, before the ranks
+are taken; `publisher=` (an artist's own list) keeps it, and nothing without
+`medium=music` changes. Its song is on `/api/v1/episodes?medium=music` and
+`type=episodes&medium=music` as before. `functions/_shared/singles.js`.

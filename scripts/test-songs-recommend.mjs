@@ -188,7 +188,7 @@ await check('the row: /api/v1/episodes\' shape less the date and number; no dura
   const s = j.songs.find((r) => r.guid === 'n1a')
   assert.deepEqual(s, {
     guid: 'n1a', title: 'N1 First', img: 'https://img.example/alb-n1.jpg', url: 'https://cdn.example/n1a.mp3',
-    show: { guid: 'alb-n1', title: 'Album N1', img: 'https://img.example/alb-n1.jpg', art2: null, feed: 'https://feed.example/alb-n1.xml', medium: 'music', author: 'N1 Artist', publisher: 'pub-a' },
+    show: { guid: 'alb-n1', title: 'Album N1', img: 'https://img.example/alb-n1.jpg', art2: null, feed: 'https://feed.example/alb-n1.xml', medium: 'music', author: 'N1 Artist', publisher: 'pub-a', single: false },
     sats: 300, boosts: 5, boosters: 5,
     because: { kind: 'boost', feed: 'alb-seed', item: 's-seed1', title: 'Seed Song' },
   })

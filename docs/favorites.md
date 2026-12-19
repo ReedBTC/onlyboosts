@@ -176,6 +176,29 @@ re-vendor rule in `PROVENANCE` is unchanged, but the SHA to take is main's.
 
 ## The Heart
 
+**⚠️ A HEART ON A SINGLE SAVES THE SONG, SINCE 2026-12-19** (Reed: "Should
+hearting a single save the song or the album? Song."; branch `songs-first`,
+phase two). A single is a music feed of one track (`podcasts.track_count = 1`,
+OB-back's count; NULL is unread, never a single). Its `/show` hero heart is
+the song's, `data-fav="episode"` with `data-fav-single`, and writes
+`["i", "podcast:guid:F", "podcast:item:guid:X"]`, the shape BMB writes for a
+hearted track (its SINGLES tab). The song is the one row `episodes` holds for
+the feed; with no row, or more rows than the count says, the hero keeps the
+album's heart. Before that day a single was hearted as its album, and **a
+stored favorite is never rewritten**, so `keysFor` gives the button two keys:
+
+- **Read:** filled when the list holds the song OR the album.
+- **Add:** writes the song alone.
+- **Remove:** takes off exactly what the list holds of the two (`changesFor`),
+  both in one publish when both are there, and nothing else.
+
+A one-key button asks exactly what it asked before (`changeFor`, one change,
+not a batch). Not single-aware yet: the song's own `/episode` heart (the song
+key alone) and every album card (the album key alone; a card carries no item
+guid). A member who hearted the album on a card and the song on the hero
+holds both entries, which is two favorites, never a lost one. OnlyBoosts
+Radio copies this rule.
+
 **⚠️ A PODCAST SHOW IS FOLLOWED, EVERYTHING ELSE IS FAVORITED, SINCE
 2026-11-07.** *Reed's call.* The show-level button on the podcast side
 (declared `podcast`, `video`, or no medium at all: the Shows feed's partition

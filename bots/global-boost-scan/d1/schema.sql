@@ -110,6 +110,14 @@ CREATE TABLE IF NOT EXISTS podcasts (
   -- newest episode is over 183 days old (Reed's call); albums are never
   -- filtered on it. Kept fresh by the collector's show refresh gate.
   newest_item_ts INTEGER,
+  -- ⚠️ ADDED OUT-OF-BAND (2026-12-19, OB-back's change; this line is the site's
+  -- copy of the shape OB-back confirmed, and theirs is the authority):
+  --   ALTER TABLE podcasts ADD COLUMN track_count INTEGER;
+  -- Music rows only: Podcast Index's episodeCount, the RSS item count as
+  -- fallback, playable music items. NULL = not read, NEVER a single; a single
+  -- is exactly 1. NOT podcast_windows.episode_count, which counts the songs
+  -- BOOSTED in a window. The Albums chart leaves singles out (_shared/singles.js).
+  track_count   INTEGER,
   boost_count   INTEGER,
   total_sats    INTEGER,
   booster_count INTEGER,

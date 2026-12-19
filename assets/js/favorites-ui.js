@@ -41,16 +41,16 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v489'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v489'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v489'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v489'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v489'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v489'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v489'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v489'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v490'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v490'
+import { setFavoriteState, changeFor, changesFor, keyFor, keysFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v490'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v490'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v490'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v490'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v490'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v490'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v489'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v490'
 
 const state = {
   pubkey: null,
@@ -136,8 +136,7 @@ function paint(btn) {
    * "Saving…" for the whole wait, so the press looked ignored for twenty
    * seconds (Reed, 2026-11-08). setBusy(btn, false) repaints it at the end. */
   if (btn.classList.contains('is-busy')) return
-  const key = keyFor(btn)
-  setFavoriteState(btn, knownState(key))
+  setFavoriteState(btn, knownStateOf(btn))
 }
 
 /* What the list says about one key: true, false, or null for "cannot say".
@@ -145,9 +144,12 @@ function paint(btn) {
  * SITS UNOPENED: the page reads without the signer (no prompt on page
  * load), so a private favorite is invisible until the first click opens the
  * half. Painting it off is what made a favorited show look unfavorited. */
-function knownState(key) {
+/* One button's: any of its keys held (a single's song or its album,
+ * favorite-button.js#keysFor) is on. */
+function knownStateOf(btn) {
+  const keys = keysFor(btn)
   if (!state.trusted) return null
-  if (state.keys.has(key)) return true
+  if (keys.some((k) => state.keys.has(k))) return true
   return state.privateUnread ? null : false
 }
 
@@ -586,7 +588,8 @@ async function onClick(btn) {
      * held, the sync answered `unchanged`, nothing was signed, and the page
      * said nothing at all (Reed, 2026-10-29). */
     const key = keyFor(btn)
-    const known = knownState(key)
+    const keys = keysFor(btn)
+    const known = knownStateOf(btn)
     if (known === null) {
       showToast(state.trusted && state.privateUnread
         ? 'Your signer couldn’t open your private favorites list, so nothing was changed.'
@@ -597,18 +600,22 @@ async function onClick(btn) {
 
     const deps = await widgetDeps(window.LBLogin)
     const base = baseDeps(deps)
-    const change = changeFor(btn, wasOn)
-    const r = await syncWithMode(change, base)
+    // One key, one change, exactly as before; a single's heart removes
+    // whichever of its song and album the list holds (keysFor).
+    const held = wasOn ? keys.filter((k) => state.keys.has(k)) : []
+    const changes = keys.length > 1 ? changesFor(btn, held) : [changeFor(btn, wasOn)]
+    const r = await syncWithMode(changes.length === 1 ? changes[0] : changes, base)
     if (!r) return
 
     // The list lost most of itself since this browser last saw it: the heart
     // waits on the member's answer, and rides along with it.
-    if (offerFor(deps.pubkey, r, { pending: [change], force: true })) return
+    if (offerFor(deps.pubkey, r, { pending: changes, force: true })) return
 
     if (r.status === 'published' || r.status === 'unchanged') {
-      if (wasOn) state.keys.delete(key); else state.keys.add(key)
+      if (wasOn) for (const k of (held.length ? held : [key])) state.keys.delete(k)
+      else state.keys.add(key)
       state.trusted = true
-      for (const b of buttons()) if (keyFor(b) === key) paint(b)
+      for (const b of buttons()) if (keysFor(b).some((k) => keys.includes(k))) paint(b)
       // Every outcome says something: an `unchanged` answer is the list
       // already agreeing, which the reader is owed as much as a publish.
       // A podcast show is followed, everything else favorited (Reed, 2026-11-07).
@@ -741,7 +748,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v489')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v490')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
