@@ -11,12 +11,12 @@
  *                              the edge's comparator, and the address kept
  *                              (replaceState)
  */
-import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v467'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v467'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v467'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v467'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v467'
-import { songRowsHtml, comparePlaylists, PLAYLIST_ORDERS } from '/assets/js/playlist-row.js?v=ob-v467'
+import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v471'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v471'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v471'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v471'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v471'
+import { songRowsHtml, comparePlaylists, PLAYLIST_ORDERS } from '/assets/js/playlist-row.js?v=ob-v471'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''

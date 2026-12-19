@@ -11,11 +11,11 @@
  * No boost pill — see the header of publisher-card.js for why that is a
  * decision and not a gap.
  */
-import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v467'
-import { getPublisherAlbums, getPublisherAlbumsFollows } from '/assets/js/ob-live.js?v=ob-v467'
-import { COPY, albumRowsHtml } from '/assets/js/publisher-card.js?v=ob-v467'
-import { num } from '/assets/js/show-card.js?v=ob-v467'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v467'
+import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v471'
+import { getPublisherAlbums, getPublisherAlbumsFollows } from '/assets/js/ob-live.js?v=ob-v471'
+import { COPY, albumRowsHtml } from '/assets/js/publisher-card.js?v=ob-v471'
+import { num } from '/assets/js/show-card.js?v=ob-v471'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v471'
 
 /**
  * Wire every artist card under `root` that isn't wired already. Idempotent by

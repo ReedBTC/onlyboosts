@@ -25,6 +25,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { prepW } from './fill-windows.mjs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { onRequestGet as podcastsGet, onRequestPost as podcastsPost } from '../functions/api/v1/podcasts.js'
@@ -199,8 +200,8 @@ const env = {
       return {
         bind(...args) {
           return {
-            all: async () => ({ results: db.prepare(sql).all(...args) }),
-            first: async () => db.prepare(sql).get(...args) ?? null,
+            all: async () => ({ results: prepW(db, sql).all(...args) }),
+            first: async () => prepW(db, sql).get(...args) ?? null,
           }
         },
       }
@@ -524,8 +525,8 @@ async function call(handler, url, init) {
         return {
           bind(...args) {
             return {
-              all: async () => ({ results: db2.prepare(sql).all(...args) }),
-              first: async () => db2.prepare(sql).get(...args) ?? null,
+              all: async () => ({ results: prepW(db2, sql).all(...args) }),
+              first: async () => prepW(db2, sql).get(...args) ?? null,
             }
           },
         }
@@ -993,8 +994,8 @@ async function call(handler, url, init) {
   // a music-show episode with no row: must land under medium=music, not on Episodes
   ins3.run('n' + String(n++).padStart(63, '0'), P[2], RECENT, 70, 'music-show', 'ep-music')
   const env3 = { DB: { prepare(sql) { return { bind(...args) { return {
-    all: async () => ({ results: db3.prepare(sql).all(...args) }),
-    first: async () => db3.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: prepW(db3, sql).all(...args) }),
+    first: async () => prepW(db3, sql).get(...args) ?? null,
   } } } } } }
   const get = async (url) => (await (await episodesGet({ request: new Request('https://ob.invalid' + url), env: env3 })).json())
   const post = async (url, follows) => (await (await episodesPost({

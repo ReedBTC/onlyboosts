@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { prepW } from './fill-windows.mjs'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
@@ -217,6 +218,68 @@ console.log('\nThe injection and the Function:')
     assert.equal(r.status, 503)
   })
   void okRails
+
+  // THE RENDERED-PAGE CACHE: one render per tick whoever asks, keyed on the
+  // shell's stamp, never the query; a partial render is never kept.
+  const { homeCacheKey } = await import('../functions/index.js')
+  function makeKv() {
+    const store = new Map()
+    return {
+      store,
+      get: async (k) => (store.has(k) ? store.get(k).value : null),
+      getWithMetadata: async (k) => (store.has(k) ? store.get(k) : { value: null, metadata: null }),
+      put: async (k, value, opts = {}) => { store.set(k, { value, metadata: opts.metadata ?? null }) },
+    }
+  }
+  // A DB where every query answers empty: each rail renders (no rows), so the page is whole.
+  function emptyDb(counter) {
+    const ans = { all: async () => { counter.n++; return { results: [] } }, first: async () => { counter.n++; return null } }
+    return { prepare: () => ({ bind: () => ans, ...ans }), batch: async (xs) => { counter.n++; return xs.map(() => ({ results: [] })) } }
+  }
+  const stamp = homeCacheKey(index)
+  check('the cache key is the shell\'s stamp', () => {
+    assert.match(stamp || '', /^home:html:ob-v\d+$/)
+    assert.equal(homeCacheKey('no stamp here'), null)
+  })
+  await checkAsync('a shared link with ?fbclid= is served the kept page with no D1 read', async () => {
+    const kv = makeKv(); const n = { n: 0 }
+    const e = { ASSETS, DB: emptyDb(n), SIGN_RATELIMIT: kv }
+    const warn = console.warn; console.warn = () => {}
+    let a, b
+    try {
+      a = await (await onRequestGet({ request: new Request('https://ob.invalid/'), env: e })).text()
+      const first = n.n
+      assert.ok(first > 0, 'the first visit renders')
+      assert.ok(kv.store.has(stamp), 'and keeps the whole render under the stamp')
+      b = await (await onRequestGet({ request: new Request('https://ob.invalid/?fbclid=IwAR' + Math.random()), env: e })).text()
+      assert.equal(n.n, first, 'the second visit asks D1 nothing')
+    } finally { console.warn = warn }
+    assert.equal(b, a, 'byte-identical page')
+  })
+  await checkAsync('a render with a failed rail is served but never kept', async () => {
+    const kv = makeKv()
+    const warn = console.warn; console.warn = () => {}
+    try {
+      const r = await onRequestGet({ request: new Request('https://ob.invalid/'), env: { ...env, SIGN_RATELIMIT: kv } })
+      assert.equal(r.status, 200)
+    } finally { console.warn = warn }
+    assert.ok(![...kv.store.keys()].some((k) => k.startsWith('home:html:') && !k.endsWith(':lock')), 'nothing kept')
+  })
+  await checkAsync('a stale copy is served as is and refreshed behind it', async () => {
+    const kv = makeKv(); const n = { n: 0 }
+    kv.store.set(stamp, { value: 'OLD PAGE', metadata: { t: Math.floor(Date.now() / 1000) - 600 } })
+    const waits = []
+    const warn = console.warn; console.warn = () => {}
+    let body
+    try {
+      body = await (await onRequestGet({ request: new Request('https://ob.invalid/'), env: { ASSETS, DB: emptyDb(n), SIGN_RATELIMIT: kv }, waitUntil: (p) => waits.push(p) })).text()
+      await Promise.all(waits)
+    } finally { console.warn = warn }
+    assert.equal(body, 'OLD PAGE', 'the visitor never waits on the render')
+    assert.equal(waits.length, 1)
+    assert.notEqual(kv.store.get(stamp).value, 'OLD PAGE', 'the copy was refreshed')
+    assert.ok(n.n > 0)
+  })
 }
 
 console.log('\nThe search page:')
@@ -625,7 +688,7 @@ console.log('\nThe featured carousel:')
   db.prepare('INSERT INTO episodes(item_guid,podcast_guid,title,description) VALUES(?,?,?,?)').run('ep/1', 'g-1', 'Ep One', '<b>Shownotes</b> here')
   db.prepare('INSERT INTO publishers(publisher_guid,title,description) VALUES(?,?,?)').run('pub-1', 'Band', 'A band bio')
   db.prepare('INSERT INTO profiles(pubkey,name,about) VALUES(?,?,?)').run('f'.repeat(64), 'Reed', 'Boosts a lot')
-  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) ?? null }) }) } }
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: prepW(db, sql).all(...a) }), first: async () => prepW(db, sql).get(...a) ?? null }) }) } }
   await checkAsync('buildHero orders the slides by the page and describes each by one lookup', async () => {
     const leads = {
       'movers': heroMod.showSlide('movers', { guid: 'g-9', title: 'Nowhere' }, { medium: 'podcast' }),
@@ -701,7 +764,7 @@ console.log('\nThe recommendations and the data rails, over the real schema:')
   roll.run('show-1', 1, 'show-A', 'Neighbour A', 'https://x/a.jpg', 1)
   roll.run('show-2', 1, 'show-A', 'Neighbour A', 'https://x/a.jpg', 1)
   roll.run('show-2', 2, 'ext-1', 'Somewhere Else', null, 0)
-  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) ?? null }), all: async () => ({ results: db.prepare(sql).all() }), first: async () => db.prepare(sql).get() ?? null }) } }
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: prepW(db, sql).all(...a) }), first: async () => prepW(db, sql).get(...a) ?? null }), all: async () => ({ results: prepW(db, sql).all() }), first: async () => prepW(db, sql).get() ?? null }) } }
   const { onRequestPost: recommend } = await import('../functions/api/v1/recommend.js')
   const post = (body) => recommend({ request: new Request('https://ob.invalid/api/v1/recommend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), env })
 
@@ -1092,7 +1155,7 @@ console.log('\nThe boost feed ordered by sats over a window (the Members ribbon)
   ins.run('small', 'b'.repeat(64), now - 100, 21, 'show-1', null)
   ins.run('mid', 'c'.repeat(64), now - 200, 500, 'show-1', null)
   ins.run('big', 'd'.repeat(64), now - 3 * 86400, 5000, 'show-1', null)
-  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: db.prepare(sql).all(...a) }) }) }) } }
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: prepW(db, sql).all(...a) }) }) }) } }
   const { onRequestGet: boosts } = await import('../functions/api/v1/boosts.js')
   const get = (q) => boosts({ request: new Request('https://ob.invalid/api/v1/boosts?' + q), env }).then((r) => r.json())
   await checkAsync('sort=sats&range=1w is the week\'s boosts, biggest first, with no cursor', async () => {
@@ -1128,7 +1191,7 @@ console.log('\nThe discovery lists in full, /discover/<key> (2026-10-20):')
   const boost = db.prepare('INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid) VALUES(?,?,?,?,?,?)')
   boost.run('d1', 'a'.repeat(64), now - 100, 100, 'show-A', null)
   boost.run('d2', 'b'.repeat(64), now - 90, 100, 'show-A', null)
-  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) ?? null }), all: async () => ({ results: db.prepare(sql).all() }), first: async () => db.prepare(sql).get() ?? null }) } }
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: prepW(db, sql).all(...a) }), first: async () => prepW(db, sql).get(...a) ?? null }), all: async () => ({ results: prepW(db, sql).all() }), first: async () => prepW(db, sql).get() ?? null }) } }
   const shellHtml = read('discover.html')
   const ASSETS = { fetch: async () => new Response(shellHtml, { status: 200, headers: { 'Content-Type': 'text/html' } }) }
   const { onRequestGet: discoverGet, PAGES, listHtml } = await import('../functions/discover/[key].js')
@@ -1253,7 +1316,7 @@ console.log('\nThe head\'s three slots: last week\'s final chart until Tuesday 0
   const ws = pacificWeekStart(now), last = prevWeek(ws)
   const pod = db.prepare('INSERT INTO podcasts(podcast_guid,title,image,medium,total_sats,booster_count,boost_count) VALUES(?,?,?,?,?,?,?)')
   const boost = db.prepare('INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid) VALUES(?,?,?,?,?,?)')
-  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) ?? null }), all: async () => ({ results: db.prepare(sql).all() }), first: async () => db.prepare(sql).get() ?? null }) } }
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: prepW(db, sql).all(...a) }), first: async () => prepW(db, sql).get(...a) ?? null }), all: async () => ({ results: prepW(db, sql).all() }), first: async () => prepW(db, sql).get() ?? null }) } }
   /* This week's boosts between Monday 00:00 and now; last week's on its Tuesday. */
   const addShows = (from, to, base, label) => {
     for (let n = from; n < to; n++) {

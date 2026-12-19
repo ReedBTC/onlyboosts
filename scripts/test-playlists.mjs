@@ -74,7 +74,9 @@ const EXCLUDES = { shows: [{ guid: 'alb-ex', reason: 'test' }, { guid: 'pl-excl'
 function makeDb({ tables = true } = {}) {
   const db = new DatabaseSync(':memory:')
   db.exec(SCHEMA)
-  if (!tables) return db
+  // schema.sql carries the collector's playlist tables since OB-back's merge
+  // (df2e5da5); "before the first sync" is a D1 without them.
+  if (!tables) { db.exec('DROP TABLE IF EXISTS playlist_windows; DROP TABLE playlist_items; DROP TABLE playlists;'); return db }
   db.exec(PLAYLIST_DDL)
   // Albums and songs we hold.
   const show = db.prepare(`INSERT INTO podcasts(podcast_guid,title,image,feed_url,medium,author,boost_count,total_sats,booster_count) VALUES(?,?,?,?,?,?,?,?,?)`)

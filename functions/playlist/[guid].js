@@ -192,12 +192,12 @@ function renderPlaylistPage({ one, row, page, maker }) {
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v467" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v467" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v467" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v467" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v467" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v467" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v471" />
 </head>
 <body data-playlist-guid="${htmlEscape(guid)}">
 
@@ -596,12 +596,12 @@ function renderPlaylistPage({ one, row, page, maker }) {
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v467" defer></script>
-<script src="/assets/js/playlist-page.js?v=ob-v467" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v471" defer></script>
+<script src="/assets/js/playlist-page.js?v=ob-v471" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v467"></script>
-<script src="/assets/js/sw-register.js?v=ob-v467" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v471"></script>
+<script src="/assets/js/sw-register.js?v=ob-v471" defer></script>
 </body>
 </html>`;
 }
