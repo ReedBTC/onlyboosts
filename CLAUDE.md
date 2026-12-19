@@ -40,21 +40,21 @@ finds the paragraph that used to explain any name.
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
 | Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
-| Playlists: the sources, the tables, the figures and their KV table, the two orders, what phase one leaves out | `docs/playlists.md` |
+| Playlists: the sources, the tables, the figures (`playlist_windows`), the Playlists chart, the album-shaped page, round two's exceptions, what is left out | `docs/playlists.md` |
 
 ## Pages
 
 | Path | What |
 |---|---|
 | `/` | the discovery homepage: the featured carousel, then rails, fact rails edge-rendered by `functions/index.js`, personal rails in the browser (`discover.js`) |
-| `/podcasts/{shows,episodes}`, `/music/{artists,albums,songs}` | the chart pages; the bare path opens on the first view |
+| `/podcasts/{shows,episodes}`, `/music/{artists,albums,playlists,songs}` | the chart pages; the bare path opens on the first view |
 | `/boosts` | the boost feed, Global or Follows |
 | `/members` | the Top Members wall and the Boost Bots |
 | `/charts` | the weekly boards, one page since 2026-11-22: `#songs`, `#podcasts`, `#artists`, `#hpw` (Songs first), each section's id its shareable address; the old `/charts/{podcasts,music,hpw}` 302 to those, and the shells' hash forward leaves those bare hashes alone on `/charts`. `/charts/<key>/card/<kind>` are the share-card frames |
 | `/charts/2026` | "OnlyBoosts 2026 Charts": the year's Top 33 Songs, Artists, Podcasts and Boosters, stat cards, and inline-SVG graphs (the year's boosts by month, Fountain and other apps, #40HPW finishers); `charts-year.html` shell, `functions/_shared/year-{charts,page}.js`; live and edge-cached, not yet frozen. An "app" there is `APP_CLIENTS`, Reed's rule: a place with an interface, never a bot |
 | `/show/<guid>`, `/episode/<item-guid>`, `/booster/<npub>`, `/artist/<guid>` | the four detail pages, edge-rendered |
 | `/search?q=`, `/discover/<key>` | the results page (a list, never rails); the whole list behind a discovery rail |
-| `/playlists`, `/playlist/<guid>` | every music playlist Boost Me Bitch lists, and one playlist with its songs (2026-12-18, `docs/playlists.md`); a song's Boost pays the song, never the playlist |
+| `/playlist/<guid>` | one music playlist Boost Me Bitch lists, in the album page's shape (2026-12-18, round two 2026-12-19, `docs/playlists.md`); the list is `/music/playlists` and `/playlists` 301s there; a song's Boost pays the song, never the playlist |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one #40HPW board as a page; `high-scores` is a path, the board is named Proof of #40HPW |
 | `/about`, `/stats` (placeholder), `/404.html` | |
 
@@ -384,7 +384,7 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `#community` `#community-shows` `#podroll` `#reverse-podroll` `#boosts`.
   `/episode`: `#community` `#community-episodes` `#boosts`. `/booster`:
   `#favorites` `#latest` `#recommended` `#shows` `#episodes` `#boosts`.
-  `/artist`: `#albums` `#community-artists`. `/playlist`: `#songs` `#value-block`;
+  `/artist`: `#albums` `#community-artists`. `/playlist`: `#songs` `#community` `#boosts` `#value-block`;
   `/booster` also `#playlists`. So are `/about#membership`,
   `/about#bots`, `/about#charts`, `/about#recommendations`.
 - **The hash spy uses `replaceState`, never `pushState`.**
