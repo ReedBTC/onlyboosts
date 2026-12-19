@@ -645,6 +645,42 @@ await check('/booster: the owner\'s page lists their playlist under #playlists, 
   assert.ok(!none.includes('id="playlists"'))
 })
 
+/* booster-page.js#personalSection, the SHIPPED source, run against a page
+   stand-in that models the two things it uses: querySelector on a
+   data-attribute, and after() moving a node into the sibling order. */
+function boosterOrder(present, make) {
+  const src = read('assets/js/booster-page.js')
+  const start = src.indexOf('function personalSection(id, key) {')
+  assert.ok(start > 0, 'personalSection is where it was')
+  let depth = 0, end = start
+  for (let i = src.indexOf('{', start); i < src.length; i++) {
+    if (src[i] === '{') depth++
+    else if (src[i] === '}' && --depth === 0) { end = i + 1; break }
+  }
+  const order = []
+  const node = (id, ds) => {
+    const n = { id, dataset: ds, className: '', innerHTML: '', after(x) { const k = order.indexOf(this); const j = order.indexOf(x); if (j >= 0) order.splice(j, 1); order.splice(order.indexOf(this) + 1, 0, x) } }
+    return n
+  }
+  const attr = (k) => 'data-' + k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
+  for (const id of present) order.push(node(id, { ['booster' + id[0].toUpperCase() + id.slice(1)]: '' }))
+  const document = {
+    createElement: () => node('', {}),
+    querySelector: (sel) => order.find((n) => Object.keys(n.dataset).some((k) => `[${attr(k)}]` === sel)) || null,
+  }
+  const personalSection = new Function('document', `${src.slice(start, end)}; return personalSection`)(document)
+  for (const [id, key] of make) personalSection(id, key)
+  return order.map((n) => n.id)
+}
+
+await check('/booster: the owner\'s browser-made rails go after #playlists, so it stays directly under Favorite Music (Reed, 2026-12-19)', () => {
+  const both = [['latest', 'boosterLatest'], ['recommended', 'boosterRecommended']]
+  assert.deepEqual(boosterOrder(['favorites', 'playlists', 'shows', 'boosts'], both), ['favorites', 'playlists', 'latest', 'recommended', 'shows', 'boosts'])
+  assert.deepEqual(boosterOrder(['favorites', 'shows', 'boosts'], both), ['favorites', 'latest', 'recommended', 'shows', 'boosts'], 'no playlists: after Favorites, as before')
+  assert.deepEqual(boosterOrder(['favorites', 'playlists', 'boosts'], [['recommended', 'boosterRecommended']]), ['favorites', 'playlists', 'recommended', 'boosts'], 'no #latest: #recommended after #playlists')
+  assert.deepEqual(boosterOrder(['favorites', 'playlists', 'boosts'], [['recommended', 'boosterRecommended'], ['latest', 'boosterLatest']]), ['favorites', 'playlists', 'latest', 'recommended', 'boosts'], '#latest painted second still lands first')
+})
+
 await check('/show/<playlist guid> is a 302 to /playlist/<guid>; a gone playlist and an ordinary miss are not', async () => {
   const r = await showPage.onRequestGet(ctx(makeEnv(makeDb()), '/show/pl-long', { guid: 'pl-long' }))
   assert.equal(r.status, 302)

@@ -443,17 +443,22 @@ function personalLoading(on, restore = false) {
   if (section?.dataset.personalLoading) section.remove()
   if (restore) for (const s of document.querySelectorAll('[data-booster-boosted]')) s.hidden = false
 }
-/* A browser-made section of the owner's block: #latest right after
-   Favorites, #recommended after #latest when it exists, the homepage's order. */
+/* A browser-made section of the owner's block: #latest right after the
+   member's own lists (#playlists, the music playlists they made, when the
+   edge rendered one, else Favorites), #recommended after #latest when it
+   exists, the homepage's order. ⚠️ #playlists stays directly under Favorite
+   Music (Reed, 2026-12-19): the edge renders it right after #favorites, and
+   the rails this inserts go after it, never between the two. */
 function personalSection(id, key) {
   const section = document.createElement('section')
   section.className = 'show-section show-section--bare'
   section.id = id
   section.dataset[key] = ''
   section.innerHTML = '<div class="bs-rails"></div>'
+  const lists = document.querySelector('[data-booster-playlists]') || document.querySelector('[data-booster-favorites]')
   const before = id === 'latest'
-    ? document.querySelector('[data-booster-favorites]')
-    : (document.querySelector('[data-booster-latest]') || document.querySelector('[data-booster-favorites]'))
+    ? lists
+    : (document.querySelector('[data-booster-latest]') || lists)
   if (!before) return null
   before.after(section)
   return section
@@ -464,8 +469,8 @@ function personalSection(id, key) {
 // other rail and links here; this one opens on LATEST_PAGE and its last tile
 // is View more, which asks the endpoint for a larger page (one call per
 // size, cached ten minutes at the edge) and appends what it had not shown,
-// up to the endpoint's LIMIT_MAX. #latest sits right after Favorites, ahead
-// of #recommended, the homepage's order. Removed when nothing is followed or
+// up to the endpoint's LIMIT_MAX. #latest sits right after Favorites (after
+// #playlists when the member made one), ahead of #recommended, the homepage's order. Removed when nothing is followed or
 // nothing came back; a visitor to another member's page never gets it.
 const LATEST_PAGE = 20
 const LATEST_MAX = 100
