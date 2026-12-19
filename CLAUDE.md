@@ -368,7 +368,7 @@ Reasoning in `docs/data-pipeline.md`.
   `canonical_guid`, never an alias; the as-signed playlist guid stays on the row
   (D1: `boosts.as_signed_guid`).
 - **⚠️ A PLAYLIST IS NEVER A SHOW**: a boost on one makes no `podcasts` or
-  `podcast_windows` row (`db.not_playlist`); its figures are `playlist_windows`,
+  `podcast_windows` row, in the collector (`db.not_playlist`) or the edge ingest; its figures are `playlist_windows`,
   every range (`docs/data-pipeline.md`, A Playlist's Own Boosts).
 - **A boost during a value-time split is credited to song and host in `boost_credits`**, two rows,
   sats by share; the `boosts` row is untouched (`docs/data-pipeline.md`).
