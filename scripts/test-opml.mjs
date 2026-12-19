@@ -299,7 +299,7 @@ await check('the writer publishes a batch once; the controller keeps a local lis
   const rr = read('assets/js/recommend-rails.js')
   for (const k of ['loading', 'signed-out', 'imported', 'no-seeds', 'no-list', 'no-podcasts', 'no-music']) assert.ok(rr.includes(`'${k}': {`), `the carrot has a ${k} state`)
   assert.ok(disc.includes("import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=") && disc.includes('HOOKS.musicNone') && disc.includes('HOOKS.podcastsNone'), 'an empty Recommended rail is a hook with a button, the copy shared with /booster')
-  assert.ok(rr.includes('export function recommendRailsHtml(recs, { owner = false, feeds = [] } = {})') && rr.includes('if (owner) out.push(carrotRailHtml(carrotState({ signedIn: true') && read('assets/js/booster-page.js').includes('recommendRailsHtml(await resp.json(), { owner, feeds: favorites })'), "the owner's /booster carries the hooks and the carrot")
+  assert.ok(rr.includes('export function recommendRailsHtml(recs, { owner = false, feeds = [] } = {})') && rr.includes('if (owner) out.push(carrotRailHtml(carrotState({ signedIn: true') && read('assets/js/booster-page.js').includes('recommendRailsHtml(answer, { owner, feeds: favorites })'), "the owner's /booster carries the hooks and the carrot")
   assert.ok(read('assets/js/opml-import.js').includes("${r.status === 'local' ? 'Later' : 'Done'}"), 'the local import closes with Later')
   assert.ok(disc.includes("setCarrot(sections, 'loading')") && disc.includes('FAVORITES_WAIT_MS'), 'signed in, the carrot says the lists are loading and the first paint waits (bounded) for the favorites read')
   const favui = read('assets/js/favorites-ui.js')
