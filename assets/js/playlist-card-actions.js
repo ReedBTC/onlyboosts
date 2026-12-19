@@ -7,12 +7,12 @@
  *                        (show-card-actions.js#onShowBoost), off the card's
  *                        attributes; drawn only on a playlist with a value block
  */
-import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v493'
-import { getPlaylistDrawer } from '/assets/js/ob-live.js?v=ob-v493'
-import { COPY, songRowsHtml } from '/assets/js/playlist-card.js?v=ob-v493'
-import { num } from '/assets/js/show-card.js?v=ob-v493'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v493'
-import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v493'
+import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v494'
+import { getPlaylistDrawer } from '/assets/js/ob-live.js?v=ob-v494'
+import { COPY, songRowsHtml } from '/assets/js/playlist-card.js?v=ob-v494'
+import { num } from '/assets/js/show-card.js?v=ob-v494'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v494'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v494'
 
 /** Wire every playlist card under `root` not wired yet. Idempotent. */
 export function wirePlaylistCards(root) {
