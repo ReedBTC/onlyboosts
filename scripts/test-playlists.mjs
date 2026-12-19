@@ -1029,6 +1029,11 @@ await check('a profile zap is NIP-57\'s: one p (the maker), no e, no playlist ta
     assert.ok(fetched[1].startsWith('https://getalby.com/cb?'), 'the callback, after the pay request')
     await Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: 'f'.repeat(64) }, amountSats: 100, message: '' })
     assert.deepEqual(signed[1].tags.filter((t) => t[0] === 'e'), [['e', 'f'.repeat(64)]], 'a boost note\'s zap is unchanged')
+    // The shipped gate on window.LBLogin.signEvent takes the profile zap: the
+    // request as the preview's modal built it for Sir TJ (2026-12-19), no `e`.
+    const { checkSiteSignTemplate } = await import('../login-widget/src/lib/siteApi.js')
+    checkSiteSignTemplate({ kind: 9734, content: '', tags: [['relays', 'wss://relay.ditto.pub', 'wss://nos.lol', 'wss://relay.fountain.fm', 'wss://relay.mostr.pub'], ['amount', '100000'], ['p', 'e6af5d4babdf9ae699794c7e3d4f91f3b8e95f853bba2459ac3f9f6f0fa82b66'], ['client', 'onlyboosts.social']] })
+    checkSiteSignTemplate(signed[0])
     // The invoice-amount guard still stands in front of either wallet path.
     zapWorld(); globalThis.fetch = (orig => async (u) => String(u).includes('/cb') ? { ok: true, json: async () => ({ pr: 'lnbc2u1pfake' }) } : orig(u))(globalThis.fetch)
     await assert.rejects(Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: null }, amountSats: 100, message: '' }), /different amount/)
