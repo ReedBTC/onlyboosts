@@ -154,6 +154,10 @@ export function readParams(u) {
     // its own edge by the cache TTL; invisible at 7-day granularity and it keeps
     // this a pure function of the URL.
     cutoff: since > 0 ? since : (days ? Math.floor(Date.now() / 1000) - days * 86400 : null),
+    // The precomputed window (`podcast_windows.range`) this page may read
+    // instead of aggregating: a 1w/1m/1y bucket with no explicit `since`. An
+    // explicit cutoff is arbitrary, so it stays live. See globalPodcasts.
+    window: since > 0 ? null : (days ? range : null),
     limit: clampLimit(u.searchParams.get("limit")),
     offset: Math.max(0, parseInt(u.searchParams.get("offset"), 10) || 0),
   };
@@ -227,6 +231,14 @@ export async function onRequestPost({ request, env }) {
 
 /** One page of the ranked show list, as records. See readParams above for why
  *  this is separate from the handler that serves it over HTTP. */
+/* ⚠️ A PLAYLIST IS NOT A SHOW (round three, 2026-12-19). A boost to a
+ * playlist itself is filed under the playlist's guid (the collector and the
+ * edge ingest both), and the collector never writes it a `podcasts` row, so
+ * the all-time and windowed paths cannot list it. The two branches that GROUP
+ * the boosts live (Follows, an explicit `since`) would list it as an untitled
+ * show; this keeps it off them. One primary-key probe per group. */
+const NOT_A_PLAYLIST = "NOT EXISTS (SELECT 1 FROM playlists pl WHERE pl.playlist_guid = b.podcast_guid)";
+
 export async function globalPodcasts(env, p) {
   const s = SORTS[p.sortKey];
   const args = [];
@@ -240,7 +252,7 @@ export async function globalPodcasts(env, p) {
      * already-escaped SQL fragment built in onRequestPost from pubkeys that
      * each passed toHexPubkey — never caller input, same discipline as the
      * episodes POST. */
-    const where = [`b.booster_pubkey IN (${p.followsIn})`, "b.podcast_guid IS NOT NULL"];
+    const where = [`b.booster_pubkey IN (${p.followsIn})`, "b.podcast_guid IS NOT NULL", NOT_A_PLAYLIST];
     if (p.cutoff) { where.push("b.created_at >= ?"); args.push(p.cutoff); }
     if (p.medium) { where.push("COALESCE(pc.medium,'podcast') = ?"); args.push(p.medium); }
     if (p.notMedium) { where.push("COALESCE(pc.medium,'podcast') <> ?"); args.push(p.notMedium); }
@@ -259,14 +271,44 @@ export async function globalPodcasts(env, p) {
       LEFT JOIN podcasts pc ON pc.podcast_guid = b.podcast_guid
       WHERE ${where.join(" AND ")}
       GROUP BY b.podcast_guid`;
+  } else if (p.window) {
+    /* ⚠️ A RANGE BUCKET READS THE PRECOMPUTED WINDOW (2026-12-18, after D1
+     * reads tripled): `podcast_windows` holds, per show and per 1w/1m/1y, the
+     * very figures the live branch below GROUPs for, computed by the collector
+     * from the same credited rows on every two-minute tick (schema.sql,
+     * "Windowed figures"). So this reads one row per show in the window, where
+     * the GROUP BY read every boost in it (53k for 1y). The cutoff is the
+     * tick's, at most one tick behind the request's; nothing else differs, and
+     * test-windows.mjs holds the two branches to the same answer. A show with
+     * no boost left in the window has no row, as it has no group below. */
+    const where = ["w.range = ?"];
+    args.push(p.window);
+    if (p.medium) { where.push("COALESCE(pc.medium,'podcast') = ?"); args.push(p.medium); }
+    if (p.notMedium) { where.push("COALESCE(pc.medium,'podcast') <> ?"); args.push(p.notMedium); }
+    { const w = langWhere(p.lang, "pc.language", args); if (w) where.push(w); }
+    if (p.publisher) { where.push("pc.publisher_guid = ?"); args.push(p.publisher); }
+    base = `
+      SELECT w.podcast_guid                     AS guid,
+             pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author,
+             pc.language,
+             w.boost_count                      AS boost_count,
+             w.total_sats                       AS total_sats,
+             w.booster_count                    AS booster_count,
+             w.episode_count                    AS episode_count,
+             w.latest_ts                        AS latest_ts
+      FROM podcast_windows w
+      LEFT JOIN podcasts pc ON pc.podcast_guid = w.podcast_guid
+      WHERE ${where.join(" AND ")}`;
   } else if (p.cutoff) {
-    // ⚠️ WINDOWED: every figure is recomputed over the boosts inside the window.
+    // ⚠️ WINDOWED, LIVE: reached by an explicit `since` only since 2026-12-18
+    // (a range bucket reads podcast_windows above); it is also the definition
+    // that table restates. Every figure is recomputed over the boosts inside the window.
     // `episode_count` is DISTINCT item_guid among those boosts, which is what the
     // drawer's list length agrees with — it is not the show's catalogue size and
     // never was; see "No Episode Counts, Anywhere" in docs/show-pages-spec.md.
     // Rows with no podcast_guid (~2% of boosts) are dropped because there is no
     // show to be a card for; they still appear in the Boosts feed.
-    const where = ["b.created_at >= ?", "b.podcast_guid IS NOT NULL"];
+    const where = ["b.created_at >= ?", "b.podcast_guid IS NOT NULL", NOT_A_PLAYLIST];
     args.push(p.cutoff);
     if (p.medium) { where.push("COALESCE(pc.medium,'podcast') = ?"); args.push(p.medium); }
     if (p.notMedium) { where.push("COALESCE(pc.medium,'podcast') <> ?"); args.push(p.notMedium); }

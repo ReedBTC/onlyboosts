@@ -27,10 +27,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { nip19, verifyEvent } from 'nostr-tools'
 
 const CONFIG = {
-  // Shared bug relay (same one mynostr and LB use); OnlyBoosts reports are
-  // isolated by the `tag` below, which the relay's strfry write-policy must
-  // whitelist — see README, this is a VPS-side change, not a code change.
-  relay:  'wss://relay.mynostr.app',
+  // Our own relay first; relay.mynostr.app (shared with mynostr and LB) until
+  // the site's bug tool stops writing there. Reports are isolated by the `tag`
+  // below, which each relay's strfry write-policy must whitelist. A run reads
+  // every relay and goes on if at least one answers.
+  relays: ['wss://relay.onlyboosts.social', 'wss://relay.mynostr.app'],
   tag:    'onlyboosts-alpha',  // strict — events without this exact tag are ignored
   repo:   'ReedBTC/onlyboosts',
   // No in-app Known Issues viewer on OnlyBoosts (yet), so just label + route.
@@ -78,9 +79,9 @@ function saveSeen(seen) {
 
 // ─── Relay query ──────────────────────────────────────────────────────────────
 
-function fetchTaggedEvents({ since, limit = 500 }) {
+function fetchTaggedEvents(relay, { since, limit = 500 }) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(CONFIG.relay)
+    const ws = new WebSocket(relay)
     const events = []
     const subId = 'watcher-' + Math.random().toString(36).slice(2, 10)
     const timer = setTimeout(() => {
@@ -121,6 +122,25 @@ function fetchTaggedEvents({ since, limit = 500 }) {
       reject(new Error(`WS error: ${detail}`))
     })
   })
+}
+
+// Every relay's genuine reports, one copy per id, each marked with the first
+// relay that had it (listed order); a forged copy on one relay never shadows
+// the real one on another. Fails only when no relay answers.
+async function fetchFromRelays(opts) {
+  const results = await Promise.allSettled(CONFIG.relays.map(r => fetchTaggedEvents(r, opts)))
+  const byId = new Map()
+  results.forEach((res, i) => {
+    if (res.status === 'rejected') {
+      console.warn(`[bug-watcher] ${CONFIG.relays[i]}: ${res.reason?.message || res.reason}`)
+      return
+    }
+    for (const ev of res.value) {
+      if (ev?.id && !byId.has(ev.id) && isGenuineReport(ev)) byId.set(ev.id, { ...ev, _relay: CONFIG.relays[i] })
+    }
+  })
+  if (results.every(r => r.status === 'rejected')) throw new Error('no relay answered')
+  return [...byId.values()]
 }
 
 // ─── Per-event safety: a genuine report, and the one we asked for ─────────────
@@ -221,7 +241,7 @@ function bodyForIssue(ev) {
       return nip19.neventEncode({
         id: ev.id,
         author: ev.pubkey,
-        relays: [CONFIG.relay],
+        relays: [ev._relay || CONFIG.relays[0]],
       })
     } catch { return ev.id }
   })()
@@ -234,7 +254,7 @@ function bodyForIssue(ev) {
     `**Reporter:** \`nostr:${npub}\``,
     `**Event:** \`nostr:${nevent}\``,
     `**Submitted:** ${submittedIso}`,
-    `**Relay:** ${CONFIG.relay}`,
+    `**Relay:** ${ev._relay || CONFIG.relays[0]}`,
   ].join('\n')
 }
 
@@ -293,7 +313,7 @@ async function main() {
   if (firstRun) {
     console.log(`[bug-watcher] First run — seeding seen-ids set with last ${CONFIG.seedLookbackDays}d of events (no issues will be created).`)
     const since = nowSec - CONFIG.seedLookbackDays * 86400
-    const events = await fetchTaggedEvents({ since })
+    const events = await fetchFromRelays({ since })
     let added = 0
     for (const ev of events) {
       if (!ev?.id) continue
@@ -312,7 +332,7 @@ async function main() {
   ensureLabels()
 
   const since = nowSec - CONFIG.pollLookbackHours * 3600
-  const events = await fetchTaggedEvents({ since })
+  const events = await fetchFromRelays({ since })
   // Oldest-first: when a batch arrives we want the earliest report to
   // get the lower issue number, so the GitHub list reads chronologically
   // instead of newest-on-top of older-bug-just-filed.

@@ -78,8 +78,8 @@ def _boost_rows(conn):
     eg = db.effective_guid("")
     rows = conn.execute(
         f"""SELECT event_id, booster_pubkey, booster_npub, created_at, sats, amount_source,
-                  {eg} AS podcast_guid, item_guid, item_url, client,
-                  client_id, client_via, message
+                  {eg} AS podcast_guid, {db.as_signed_guid("")} AS as_signed_guid,
+                  item_guid, item_url, client, client_id, client_via, message
            FROM boosts WHERE {db.not_excluded('')}""").fetchall()
     for r in rows:
         yield r
@@ -164,10 +164,86 @@ def build_similar_sql(conn):
             for r in rows[i:i + SIMILAR_PER_STMT])
         out.append("INSERT INTO show_similar (podcast_guid,other_guid,score,"
                    f"shared_boosters,rank) VALUES {vals};")
+    # song_similar rides the same push, replaced the same way.
+    out.append("DELETE FROM song_similar;")
+    rows = db.song_similar_rows(conn)
+    for i in range(0, len(rows), SIMILAR_PER_STMT):
+        vals = ",".join("(" + ",".join(q(r[c]) for c in db.SONG_SIMILAR_COLS) + ")"
+                        for r in rows[i:i + SIMILAR_PER_STMT])
+        out.append(f"INSERT INTO song_similar ({','.join(db.SONG_SIMILAR_COLS)}) VALUES {vals};")
     return out
 
 
 SIMILAR_PER_STMT = 50
+PLAYLIST_ROWS_PER_STMT = 40
+PLAYLIST_COLS = ("playlist_guid", "feed_url", "title", "description", "author", "image",
+                 "link", "source", "source_page", "owner_pubkey", "value_json",
+                 "song_count", "updated", "fetched_at", "gone", "source_feed", "language",
+                 "in_pi", "pi_checked_at")
+PLAYLIST_ITEM_COLS = ("playlist_guid", "position", "feed_guid", "item_guid", "feed_url",
+                      "medium", "item_title", "item_image", "album_title", "author",
+                      "enclosure_url", "duration", "resolved", "section", "section_purpose")
+
+
+def build_playlists_sql(conn):
+    """[(playlist_guid, d1_hash or None, [statements], song rows)] for every playlist whose
+    D1 copy is out of date — the rest are left alone, so a quiet day writes
+    nothing. Each group replaces one playlist whole: its row, then its songs
+    (display fields included, so a song resolved since the last push changes the
+    hash). A playlist now on the exclusion list is deleted there (hash None)."""
+    import json as _json
+    groups, live = [], set()
+    for p in db.playlist_rows(conn):
+        guid = p["playlist_guid"]
+        live.add(guid)
+        row = [p[c] for c in PLAYLIST_COLS]
+        items = [[r[c] for c in PLAYLIST_ITEM_COLS] for r in db.playlist_item_rows(conn, guid)]
+        h = hashlib.sha256(_json.dumps([row, items], default=str).encode()).hexdigest()
+        if h == p["d1_hash"]:
+            continue
+        out = [f"DELETE FROM playlist_items WHERE playlist_guid={q(guid)};",
+               f"INSERT OR REPLACE INTO playlists ({','.join(PLAYLIST_COLS)}) VALUES "
+               f"({','.join(q(v) for v in row)});"]
+        for i in range(0, len(items), PLAYLIST_ROWS_PER_STMT):
+            vals = ",".join("(" + ",".join(q(v) for v in it) + ")"
+                            for it in items[i:i + PLAYLIST_ROWS_PER_STMT])
+            out.append(f"INSERT INTO playlist_items ({','.join(PLAYLIST_ITEM_COLS)}) "
+                       f"VALUES {vals};")
+        groups.append((guid, h, out, len(items)))
+    for (guid,) in conn.execute("SELECT playlist_guid FROM playlists WHERE d1_hash IS NOT NULL"):
+        if guid not in live:
+            groups.append((guid, None, [f"DELETE FROM playlist_items WHERE playlist_guid={q(guid)};",
+                                        f"DELETE FROM playlists WHERE playlist_guid={q(guid)};"], 0))
+    return groups
+WINDOW_ROWS_PER_STMT = 50
+WINDOW_COLS = {
+    "podcast_windows": ("podcast_guid", "boost_count", "total_sats", "booster_count",
+                        "episode_count", "latest_ts"),
+    "episode_windows": ("item_guid", "b_podcast_guid", "boost_count", "total_sats",
+                        "booster_count", "latest_ts"),
+    "playlist_windows": ("playlist_guid", "boost_count", "total_sats", "booster_count",
+                         "boosted_songs", "latest_ts"),
+}
+
+
+def build_windows_sql(current, pushed):
+    """(statements, upserts, deletes): what D1 needs to match `current`, given
+    it holds `pushed` (both db.window_rows-shaped). Only changed rows move."""
+    upserts = {k: f for k, f in current.items() if pushed.get(k) != f}
+    deletes = [k for k in pushed if k not in current]
+    out = []
+    for tbl, cols in WINDOW_COLS.items():
+        rows = [(r, key, f) for (t, r, key), f in sorted(upserts.items()) if t == tbl]
+        for i in range(0, len(rows), WINDOW_ROWS_PER_STMT):
+            vals = ",".join("(" + ",".join(q(v) for v in (r, key, *f)) + ")"
+                            for r, key, f in rows[i:i + WINDOW_ROWS_PER_STMT])
+            out.append(f"INSERT OR REPLACE INTO {tbl} (range,{','.join(cols)}) VALUES {vals};")
+        gone = sorted((r, key) for t, r, key in deletes if t == tbl)
+        for i in range(0, len(gone), WINDOW_ROWS_PER_STMT):
+            chunk = gone[i:i + WINDOW_ROWS_PER_STMT]
+            cond = " OR ".join(f"(range={q(r)} AND {cols[0]}={q(key)})" for r, key in chunk)
+            out.append(f"DELETE FROM {tbl} WHERE {cond};")
+    return out, upserts, deletes
 
 
 def build_full_sql(conn):
@@ -182,9 +258,10 @@ def build_full_sql(conn):
     for r in _boost_rows(conn):
         out.append(
             "INSERT INTO boosts (event_id,booster_pubkey,booster_npub,created_at,sats,"
-            "amount_source,podcast_guid,item_guid,item_url,client,client_id,client_via,message) VALUES ("
+            "amount_source,podcast_guid,as_signed_guid,item_guid,item_url,client,client_id,client_via,"
+            "message) VALUES ("
             f"{q(r['event_id'])},{q(r['booster_pubkey'])},{q(r['booster_npub'])},{q(r['created_at'])},"
-            f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},"
+            f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},{q(r['as_signed_guid'])},"
             f"{q(r['item_guid'])},{q(r['item_url'])},{q(r['client'])},"
             f"{q(r['client_id'])},{q(r['client_via'])},{q(r['message'])});")
         if r["message"]:
@@ -200,20 +277,21 @@ def build_full_sql(conn):
                COUNT(DISTINCT b.item_guid) AS episode_count,
                MAX(b.created_at) AS latest_ts, MIN(b.created_at) AS first_boost_ts,
                s.title, s.image, s.artwork, s.feed_url, s.medium, s.author, s.language,
-               s.publisher_guid, s.description, s.newest_item_ts
+               s.publisher_guid, s.description, s.newest_item_ts, s.track_count
         FROM {db.credited_rows()} b LEFT JOIN shows s ON s.podcast_guid=b.podcast_guid
-        WHERE b.podcast_guid IS NOT NULL GROUP BY b.podcast_guid""").fetchall():
+        WHERE b.podcast_guid IS NOT NULL AND {db.not_playlist('b.podcast_guid')}
+        GROUP BY b.podcast_guid""").fetchall():
         # `artwork` is the second-chance art URL (<itunes:image> when it differs
         # from <image>); the show page falls back to it when `image` 404s. The
         # remote D1 `podcasts.artwork` column shipped out-of-band (ALTER + backfill),
         # so it's projected here and in the --remote-delta path below.
         out.append(
             "INSERT INTO podcasts (podcast_guid,title,image,artwork,feed_url,medium,author,language,"
-            "publisher_guid,description,newest_item_ts,boost_count,total_sats,booster_count,episode_count,"
+            "publisher_guid,description,newest_item_ts,track_count,boost_count,total_sats,booster_count,episode_count,"
             "latest_ts,first_boost_ts) VALUES ("
             f"{q(a['guid'])},{q(a['title'])},{q(a['image'])},{q(a['artwork'])},{q(a['feed_url'])},"
             f"{q(a['medium'])},{q(a['author'])},{q(a['language'])},{q(a['publisher_guid'])},"
-            f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['boost_count'])},{q(a['total_sats'])},"
+            f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['track_count'])},{q(a['boost_count'])},{q(a['total_sats'])},"
             f"{q(a['booster_count'])},{q(a['episode_count'])},{q(a['latest_ts'])},"
             f"{q(a['first_boost_ts'])});")
         if a["title"] or a["author"] or a["description"]:
@@ -258,7 +336,7 @@ def build_full_sql(conn):
 
     out.extend(build_podroll_sql(conn))
     out.extend(build_publishers_sql(conn))
-    out.extend(build_similar_sql(conn))
+    out.extend(build_similar_sql(conn))    # show_similar and song_similar, each emptied first
     out.extend(CREDITS_DDL)
     out.append("DELETE FROM boost_credits;")
     out.extend(_credit_insert_sql(c) for c in conn.execute(
@@ -292,8 +370,11 @@ def _podcast_upsert_sql(conn, guid):
     """Re-project one podcasts row (aggregates recomputed from ALL its boosts).
 
     Returns [] when the show has no publishable boost left — every caller reads
-    that as "delete it", which is how an excluded show's D1 row goes away.
+    that as "delete it", which is how an excluded show's D1 row goes away — and
+    for a playlist, which is never a show (db.not_playlist).
     """
+    if conn.execute("SELECT 1 FROM playlists WHERE playlist_guid=?", (guid,)).fetchone():
+        return []
     a = conn.execute(
         f"""SELECT b.podcast_guid AS guid, COUNT(DISTINCT b.event_id) AS boost_count,
                   COALESCE(SUM(b.sats),0) AS total_sats,
@@ -301,7 +382,7 @@ def _podcast_upsert_sql(conn, guid):
                   COUNT(DISTINCT b.item_guid) AS episode_count,
                   MAX(b.created_at) AS latest_ts, MIN(b.created_at) AS first_boost_ts,
                   s.title, s.image, s.artwork, s.feed_url, s.medium, s.author, s.language,
-                  s.publisher_guid, s.description, s.newest_item_ts
+                  s.publisher_guid, s.description, s.newest_item_ts, s.track_count
            FROM {db.credited_rows(podcast=True)} b LEFT JOIN shows s ON s.podcast_guid=b.podcast_guid
            GROUP BY b.podcast_guid""", (guid, guid)).fetchone()
     if not a:
@@ -309,11 +390,11 @@ def _podcast_upsert_sql(conn, guid):
     # `artwork` (second-chance art URL) is projected here and in the full load;
     # the remote D1 column exists.
     out = ["INSERT OR REPLACE INTO podcasts (podcast_guid,title,image,artwork,feed_url,medium,author,language,"
-           "publisher_guid,description,newest_item_ts,boost_count,total_sats,booster_count,episode_count,"
+           "publisher_guid,description,newest_item_ts,track_count,boost_count,total_sats,booster_count,episode_count,"
            "latest_ts,first_boost_ts) VALUES ("
            f"{q(a['guid'])},{q(a['title'])},{q(a['image'])},{q(a['artwork'])},{q(a['feed_url'])},"
            f"{q(a['medium'])},{q(a['author'])},{q(a['language'])},{q(a['publisher_guid'])},"
-           f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['boost_count'])},{q(a['total_sats'])},"
+           f"{q(a['description'])},{q(a['newest_item_ts'])},{q(a['track_count'])},{q(a['boost_count'])},{q(a['total_sats'])},"
            f"{q(a['booster_count'])},{q(a['episode_count'])},{q(a['latest_ts'])},"
            f"{q(a['first_boost_ts'])});",
            f"DELETE FROM podcasts_fts WHERE podcast_guid={q(guid)};"]
@@ -378,10 +459,10 @@ def _boost_insert_sql(r, replace=False):
         out.append(f"DELETE FROM boosts_fts WHERE event_id={q(r['event_id'])};")
     out.append(
         f"INSERT OR {'REPLACE' if replace else 'IGNORE'} INTO boosts (event_id,booster_pubkey,"
-        "booster_npub,created_at,sats,amount_source,podcast_guid,item_guid,item_url,client,"
-        "client_id,client_via,message) VALUES ("
+        "booster_npub,created_at,sats,amount_source,podcast_guid,as_signed_guid,item_guid,"
+        "item_url,client,client_id,client_via,message) VALUES ("
         f"{q(r['event_id'])},{q(r['booster_pubkey'])},{q(r['booster_npub'])},{q(r['created_at'])},"
-        f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},"
+        f"{q(r['sats'])},{q(r['amount_source'])},{q(r['podcast_guid'])},{q(r['as_signed_guid'])},"
         f"{q(r['item_guid'])},{q(r['item_url'])},{q(r['client'])},"
         f"{q(r['client_id'])},{q(r['client_via'])},{q(r['message'])});")
     if r["message"]:
@@ -772,6 +853,7 @@ def build_meta_drift_sql(conn, since, skip_pods=(), skip_items=()):
     for r in conn.execute(
         f"""SELECT s.podcast_guid FROM shows s
             WHERE s.updated_at IS NOT NULL AND s.updated_at >= ?
+              AND {db.not_playlist('s.podcast_guid')}
               AND EXISTS (SELECT 1 FROM {db.credited_rows()} b
                           WHERE b.podcast_guid=s.podcast_guid)""",
             (since,)).fetchall():
@@ -820,7 +902,8 @@ def _delta_select():
     the edge path below has to project the same shape for one event id."""
     eg = db.effective_guid("b")
     return (f"SELECT b.event_id,b.booster_pubkey,b.booster_npub,b.created_at,b.sats,"
-            f"b.amount_source,{eg} AS podcast_guid,b.item_guid,b.item_url,b.client,"
+            f"b.amount_source,{eg} AS podcast_guid,{db.as_signed_guid('b')} AS as_signed_guid,"
+            f"b.item_guid,b.item_url,b.client,"
             f"b.client_id,b.client_via,b.message FROM boosts b")
 
 
@@ -1065,8 +1148,82 @@ def cmd_remote_publishers(args):
     print(f"D1 publishers: replaced with {len(stmts) - 2} row(s) across both tables")
 
 
+def cmd_remote_playlists(args):
+    """Push the playlist projection: only the playlists that changed since the
+    last push, each replaced whole in its own request. Run after the collector's
+    `playlists` pass; the boost delta never touches these tables."""
+    cf = _cf(load_config(CREDENTIALS))
+    if not cf:
+        print("[error] CF_ACCOUNT_ID / CF_D1_DATABASE_ID / CF_API_TOKEN missing from credentials.env")
+        return
+    conn = db.connect(DB_PATH)
+    groups = build_playlists_sql(conn)
+    if not groups:
+        print("D1 playlists: nothing changed")
+        return
+    BATCH = 100
+    started, rows, done = time.time(), 0, 0
+    for guid, h, stmts, n in groups:
+        stmts = _fit(stmts)
+        ok = True
+        for i in range(0, len(stmts), BATCH):
+            ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
+            if not ok:
+                # A missing table means --apply-schema has not run on the remote yet.
+                print(f"[error] playlists {guid}: batch {i // BATCH} failed: {detail}")
+                break
+        if not ok:
+            continue
+        conn.execute("UPDATE playlists SET d1_hash=? WHERE playlist_guid=?", (h, guid))
+        conn.commit()
+        done += 1
+        rows += n
+    print(f"D1 playlists: {done} of {len(groups)} changed playlist(s) replaced, "
+          f"{rows} song row(s), {time.time() - started:.0f}s")
+
+
+def cmd_remote_windows(args):
+    """Push the windowed figures (podcast_windows, episode_windows,
+    playlist_windows) that changed since the last push. Runs on every collector
+    tick after --remote-delta; a tick with no new boost and nothing ageing out of
+    a window writes nothing. --full first empties the three tables there and the
+    local record, then sends all."""
+    cf = _cf(load_config(CREDENTIALS))
+    if not cf:
+        print("[error] CF_ACCOUNT_ID / CF_D1_DATABASE_ID / CF_API_TOKEN missing from credentials.env")
+        return
+    conn = db.connect(DB_PATH)
+    started = time.time()
+    if args.full:
+        ok, detail = _d1_exec(*cf, "DELETE FROM podcast_windows; DELETE FROM episode_windows; "
+                                 "DELETE FROM playlist_windows;")
+        if not ok:
+            print(f"[error] windows: could not empty the tables: {detail}")
+            return
+        conn.execute("DELETE FROM windows_pushed")
+        conn.commit()
+    current = {**db.window_rows(conn), **db.playlist_window_rows(conn)}
+    stmts, upserts, deletes = build_windows_sql(current, db.windows_pushed(conn))
+    if not stmts:
+        print("D1 windows: nothing changed")
+        return
+    stmts = _fit(stmts)
+    BATCH = 100
+    for i in range(0, len(stmts), BATCH):
+        ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
+        if not ok:
+            # Nothing recorded: the next tick sends the same difference again.
+            # A missing table means --apply-schema has not run on the remote.
+            print(f"[error] windows batch {i // BATCH} failed: {detail}")
+            return
+    db.record_windows_pushed(conn, upserts, deletes)
+    conn.commit()
+    print(f"D1 windows: {len(upserts)} row(s) written, {len(deletes)} removed, "
+          f"{time.time() - started:.1f}s")
+
+
 def cmd_remote_similar(args):
-    """Push the show-similarity projection alone (full replace). Run after the
+    """Push the show- and song-similarity projections alone (full replace). Run after the
     collector's `similar` pass on the daily podroll run; the boost delta
     never touches this table."""
     cf = _cf(load_config(CREDENTIALS))
@@ -1085,7 +1242,8 @@ def cmd_remote_similar(args):
             print(f"[error] similar batch {i // BATCH} failed: {detail}")
             return
     n = conn.execute("SELECT COUNT(*) FROM show_similar").fetchone()[0]
-    print(f"D1 show_similar: replaced with {n} row(s)")
+    m = conn.execute("SELECT COUNT(*) FROM song_similar").fetchone()[0]
+    print(f"D1 show_similar: replaced with {n} row(s); song_similar with {m}")
 
 
 def cmd_remote_clients(args):
@@ -1156,7 +1314,8 @@ def cmd_rebuild_fts(args):
     for a in conn.execute(f"""
         SELECT b.podcast_guid AS guid, s.title, s.author, s.description
         FROM {db.credited_rows()} b LEFT JOIN shows s ON s.podcast_guid=b.podcast_guid
-        WHERE b.podcast_guid IS NOT NULL GROUP BY b.podcast_guid""").fetchall():
+        WHERE b.podcast_guid IS NOT NULL AND {db.not_playlist('b.podcast_guid')}
+        GROUP BY b.podcast_guid""").fetchall():
         if a["title"] or a["author"] or a["description"]:
             stmts.append("INSERT INTO podcasts_fts (podcast_guid,title,author,description) VALUES ("
                          f"{q(a['guid'])},{q(a['title'])},{q(a['author'])},{q(a['description'])});")
@@ -1206,6 +1365,12 @@ def main():
                     help="replace the podroll projection (run after the weekly podroll pass)")
     ap.add_argument("--remote-clients", action="store_true",
                     help="push re-derived client attribution onto existing D1 boosts")
+    ap.add_argument("--remote-playlists", action="store_true",
+                    help="push the playlists that changed since the last push (playlists.py)")
+    ap.add_argument("--remote-windows", action="store_true",
+                    help="push the windowed show/episode figures that changed (every tick)")
+    ap.add_argument("--full", action="store_true",
+                    help="with --remote-windows: empty both tables there and send everything")
     ap.add_argument("--remote-publishers", action="store_true",
                     help="full-replace the publisher projection (run after the publishers pass)")
     ap.add_argument("--remote-similar", action="store_true",
@@ -1226,6 +1391,10 @@ def main():
         cmd_remote_podroll(args)
     elif args.remote_publishers:
         cmd_remote_publishers(args)
+    elif args.remote_playlists:
+        cmd_remote_playlists(args)
+    elif args.remote_windows:
+        cmd_remote_windows(args)
     elif args.remote_similar:
         cmd_remote_similar(args)
     elif args.remote_clients:
@@ -1236,7 +1405,7 @@ def main():
         cmd_mark_all_synced(args)
     else:
         ap.error("choose --emit-sql <file>, --apply-schema, --remote, --remote-delta, "
-                 "--remote-podroll, --remote-publishers, --remote-similar, --rebuild-fts, or --mark-all-synced")
+                 "--remote-podroll, --remote-publishers, --remote-playlists, --remote-windows, --remote-similar, --rebuild-fts, or --mark-all-synced")
 
 
 if __name__ == "__main__":

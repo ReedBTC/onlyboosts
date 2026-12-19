@@ -10,8 +10,12 @@
  *   body   { feeds: [guid], items: [[feedGuid, itemGuid]], publishers: [guid] }
  *   200    { feeds: {guid: row}, items: {"feedGuid|itemGuid": row}, publishers: {guid: row} }
  *
- * A row is { title, image, artwork, medium, feed, href, indexed } (`feed`,
- * the feed URL, since 2026-11-07, for the OPML export). `href` is the page
+ * A feed row is { title, image, artwork, medium, author, feed, href, indexed }
+ * (`feed`, the feed URL, since 2026-11-07, for the OPML export). ⚠️ `author`
+ * IS CONTRACT: OnlyBoosts Radio names an album's artist, and a song's through
+ * its feed row, off it (OB-app, 2026-12-14); tell the app before it changes
+ * or moves. An item row is { title, image, href, indexed } and a publisher
+ * row { title, image, artwork, medium, href, indexed }. `href` is the page
  * here: since 2026-12-11 every show and episode Podcast Index can name has
  * one (functions/show, functions/episode), so nothing here links to Boost Me
  * Bitch any more. `indexed` says which side answered. A guid nobody could name
@@ -105,6 +109,29 @@ export async function onRequestPost({ request, env, waitUntil }) {
         title: r.title || null, image: r.image || null, artwork: r.artwork || null, medium: "publisher",
         href: r.title ? `/artist/${encodeURIComponent(r.publisher_guid)}` : null, indexed: true,
       };
+    }
+  }
+
+  // Our playlists (round three, 2026-12-19): a feed favorite in a musicL run
+  // is a playlist we carry, named from `playlists` and linked to its own
+  // page, before Podcast Index is asked. Its own read; a D1 without the table
+  // asks Podcast Index as before.
+  const notShows = feedSet.filter((g) => !out.feeds[g]);
+  if (notShows.length) {
+    try {
+      const { results } = await env.DB.prepare(
+        `SELECT playlist_guid, title, image, author, feed_url
+         FROM playlists WHERE playlist_guid IN (SELECT value FROM json_each(?)) AND COALESCE(gone, 0) = 0`,
+      ).bind(JSON.stringify(notShows)).all();
+      for (const r of results ?? []) {
+        out.feeds[r.playlist_guid] = {
+          title: r.title || null, image: r.image || null, artwork: null, medium: "musicL",
+          author: r.author || null, feed: r.feed_url || null,
+          href: `/playlist/${encodeURIComponent(r.playlist_guid)}`, indexed: true,
+        };
+      }
+    } catch (err) {
+      if (!/no such table/i.test(String(err?.message || err))) throw err;
     }
   }
 

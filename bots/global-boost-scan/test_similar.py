@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
     db.replace_show_similar(conn, rows)
     stmts = d1_sync.build_similar_sql(conn)
     check(stmts[0] == "DELETE FROM show_similar;", "full replace starts with the delete")
-    check(len(stmts) == 2 and stmts[1].count("),(") == len(rows) - 1,
+    check(stmts[2] == "DELETE FROM song_similar;" and stmts[1].count("),(") == len(rows) - 1,
           f"{len(rows)} rows in one multi-row INSERT")
     check("INSERT INTO show_similar (podcast_guid,other_guid,score,shared_boosters,rank)" in stmts[1],
           "column list as shipped")
@@ -123,6 +123,53 @@ with tempfile.TemporaryDirectory() as tmp:
     fts = d1_sync._podcast_upsert_sql(conn, "A")[2]
     check(fts.startswith("INSERT INTO podcasts_fts (podcast_guid,title,author,description)") and "'About A'" in fts,
           "podcasts_fts gets the description")
+
+    print("song similarity")
+    # Album M1 with songs s1, s2; album M2 with s3. s1 = {p1,p2,p3}, s2 = {p1,p2,p9}
+    # (p9 only through a value-time credit on podcast A), s3 = {p1,p2,BOT,p4}
+    # (the bot does not count: three people), s4 = {p1,p2} under the floor.
+    # p5 boosts M1 with no item: it is no song's booster.
+    def sboost(show, pk, item, ev=None):
+        global n
+        n += 1
+        conn.execute("""INSERT INTO boosts (event_id, booster_pubkey, created_at, sats, podcast_guid,
+                        item_guid, excluded) VALUES (?,?,?,?,?,?,0)""",
+                     (ev or f"ev{n}", pk, NOW - n, 100, show, item))
+    for pk in ("p1", "p2", "p3"):
+        sboost("M1", pk, "s1")
+    for pk in ("p1", "p2"):
+        sboost("M1", pk, "s2")
+    sboost("A", "p9", "ep-A", ev="split1")      # a podcast boost during song s2
+    for role, g, item, sats in (("host", "A", "ep-A", 30), ("track", "M1", "s2", 70)):
+        conn.execute("""INSERT INTO boost_credits (event_id, role, podcast_guid, item_guid, sats,
+                        method, checked_at) VALUES ('split1',?,?,?,?,'test',?)""", (role, g, item, sats, NOW))
+    for pk in ("p1", "p2", BOT, "p4"):
+        sboost("M2", pk, "s3")
+    sboost("M2", "p1", "s4"); sboost("M2", "p2", "s4")
+    sboost("M1", "p5", None)
+    sboost("M2", "p6", "s3x"); sboost("M2", "p7", "s3x"); sboost("M2", "p8", "s3x", ev="gone")
+    conn.execute("UPDATE boosts SET excluded=1 WHERE event_id='gone'")
+    conn.commit()
+    srows, sst = similar.compute_songs(conn)
+    sby = {}
+    for i, o, g, og, sc, k, r in srows:
+        sby.setdefault(i, []).append((o, g, og, sc, k, r))
+    check(set(sby) == {"s1", "s2", "s3"}, f"songs at the floor with neighbours: {sorted(sby)}")
+    check("ep-A" not in sby and not any(o == "ep-A" for l in sby.values() for o, *_ in l),
+          "the host side of a split is a podcast and never a song")
+    s1s2 = next(x for x in sby["s1"] if x[0] == "s2")
+    check(s1s2[4] == 2 and abs(s1s2[3] - 2 / 3) < 1e-6,
+          f"s1·s2: the credit's booster counts on s2 (3 boosters), cosine 2/3: {s1s2}")
+    check(s1s2[1] == "M1" and s1s2[2] == "M1", "same-album pairs are kept, both feeds carried")
+    s1s3 = next(x for x in sby["s1"] if x[0] == "s3")
+    check(s1s3[1:3] == ("M1", "M2") and s1s3[4] == 2, f"the relay bot adds no overlap: {s1s3}")
+    check("s4" not in sby and "s3x" not in sby, "under the floor (an excluded boost too) is never a candidate")
+    db.replace_song_similar(conn, srows)
+    stmts = d1_sync.build_similar_sql(conn)
+    i = stmts.index("DELETE FROM song_similar;")
+    check(stmts[i + 1].startswith("INSERT INTO song_similar (item_guid,other_item_guid,podcast_guid,"
+                                  "other_podcast_guid,score,shared_boosters,rank) VALUES ")
+          and stmts[i + 1].count("),(") == len(srows) - 1, "song_similar column list and rows as agreed")
 
 print()
 if failures:

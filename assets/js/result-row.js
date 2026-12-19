@@ -28,12 +28,12 @@
  * one money path, not a second. A row whose show is unknown or synthetic
  * carries neither verb (show-link.js#isSyntheticGuid).
  */
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v456'
-import { fmtDate } from './boost-list.js?v=ob-v456'
-import { episodeBoostLink } from './episode-link.js?v=ob-v456'
-import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v456'
-import { boosterPageHref } from './booster-link.js?v=ob-v456'
-import { isSafeUrl } from './nostr-text.js?v=ob-v456'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v483'
+import { fmtDate } from './boost-list.js?v=ob-v483'
+import { episodeBoostLink } from './episode-link.js?v=ob-v483'
+import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v483'
+import { boosterPageHref } from './booster-link.js?v=ob-v483'
+import { isSafeUrl } from './nostr-text.js?v=ob-v483'
 
 function esc(s) {
   return String(s ?? '')
@@ -51,14 +51,14 @@ const attrs = (o) => Object.entries(o)
  * `boost` is { kind: 'show' | 'episode', data: {attr: value} } or null.
  * `nofollow` marks links to pages that are noindex until boosted.
  */
-export function resultRowHtml({ href, title, sub = '', img = null, art2 = null, glyph = '🎙', round = false, nofollow = false, fav = '', boost = null }) {
+export function resultRowHtml({ href, title, sub = '', sub2 = '', img = null, art2 = null, glyph = '🎙', round = false, nofollow = false, fav = '', boost = null }) {
   const art = isSafeUrl(img) ? img : null
   const second = isSafeUrl(art2) && art2 !== art ? art2 : null
   const cls = `cs-art${round ? ' cs-art--round' : ''}`
   const media = art
     ? `<img class="${cls}" src="${esc(art)}"${second ? ` data-art2="${esc(second)}"` : ''} data-glyph="${glyph}" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
     : `<span class="${cls} cs-art--blank" aria-hidden="true">${glyph}</span>`
-  const inner = `${media}<span class="cs-main"><span class="cs-title">${esc(title)}</span>${sub ? `<span class="cs-meta">${esc(sub)}</span>` : ''}</span>`
+  const inner = `${media}<span class="cs-main"><span class="cs-title">${esc(title)}</span>${sub ? `<span class="cs-meta">${esc(sub)}</span>` : ''}${sub2 ? `<span class="cs-meta cs-meta--figures">${esc(sub2)}</span>` : ''}</span>`
   const link = href
     ? `<a class="cs-link" href="${esc(href)}"${nofollow ? ' rel="nofollow"' : ''}>${inner}</a>`
     : `<span class="cs-link">${inner}</span>`
@@ -98,19 +98,30 @@ export function showRowHtml(s, { pi = false } = {}) {
  * { guid, title, img, date, show: { guid, title, img, art2, feed, medium, author } }.
  * The line under the title names the show and the air date for an episode,
  * the album and the artist for a song.
+ *
+ * `opts` is for a list beyond /search (the songs of a playlist, 2026-12-18):
+ * `sub2` a second line, `linkShow` the episode link carrying its show (a song
+ * our index lacks has its page through Podcast Index, which needs the show),
+ * `nofollow` for such a page, `asSong` to show it as a song whatever its feed
+ * declares. With none of them the row is /search's, byte for byte.
  */
-export function episodeRowHtml(e) {
+export function episodeRowHtml(e, { sub2 = '', linkShow = false, nofollow = false, asSong = false } = {}) {
   const show = e?.show || {}
   const showGuid = realGuid(show.guid)
-  const music = show.medium === 'music'
+  // `asSong`: a playlist's row is a song whatever its feed declares (a musicL
+  // list holds music), so it reads as a track and its Boost says "track". The
+  // heart still publishes only the medium the feed itself declares.
+  const music = asSong || show.medium === 'music'
   const sub = music
     ? [show.title, show.author && show.author !== show.title ? show.author : null].filter(Boolean).join(' · ')
     : [show.title, fmtDate(e?.date)].filter(Boolean).join(' · ')
   const item = typeof e?.guid === 'string' && e.guid.trim() ? e.guid.trim() : null
   return resultRowHtml({
-    href: item ? episodePageHref(item, e.title) : null,
+    href: item ? episodePageHref(item, e.title, linkShow ? showGuid : null) : null,
     title: e?.title || (music ? 'Untitled track' : 'Untitled episode'),
     sub,
+    sub2,
+    nofollow,
     img: e?.img || show.img, art2: show.art2,
     glyph: music ? '🎵' : '🎙',
     fav: showGuid && item ? favoriteButtonHtml({ kind: 'episode', guid: showGuid, itemGuid: item, medium: show.medium ?? null, label: e.title || '' }) : '',

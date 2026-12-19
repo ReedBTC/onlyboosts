@@ -35,6 +35,20 @@ it, without a resync.
 Corpus at build time (2026-10-17): 2,530 boosted shows, 1,376 with one
 booster; 455 podcast + 234 music shows at the floor of three; top-20 tables of
 8.3k + 4.1k rows.
+
+SONG SIMILARITY (2026-12-19, Reed's songs-first go, shape agreed with OB-web):
+the same cosine, floor, TOP and publisher-key skip, one level down: every song
+(a music item_guid) with at least MIN_BOOSTERS distinct boosters, its TOP most
+similar songs, stored in song_similar keyed on item_guid alone (D1's episodes
+and boost_credits key). A song's boosters are read through db.credited_rows(),
+so a boost during a value-time split counts on the song it played over (the
+role='track' credit) as well as a direct song boost; the host side of that
+split is a podcast and never enters. Same-album pairs are kept (OB-web: the
+site's rail applies its own album and artist caps; the API is uncapped). Each
+row carries both songs' feed guids, so the album cap needs no join. Measured
+2026-12-19: 243 of 1,611 boosted songs at the floor, carrying half of all song
+sats; most music feeds are singles, so the gain over show_similar is in the
+multi-song feeds and the credits.
 """
 import collections
 import math
@@ -64,12 +78,38 @@ def booster_sets(conn):
                    CASE WHEN COALESCE(s.medium,'podcast')='music'
                         THEN 'music' ELSE 'podcast' END
             FROM boosts b LEFT JOIN shows s ON s.podcast_guid = {eg}
-            WHERE {eg} IS NOT NULL AND {db.not_excluded('b')}"""):
+            WHERE {eg} IS NOT NULL AND {db.not_excluded('b')} AND {db.not_playlist(eg)}"""):
         if pk in skip:
             continue
         sets[g].add(pk)
         side[g] = sd
     return sets, side
+
+
+def _neighbours(sets, cand, top):
+    """Cosine over `sets` among `cand`: ([(a, b, score, shared, rank)], pairs),
+    rank 1..top per key, ordered by score desc, shared desc, key asc."""
+    inv = collections.defaultdict(list)
+    for g in cand:
+        for pk in sets[g]:
+            inv[pk].append(g)
+    shared = collections.Counter()
+    for lst in inv.values():
+        lst.sort()
+        for i in range(len(lst)):
+            for j in range(i + 1, len(lst)):
+                shared[(lst[i], lst[j])] += 1
+    nb = collections.defaultdict(list)
+    for (a, b), k in shared.items():
+        sc = k / math.sqrt(len(sets[a]) * len(sets[b]))
+        nb[a].append((sc, k, b))
+        nb[b].append((sc, k, a))
+    rows = []
+    for g, lst in nb.items():
+        lst.sort(key=lambda x: (-x[0], -x[1], x[2]))
+        for rank, (sc, k, other) in enumerate(lst[:top], 1):
+            rows.append((g, other, round(sc, 6), k, rank))
+    return rows, len(shared), len(nb)
 
 
 def compute(conn, top=TOP, min_boosters=MIN_BOOSTERS):
@@ -81,27 +121,39 @@ def compute(conn, top=TOP, min_boosters=MIN_BOOSTERS):
     stats = {"shows": len(sets), "sides": {}}
     for sd in ("podcast", "music"):
         cand = [g for g in sets if side[g] == sd and len(sets[g]) >= min_boosters]
-        inv = collections.defaultdict(list)
-        for g in cand:
-            for pk in sets[g]:
-                inv[pk].append(g)
-        shared = collections.Counter()
-        for lst in inv.values():
-            lst.sort()
-            for i in range(len(lst)):
-                for j in range(i + 1, len(lst)):
-                    shared[(lst[i], lst[j])] += 1
-        nb = collections.defaultdict(list)
-        for (a, b), k in shared.items():
-            sc = k / math.sqrt(len(sets[a]) * len(sets[b]))
-            nb[a].append((sc, k, b))
-            nb[b].append((sc, k, a))
-        n_rows = 0
-        for g, lst in nb.items():
-            lst.sort(key=lambda x: (-x[0], -x[1], x[2]))
-            for rank, (sc, k, other) in enumerate(lst[:top], 1):
-                rows.append((g, other, round(sc, 6), k, rank))
-                n_rows += 1
-        stats["sides"][sd] = {"candidates": len(cand), "pairs": len(shared),
-                              "with_neighbours": len(nb), "rows": n_rows}
+        side_rows, pairs, with_nb = _neighbours(sets, cand, top)
+        rows.extend(side_rows)
+        stats["sides"][sd] = {"candidates": len(cand), "pairs": pairs,
+                              "with_neighbours": with_nb, "rows": len(side_rows)}
     return rows, stats
+
+
+def song_booster_sets(conn):
+    """({item_guid: set(booster_pubkey)}, {item_guid: feed guid}) over live
+    music boosts, credits included (see the module docstring). A song's feed is
+    the one most of its rows name, ties to the smaller guid."""
+    skip = excluded_pubkeys()
+    sets = collections.defaultdict(set)
+    feeds = collections.defaultdict(collections.Counter)
+    for item, pk, g in conn.execute(f"""
+            SELECT b.item_guid, b.booster_pubkey, b.podcast_guid
+            FROM {db.credited_rows()} b JOIN shows s ON s.podcast_guid = b.podcast_guid
+            WHERE b.item_guid IS NOT NULL AND s.medium = 'music'
+              AND {db.not_playlist('b.podcast_guid')}"""):
+        if pk in skip:
+            continue
+        sets[item].add(pk)
+        feeds[item][g] += 1
+    feed = {i: min(c.items(), key=lambda x: (-x[1], x[0]))[0] for i, c in feeds.items()}
+    return sets, feed
+
+
+def compute_songs(conn, top=TOP, min_boosters=MIN_BOOSTERS):
+    """Returns (rows, stats). Rows are (item_guid, other_item_guid,
+    podcast_guid, other_podcast_guid, score, shared_boosters, rank)."""
+    sets, feed = song_booster_sets(conn)
+    cand = [i for i in sets if len(sets[i]) >= min_boosters]
+    pair_rows, pairs, with_nb = _neighbours(sets, cand, top)
+    rows = [(a, b, feed[a], feed[b], sc, k, r) for a, b, sc, k, r in pair_rows]
+    return rows, {"songs": len(sets), "candidates": len(cand), "pairs": pairs,
+                  "with_neighbours": with_nb, "rows": len(rows)}

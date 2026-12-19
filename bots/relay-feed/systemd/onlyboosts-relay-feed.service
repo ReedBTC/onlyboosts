@@ -1,0 +1,21 @@
+[Unit]
+Description=onlyboosts — new and newly excluded boosts to relay.onlyboosts.social
+Documentation=file:///home/reed/onlyboosts/bots/relay-feed/README.md
+After=network-online.target
+Wants=network-online.target
+OnFailure=lb-bot-alert@%n.service
+
+[Service]
+Type=oneshot
+User=reed
+# ssh reads ~/.ssh/config (Host relay-ingest); systemd sets no HOME for User=.
+Environment=HOME=/home/reed
+WorkingDirectory=/home/reed/onlyboosts
+ExecStart=/usr/bin/python3 /home/reed/onlyboosts/bots/relay-feed/onlyboosts_relay_feed.py feed
+TimeoutStartSec=10min
+Nice=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

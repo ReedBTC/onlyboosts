@@ -1189,6 +1189,10 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         itemGuid: episode?.itemGuid,
         bmbUrl: episode?.bmbUrl,
         song: songLanded ? episode.song : null,
+        // A music feed's own song names its artist (the caller passes it only then).
+        artist: episode?.artist || null,
+        // A song boosted from a playlist's page names the playlist (tags only).
+        playlistGuid: episode?.playlistGuid || null,
       })
       // The only difference between the two routes is where the signature
       // comes from. Both produce a signed event and both publish it from the
@@ -1440,6 +1444,8 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         itemGuid: episode?.itemGuid,
         bmbUrl: episode?.bmbUrl,
         song: songProjected ? episode.song : null,
+        artist: episode?.artist || null,
+        playlistGuid: episode?.playlistGuid || null,
       })
       const signed = await signKindOneShareWithUser(template)
       if (cancelledRef.current) return
@@ -1760,6 +1766,14 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     }
   }
 
+  const isMusicFeed = episode?.medium === 'music'
+  // A playlist (a musicL feed, round three, 2026-12-19): its own boost, with
+  // no item, says "Boost playlist". Only the words; the subject's value block
+  // and the note are the album-level boost's exactly.
+  const isPlaylistFeed = /^musicl$/i.test(String(episode?.medium || ''))
+  const boostNoun = episode?.song ? 'song'
+    : episode?.itemGuid ? ((isMusicFeed || isPlaylistFeed) ? 'song' : 'episode')
+    : (isPlaylistFeed ? 'playlist' : isMusicFeed ? 'album' : 'show')
   // ⚠️ ONE COPY TABLE, THE SAME PATTERN THE FEED RENDERERS USE. The donation
   // and the boost are one flow with one subject swapped, so the wording is a
   // lookup rather than a branch scattered through the markup. Anything that
@@ -1774,7 +1788,12 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     : {
         // A song's own Boost button (the chapters list, the player bar) opens
         // this screen with `episode.song`; the screen is then about the song.
-        header: episode?.song ? '⚡ Boost song' : '⚡ Boost episode',
+        // ⚠️ THE NOUN IS THE SUBJECT'S, NOT THE PODCAST'S (Reed, 2026-12-16:
+        // "Boost episode" on a song was left over from a podcasts-only site).
+        // A music feed's own item is a song and the feed an album; with no
+        // item the boost is the show's or the album's. `episode.medium` is the
+        // feed's, which every caller passes.
+        header: `⚡ Boost ${boostNoun}`,
         subject: episode?.showTitle || '',
         subjectNote: '',
         noteHint: '',
@@ -1888,7 +1907,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
 
             {!hasValue && (
               <div className="space-y-3 text-center py-2">
-                <p className="text-sm text-[var(--muted,#5a7488)]">{donation ? "OnlyBoosts' own Lightning address isn't configured, so there's nothing to donate to." : "This episode doesn't have a Podcasting 2.0 value block, so there's no split to boost to."}</p>
+                <p className="text-sm text-[var(--muted,#5a7488)]">{donation ? "OnlyBoosts' own Lightning address isn't configured, so there's nothing to donate to." : `This ${boostNoun} doesn't have a Podcasting 2.0 value block, so there's no split to boost to.`}</p>
                 <button onClick={requestClose} className="px-4 py-2 rounded-lg bg-[var(--modal-inset,#e6f1f9)] hover:bg-[var(--border,#cfe2ee)] text-sm text-[var(--ink,#0f2733)] transition-colors">Close</button>
               </div>
             )}
@@ -2199,7 +2218,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clipRule="evenodd"/></svg>
                   {voiceUploading
                     ? (usingProfile ? 'Uploading your voice message (approve it in your signer if asked)\u2026' : 'Uploading your voice message\u2026')
-                    : (episode?.song ? 'Boost song' : 'Boost episode')}
+                    : `Boost ${boostNoun}`}
                 </button>
                 {/* Said before the press rather than only after it, because
                     the wallet gate now sits behind this button: a reader who
@@ -2350,7 +2369,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                               ? `${copy.noteHint}${noteRoute === 'bot' ? ` It posts under the OnlyBoosts account${signedIn ? ', not yours' : ''}.` : ''}`
                               : noteRoute === 'bot'
                                 ? `OnlyBoosts counts boosts it can find on Nostr, so this is what puts yours in the feeds and the totals. It posts under the OnlyBoosts account${signedIn ? ', not yours' : ''}.`
-                                : 'Posts a note from your own account, tagged to this episode. OnlyBoosts counts boosts it can find on Nostr, so this is what puts yours in the feeds and the totals.'}
+                                : `Posts a note from your own account, tagged to this ${boostNoun}. OnlyBoosts counts boosts it can find on Nostr, so this is what puts yours in the feeds and the totals.`}
                           </span>
                         </p>
                         {/* ⚠️ WHY IT IS ASKING AT ALL, ON EITHER ROUTE. A clean

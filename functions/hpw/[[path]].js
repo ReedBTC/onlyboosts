@@ -264,7 +264,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v456" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v483" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -302,8 +302,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v456" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v456" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v483" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v483" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -334,7 +334,7 @@ function shell({ title, eyebrow, h1, lead, body, canonical = null, og = null, sc
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-BUCth0Ji0gx0Q/to198N4CNCwJlPniQu2Mn5PuwQ9Es=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'unsafe-eval' 'wasm-unsafe-eval' https://static.cloudflareinsights.com https://accounts.google.com;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -379,16 +379,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v456" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v456" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v483" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v483" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v456" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v456" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v456" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v456" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v456" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v483" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v483" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v483" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v483" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v483" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -501,6 +501,7 @@ ${og ? `
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Music Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
@@ -601,6 +602,7 @@ ${og ? `
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Music Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
@@ -784,10 +786,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v456" defer></script>
+<script src="/assets/js/nav.js?v=ob-v483" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v456"></script>
-<script src="/assets/js/sw-register.js?v=ob-v456" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v483"></script>
+<script src="/assets/js/sw-register.js?v=ob-v483" defer></script>
 </body>
 </html>`;
 }

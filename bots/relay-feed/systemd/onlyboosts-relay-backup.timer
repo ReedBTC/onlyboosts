@@ -1,0 +1,11 @@
+[Unit]
+Description=onlyboosts — relay backups (daily 07:15 UTC)
+
+[Timer]
+OnCalendar=*-*-* 07:15:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+Unit=onlyboosts-relay-backup.service
+
+[Install]
+WantedBy=timers.target

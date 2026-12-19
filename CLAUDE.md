@@ -35,23 +35,27 @@ finds the paragraph that used to explain any name.
 | The test scripts, one row each | `docs/tests.md` |
 | Show artwork and the share cards' images | `docs/show-artwork.md` |
 | The relay sets and their measurements | `docs/relay-sets.md` |
+| relay.onlyboosts.social (our strfry: what it accepts, the VPS, `python3 relay/test_policy.py`) | `relay/README.md` |
 | @mentions in the four composers | `docs/mentions.md` |
 | What the 2026-08-23 strip deleted | `docs/strip-removed.md` |
 | Dark mode | `docs/dark-mode.md` |
 | Creating a Nostr account, its backup (the plain key copied; NIP-49 lock optional), Drive, log in with a backup | `docs/onboarding.md` |
+| Playlists: the sources, the tables, the figures (`playlist_windows`), the Playlists chart, the album-shaped page, round two's exceptions, what is left out | `docs/playlists.md` |
+| Don't Recommend from OnlyBoosts Radio honoured in the recommendation rails (the read, the copy, the gate, `exclude`) | `docs/dont-recommend.md` |
 
 ## Pages
 
 | Path | What |
 |---|---|
 | `/` | the discovery homepage: the featured carousel, then rails, fact rails edge-rendered by `functions/index.js`, personal rails in the browser (`discover.js`) |
-| `/podcasts/{shows,episodes}`, `/music/{artists,albums,songs}` | the chart pages; the bare path opens on the first view |
+| `/podcasts/{shows,episodes}`, `/music/{artists,albums,playlists,songs}` | the chart pages; the bare path opens on the first view |
 | `/boosts` | the boost feed, Global or Follows |
 | `/members` | the Top Members wall and the Boost Bots |
 | `/charts` | the weekly boards, one page since 2026-11-22: `#songs`, `#podcasts`, `#artists`, `#hpw` (Songs first), each section's id its shareable address; the old `/charts/{podcasts,music,hpw}` 302 to those, and the shells' hash forward leaves those bare hashes alone on `/charts`. `/charts/<key>/card/<kind>` are the share-card frames |
 | `/charts/2026` | "OnlyBoosts 2026 Charts": the year's Top 33 Songs, Artists, Podcasts and Boosters, stat cards, and inline-SVG graphs (the year's boosts by month, Fountain and other apps, #40HPW finishers); `charts-year.html` shell, `functions/_shared/year-{charts,page}.js`; live and edge-cached, not yet frozen. An "app" there is `APP_CLIENTS`, Reed's rule: a place with an interface, never a bot |
 | `/show/<guid>`, `/episode/<item-guid>`, `/booster/<npub>`, `/artist/<guid>` | the four detail pages, edge-rendered |
 | `/search?q=`, `/discover/<key>` | the results page (a list, never rails); the whole list behind a discovery rail |
+| `/playlist/<guid>` | one music playlist Boost Me Bitch lists, in the album page's shape (2026-12-18, rounds two and three 2026-12-19, `docs/playlists.md`); the list is `/music/playlists` and `/playlists` 301s there; a song's Boost pays the song and names the playlist in its tags, the playlist's Boost pays the playlist's block (`docs/money-paths.md`, Boosting A Playlist); with no block, the hero zaps the maker instead, never a boost (Zapping A Playlist's Maker) |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one #40HPW board as a page; `high-scores` is a path, the board is named Proof of #40HPW |
 | `/about`, `/stats` (placeholder), `/404.html` | |
 
@@ -65,6 +69,10 @@ What a change elsewhere would break (reasoning in `docs/site-structure.md`):
 - **⚠️ THE OLD HASH ADDRESSES ARE FORWARDED BY TWO IDENTICAL HEAD SCRIPTS**, in
   `index.html` and `charts.html`. Change them together; `test-discover-home.mjs`
   runs both.
+- **The lists of boosts are live** off `relay.onlyboosts.social` alone (the
+  Boosts feed, `#boosts` on `/show`, `/episode`, `/booster`); the index decides
+  what a live card may show, and no figure moves (`docs/relay-sets.md`, Live
+  Boosts Read It).
 - **Two feeds are edge-rendered**: Shows (`<!--OB:SSR-SHOWS-->`) and Albums
   (`<!--OB:SSR-ALBUMS-->`), all time by Chart rank. A page with no feed paints
   off `body[data-page]`; a missing `data-active-feed` hydrates nothing.
@@ -114,9 +122,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Forty-six test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Fifty-one test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all forty-six before a merge.
+all fifty-one before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -167,8 +175,10 @@ imports `/assets/js/x.js?v=<VERSION>`. So:
 ## Conventions
 
 - **CSP meta tag on every page, one shared policy.** `img-src` allows `data:` and
-  `https:`, not `blob:`. `script-src` allows Cloudflare's analytics beacon and
-  Google's sign-in script (the Drive backup, `docs/onboarding.md`). **⚠️ No
+  `https:`, not `blob:`. `script-src` names one outside path, the analytics
+  beacon's; Google's `/gsi/` joins it only when Drive is on (`docs/onboarding.md`).
+  **⚠️ No `'unsafe-eval'`** (2026-12-16): NDK's emitter is aliased to tseep's
+  eval-free build, and `test-security.mjs` fails on any `eval(` shipped. **⚠️ No
   `'unsafe-inline'` for scripts** (2026-12-10): each inline `<script>` is allowed
   by its hash, which `stamp-assets.js` writes into every copy; edit one, run it.
   No inline event-handler attributes (`onclick=`), ever.
@@ -307,7 +317,7 @@ The rules a change elsewhere would break:
   The note carries `nostr:npub1…` mentions, never the label; the bot route
   carries no `p` tag and the oracle refuses one (`docs/mentions.md`).
 - **⚠️ A VOICE MESSAGE IS OFFERED ONLY ON A SHOW IN `VOICE_SHOWS`** (its
-  podcaster asked; Local Bitcoiners alone since 2026-12-07, Reed's rule), never
+  podcaster asked; Local Bitcoiners and Chad and Reeds Podcast, Reed's rule), never
   on a song boost or a donation. The clip's link is the message's last line,
   counted in the 300 bytes from the moment it is attached, uploaded in
   `startPay` before any payment; every audio link on every card plays
@@ -343,6 +353,9 @@ Reasoning in `docs/data-pipeline.md`.
   **A raw search string goes through `ftsMatch`**, never straight to MATCH.
 - **⚠️ `PUBLISHERS` in `_common.js` and `RANK_PUBLISHERS` in `feed-rank.js` stay in
   step** (the collector's publisher keys less `chadf-boostbot`).
+- **⚠️ A 1w/1m/1y PAGE READS THE COLLECTOR'S PRECOMPUTED WINDOWS** (`podcast_windows`,
+  `episode_windows`, refreshed each tick), never a GROUP BY over the window; an explicit
+  `since`, follows and a one-show list stay live. `test-windows.mjs` holds the two equal.
 - **⚠️ THE CHART STRIP'S LEADERBOARDS ARE CACHED IN KV** (`chartTable`); a D1 read
   per page view cost a month's budget in a day. Check `CF_ANALYTICS_TOKEN`'s
   numbers before guessing at a D1 cost.
@@ -352,7 +365,11 @@ Reasoning in `docs/data-pipeline.md`.
 - **⚠️ THE INDEX IS LOAD-BEARING FOR LOCAL BITCOINERS' PUBLISH DECISION**: a
   dropped row in `/api/v1/boosts` is a duplicate note there. Flag such a change.
 - **A song boosted off a playlist is credited to the song's feed**, per boost through
-  `canonical_guid`, never an alias; the as-signed playlist guid stays on the row.
+  `canonical_guid`, never an alias; the as-signed playlist guid stays on the row
+  (D1: `boosts.as_signed_guid`).
+- **⚠️ A PLAYLIST IS NEVER A SHOW**: a boost on one makes no `podcasts` or
+  `podcast_windows` row, in the collector (`db.not_playlist`) or the edge ingest; its figures are `playlist_windows`,
+  every range (`docs/data-pipeline.md`, A Playlist's Own Boosts).
 - **A boost during a value-time split is credited to song and host in `boost_credits`**, two rows,
   sats by share; the `boosts` row is untouched (`docs/data-pipeline.md`).
 - **The site's own boosts reach D1 at the edge** (`/api/v1/boosts/ingest`); the
@@ -372,7 +389,8 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `#community` `#community-shows` `#podroll` `#reverse-podroll` `#boosts`.
   `/episode`: `#community` `#community-episodes` `#boosts`. `/booster`:
   `#favorites` `#latest` `#recommended` `#shows` `#episodes` `#boosts`.
-  `/artist`: `#albums` `#community-artists`. So are `/about#membership`,
+  `/artist`: `#albums` `#community-artists`. `/playlist`: `#songs` `#community` `#boosts` `#value-block`;
+  `/booster` also `#playlists`. So are `/about#membership`,
   `/about#bots`, `/about#charts`, `/about#recommendations`.
 - **The hash spy uses `replaceState`, never `pushState`.**
 - **Every drawer opens on "Overall"**, except the `/show` drawer, which is the show's

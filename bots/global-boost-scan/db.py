@@ -86,8 +86,10 @@ def _boost_fit(b, now):
                               or len(v.encode("utf-8", "replace")) > KEY_MAX):
             return None
     sats = b.get("sats")
+    paid = b.get("paid_at")
     return {**b,
             "sats": sats if type(sats) is int and sats >= 0 else None,
+            "paid_at": paid if type(paid) is int and 0 < paid <= ts else None,
             "message": clean_text(b.get("message"), BOOST_MESSAGE_MAX),
             "item_url": clean_text(b.get("item_url"), KEY_MAX, truncate=False),
             "show_url": clean_text(b.get("show_url"), KEY_MAX, truncate=False),
@@ -184,7 +186,10 @@ CREATE TABLE IF NOT EXISTS shows (
     publisher_feed_url TEXT,
     checked_at    INTEGER,       -- when we last LOOKED at Podcast Index for this show
                                  -- (the refresh gate — see shows_needing_refresh)
-    updated_at    INTEGER        -- when the row's CONTENT last changed (the D1 drift gate)
+    updated_at    INTEGER,       -- when the row's CONTENT last changed (the D1 drift gate)
+    track_count   INTEGER,       -- music only: the feed's playable items (a single is 1).
+                                 -- NULL = unknown, never "not a single". See the migration.
+    track_count_src TEXT         -- 'pi' | 'rss': who answered; local only, never projected
 );
 
 -- <podcast:podroll> — the shows a show's own feed recommends. Feed-level only:
@@ -246,6 +251,76 @@ CREATE TABLE IF NOT EXISTS publisher_albums (
     PRIMARY KEY (publisher_guid, position)
 );
 CREATE INDEX IF NOT EXISTS idx_pub_albums_album ON publisher_albums(album_guid);
+
+-- Playlists (musicL feeds), fetched by playlists.py, which carries the design
+-- record; the list of lists is the repo's playlists.json. `playlists` keeps the
+-- last good copy of each feed (a failed fetch changes only status/checked_at;
+-- a 404/410 or a feed its source stopped naming sets gone=1). `playlist_items`
+-- is its song list as the feed gives it, replaced wholesale per playlist.
+-- d1_hash is what --remote-playlists last pushed, so only a changed playlist is
+-- rewritten there.
+CREATE TABLE IF NOT EXISTS playlists (
+    playlist_guid   TEXT PRIMARY KEY,  -- the channel podcast:guid
+    feed_url        TEXT,
+    title           TEXT,
+    description     TEXT,
+    author          TEXT,
+    image           TEXT,
+    link            TEXT,
+    source          TEXT,              -- playlists.json key
+    source_page     TEXT,
+    owner_pubkey    TEXT,              -- hex; BMB's maker or the channel txt npub
+    value_json      TEXT,
+    updated         INTEGER,           -- lastBuildDate, else pubDate
+    fetched_at      INTEGER,           -- last good fetch
+    checked_at      INTEGER,           -- last attempt
+    status          TEXT,              -- ok | http-<n> | err-<Type> | skip-<why> | left-source
+    gone            INTEGER NOT NULL DEFAULT 0,
+    d1_hash         TEXT,
+    source_feed     TEXT,              -- the channel txt purpose="source-feed" URL
+    language        TEXT,              -- channel <language>, primary subtag; NULL = none declared
+    in_pi           INTEGER,           -- 1 Podcast Index holds the guid, 0 it says no, NULL never asked
+    pi_checked_at   INTEGER            -- when in_pi was last answered (an error leaves both)
+);
+CREATE TABLE IF NOT EXISTS playlist_items (
+    playlist_guid   TEXT NOT NULL,
+    position        INTEGER NOT NULL,  -- remoteItem index in the feed
+    feed_guid       TEXT,
+    item_guid       TEXT,
+    feed_url        TEXT,              -- the remoteItem's feedUrl, if it gave one
+    medium          TEXT,
+    section         TEXT,              -- the nearest channel txt above it, purpose episode|playcount
+    section_purpose TEXT,              -- that txt's purpose; both NULL before the first one
+    PRIMARY KEY (playlist_guid, position)
+);
+CREATE INDEX IF NOT EXISTS idx_playlist_items_item ON playlist_items(item_guid);
+-- Display fields for playlist songs we hold no `episodes` row for, from the
+-- song's own feed (one fetch per feed). resolved 0 = answered, NULL = nothing
+-- answered yet; asked again after playlists.SONG_RETRY. Never published as an
+-- episode: `episodes` stays the boosted corpus.
+CREATE TABLE IF NOT EXISTS playlist_songs (
+    feed_guid       TEXT NOT NULL,
+    item_guid       TEXT NOT NULL,
+    title           TEXT,
+    image           TEXT,
+    album_title     TEXT,
+    author          TEXT,
+    enclosure_url   TEXT,
+    duration        INTEGER,
+    resolved        INTEGER,
+    checked_at      INTEGER,
+    PRIMARY KEY (feed_guid, item_guid)
+);
+
+-- The windowed figures D1 last received (d1_sync --remote-windows), so a tick
+-- pushes only what changed. figures = the JSON list db.window_rows produced.
+CREATE TABLE IF NOT EXISTS windows_pushed (
+    tbl     TEXT NOT NULL,   -- podcast_windows | episode_windows
+    range   TEXT NOT NULL,   -- 1w | 1m | 1y
+    key     TEXT NOT NULL,   -- podcast_guid | item_guid
+    figures TEXT NOT NULL,
+    PRIMARY KEY (tbl, range, key)
+);
 
 CREATE TABLE IF NOT EXISTS episodes (
     item_guid       TEXT PRIMARY KEY,
@@ -464,6 +539,28 @@ def effective_guid(alias="b"):
     return f"COALESCE({p}canonical_guid, {p}podcast_guid)"
 
 
+def as_signed_guid(alias="b"):
+    """The guid as signed, where it differs from the effective one; else NULL.
+    D1's `boosts.podcast_guid` is the effective guid, so this is the only way a
+    reader there learns a song boost came through a playlist (OB-web, 2026-12-19)."""
+    p = f"{alias}." if alias else ""
+    return (f"(CASE WHEN {p}canonical_guid IS NOT NULL "
+            f"AND {p}canonical_guid IS NOT {p}podcast_guid THEN {p}podcast_guid END)")
+
+
+def not_playlist(col):
+    """A playlist is not a show (Reed, 2026-12-19: a playlist is boosted like an
+    album, and its boosts are its own). A boost on a playlist guid with no song
+    to credit it to keeps the playlist as its effective guid; it stays in `boosts`
+    and counts for its booster and its playlist (playlist_window_rows), but no
+    podcasts row, podcast_windows row, show shard or similarity row is ever made
+    for it. Matched on `playlists` alone: a list feed nobody lists is still a show."""
+    # The IS NOT NULL is load-bearing: one NULL in a NOT IN list makes it NULL for
+    # every row, and every show would drop out (TEXT PRIMARY KEY allows NULL).
+    return (f"COALESCE({col}, '') NOT IN "
+            f"(SELECT playlist_guid FROM playlists WHERE playlist_guid IS NOT NULL)")
+
+
 # ── what a total counts: the credited rows ────────────────────────────────────
 # ⚠️ EVERY AGGREGATE (podcasts / episodes total_sats, boost_count, booster_count,
 # episode_count, latest_ts, first_boost_ts) COUNTS THESE ROWS, NOT `boosts`. A
@@ -500,6 +597,112 @@ def credited_rows(podcast=False, item=False):
 # apply_excludes on every connect — which is exactly why duplicates cannot ride
 # it), and `dup_of` marks a republisher's second note for a payment another app
 # already published; see dedupe.py.
+# ── windowed figures (the D1 precompute) ─────────────────────────────────────
+# Per-show and per-episode figures inside each boost-time window, the same
+# numbers the edge's windowed branches GROUP over `CREDITED` for (Reed,
+# 2026-12-18: precompute the charts; reads had tripled). d1_sync pushes only
+# the rows that changed, so a quiet tick writes nothing.
+WINDOW_DAYS = {"1w": 7, "1m": 30, "1y": 365}
+
+
+def window_rows(conn, now=None):
+    """{(table, range, key): figures} for podcast_windows and episode_windows.
+
+    podcast_windows figures: (boost_count, total_sats, booster_count,
+    episode_count, latest_ts); episode_windows: (b_podcast_guid, boost_count,
+    total_sats, booster_count, latest_ts), b_podcast_guid the group's MIN as the
+    edge's AGG_SELECT takes it. A boost counts by COUNT(DISTINCT event_id)."""
+    now = now or int(time.time())
+    src = credited_rows()
+    out = {}
+    for rng, days in WINDOW_DAYS.items():
+        cut = now - days * 86400
+        for r in conn.execute(
+                f"""SELECT podcast_guid, COUNT(DISTINCT event_id), COALESCE(SUM(sats), 0),
+                           COUNT(DISTINCT booster_pubkey), COUNT(DISTINCT item_guid),
+                           MAX(created_at)
+                    FROM {src} x WHERE created_at >= ? AND podcast_guid IS NOT NULL
+                      AND {not_playlist('podcast_guid')}
+                    GROUP BY podcast_guid""", (cut,)):
+            out[("podcast_windows", rng, r[0])] = tuple(r[1:])
+        for r in conn.execute(
+                f"""SELECT item_guid, MIN(podcast_guid), COUNT(DISTINCT event_id),
+                           COALESCE(SUM(sats), 0), COUNT(DISTINCT booster_pubkey),
+                           MAX(created_at)
+                    FROM {src} x WHERE created_at >= ? AND item_guid IS NOT NULL
+                    GROUP BY item_guid""", (cut,)):
+            out[("episode_windows", rng, r[0])] = tuple(r[1:])
+    return out
+
+
+def windows_pushed(conn):
+    """What D1 last received: {(table, range, key): figures}."""
+    return {(t, r, k): tuple(json.loads(f)) for t, r, k, f in conn.execute(
+        "SELECT tbl, range, key, figures FROM windows_pushed")}
+
+
+def record_windows_pushed(conn, upserts, deletes):
+    conn.executemany(
+        "INSERT OR REPLACE INTO windows_pushed (tbl, range, key, figures) VALUES (?,?,?,?)",
+        [(t, r, k, json.dumps(list(f))) for (t, r, k), f in upserts.items()])
+    conn.executemany("DELETE FROM windows_pushed WHERE tbl=? AND range=? AND key=?",
+                     list(deletes))
+
+
+PLAYLIST_WINDOW_DAYS = {**WINDOW_DAYS, "all": None}
+
+
+def playlist_window_rows(conn, now=None):
+    """{("playlist_windows", range, playlist_guid): (boost_count, total_sats,
+    booster_count, boosted_songs, latest_ts)} for 1w/1m/1y/all.
+
+    A playlist counts like an album (Reed, 2026-12-19): its songs' boosts and
+    its own. Over every playlist the site shows (not gone, not excluded), a
+    credited row counts when its item is one of the playlist's songs (the song
+    not excluded) OR the boost was signed on the playlist's guid: a direct boost
+    to the playlist (no item) or a song boosted through it. One source filtered,
+    not a union, so a through-playlist song boost is one boost and its sats once.
+    boosted_songs ignores the direct boosts' NULL item. A playlist with no boost
+    in a window has no row. The edge reads this table for every range."""
+    now = now or int(time.time())
+    cuts = {r: (now - d * 86400 if d else None) for r, d in PLAYLIST_WINDOW_DAYS.items()}
+    cols = ",\n".join(
+        f"""COUNT(DISTINCT CASE WHEN {w} THEN x.event_id END),
+            COALESCE(SUM(CASE WHEN {w} THEN x.sats END), 0),
+            COUNT(DISTINCT CASE WHEN {w} THEN x.booster_pubkey END),
+            COUNT(DISTINCT CASE WHEN {w} THEN x.item_guid END),
+            MAX(CASE WHEN {w} THEN x.created_at END)"""
+        for w in (f"x.created_at >= {int(c)}" if c is not None else "1" for c in cuts.values()))
+    out = {}
+    # Two arms joined to the credited rows, then UNION (not UNION ALL): a song
+    # boosted through the playlist is the same credited row from both arms and
+    # collapses to one, so its sats are summed once. An OR join here took minutes.
+    for r in conn.execute(
+            f"""WITH p AS (SELECT playlist_guid FROM playlists
+                         WHERE gone = 0 AND NOT {show_excluded('playlist_guid', 'feed_url')}),
+                 x AS MATERIALIZED (SELECT * FROM {credited_rows()}),
+                 hits AS (
+                   SELECT s.playlist_guid, x.event_id, x.booster_pubkey, x.created_at,
+                          x.podcast_guid, x.item_guid, x.sats
+                   FROM (SELECT DISTINCT i.playlist_guid, i.item_guid
+                         FROM playlist_items i JOIN p ON p.playlist_guid = i.playlist_guid
+                         WHERE i.item_guid IS NOT NULL AND i.item_guid != ''
+                           AND NOT ({_playlist_song_excluded('i')})) s
+                   JOIN x ON x.item_guid = s.item_guid
+                   UNION
+                   SELECT b.podcast_guid, x.event_id, x.booster_pubkey, x.created_at,
+                          x.podcast_guid, x.item_guid, x.sats
+                   FROM boosts b JOIN p ON p.playlist_guid = b.podcast_guid
+                   JOIN x ON x.event_id = b.event_id)
+                SELECT x.playlist_guid, {cols} FROM hits x
+                GROUP BY x.playlist_guid"""):
+        for k, rng in enumerate(cuts):
+            f = tuple(r[1 + 5 * k: 6 + 5 * k])
+            if f[0]:
+                out[("playlist_windows", rng, r[0])] = f
+    return out
+
+
 def not_excluded(alias="b"):
     p = f"{alias}." if alias else ""
     return f"({p}excluded = 0 AND {p}dup_of IS NULL)"
@@ -643,6 +846,11 @@ def _migrate(conn):
     for col in ("client_id", "client_via", "client_src"):
         if col not in cols:
             conn.execute(f"ALTER TABLE boosts ADD COLUMN {col} TEXT")
+    if "paid_at" not in cols:
+        # When a relay bot's own receipt says the payment was made (classify.
+        # receipt_paid_at): dedupe's tier 0 reads it for a copy the bot posted
+        # hours late. NULL for every note whose receipt the bot did not sign.
+        conn.execute("ALTER TABLE boosts ADD COLUMN paid_at INTEGER")
     # Rows migrate with these NULL; `reclassify-clients` fills them from raw_json,
     # which is the only input the classifier needs.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_boosts_client_id ON boosts(client_id)")
@@ -701,6 +909,22 @@ def _migrate(conn):
         # refresh gate keeps it moving (daily for a show with a recent episode,
         # monthly for a dormant one, which is the one that does not change).
         conn.execute("ALTER TABLE shows ADD COLUMN newest_item_ts INTEGER")
+    # 2026-12-19 (OB-web, Reed's "treat each playlist as an album"): the channel's
+    # source-feed link and language, and ChadF's in-list section headers per song.
+    # Existing rows stay NULL until the next playlists pass rewrites them.
+    pl_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlists)")}
+    for col in ("source_feed", "language"):
+        if col not in pl_cols:
+            conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} TEXT")
+    # 2026-12-19 (OB-web, Reed: BMB favorites a playlist publicly only when
+    # Podcast Index holds it): whether it does, refreshed on the daily pass.
+    for col in ("in_pi", "pi_checked_at"):
+        if col not in pl_cols:
+            conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} INTEGER")
+    pli_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_items)")}
+    for col in ("section", "section_purpose"):
+        if col not in pli_cols:
+            conn.execute(f"ALTER TABLE playlist_items ADD COLUMN {col} TEXT")
     if "feed_moved_to" not in show_cols:
         # 2026-11-27: where the show's feed now lives, when the podroll sweep's
         # fetch of `feed_url` was answered by permanent redirects only (301/308).
@@ -710,6 +934,19 @@ def _migrate(conn):
         # the new address: once switched, feed_url IS that address and the fetch
         # has nothing to redirect, yet byguid still names the old entry.
         conn.execute("ALTER TABLE shows ADD COLUMN feed_moved_to TEXT")
+    for col, decl in (("track_count", "INTEGER"), ("track_count_src", "TEXT")):
+        if col not in show_cols:
+            # 2026-12-19 (Reed's songs-first go, via OB-web): how many tracks a
+            # music feed carries, so the site can tell a single (1) from an album
+            # and take singles off the Albums chart. Podcast Index's episodeCount
+            # first (enrich._show_from_feed; it matched the feed's own <item>
+            # count 39 of 39 on a sample), the feed's own count of <item>s with an
+            # <enclosure> as the fallback where PI has no entry or no count
+            # (podroll.count_tracks on the podroll sweep's complete reads,
+            # set_rss_track_count). NULL means unknown, and the site reads NULL
+            # as "not a single", so nothing here ever guesses 0 or 1. Podcasts
+            # stay NULL. backfill_track_count.py fills existing rows.
+            conn.execute(f"ALTER TABLE shows ADD COLUMN {col} {decl}")
     # Show similarity (similar.py): recomputed whole on the daily podroll run,
     # replaced wholesale in D1 on the podroll rule. rank is 1..TOP per show.
     conn.execute("""CREATE TABLE IF NOT EXISTS show_similar (
@@ -719,6 +956,18 @@ def _migrate(conn):
                       shared_boosters INTEGER NOT NULL,
                       rank            INTEGER NOT NULL,
                       PRIMARY KEY (podcast_guid, rank))""")
+    # Song similarity (similar.py#compute_songs), the same rule one level down:
+    # keyed on item_guid alone, as D1's episodes are. Recomputed and replaced
+    # with show_similar.
+    conn.execute("""CREATE TABLE IF NOT EXISTS song_similar (
+                      item_guid          TEXT NOT NULL,
+                      other_item_guid    TEXT NOT NULL,
+                      podcast_guid       TEXT,
+                      other_podcast_guid TEXT,
+                      score              REAL NOT NULL,
+                      shared_boosters    INTEGER NOT NULL,
+                      rank               INTEGER NOT NULL,
+                      PRIMARY KEY (item_guid, rank))""")
     # The refresh gate asks "does this show have a recently aired episode" once
     # per boosted show; without this it is a 12k-row scan per show.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_guid)")
@@ -788,10 +1037,12 @@ def upsert_boosts(conn, boosts):
         """INSERT OR IGNORE INTO boosts
            (event_id, booster_pubkey, booster_npub, created_at, sats,
             amount_source, podcast_guid, item_guid, item_url, show_url,
-            message, client, client_id, client_via, client_src, r_urls, raw_json)
+            message, client, client_id, client_via, client_src, r_urls, raw_json,
+            paid_at)
            VALUES (:event_id, :booster_pubkey, :booster_npub, :created_at, :sats,
             :amount_source, :podcast_guid, :item_guid, :item_url, :show_url,
-            :message, :client, :client_id, :client_via, :client_src, :r_urls, :raw_json)""",
+            :message, :client, :client_id, :client_via, :client_src, :r_urls, :raw_json,
+            :paid_at)""",
         [{
             "event_id":       b["event_id"],
             "booster_pubkey": b["booster_pubkey"],
@@ -812,6 +1063,7 @@ def upsert_boosts(conn, boosts):
             "client_src":     b.get("client_src"),
             "r_urls":         json.dumps(b.get("r_urls") or []),
             "raw_json":       json.dumps(b["raw"]) if b.get("raw") is not None else None,
+            "paid_at":        b.get("paid_at"),
         } for b in boosts],
     )
     conn.commit()
@@ -823,7 +1075,8 @@ def upsert_boosts(conn, boosts):
 # provenance. `updated_at` moves only when one of these differs — see the
 # episode twin below for why a look that found nothing new must not stamp it.
 SHOW_CONTENT_COLS = ("title", "image", "artwork", "feed_url", "feed_id", "itunes_id",
-                     "medium", "author", "language", "description", "newest_item_ts")
+                     "medium", "author", "language", "description", "newest_item_ts",
+                     "track_count")
 
 
 def upsert_show(conn, show, discovered_via="boost"):
@@ -838,26 +1091,37 @@ def upsert_show(conn, show, discovered_via="boost"):
     to D1 whether or not Podcast Index said anything new. Returns whether the
     content changed."""
     now = int(time.time())
-    show = {"language": None, "description": None, "newest_item_ts": None, **show}
+    show = {"language": None, "description": None, "newest_item_ts": None,
+            "track_count": None, **show}
     show = _clean_fields(show, {"description": FEED_DESCRIPTION_MAX, "podcast_guid": KEY_MAX})
     # `language` and `description` are defaulted ahead of the spread so a builder
     # that predates the column writes NULL instead of failing the bind and taking
     # the whole cycle down; every current builder supplies them explicitly.
     before = conn.execute(
-        f"SELECT updated_at, {', '.join(SHOW_CONTENT_COLS)} FROM shows WHERE podcast_guid=?",
+        f"SELECT updated_at, track_count_src, {', '.join(SHOW_CONTENT_COLS)} "
+        f"FROM shows WHERE podcast_guid=?",
         (show["podcast_guid"],)).fetchone()
     if show.get("newest_item_ts") is None and before is not None and before["newest_item_ts"]:
         # A missed newest-item lookup (or a builder that never asks, like the
         # music side) is not news: keep the date we had rather than NULL it.
         show = {**show, "newest_item_ts": before["newest_item_ts"]}
+    if show.get("track_count") is None and before is not None:
+        # Same rule for the track count: PI with no count (or a feed PI does not
+        # know, answered by the RSS fallback) keeps what we had.
+        show = {**show, "track_count": before["track_count"]}
+        src = before["track_count_src"]
+    else:
+        src = "pi" if show.get("track_count") is not None else None
     changed = before is None or any(before[c] != show.get(c) for c in SHOW_CONTENT_COLS)
     conn.execute(
         """INSERT INTO shows (podcast_guid, title, image, artwork, feed_url, feed_id,
                               itunes_id, medium, author, language, description,
-                              newest_item_ts, discovered_via, checked_at, updated_at)
+                              newest_item_ts, track_count, track_count_src,
+                              discovered_via, checked_at, updated_at)
            VALUES (:podcast_guid, :title, :image, :artwork, :feed_url, :feed_id,
                    :itunes_id, :medium, :author, :language, :description,
-                   :newest_item_ts, :discovered_via, :now, :updated_at)
+                   :newest_item_ts, :track_count, :track_count_src,
+                   :discovered_via, :now, :updated_at)
            ON CONFLICT(podcast_guid) DO UPDATE SET
              title=excluded.title, image=excluded.image, artwork=excluded.artwork,
              feed_url=excluded.feed_url,
@@ -865,9 +1129,10 @@ def upsert_show(conn, show, discovered_via="boost"):
              medium=excluded.medium, author=excluded.author,
              language=excluded.language, description=excluded.description,
              newest_item_ts=excluded.newest_item_ts,
+             track_count=excluded.track_count, track_count_src=excluded.track_count_src,
              checked_at=excluded.checked_at,
              updated_at=excluded.updated_at""",
-        {**show, "discovered_via": discovered_via, "now": now,
+        {**show, "track_count_src": src, "discovered_via": discovered_via, "now": now,
          "updated_at": now if changed else before["updated_at"]})
     conn.commit()
     return changed
@@ -1548,6 +1813,23 @@ def set_show_publisher(conn, podcast_guid, pub_guid, pub_url):
     return True
 
 
+def set_rss_track_count(conn, podcast_guid, n):
+    """The podroll sweep's count of a music feed's playable items
+    (podroll.count_tracks), written only where Podcast Index did not answer
+    (track_count_src is not 'pi'): PI first, the feed itself as the fallback.
+    `n` is None on an incomplete read and writes nothing; podcasts are never
+    written. Bumps updated_at only on a change, which carries it to D1 on the
+    metadata-drift pass. Returns whether anything moved."""
+    if not n:
+        return False
+    cur = conn.execute(
+        "UPDATE shows SET track_count=?, track_count_src='rss', updated_at=? "
+        "WHERE podcast_guid=? AND medium='music' AND COALESCE(track_count_src,'') <> 'pi' "
+        "AND track_count IS NOT ?",
+        (int(n), int(time.time()), podcast_guid, int(n)))
+    return cur.rowcount > 0
+
+
 def publishers_needing_fetch(conn, max_age, retry_age=None):
     """Distinct publisher feeds due a fetch: declared by at least one show, and
     never fetched or fetched too long ago. Same two-age transient rule as the
@@ -1615,6 +1897,151 @@ def replace_publisher_albums(conn, publisher_guid, items):
          for i, it in enumerate(items)])
 
 
+def upsert_playlist(conn, r, now=None):
+    """Store one good playlist fetch: the channel row, and its song list replaced
+    wholesale (the replace_podroll rule: a dropped song has to disappear)."""
+    now = now or int(time.time())
+    m = r["meta"]
+    owner = r.get("owner_pubkey") or m.get("owner_pubkey")
+    conn.execute(
+        """INSERT INTO playlists (playlist_guid, feed_url, title, description, author,
+               image, link, source, source_page, owner_pubkey, value_json, updated,
+               fetched_at, checked_at, status, gone, source_feed, language)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',0,?,?)
+           ON CONFLICT(playlist_guid) DO UPDATE SET
+             feed_url=excluded.feed_url, title=excluded.title,
+             description=excluded.description, author=excluded.author,
+             image=excluded.image, link=excluded.link, source=excluded.source,
+             source_page=excluded.source_page, owner_pubkey=excluded.owner_pubkey,
+             value_json=excluded.value_json, updated=excluded.updated,
+             fetched_at=excluded.fetched_at, checked_at=excluded.checked_at,
+             status='ok', gone=0, source_feed=excluded.source_feed,
+             language=excluded.language""",
+        (m["playlist_guid"][:KEY_MAX], r["feed_url"], m.get("title"),
+         (m.get("description") or "")[:FEED_DESCRIPTION_MAX] or None, m.get("author"),
+         m.get("image"), m.get("link"), r["source"], r.get("source_page"), owner,
+         m.get("value_json"), m.get("updated"), now, now, m.get("source_feed"),
+         m.get("language")))
+    conn.execute("DELETE FROM playlist_items WHERE playlist_guid=?", (m["playlist_guid"],))
+    conn.executemany(
+        """INSERT INTO playlist_items (playlist_guid, position, feed_guid, item_guid,
+                                       feed_url, medium, section, section_purpose)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        [(m["playlist_guid"], it["position"], (it["feed_guid"] or "")[:KEY_MAX],
+          (it["item_guid"] or "")[:KEY_MAX], it.get("feed_url"), it.get("medium"),
+          it.get("section"), it.get("section_purpose"))
+         for it in r["items"]])
+
+
+def mark_playlist_failed(conn, feed_url, status, now=None):
+    """A failed fetch keeps the last good copy; a 404/410 marks it gone."""
+    gone = 1 if status in ("http-404", "http-410") else None
+    conn.execute(
+        """UPDATE playlists SET checked_at=?, status=?, gone=COALESCE(?, gone)
+           WHERE feed_url=?""", (now or int(time.time()), status, gone, feed_url))
+
+
+def set_playlists_in_pi(conn, answers, now=None):
+    """{playlist_guid: held} from playlists.pi_holds. A guid it could not ask
+    about is absent, so its last answer stands."""
+    now = now or int(time.time())
+    conn.executemany("UPDATE playlists SET in_pi=?, pi_checked_at=? WHERE playlist_guid=?",
+                     [(int(held), now, g) for g, held in answers.items()])
+
+
+def mark_playlists_left(conn, sources_read, feed_urls):
+    """A playlist whose source answered but no longer names it is gone. Sources
+    that failed this run say nothing, so their playlists are left alone."""
+    if not sources_read:
+        return 0
+    keep = {u.lower() for u in feed_urls}
+    marks = ",".join("?" * len(sources_read))
+    rows = conn.execute(
+        f"SELECT playlist_guid, feed_url FROM playlists WHERE gone=0 AND source IN ({marks})",
+        list(sources_read)).fetchall()
+    left = [r[0] for r in rows if (r[1] or "").lower() not in keep]
+    conn.executemany("UPDATE playlists SET gone=1, status='left-source' WHERE playlist_guid=?",
+                     [(g,) for g in left])
+    return len(left)
+
+
+def playlist_songs_pending(conn, retry, now=None):
+    """Songs on a playlist with no `episodes` row whose display fields are not
+    cached yet, or were asked for over `retry` seconds ago and nothing answered.
+    Rows: feed_guid, item_guid, feed_url (the remoteItem's, else our show's)."""
+    now = now or int(time.time())
+    return conn.execute(
+        """SELECT i.feed_guid, i.item_guid,
+                  COALESCE(MAX(i.feed_url), (SELECT s.feed_url FROM shows s
+                                             WHERE s.podcast_guid = i.feed_guid)) AS feed_url
+           FROM playlist_items i
+           LEFT JOIN playlist_songs c ON c.feed_guid = i.feed_guid AND c.item_guid = i.item_guid
+           WHERE NOT EXISTS (SELECT 1 FROM episodes e WHERE e.item_guid = i.item_guid)
+             AND (c.item_guid IS NULL OR (c.resolved IS NULL AND c.checked_at < ?))
+           GROUP BY i.feed_guid, i.item_guid""", (now - retry,)).fetchall()
+
+
+def store_playlist_songs(conn, asked, found, now=None):
+    """Record one resolution round: `found` {(feed_guid, item_guid): fields}
+    answered (resolved=0); everything else in `asked` answered nothing (NULL)."""
+    now = now or int(time.time())
+    for fg, ig in asked:
+        f = found.get((fg, ig))
+        conn.execute(
+            """INSERT INTO playlist_songs (feed_guid, item_guid, title, image, album_title,
+                   author, enclosure_url, duration, resolved, checked_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(feed_guid, item_guid) DO UPDATE SET
+                 title=excluded.title, image=excluded.image,
+                 album_title=excluded.album_title, author=excluded.author,
+                 enclosure_url=excluded.enclosure_url, duration=excluded.duration,
+                 resolved=excluded.resolved, checked_at=excluded.checked_at""",
+            (fg, ig, *((f["title"], f["image"], f["album_title"], f["author"],
+                        f["enclosure_url"], f["duration"], 0) if f else (None,) * 7), now))
+
+
+def playlist_rows(conn):
+    """Every playlist the site may show: not on the exclusion list. song_count
+    counts the songs playlist_item_rows keeps."""
+    return conn.execute(
+        f"""SELECT p.*, (SELECT COUNT(*) FROM playlist_items i
+                         WHERE i.playlist_guid = p.playlist_guid
+                           AND NOT ({_playlist_song_excluded('i')})) AS song_count
+            FROM playlists p
+            WHERE NOT {show_excluded('p.playlist_guid', 'p.feed_url')}
+            ORDER BY p.playlist_guid""").fetchall()
+
+
+def _playlist_song_excluded(alias):
+    a = alias
+    return (f"""EXISTS (SELECT 1 FROM excluded_ids x WHERE
+                   (x.kind IN ('show','episode') AND x.id IN ({a}.feed_guid, {a}.item_guid))
+                OR (x.kind='show_feed' AND x.id IN ({a}.feed_url,
+                    (SELECT s.feed_url FROM shows s WHERE s.podcast_guid = {a}.feed_guid))))""")
+
+
+def playlist_item_rows(conn, playlist_guid):
+    """One playlist's songs with display fields: our episode row when we hold the
+    song (resolved=1), else the cache (0, or NULL when nothing answered)."""
+    return conn.execute(
+        f"""SELECT i.playlist_guid, i.position, i.feed_guid, i.item_guid,
+                   COALESCE(i.feed_url, s.feed_url) AS feed_url, i.medium,
+                   COALESCE(e.title, c.title) AS item_title,
+                   COALESCE(e.image, s.image, c.image) AS item_image,
+                   COALESCE(s.title, c.album_title) AS album_title,
+                   COALESCE(s.author, c.author) AS author,
+                   COALESCE(e.enclosure_url, c.enclosure_url) AS enclosure_url,
+                   COALESCE(e.duration, c.duration) AS duration,
+                   CASE WHEN e.item_guid IS NOT NULL THEN 1 ELSE c.resolved END AS resolved,
+                   i.section, i.section_purpose
+            FROM playlist_items i
+            LEFT JOIN episodes e ON e.item_guid = i.item_guid
+            LEFT JOIN shows s ON s.podcast_guid = i.feed_guid
+            LEFT JOIN playlist_songs c ON c.feed_guid = i.feed_guid AND c.item_guid = i.item_guid
+            WHERE i.playlist_guid = ? AND NOT ({_playlist_song_excluded('i')})
+            ORDER BY i.position""", (playlist_guid,)).fetchall()
+
+
 def publisher_albums_needing_show(conn, limit=0):
     """Album guids a publisher lists that have no `shows` row yet — the cards
     that would render bare. Same shape as podroll_targets_needing_show, with a
@@ -1659,6 +2086,23 @@ def replace_show_similar(conn, rows):
         "INSERT INTO show_similar (podcast_guid, other_guid, score, shared_boosters, rank) "
         "VALUES (?,?,?,?,?)", rows)
     conn.commit()
+
+
+SONG_SIMILAR_COLS = ("item_guid", "other_item_guid", "podcast_guid", "other_podcast_guid",
+                     "score", "shared_boosters", "rank")
+
+
+def replace_song_similar(conn, rows):
+    """Wholesale replace of song_similar (similar.py#compute_songs's rows)."""
+    conn.execute("DELETE FROM song_similar")
+    conn.executemany(f"INSERT INTO song_similar ({', '.join(SONG_SIMILAR_COLS)}) "
+                     "VALUES (?,?,?,?,?,?,?)", rows)
+    conn.commit()
+
+
+def song_similar_rows(conn):
+    return conn.execute(f"SELECT {', '.join(SONG_SIMILAR_COLS)} FROM song_similar "
+                        "ORDER BY item_guid, rank").fetchall()
 
 
 def similar_rows(conn):
@@ -1901,14 +2345,18 @@ def playlist_credit_candidates(conn):
     value-time split. A moved feed belongs to the alias rungs; a value-time split
     is split_credit.py's, which credits song and host side by side in
     `boost_credits` and leaves canonical_guid alone."""
+    # A playlist we list (playlists.py) counts as a list feed before anyone has
+    # boosted it, when it has no `shows` row to carry the medium yet.
     return conn.execute(
         f"""SELECT b.event_id, b.podcast_guid, b.item_guid, b.raw_json,
-                   s.feed_url AS list_feed_url
+                   COALESCE(s.feed_url, pl.feed_url) AS list_feed_url
            FROM boosts b
            LEFT JOIN shows s ON s.podcast_guid = b.podcast_guid
+           LEFT JOIN playlists pl ON pl.playlist_guid = b.podcast_guid
            WHERE b.canonical_guid IS NULL AND b.item_guid IS NOT NULL
              AND {not_excluded('b')}
-             AND (b.podcast_guid IS NULL OR s.medium GLOB ?)
+             AND (b.podcast_guid IS NULL OR s.medium GLOB ?
+                  OR (s.podcast_guid IS NULL AND pl.playlist_guid IS NOT NULL))
              AND NOT EXISTS (SELECT 1 FROM episodes e
                              WHERE e.item_guid = b.item_guid
                                AND e.podcast_guid = b.podcast_guid)""",
@@ -1921,13 +2369,16 @@ def item_owner_guids(conn, item_guid):
         """SELECT DISTINCT e.podcast_guid FROM episodes e
            LEFT JOIN shows s ON s.podcast_guid = e.podcast_guid
            WHERE e.item_guid = ? AND e.podcast_guid IS NOT NULL
-             AND COALESCE(s.medium, '') NOT GLOB ?""",
+             AND COALESCE(s.medium, '') NOT GLOB ?
+             AND e.podcast_guid NOT IN (SELECT playlist_guid FROM playlists)""",
         (item_guid, LIST_MEDIUM_GLOB)).fetchall()]
 
 
 def is_list_feed(conn, guid):
-    return conn.execute("SELECT 1 FROM shows WHERE podcast_guid=? AND medium GLOB ?",
-                        (guid, LIST_MEDIUM_GLOB)).fetchone() is not None
+    """A list feed by its medium, or a playlist we list before it has a shows row."""
+    return conn.execute("SELECT 1 FROM shows WHERE podcast_guid=? AND medium GLOB ? "
+                        "UNION ALL SELECT 1 FROM playlists WHERE playlist_guid=?",
+                        (guid, LIST_MEDIUM_GLOB, guid)).fetchone() is not None
 
 
 def playlists_cooling(conn):
@@ -2186,7 +2637,7 @@ def set_last_incremental(conn, relay, newest):
 # the world — the failure is loud in `Consumed`, not silent.
 FINGERPRINT_TABLES = ("boosts", "episodes", "shows", "profiles", "podroll",
                       "publishers", "publisher_albums", "guid_aliases", "excluded_ids")
-FINGERPRINT_SKIP = frozenset({"raw_json", "r_urls", "updated_at", "checked_at",
+FINGERPRINT_SKIP = frozenset({"raw_json", "r_urls", "paid_at", "updated_at", "checked_at",
                               "duration_checked_at", "podroll_checked_at",
                               "event_at", "resolved_at"})
 EXPORT_FP_KEY = "export_fingerprint"    # meta: the index the shards on disk were built from

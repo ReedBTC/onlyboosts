@@ -30,17 +30,17 @@
  */
 import {
   htmlEscape, isSafeUrl, truncate, renderMessage,
-} from './nostr-text.js?v=ob-v456';
-import { episodePageHref, showPageHref } from './show-link.js?v=ob-v456';
+} from './nostr-text.js?v=ob-v483';
+import { episodePageHref, showPageHref } from './show-link.js?v=ob-v483';
 /* ⚠️ THE REAL MODULE, NOT A FOURTH COPY OF THE RULE. booster-link.js has been
  * dependency-free since it was written, so esbuild inlines it here exactly as it
  * does nostr-text.js, and the boost rows link a booster by the same test every
  * feed surface uses rather than by a transcription of it. This is the collapse
  * that functions/_shared/detail-page.js#boosterPageUrl said was available; that
  * name is now an alias for this function rather than a second copy of it. */
-import { boosterPageHref } from './booster-link.js?v=ob-v456';
-import { httpsUrl } from './cover-art.js?v=ob-v456';
-import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v456';
+import { boosterPageHref } from './booster-link.js?v=ob-v483';
+import { httpsUrl } from './cover-art.js?v=ob-v483';
+import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v483';
 
 // ── The formatters the row needs ─────────────────────────────────────────────
 //
@@ -153,6 +153,10 @@ export function rowsFromRecords(records) {
     pr_dname: b.booster?.dname ?? null,
     pr_name: b.booster?.name ?? null,
     pr_pic: b.booster?.pic ?? null,
+    // /playlist's own reading of a row ('direct' or 'song'), set on a live
+    // record by playlist-page.js (round four, 2026-12-19) for the row's label
+    // (`playlistVia`); absent everywhere else, so every other row is the same.
+    ...(b.pl_via ? { pl_via: b.pl_via } : {}),
     // The split of a boost made during a song (creditRecord in _common.js),
     // flattened to the columns the page queries select; see splitLineHtml.
     ...(b.credit ? {
@@ -303,7 +307,7 @@ export const CONTROLS_MIN = 3;
  */
 export function renderBoosts(rows, names, {
   heading, sub, noun, showTarget = true, linkBooster = true, showShow = false,
-  total = null, state = null,
+  playlistVia = false, total = null, state = null,
 }) {
   if (!rows.length) return "";
 
@@ -342,7 +346,7 @@ export function renderBoosts(rows, names, {
     <div class="bs-shell">
       ${all >= CONTROLS_MIN ? `<div class="cs-controls bs-controls" data-bs-controls hidden></div>` : ""}
       <ul class="boost-list ob-boost-list" data-bs-list>
-        ${boostRows(rows, names, { noun, showTarget, linkBooster, showShow })}
+        ${boostRows(rows, names, { noun, showTarget, linkBooster, showShow, playlistVia })}
       </ul>
       <div class="bs-more" data-bs-more></div>
     </div>
@@ -357,7 +361,7 @@ export function renderBoosts(rows, names, {
        * the failure would be a re-sorted /episode growing an episode chip naming
        * the page it is on. It is written from the arguments this call already
        * received, so a caller cannot set one and forget the other. */
-      row: { noun, showTarget, linkBooster, showShow },
+      row: { noun, showTarget, linkBooster, showShow, ...(playlistVia ? { playlistVia } : {}) },
       ...(state || {}),
     })}
   </section>`;
@@ -452,7 +456,7 @@ export function splitLineHtml(r) {
   return `<div class="ob-boost-split">${lead}${split}</div>`;
 }
 
-function boostRow(r, names, { noun, showTarget, linkBooster = true, showShow = false }) {
+function boostRow(r, names, { noun, showTarget, linkBooster = true, showShow = false, playlistVia = false }) {
   const realName = displayName(r);
   const name = realName || shortId(r.booster_npub, r.booster_pubkey);
   // https-promoted before the guard; see httpsUrl in cover-art.js.
@@ -553,6 +557,18 @@ function boostRow(r, names, { noun, showTarget, linkBooster = true, showShow = f
     ? `<span class="ob-boost-via">via ${htmlEscape(clientLabel(r.client_id))}</span>`
     : null;
 
+  /* `playlistVia` is /playlist's alone (round three, 2026-12-19): its boost
+   * list holds its songs' boosts and the boosts to the playlist, and says
+   * which is which. `r.pl_via` is the page's own reading: 'direct' for a boost
+   * whose guid is the playlist (no song), 'song' for a song boost signed with
+   * the playlist's guid (as_signed_guid; a song boosted through it). Off
+   * everywhere else, where the row is byte-identical to what it was. */
+  const plEl = playlistVia && r.pl_via === "direct"
+    ? `<span class="ob-boost-show ob-boost-pl">A boost to this playlist</span>`
+    : playlistVia && r.pl_via === "song"
+      ? `<span class="ob-boost-show ob-boost-pl">via this playlist</span>`
+      : null;
+
   const meta = [
     Number(r.sats) > 0
       ? `<span class="ob-boost-sats">${htmlEscape(num(r.sats))}<span class="ob-bolt" aria-hidden="true">⚡</span></span>`
@@ -560,6 +576,7 @@ function boostRow(r, names, { noun, showTarget, linkBooster = true, showShow = f
     via,
     showTarget ? epEl : null,
     showTarget ? showEl : null,
+    plEl,
   ].filter(Boolean).join("\n            ");
 
   const ts = Number(r.created_at) || 0;

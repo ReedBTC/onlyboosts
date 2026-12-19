@@ -222,6 +222,10 @@ export function readParams(u) {
     // window can lag its own edge by the cache TTL. That's invisible at 7-day
     // granularity and keeps this a pure function of the URL.
     cutoff: days ? Math.floor(Date.now() / 1000) - days * 86400 : null,
+    // The precomputed window (`episode_windows.range`) aggEpisodes may read
+    // instead of grouping the boosts; it decides when (no follows, no
+    // `since`, no `podcast`). See the note there.
+    window: days ? range : null,
     limit: clampLimit(u.searchParams.get("limit")),
     offset: Math.max(0, parseInt(u.searchParams.get("offset"), 10) || 0),
   };
@@ -429,7 +433,36 @@ async function aggEpisodes(env, p, followsIn) {
   if (p.medium) { outer.push("COALESCE(pc.medium,'podcast') = ?"); outerArgs.push(p.medium); }
   if (p.notMedium) { outer.push("COALESCE(pc.medium,'podcast') <> ?"); outerArgs.push(p.notMedium); }
   { const w = langWhere(p.lang, "pc.language", outerArgs); if (w) outer.push(w); }
-  const args = [...innerArgs, ...outerArgs];
+  /* ⚠️ A BARE RANGE BUCKET READS THE PRECOMPUTED WINDOW (2026-12-18, after D1
+   * reads tripled). `episode_windows` holds exactly the `g` subquery below for
+   * each 1w/1m/1y, per episode: the same credited rows, COUNT(DISTINCT
+   * event_id), and `b_podcast_guid` as MIN(podcast_guid), computed by the
+   * collector on every two-minute tick (schema.sql, "Windowed figures"). So
+   * it stands in for `g` only when `g` would have been that and nothing
+   * narrower: no follow set (personal), no explicit `since` (arbitrary), no
+   * `podcast` (its filter is per boost row, which a grouped row cannot
+   * restate). Everything after `g` (the show resolved from the group, the
+   * medium and language filters on that show, the sorts, the ladder) is
+   * untouched, and test-windows.mjs holds the two forms to the same answer.
+   * The inline notes (`include=boosts`) stay live; they are per episode and
+   * capped. */
+  const useWindow = !followsIn && p.window && !p.since && !p.podcast;
+  const args = useWindow ? [p.window, ...outerArgs] : [...innerArgs, ...outerArgs];
+  const G = useWindow
+    ? `
+      SELECT item_guid, b_podcast_guid, boost_count, total_sats, booster_count, latest_ts
+      FROM episode_windows
+      WHERE range = ?`
+    : `
+      SELECT b.item_guid,
+             MIN(b.podcast_guid)                 AS b_podcast_guid,
+             COUNT(DISTINCT b.event_id)          AS boost_count,
+             COALESCE(SUM(b.sats),0)             AS total_sats,
+             COUNT(DISTINCT b.booster_pubkey)    AS booster_count,
+             MAX(b.created_at)                   AS latest_ts
+      FROM ${CREDITED} b
+      WHERE ${inner.join(" AND ")}
+      GROUP BY b.item_guid`;
 
   // Aggregates are recomputed over the filtered boosts — the precomputed
   // columns are global all-time totals and would be wrong for any corpus this
@@ -461,16 +494,7 @@ async function aggEpisodes(env, p, followsIn) {
            pc.title AS p_title, pc.image AS p_image, pc.artwork AS p_artwork,
            pc.feed_url AS p_feed, pc.medium AS p_medium, pc.author AS p_author,
            pc.language AS p_language
-    FROM (
-      SELECT b.item_guid,
-             MIN(b.podcast_guid)                 AS b_podcast_guid,
-             COUNT(DISTINCT b.event_id)          AS boost_count,
-             COALESCE(SUM(b.sats),0)             AS total_sats,
-             COUNT(DISTINCT b.booster_pubkey)    AS booster_count,
-             MAX(b.created_at)                   AS latest_ts
-      FROM ${CREDITED} b
-      WHERE ${inner.join(" AND ")}
-      GROUP BY b.item_guid
+    FROM (${G}
     ) g
     LEFT JOIN episodes e  ON e.item_guid    = g.item_guid
     LEFT JOIN podcasts pc ON pc.podcast_guid = COALESCE(e.podcast_guid, g.b_podcast_guid)

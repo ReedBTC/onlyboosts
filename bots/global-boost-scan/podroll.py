@@ -127,6 +127,20 @@ def channel_head(xml):
     return xml[:m.start()] if m else xml
 
 
+_ITEM = re.compile(r"<item[\s>].*?</item>", re.S | re.I)
+_ENCLOSURE = re.compile(r"<enclosure\b[^>]*\burl\s*=\s*[\"'][^\"']", re.I)
+
+
+def count_tracks(xml):
+    """The feed's playable items: <item>s carrying an <enclosure url>. None
+    unless the read reached </channel> (fetch_feed_head stops at CAP_BYTES, and
+    a cut-off feed undercounts). Written to shows.track_count for music feeds
+    only, where Podcast Index has no count (db.set_rss_track_count)."""
+    if not xml or "</channel>" not in xml:
+        return None
+    return sum(1 for m in _ITEM.finditer(xml) if _ENCLOSURE.search(m.group(0))) or None
+
+
 def parse_publisher(xml):
     """The publisher feed this feed declares itself part of, or None.
 
@@ -194,10 +208,13 @@ def _probe_one(row, session):
     """One feed → a result dict. Never raises: a failure is a recorded status."""
     guid, url = row["podcast_guid"], row["feed_url"]
     out = {"podcast_guid": guid, "feed_url": url, "status": None, "items": None,
-           "publisher": None, "moved_to": None}
+           "publisher": None, "moved_to": None, "tracks": None}
     for attempt in range(RETRY_429 + 1):
         try:
             status, text, out["moved_to"] = fetch_feed_head(url, session)
+            # Counted ahead of the podroll parse, so a cut-off podroll block
+            # (Truncated) does not cost a complete feed its track count.
+            out["tracks"] = count_tracks(text) if status == 200 else None
             if status == 429 and attempt < RETRY_429:
                 time.sleep(2 ** attempt * 3)
                 continue

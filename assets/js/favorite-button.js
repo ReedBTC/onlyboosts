@@ -97,7 +97,11 @@ export const PLUS = '+'
 export const CHECK = '✓'
 
 export function wordsFor(kind, medium) {
-  const follow = kind === 'show' && String(medium || '').trim() !== 'music'
+  // A playlist (musicL, round three, 2026-12-19) is music: Favorite, never
+  // Follow. Compared case-folded for the words only; the medium itself is
+  // never rewritten (it rides data-fav-medium exactly as given).
+  const m = String(medium || '').trim().toLowerCase()
+  const follow = kind === 'show' && m !== 'music' && m !== 'musicl'
   return follow
     ? { follow, off: FOLLOW_OFF, on: FOLLOW_ON, verbOff: 'Follow', verbOn: 'Unfollow', iconOff: PLUS, iconOn: CHECK }
     : { follow, off: WORD_OFF, on: WORD_ON, verbOff: 'Favorite', verbOn: 'Unfavorite', iconOff: HEART_OFF, iconOn: HEART_ON }

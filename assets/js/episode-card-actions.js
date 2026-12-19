@@ -40,18 +40,18 @@
  * bundle having shrunk — measured, it grew by 12.3KB gzipped. See the header of
  * feeds-podcasts.js.
  */
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v456'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v456'
-import { copyText, showToast, copyNpub } from '/assets/js/copy-npub.js?v=ob-v456'
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v456'
-import { wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v456'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v483'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v483'
+import { copyText, showToast, copyNpub } from '/assets/js/copy-npub.js?v=ob-v483'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v483'
+import { wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v483'
 // The row renderer, for a drawer that fills on open. THE SAME FUNCTION the edge
 // and the inline card run, so a row fetched here is byte-identical to one that
 // shipped in the document. episode-card.js is already in the graph on every
 // surface this module runs on, so a static import costs nothing.
-import { boostRowsHtml, namesFrom } from '/assets/js/episode-card.js?v=ob-v456'
-import { normalizeBoosts, toEpisodeShape } from '/assets/js/ob-data.js?v=ob-v456'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v456'
+import { boostRowsHtml, namesFrom } from '/assets/js/episode-card.js?v=ob-v483'
+import { normalizeBoosts, toEpisodeShape } from '/assets/js/ob-data.js?v=ob-v483'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v483'
 
 const VALUE_API = '/api/value'   // Podcast Index value-block proxy (splits)
 
@@ -236,9 +236,35 @@ function waitForModal(timeoutMs = 40000) {
  * Podcast Index numeric id, so the show is identified by its guid / RSS URL and
  * /api/value resolves the id server-side.
  */
+/* A song's artist for its boost note (Reed, 2026-12-16), and the feed's
+ * medium for the boost screen's noun ("Boost song"): `{ medium, artist }`,
+ * the artist the show's author when the show is a music feed, else ''. Every
+ * surface that starts a boost here (the cards, the homepage hero, the search
+ * rows) holds the show's guid and not these, so they are asked on the press,
+ * beside /api/value, and cost no wait of their own. A slow or failed answer
+ * leaves the line out of the note and the noun to the card, never the boost. */
+async function showArtist(podcastGuid) {
+  const none = { medium: '', artist: '' }
+  if (!podcastGuid) return none
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 4000)
+  try {
+    const r = await fetch(`/api/v1/podcasts/${encodeURIComponent(podcastGuid)}?boosts=0&episodes=0`,
+      { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    if (!r.ok) return none
+    const show = (await r.json())?.show
+    if (!show) return none
+    const medium = typeof show.medium === 'string' ? show.medium : ''
+    return { medium, artist: medium === 'music' && typeof show.author === 'string' ? show.author.trim() : '' }
+  } catch { return none } finally { clearTimeout(timer) }
+}
+
 /* Exported for the homepage hero (discover.js), whose episode slide carries
    the same data attributes an episode card does. */
-export async function onBoostClick(card, btn) {
+/* `playlistGuid` is the one option: a song boosted from /playlist/<guid>
+   (playlist-page.js passes it, and no other caller does) names the playlist
+   in the note's tags. It changes nothing about what is paid. */
+export async function onBoostClick(card, btn, { playlistGuid = null } = {}) {
   const d = card.dataset
   const noun = d.noun || 'episode'
   const feedId = d.feedId || null
@@ -251,6 +277,8 @@ export async function onBoostClick(card, btn) {
 
   await withBoostBusy(btn, async () => {
     try {
+      // Started first so it runs beside the value lookup; a song only.
+      const factsP = guid ? showArtist(podcastGuid) : Promise.resolve({ medium: '', artist: '' })
       const qs = new URLSearchParams()
       if (feedId) qs.set('feedId', String(feedId))
       else {
@@ -295,6 +323,15 @@ export async function onBoostClick(card, btn) {
           // The boostagram's `url` (bLIP-10: the RSS feed URL). Same source the
           // value lookup above used, so the two cannot name different feeds.
           feedUrl: feedUrl || '',
+          // The playlist this song was boosted from, on /playlist/<guid> only.
+          playlistGuid: playlistGuid || '',
+          // A music feed's song names its artist in the note; '' otherwise.
+          ...(await factsP.then(({ medium, artist }) => ({
+            artist,
+            // The boost screen's noun; the card's own noun ('track' on a music
+            // card, 'song' on the hero) stands in when the lookup said nothing.
+            medium: medium || (noun === 'track' || noun === 'song' ? 'music' : ''),
+          }))),
         },
         recipientsBundle: { recipients, totalWeight },
       })
@@ -470,7 +507,7 @@ function wireBoostMenu(row) {
 async function copyNevent(eventId, author) {
   let nevent = ''
   try {
-    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v456')
+    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v483')
     nevent = nip19.neventEncode({ id: eventId, author: author || undefined })
   } catch {}
   if (!nevent) { showToast('Could not build nevent', true); return }
@@ -498,7 +535,7 @@ async function copyNevent(eventId, author) {
 async function attachActionBars(details) {
   let actions
   try {
-    actions = await import('/assets/js/boost-actions.js?v=ob-v456')
+    actions = await import('/assets/js/boost-actions.js?v=ob-v483')
     // The signer. Without it the bar still renders and each button reports that
     // it needs a sign-in, which is the same behaviour every other surface has.
     await ensureLoginWidget()

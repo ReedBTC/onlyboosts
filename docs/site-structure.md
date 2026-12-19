@@ -14,7 +14,7 @@ elsewhere would break and points here for the reasoning.
 |---|---|
 | `/` | **the discovery homepage since 2026-10-17**: rails of tiles (this week's shows, this month's albums, the #40HPW week, the personal rails, the three discovery instruments, the Because rails, the year's episodes and songs; the week's artists came off on 2026-10-21), the fact rails edge-rendered by `functions/index.js`. See **The Discovery Homepage** below |
 | `/podcasts/shows`, `/podcasts/episodes` | **the Podcast Charts** (2026-10-21): one chart per page, switched by the page head's underlined tabs, the chart box (scope, range, language, sort) under it. The bare `/podcasts` is Shows. See **The Chart Pages** below |
-| `/music/artists`, `/music/albums`, `/music/songs` | **the Music Charts**, the same shape; the bare `/music` is Artists |
+| `/music/artists`, `/music/albums`, `/music/playlists`, `/music/songs` | **the Music Charts**, the same shape; the bare `/music` is Artists; Playlists since 2026-12-19 (`docs/playlists.md`) |
 | `/boosts` | **the boost feed on its own page** (2026-10-21, Reed's call: readers treat it as their discovery feed). Global or Follows, newest first |
 | `/members` | the Top Members wall and the Boost Bots section, with the membership line |
 | `/charts` | **the weekly boards' own page, Weekly Charts, ONE PAGE SINCE 2026-11-22** (Reed: "one weekly charts page ... with its own hashtag address, so you can still share the address"): Songs, Podcasts, Artists and #40HPW stacked (Songs first since 2026-12-05, Reed: the OnlyBoosts podcast counts down the Top 10 songs, so that is the chart readers come for), each at `#songs`, `#podcasts`, `#artists`, `#hpw`, under jump links that are not tabs (no `data-view`, so the controller leaves them alone); `PAGES.charts.views` is empty in both declarations. The old view paths 302 to their sections (`VIEW_ANCHOR` in `functions/charts/[[path]].js`), and both head scripts skip a bare `#podcasts`/`#songs`/`#artists` on `/charts` (a four-day feed address from October, now the section). The boards paint in the browser after the anchor jump, so `loadPageSections` scrolls back to the section once they are in, unless the reader has scrolled. The nav names them "Top Songs Weekly Chart" and so on, so readers know past weeks are there. From 2026-10-21 to 2026-11-22 it was three views, the week's Top 10 beside Weeks at #1 for shows and for artists, and the #40HPW week beside Proof of #40HPW, one pair per view. The bare `/charts` opens on Songs. Each content board carries Billboard's columns (last on chart, weeks on chart, the ▲▼ under the position; `docs/feeds.md`) and no Weeks at #1 since 2026-12-05. **The address follows the scroll** (`initHashSpy('.charts-page > section[id]')` from `assets/js/hash-spy.js`, the detail pages' spy, started after the scroll-back), and every board has a link button beside its picture button. From 2026-10-17 to 2026-10-21 `/charts` was the hash-routed feed page that was `/` before that; **every `/charts#<feed>` and `/#<feed>` address in the wild is forwarded to its page by the head scripts of `charts.html` and `index.html`**, since a server never sees a hash. All five pages are one shell, `charts.html`, routed by `functions/_shared/charts-page.js` |
@@ -156,6 +156,10 @@ was picked from is in the session memory; direction A won, with the sans.
   (Reed, the same day): `hpwRailHtml` in `rail-tile.js`, "Last Week's
   #40HPW Challenge" before the flip, its marker pair wrapping heading and
   note; `members-board.js` opens `/charts#hpw`'s weekly board on that week.
+- **DISCOVER PLAYLISTS IS THE FIFTH RAIL SINCE 2026-12-19**, under #40HPW and
+  above the personal rails (Reed: "I want people who aren't logged in to be
+  able to see the playlists"); it sat after New and Noteworthy Music from
+  2026-12-18. The first four rails still need no login. `docs/playlists.md`.
 - **THE HEAD FROM 2026-11-23 TO 2026-11-29 (Reed's order)**: Top Podcasts of the Last
   Week (`shows-week`, trailing 7 days, no longer the Pacific week) and Top
   Songs of the Last Week (`songs-week`, moved up from the foot), both
@@ -1276,10 +1280,10 @@ would. Never remove an entry** — those links are in the wild.
    sitemap and through links on other pages. See the note in
    `functions/sitemap.xml.js`.
 
-3. **Bug relay write-policy.** `BUG_TAG` is `onlyboosts-alpha` in both
-   `login-widget/src/lib/bugReport.js` and `bots/bug-watcher/watcher.js`, but
-   `relay.mynostr.app`'s strfry write-policy plugin still has to whitelist that
-   literal string. **VPS-side — reports are silently rejected until it's made.**
+3. **Bug relay write-policy. Done.** `BUG_TAG` is `onlyboosts-alpha` in both
+   `login-widget/src/lib/bugReport.js` and `bots/bug-watcher/watcher.js`, and
+   both bug relays (`relay.onlyboosts.social` since 2026-12-13, and
+   `relay.mynostr.app`) accept it beside `client=onlyboosts`.
 
 4. **Dead LB code — mostly gone, one layer left.** The bulk of it was deleted
    on 2026-08-23 (`git show 75f88ef` and the commit after it); what that

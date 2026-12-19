@@ -130,7 +130,12 @@ GET  /api/v1/podcasts?sort=recent|sats|boosts&cursor=&limit=
 GET  /api/v1/podcasts/{guid}       → podcast + its episodes (+ recent boosts)
 GET  /api/v1/boosters/{npub}       → profile + that booster's boosts
 GET  /api/v1/boosters/pubkeys      → every pubkey that has a /booster page, flat
-GET  /api/v1/search?q=&type=boosts|podcasts&limit=
+GET  /api/v1/search?q=&type=boosts|podcasts|episodes|all|podcast-index&limit=
+                     &medium=   (episodes, podcasts, podcast-index only; the Android
+                                 app's music search, 2026-12-18: songs carry url,
+                                 show.feed, show.author, and on music an artist's
+                                 name finds their songs; podcast-index is Podcast
+                                 Index's feeds as JSON, music lane alone on music)
 GET  /api/v1/stats                 → totals (mirrors meta.json)
 ```
 
@@ -258,3 +263,9 @@ under the first seed that reaches it only; empty when none. Reads `show_similar`
 distinct-booster cosine, top 20 per show) through one bound JSON array of
 seeds; see the file's header for the floor and the partition. Not cached:
 it is one member's one request, and nothing is stored per member.
+
+**`exclude` (2026-12-19).** An optional `exclude: { feeds: [guid], publishers: [guid] }`
+carries the member's Don't Recommend list (`docs/dont-recommend.md`). Up to
+500 of each are taken, lowercased, and left out in SQL before the `LIMIT`, so
+the rails still fill. It applies to both lists and the Because rows, and is
+never stored or logged. Without it the endpoint is unchanged byte for byte.

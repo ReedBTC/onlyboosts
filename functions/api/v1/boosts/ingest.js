@@ -131,7 +131,7 @@ function hint(value) {
  * its replace wins.
  */
 export function boostRowFromEvent(event) {
-  let podcastGuid = null, itemGuid = null, itemUrl = null;
+  let podcastGuid = null, itemGuid = null, itemUrl = null, firstFeed = null;
   for (const t of event.tags) {
     if (t[0] !== "i" || typeof t[1] !== "string") continue;
     const url = typeof t[2] === "string" && t[2] ? t[2] : null;
@@ -140,6 +140,7 @@ export function boostRowFromEvent(event) {
       itemUrl = url;
     } else if (t[1].startsWith("podcast:guid:")) {
       podcastGuid = t[1].slice("podcast:guid:".length);
+      firstFeed ??= podcastGuid;
     }
   }
   // The validator guarantees exactly one `amount`, plain digits, > 0.
@@ -159,6 +160,12 @@ export function boostRowFromEvent(event) {
     client_id: CLIENT_ID,
     client_via: null,
     message: event.content,
+    // Not a column: the FIRST podcast:guid when it differs from the last. A
+    // song boosted from a playlist's page names the song's feed first and the
+    // playlist last (docs/money-paths.md, Boosting A Playlist); the row is
+    // filed under the last, as the collector files it, and an episode stub
+    // takes this, the song's own feed.
+    song_feed: firstFeed && firstFeed !== podcastGuid ? firstFeed : null,
   };
 }
 
@@ -271,6 +278,14 @@ export async function ingestBoost(db, { row, episodeTitle, showTitle }) {
   }
   const podcast = podR.results?.[0] ?? null;
   const episode = epR?.results?.[0] ?? null;
+  // ⚠️ A PLAYLIST IS NOT A SHOW (round three, 2026-12-19). A boost to a
+  // playlist itself, or a song boosted from a playlist's page, is filed under
+  // the playlist's guid; a stub `podcasts` row for it would put the playlist
+  // on the Shows charts (musicL is not 'music'). Asked only when the guid is
+  // not a show we hold, in its own read: a D1 without the table (before the
+  // collector's first playlist sync) answers "not a playlist" rather than
+  // failing the batch. The boost row is written either way.
+  const isPlaylist = !podcast && row.podcast_guid ? await playlistGuidKnown(db, row.podcast_guid) : false;
 
   const stmts = [
     db.prepare(EDGE_TABLE),
@@ -295,7 +310,7 @@ export async function ingestBoost(db, { row, episodeTitle, showTitle }) {
   // title the widget passed and nothing else; a titleless stub renders as a
   // show the site has no page for, which is the truth until the collector
   // enriches it.
-  const podcastStub = !podcast;
+  const podcastStub = !podcast && !isPlaylist;
   if (podcastStub) {
     stmts.push(db.prepare("INSERT OR IGNORE INTO podcasts (podcast_guid, title) VALUES (?, ?)")
       .bind(row.podcast_guid, showTitle));
@@ -315,8 +330,11 @@ export async function ingestBoost(db, { row, episodeTitle, showTitle }) {
   const episodeStub = !!row.item_guid && !episode;
   if (row.item_guid) {
     if (episodeStub) {
+      // A song boosted from a playlist's page: the song's own feed, never the
+      // playlist's guid, so its page belongs to its album from the start.
+      const epShow = isPlaylist && row.song_feed ? row.song_feed : row.podcast_guid;
       stmts.push(db.prepare("INSERT OR IGNORE INTO episodes (item_guid, podcast_guid, title) VALUES (?, ?, ?)")
-        .bind(row.item_guid, row.podcast_guid, episodeTitle));
+        .bind(row.item_guid, epShow, episodeTitle));
       const show = podcast?.title ?? showTitle;
       if (episodeTitle || show) {
         stmts.push(db.prepare("INSERT INTO episodes_fts (item_guid, title, show) VALUES (?, ?, ?)")
@@ -331,7 +349,20 @@ export async function ingestBoost(db, { row, episodeTitle, showTitle }) {
   return {
     ingested: true,
     stubs: { podcast: podcastStub, episode: episodeStub },
+    playlist: isPlaylist,
   };
+}
+
+/** Whether `guid` is one of our playlists. Its own read, and a missing table
+ *  is "no": the ingest must never fail a boost on a table it can live without. */
+export async function playlistGuidKnown(db, guid) {
+  try {
+    const r = await db.prepare("SELECT 1 AS present FROM playlists WHERE playlist_guid = ?").bind(guid).first();
+    return !!r;
+  } catch (err) {
+    if (/no such table/i.test(String(err?.message || err))) return false;
+    throw err;
+  }
 }
 
 export async function onRequestPost({ request, env }) {

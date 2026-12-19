@@ -1130,6 +1130,25 @@ a.boost-who:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px
    it to the right end. */
 .cs-row .ob-boost-pill { margin-right: 0.6rem; }
 
+/* Playlists (2026-12-18, docs/playlists.md): the second line under a
+   playlist or song row is the Nostr boosts on it; the playlist's own value
+   block is a plain list, information only; the songs past the first page
+   load in place under the list. */
+.cs-meta--figures { margin-top: 0.1rem; }
+.pl-value-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.pl-value-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.2rem; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+.pl-value-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Show More Songs is the songs list's last item, inside its scroller (Reed,
+   2026-12-19), so a press grows the list where the reader is looking. */
+.pl-more { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem; padding: 0.85rem 1rem; }
+.pl-more[hidden] { display: none; }
+/* The curator's section headers inside a playlist's songs (round two: Chad's
+   "166th Edition" and "26 plays"), a heading row in the list, in the section
+   heads' own type, smaller. */
+.pl-section { list-style: none; padding: 1.1rem 0.2rem 0.35rem; border-bottom: 1px solid var(--border); }
+.pl-section:first-child { padding-top: 0.2rem; }
+.pl-section-title { margin: 0; font-family: var(--font-display); font-size: 0.98rem; font-weight: 700; color: var(--ink); }
+
 /* The Favorites section on /booster (docs/favorites.md). Four groups on the
    community-row vocabulary: a small heading per group, then .cs-row rows with
    no rank column. The owner's rows carry the Favorite heart on the right, on

@@ -1,0 +1,11 @@
+[Unit]
+Description=onlyboosts — relay.onlyboosts.social feed (every 2 min, the collector's cadence)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+Persistent=true
+Unit=onlyboosts-relay-feed.service
+
+[Install]
+WantedBy=timers.target

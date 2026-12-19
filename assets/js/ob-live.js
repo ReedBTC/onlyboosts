@@ -19,7 +19,7 @@
  * per-user and change as boosts arrive, so a page-lifetime cache would serve a
  * stale feed. The endpoints set their own short Cache-Control.
  */
-import { normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v456'
+import { normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v483'
 
 const BASE = '/api/v1/'
 
@@ -740,4 +740,52 @@ export async function getPublisherAlbums({ guid, since = null, signal } = {}) {
     publisher: data?.publisher || null,
     albums: Array.isArray(data?.albums) ? data.albums : [],
   }
+}
+
+/* ── Playlists (2026-12-19) ───────────────────────────────────────────────
+ * The Playlists chart, the Albums chart's parameters one tier over: range,
+ * sort, lang, q, offset; Follows rides a POST, as getShowPage's does.
+ * `pending` is the endpoint's honest "this range has no answer yet". */
+const PLAYLISTS_API = '/api/v1/playlists'
+export async function getPlaylistPage({
+  sort = 'chart', range = 'all', lang = null,
+  offset = 0, limit = 25, q = null, follows = null, signal,
+} = {}) {
+  const qs = new URLSearchParams({ sort, range, limit: String(limit), offset: String(offset) })
+  if (q) qs.set('q', q)
+  if (lang && lang !== 'all') qs.set('lang', lang)
+  const init = { headers: { Accept: 'application/json' }, signal }
+  if (follows && follows.length) {
+    init.method = 'POST'
+    init.headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify({ follows })
+  }
+  const resp = await fetch(`${PLAYLISTS_API}?${qs}`, init)
+  if (!resp.ok) throw new Error(`playlists: HTTP ${resp.status}`)
+  const data = await resp.json()
+  return {
+    records: Array.isArray(data?.playlists) ? data.playlists : [],
+    nextOffset: Number.isFinite(data?.next_offset) ? data.next_offset : null,
+    pending: data?.pending === true,
+  }
+}
+
+/** A playlist card's drawer: the songs boosted in the card's range, with
+ *  that range's figures; the follow set's own boosts on a Follows card,
+ *  windowed by `since`. */
+export async function getPlaylistDrawer({ guid, range = 'all', follows = null, since = null, signal } = {}) {
+  const url = `${PLAYLISTS_API}/${encodeURIComponent(guid)}`
+  const init = { headers: { Accept: 'application/json' }, signal }
+  let resp
+  if (follows && follows.length) {
+    init.method = 'POST'
+    init.headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify({ follows, since: since || null })
+    resp = await fetch(url, init)
+  } else {
+    resp = await fetch(`${url}?boosted=${encodeURIComponent(range)}`, init)
+  }
+  if (!resp.ok) throw new Error(`playlist drawer: HTTP ${resp.status}`)
+  const data = await resp.json()
+  return { songs: Array.isArray(data?.songs) ? data.songs : [], pending: data?.pending === true }
 }

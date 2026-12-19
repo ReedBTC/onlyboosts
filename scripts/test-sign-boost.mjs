@@ -11,6 +11,7 @@
  * Run: node scripts/test-sign-boost.mjs
  */
 import assert from 'node:assert/strict'
+import { boostRowFromEvent } from '../functions/api/v1/boosts/ingest.js'
 import { validateBoostTemplate, validateDonationTemplate, validateTemplate, secretKeyFrom, overRateLimit, onRequestPost, cleanNoteText, fitFreeText, MAX_MESSAGE_BYTES as ORACLE_MESSAGE_BYTES } from '../functions/api/sign-boost.js'
 import { verifyEvent, getPublicKey, nip19 } from '../functions/_shared/nostr-sign.js'
 import { buildExternalNoteTemplate, buildDonationNoteTemplate, donationHeadline, sanitizeSenderName, MAX_SENDER_NAME_CHARS, resolveNoteFigure, FULL_CREDIT_NUM, FULL_CREDIT_DEN } from '../login-widget/src/lib/externalBoostagram.js'
@@ -927,6 +928,7 @@ await ok('every note the shipped builders write passes the grammar', () => {
     realTemplate({ message: withVoice(withGif('look', 'https://gifs.nostr.build/abc.gif'), voice) }),
     realTemplate({ senderName: 'Reed', legsPaid: 3, legsTotal: 3 }),
     realTemplate({ song: { feedGuid: 'f1', itemGuid: 's1', title: 'A Song', artist: 'An Artist' } }),
+    realTemplate({ artist: 'An Artist' }),
     realTemplate({ receipt: { id, pubkey: pk, relays: ['wss://relay.example'] } }),
     realTemplate({ bmbUrl: '', episodeTitle: '' }),
   ]
@@ -981,6 +983,47 @@ await ok('the predeploy check\'s cases: a title with a line break, long CJK titl
   const grown = await post(realTemplate({ message: full }))
   assert.equal(grown.status, 200, 'measured as sent, before cleaning adds its spaces')
   assert.ok((await grown.json()).event.content.includes('data :x'))
+})
+
+// ─── Boosting a playlist (round three, Reed, 2026-12-19) ───────────────────
+console.log('\nA playlist is boosted the way an album is, and a song from its page names it:')
+const PL = '8a9e6834-f8cc-4b85-ac85-2cc718f6d04f'      // Mike's Mix Tape Music Playlist
+const SONG_FEED = '537df90e-0cc4-535b-84d0-dcb3ca87f1f8'
+const SONG = '2155dfff-142f-4138-9607-65e8321bda85'
+const iTags = (t) => t.tags.filter((x) => x[0] === 'i' || x[0] === 'k').map((x) => x.join(' '))
+await ok('a playlist\'s own boost: one podcast:guid, its k, no item, and the oracle takes it', () => {
+  const t = realTemplate({ showTitle: "Mike's Mix Tape Music Playlist", podcastGuid: PL, itemGuid: '', episodeTitle: '', bmbUrl: '' })
+  assert.deepEqual(iTags(t), [`i podcast:guid:${PL}`, 'k podcast:guid'])
+  validateBoostTemplate(t)
+})
+await ok('a song boosted from the playlist\'s page: Boost Me Bitch\'s shape exactly (song feed, k, item, k, then the playlist, no k)', () => {
+  const t = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG, episodeTitle: 'Stranger Things', playlistGuid: PL })
+  // Read off Boost Me Bitch's own through-playlist notes on relay.onlyboosts.social
+  // (its shape since 2026-11-18, e.g. 4d51fc1c…): the song's feed keeps the
+  // feed position, the playlist's guid comes last with no k of its own.
+  assert.deepEqual(iTags(t), [`i podcast:guid:${SONG_FEED}`, 'k podcast:guid', `i podcast:item:guid:${SONG}`, 'k podcast:item:guid', `i podcast:guid:${PL}`])
+  const v = validateBoostTemplate(t)
+  assert.deepEqual(v.tags, t.tags, 'signed unchanged')
+})
+await ok('the edge ingest files it under the playlist (the as-signed guid) with the song as the item, as the collector does before canonical_guid moves it', () => {
+  const t = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG, playlistGuid: PL })
+  const row = boostRowFromEvent({ ...t, id: 'e'.repeat(64), pubkey: 'a'.repeat(64), sig: '' })
+  assert.equal(row.podcast_guid, PL); assert.equal(row.item_guid, SONG)
+})
+await ok('no playlist, no extra tag: every other song boost is byte-identical', () => {
+  const a = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG })
+  const b = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG, playlistGuid: null })
+  assert.deepEqual(a.tags, b.tags); assert.equal(a.content, b.content)
+  assert.ok(!a.tags.some((x) => x[1] === `podcast:guid:${PL}`))
+})
+await ok('never a third item: a song played inside an episode keeps its two pairs and takes no playlist tag', () => {
+  const t = realTemplate({ playlistGuid: PL, song: { feedGuid: SONG_FEED, itemGuid: SONG, title: 'S', artist: 'A' } })
+  assert.ok(!t.tags.some((x) => x[1] === `podcast:guid:${PL}`))
+})
+await ok('the note text is the song\'s, unchanged by the playlist tag', () => {
+  const a = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG })
+  const b = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG, playlistGuid: PL })
+  assert.equal(a.content, b.content)
 })
 
 console.log(`\n${passed} assertions passed.\n`)

@@ -1,6 +1,7 @@
 // POST /api/v1/recommend — RECOMMENDED FOR YOU, and BECAUSE YOU BOOSTED X.
 //
-//   body  { pubkey?: <hex|npub>, favorites?: [feedGuid], limit?: n }   (one of the two)
+//   body  { pubkey?: <hex|npub>, favorites?: [feedGuid], limit?: n,   (pubkey or favorites)
+//           exclude?: { feeds?: [feedGuid], publishers?: [publisherGuid] } }
 //   200   { seeds, sides: { podcast, music }, podcasts: [row], music: [row], because: [{ seed, rows, why }] }  (up to five)
 //
 // `pubkey` is optional since 2026-11-07 (Reed's ask): a visitor with no
@@ -29,6 +30,15 @@
 // shares two or more boosters with one seed; `because` applies the second
 // test alone, since it has one seed by construction.
 //
+// `exclude` is the member's Don't Recommend list (2026-12-19, Reed: a Don't
+// Recommend pressed in OnlyBoosts Radio carries through to the site;
+// docs/dont-recommend.md). The list is NIP-44 to the member, so only their
+// browser can open it and hands over its feeds and artists here. They are
+// left out in SQL, before the LIMIT, so a rail still fills; never stored,
+// never logged. A song entry stays in the browser: no rail here lists songs,
+// and a disliked song never takes its album with it. A request without
+// `exclude` runs exactly the SQL it ran before (test-dont-recommend.mjs).
+//
 // Nothing is stored per member. The seeds ride as one bound JSON array
 // unrolled by json_each (the follows endpoint's pattern: 100 binds and 100KB
 // of statement text are the two D1 limits an IN list hits). The booster's
@@ -38,6 +48,7 @@
 import { json, preflight, toHexPubkey, clampLimit, PUBLISHERS } from "./_common.js";
 
 const MAX_FAVORITES = 500;
+const MAX_EXCLUDE = 500;
 const GUID = /^[^\s"'<>]{1,512}$/;
 const TILE_COLS = `p.podcast_guid AS guid, p.title, p.image, p.artwork, p.author, p.medium,
                    p.total_sats, p.booster_count, p.boost_count`;
@@ -81,7 +92,15 @@ async function seedsOf(env, hex, favorites) {
  * query falls back to the unfiltered form rather than answering 500; the
  * fallback is keyed on SQLite's own "no such column" and nothing else. */
 export const STALE_PODCAST_DAYS = 183;
-async function recommendFor(env, seedsJson, music, limit, now = Date.now()) {
+/* The Don't Recommend clause, appended to a line that is already there so a
+ * request without `exclude` runs byte-for-byte the SQL it ran before. Always
+ * ?4 and ?5, after whatever the statement already binds (exclusionArgs). */
+const EXCLUDE_SQL = `
+        AND LOWER(p.podcast_guid) NOT IN (SELECT value FROM json_each(?4))
+        AND LOWER(COALESCE(p.publisher_guid, '')) NOT IN (SELECT value FROM json_each(?5))`;
+const exclusionArgs = (exclude, args) => (exclude ? [...args, ...Array(3 - args.length).fill(null), exclude.feeds, exclude.publishers] : args);
+
+async function recommendFor(env, seedsJson, music, limit, now = Date.now(), exclude = null) {
   const side = music ? "= 'music'" : "<> 'music'";
   const fresh = !music;
   const run = (withFresh) => env.DB.prepare(
@@ -94,12 +113,12 @@ async function recommendFor(env, seedsJson, music, limit, now = Date.now()) {
       WHERE s.other_guid NOT IN (SELECT guid FROM seeds)
         AND COALESCE(p.medium, 'podcast') ${side}
         AND COALESCE(p.title, '') <> ''
-        ${withFresh ? "AND (p.newest_item_ts IS NULL OR p.newest_item_ts >= ?3)" : ""}
+        ${withFresh ? "AND (p.newest_item_ts IS NULL OR p.newest_item_ts >= ?3)" : ""}${exclude ? EXCLUDE_SQL : ""}
       GROUP BY s.other_guid
      HAVING COUNT(*) >= 2 OR MAX(s.shared_boosters) >= 2
       ORDER BY score DESC, via DESC, p.total_sats DESC
       LIMIT ?2`
-  ).bind(seedsJson, limit, ...(withFresh ? [Math.floor(now / 1000) - STALE_PODCAST_DAYS * 86400] : [])).all();
+  ).bind(...exclusionArgs(exclude, [seedsJson, limit, ...(withFresh ? [Math.floor(now / 1000) - STALE_PODCAST_DAYS * 86400] : [])])).all();
   let res;
   try { res = await run(fresh); }
   catch (e) {
@@ -130,7 +149,7 @@ async function recommendFor(env, seedsJson, music, limit, now = Date.now()) {
 const BECAUSE_MAX = 5;
 const BECAUSE_MIN = 4;
 const BECAUSE_POOL = 12;
-async function becauseOf(env, hex, seedsJson, boosted, favorites, limit) {
+async function becauseOf(env, hex, seedsJson, boosted, favorites, limit, exclude = null) {
   /* Two pools, the boosted seeds first (most boosted first) and then the
    * favorites not already among them (list order), each remembering which
    * it came from: the heading reads "Because you boosted X" or "Because you
@@ -155,9 +174,9 @@ async function becauseOf(env, hex, seedsJson, boosted, favorites, limit) {
          FROM show_similar s JOIN podcasts p ON p.podcast_guid = s.other_guid
         WHERE s.podcast_guid = ?2 AND s.shared_boosters >= 2
           AND s.other_guid NOT IN (SELECT guid FROM seeds)
-          AND COALESCE(p.title, '') <> ''
+          AND COALESCE(p.title, '') <> ''${exclude ? EXCLUDE_SQL : ""}
         ORDER BY s.rank LIMIT ?3`
-    ).bind(seedsJson, seed, limit).all(),
+    ).bind(...exclusionArgs(exclude, [seedsJson, seed, limit])).all(),
     env.DB.prepare(`SELECT ${TILE_COLS} FROM podcasts p WHERE p.podcast_guid = ?`).bind(seed).all(),
   ])));
   const pool = perSeed
@@ -184,16 +203,16 @@ async function becauseOf(env, hex, seedsJson, boosted, favorites, limit) {
  *  the recommendations belong on it). `favorites` is empty there: the list
  *  is a Nostr event only the browser reads, and booster-page.js asks again
  *  with it. `hex` may be null for a favorites-only visitor (2026-11-07). */
-export async function recommendationsFor(env, hex, favorites = [], limit = 10) {
+export async function recommendationsFor(env, hex, favorites = [], limit = 10, exclude = null) {
   const empty = { seeds: 0, sides: { podcast: 0, music: 0 }, podcasts: [], music: [], because: [] };
   if (hex && PUBLISHERS.includes(hex)) return empty;
   const { seeds, boosted } = await seedsOf(env, hex, favorites);
   if (!seeds.length) return empty;
   const seedsJson = JSON.stringify(seeds);
   const [podcasts, music, because, sides] = await Promise.all([
-    recommendFor(env, seedsJson, false, limit),
-    recommendFor(env, seedsJson, true, limit),
-    becauseOf(env, hex, seedsJson, boosted, favorites, limit).catch((e) => { console.warn("[recommend] because", e?.message); return []; }),
+    recommendFor(env, seedsJson, false, limit, undefined, exclude),
+    recommendFor(env, seedsJson, true, limit, undefined, exclude),
+    becauseOf(env, hex, seedsJson, boosted, favorites, limit, exclude).catch((e) => { console.warn("[recommend] because", e?.message); return []; }),
     sidesOf(env, seedsJson).catch((e) => { console.warn("[recommend] sides", e?.message); return { podcast: 0, music: 0 }; }),
   ]);
   return { seeds: seeds.length, sides, podcasts, music, because };
@@ -214,6 +233,22 @@ async function sidesOf(env, seedsJson) {
   return sides;
 }
 
+/** The body's `exclude`, cleaned: up to MAX_EXCLUDE guids of each kind,
+ *  lowercased (the clause compares lowercased), bound as JSON arrays. Null
+ *  with nothing usable, so the request runs as it did without one. Bad
+ *  entries are dropped, not refused, as `favorites` are. */
+export function excludeOf(body) {
+  const ex = body?.exclude;
+  if (!ex || typeof ex !== "object" || Array.isArray(ex)) return null;
+  const clean = (a) => Array.isArray(a)
+    ? [...new Set(a.filter((g) => typeof g === "string" && GUID.test(g)).map((g) => g.toLowerCase()))].slice(0, MAX_EXCLUDE)
+    : [];
+  const feeds = clean(ex.feeds);
+  const publishers = clean(ex.publishers);
+  if (!feeds.length && !publishers.length) return null;
+  return { feeds: JSON.stringify(feeds), publishers: JSON.stringify(publishers) };
+}
+
 export async function onRequestPost({ request, env }) {
   let body;
   try { body = await request.json(); }
@@ -226,5 +261,5 @@ export async function onRequestPost({ request, env }) {
     : [];
   // A visitor with no key and no list has nothing to seed with.
   if (!hex && !favorites.length) return json(request, { error: "pubkey or favorites required" }, { status: 400, cache: 0 });
-  return json(request, await recommendationsFor(env, hex, favorites, limit), { cache: 0 });
+  return json(request, await recommendationsFor(env, hex, favorites, limit, excludeOf(body)), { cache: 0 });
 }

@@ -71,7 +71,7 @@ const makeStore = () => {
 // ---- scripted relays. Each holds events by kind, answers REQs, and OKs
 // EVENTs (or refuses, or hangs, per its mode).
 class FakeRelay {
-  constructor(opts = {}) { this.held = new Map(); this.published = []; this.received = []; this.mode = opts.mode ?? 'ok'; this.reject = opts.reject ?? null }
+  constructor(opts = {}) { this.held = new Map(); this.published = []; this.received = []; this.mode = opts.mode ?? 'ok'; this.reject = opts.reject ?? null; this.okDelay = opts.okDelay ?? 0 }
   hold(ev) { this.held.set(ev.kind, ev) }
   socket() {
     const relay = this
@@ -100,7 +100,7 @@ class FakeRelay {
           const cur = relay.held.get(ev.kind)
           // NIP-01 for a replaceable event: newer wins, a tie to the lower id.
           if (!cur || ev.created_at > cur.created_at || (ev.created_at === cur.created_at && ev.id < cur.id)) relay.held.set(ev.kind, ev)
-          queue(() => ws.emit('message', { data: JSON.stringify(['OK', ev.id, true, '']) }))
+          setTimeout(() => { if (!ws.closed) ws.emit('message', { data: JSON.stringify(['OK', ev.id, true, '']) }) }, relay.okDelay)
         }
       },
       close() { this.closed = true },
@@ -1297,6 +1297,27 @@ await check('with no OK the publish still waits for every relay', async () => {
   assert.deepEqual(r.relays.map((x) => x.status), ['timeout', 'rejected'])
 })
 
+await check("OnlyBoosts' own relay: its OK alone lands nothing and starts no grace period", async () => {
+  // 2026-12-13: it answers in ~200ms, before the relays other apps read.
+  const OB = 'wss://relay.onlyboosts.social'
+  assert.deepEqual([...S.UNREAD_RELAYS], [OB])
+  // Only it took the event: not landed, so no baseline is recorded.
+  let w = world({ [OB]: new FakeRelay(), 'wss://b': new FakeRelay({ reject: 'no' }) })
+  let r = await S.publishEvent(list([['i', FEED]]), [OB, 'wss://b'], { connect: w.connect, timeoutMs: 200, graceMs: 10 })
+  assert.equal(r.landed, false)
+  assert.deepEqual(r.relays.map((x) => x.status), ['ok', 'rejected'], 'its OK is still reported')
+  // It answers first and a read relay answers past the grace period: the
+  // grace starts on the read relay's OK, so the publish lands.
+  w = world({ [OB]: new FakeRelay(), 'wss://b': new FakeRelay({ okDelay: 80 }) })
+  r = await S.publishEvent(list([['i', FEED]]), [OB, 'wss://b'], { connect: w.connect, timeoutMs: 2000, graceMs: 10 })
+  assert.equal(r.landed, true)
+  assert.deepEqual(r.relays.map((x) => x.status), ['ok', 'ok'])
+  // The same URL in another spelling (a member's NIP-65 entry) is still it.
+  w = world({ 'wss://Relay.OnlyBoosts.social/': new FakeRelay() })
+  r = await S.publishEvent(list([['i', FEED]]), ['wss://Relay.OnlyBoosts.social/'], { connect: w.connect, timeoutMs: 200, graceMs: 10 })
+  assert.equal(r.landed, false)
+})
+
 await check('applyChange: add and remove, feeds and items, never mutating the input', () => {
   const base = [{ id: FEED, medium: 'podcast', items: [ITEM], favorited: true }]
   const a = S.applyChange(base, removeFeed(FEED))
@@ -1318,7 +1339,7 @@ await check('the baseline store: malformed is empty, the mode is only ever publi
   assert.equal(S.loadMode(null, pk), null)
 })
 await check('the publish set covers every relay BMB and StableKraft read that accepts the kind, and nothing that refuses or mirrors', () => {
-  assert.deepEqual([...S.PUBLISH_RELAYS], ['wss://nos.lol', 'wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.snort.social'])
+  assert.deepEqual([...S.PUBLISH_RELAYS], ['wss://relay.onlyboosts.social', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://relay.snort.social'])
   // BMB's DEFAULT_RELAYS less fountain, which refuses kind 10333, plus snort
   // from StableKraft's defaults (2026-10-03). A relay in either read set that
   // we never write is a stale copy waiting to win a race. theforest, the
@@ -1778,6 +1799,83 @@ await check('old copy: a heart on a list a stale relay holds still publishes, an
   assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
   await settle()
   for (const x of Object.values(w.relays)) assert.equal(x.held.get(10333).id, r.event.id)
+})
+
+// ---- A playlist favorite (round three, 2026-12-19): Boost Me Bitch writes a
+// feed entry in a ["medium","musicL"] run. The vendored merge and this writer
+// must carry it untouched, public and private, through a merge and a Put back:
+// the run kept, its medium's case kept (a lowered "musicl" would open a second
+// run beside BMB's), every other entry byte for byte.
+const PL1 = 'podcast:guid:8a9e6834-f8cc-4b85-ac85-2cc718f6d04f'
+const PL2 = 'podcast:guid:c4194418-e8f0-4737-bfd3-ea31e3e170b7'
+const ALB = 'podcast:guid:cccccccc-0000-0000-0000-000000000003'
+const bmbShaped = () => [
+  ['alt', 'PC 2.0 Favorites'],
+  ['medium', 'podcast'], ['i', FEED], ['i', FEED, ITEM],
+  ['medium', 'musicL'], ['i', PL1],
+  ['medium', 'music'], ['i', ALB],
+]
+const runOf = (tags, id) => {
+  let medium = null
+  for (const t of tags) {
+    if (t[0] === 'medium') medium = t[1]
+    else if (t[0] === 'i' && t[1] === id && t.length === 2) return medium
+  }
+  return undefined
+}
+const mediums = (tags) => tags.filter((t) => t[0] === 'medium').map((t) => t[1])
+
+await check('[playlists] a public musicL entry survives a merge: one musicL run, its case kept, every other entry unchanged', async () => {
+  const w = twoRelays()
+  hold(w, list(bmbShaped(), '', 1000))
+  const r = await S.syncFavorites(addFeed(FEED2), deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.equal(runOf(r.event.tags, PL1), 'musicL', 'the playlist stays in its musicL run')
+  assert.deepEqual(mediums(r.event.tags).filter((m) => /^music/i.test(m)).sort(), ['music', 'musicL'], 'one run each, no "musicl"')
+  for (const t of bmbShaped().filter((x) => x[0] === 'i')) assert.ok(r.event.tags.some((u) => JSON.stringify(u) === JSON.stringify(t)), `${t.join(' ')} unchanged`)
+  assert.equal(runOf(r.event.tags, ALB), 'music')
+})
+
+await check('[playlists] the heart adds a playlist INTO the existing musicL run, and removes it cleanly', async () => {
+  const w = twoRelays()
+  hold(w, list(bmbShaped(), '', 1000))
+  const store = makeStore()
+  const add = await S.syncFavorites({ op: 'add', kind: 'feed', id: PL2, medium: 'musicL' }, deps(w, store))
+  assert.equal(add.status, 'published', JSON.stringify(add).slice(0, 200))
+  assert.equal(runOf(add.event.tags, PL2), 'musicL')
+  assert.equal(mediums(add.event.tags).filter((m) => m === 'musicL').length, 1, 'one musicL run, not a second')
+  clock += 10
+  const rm = await S.syncFavorites({ op: 'remove', kind: 'feed', id: PL2, medium: 'musicL' }, deps(w, store))
+  assert.equal(rm.status, 'published', JSON.stringify(rm).slice(0, 200))
+  assert.equal(runOf(rm.event.tags, PL2), undefined)
+  assert.equal(runOf(rm.event.tags, PL1), 'musicL', 'the other playlist stays')
+})
+
+await check('[playlists] a PRIVATE musicL entry survives a merge, inside the encrypted half, case kept', async () => {
+  const w = twoRelays()
+  const inside = M.encodePlaintext(bmbShaped().filter((t) => t[0] !== 'alt'))
+  hold(w, list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private']], await encrypt(inside), 1000))
+  const r = await S.syncFavorites(addFeed(FEED2), deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(iTags(r.event), [], 'nothing disclosed into the public half')
+  const after = M.decodePlaintext(await decrypt(r.event.content))
+  assert.equal(runOf(after, PL1), 'musicL')
+  assert.ok(!mediums(after).includes('musicl'))
+})
+
+await check('[playlists] Put back restores a list holding a musicL entry byte for byte', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const before = list([...bmbShaped(), ['medium', 'podcast'], ...range(1, 20).map((n) => ['i', fid(n)])], '', 1000)
+  hold(w, before)
+  await visit(w, store)
+  const wiped = feedsList([1], 2000)
+  hold(w, wiped)
+  const card = await S.syncFavorites(addFeed(fid(50)), deps(w, store))
+  assert.equal(card.status, 'shrunk')
+  const r = await S.restoreFavorites({ from: before, expect: wiped.id, adds: [] }, deps(w, store))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(r.event.tags, before.tags, 'the earlier tags, musicL run included, byte for byte')
 })
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')

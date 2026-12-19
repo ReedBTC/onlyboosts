@@ -1,7 +1,8 @@
 # Bug-relay watcher (onlyboosts)
 
 Ported from `ReedBTC/mynostr`'s `scripts/bug-watcher`. Polls
-`wss://relay.mynostr.app` every 10 minutes for kind-1 events tagged
+`wss://relay.onlyboosts.social` and `wss://relay.mynostr.app` every 10
+minutes for kind-1 events tagged
 `["t", "onlyboosts-alpha"]` and opens one GitHub issue per new
 report in **`ReedBTC/onlyboosts`** (labels `bug` + `from-relay`).
 
@@ -16,15 +17,17 @@ report in **`ReedBTC/onlyboosts`** (labels `bug` + `from-relay`).
   `['t','onlyboosts-alpha']` + `['client','onlyboosts']` and
   publishes it **only** to `wss://relay.mynostr.app`. See
   `login-widget/src/lib/bugReport.js`.
-- **Relay** (PREREQUISITE): `relay.mynostr.app`'s strfry write-policy
-  must whitelist the literal tag `onlyboosts-alpha` (Reed: this was
-  the whitelist you set up — confirm it accepts that exact string).
+- **Relays**: both relays' write policies accept client `onlyboosts`
+  with tag `onlyboosts-alpha` (relay.mynostr.app's only since
+  2026-12-13; it refused them before). The watcher reads both until the
+  site's bug tool writes to relay.onlyboosts.social, then the old one
+  can go from `CONFIG.relays`.
 - **This watcher** (server side): turns those relay events into issues.
 
 ## Config
 
 All site-specific values are in the `CONFIG` object at the top of
-`watcher.js`: `relay`, `tag` (`onlyboosts-alpha`), `repo`
+`watcher.js`: `relays`, `tag` (`onlyboosts-alpha`), `repo`
 (`ReedBTC/onlyboosts`), `labels`. Nothing else needs editing.
 
 ## Requirements

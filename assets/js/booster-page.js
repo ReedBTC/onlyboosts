@@ -19,21 +19,23 @@
  * `episode-section.js` attaches the controls and the verbs and nothing else.
  * That module is shared with the identical section on /episode/<guid>.
  */
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v456'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v456'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v456'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v483'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v483'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v483'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v456'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v456'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v456'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v456'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v456'
-import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v456'
-import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v456'
-import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v456'
-import { latestTile } from '/assets/js/rail-tile.js?v=ob-v456'
+} from '/assets/js/detail-page.js?v=ob-v483'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v483'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v483'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v483'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v483'
+import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v483'
+import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v483'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v483'
+import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v483'
+import { latestTile } from '/assets/js/rail-tile.js?v=ob-v483'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v483'
 
 const PK = document.body.dataset.boosterPk || ''
 const NPUB = document.body.dataset.boosterNpub || PK
@@ -346,7 +348,7 @@ function boosterCorpus() {
 // The same section, the same module and the same controls as on /show and
 // /episode. It opens on the newest 24 and holds this person's whole history once
 // a control moves, over the corpus the rollup above already fetches.
-initBoostSection({
+const boostSection = initBoostSection({
   fetchCorpus: boosterCorpus,
   /* THIS PAGE ONLY (2026-11-07, Reed's ask, with the two rollups removed):
    * the band gains a By show menu, every show this person has boosted by how
@@ -360,6 +362,10 @@ initBoostSection({
   sortTitle: 'Sort the boosts this booster has sent',
   emptyText: 'This booster sent nothing in this time range \u2014 try a wider one.',
 })
+// A boost this person sends shows here the moment it reaches OnlyBoosts' relay
+// (live-boosts.js). Only a boost note: their bug reports sit beside their
+// boosts on that relay, and live-boosts.js's gate leaves them out.
+if (/^[0-9a-f]{64}$/.test(PK)) startLiveBoosts(boostSection, { authors: [PK] })
 
 /* ── The Primal fallback over the boost list ──────────────────────────
  *
@@ -439,17 +445,41 @@ function personalLoading(on, restore = false) {
   if (section?.dataset.personalLoading) section.remove()
   if (restore) for (const s of document.querySelectorAll('[data-booster-boosted]')) s.hidden = false
 }
-/* A browser-made section of the owner's block: #latest right after
-   Favorites, #recommended after #latest when it exists, the homepage's order. */
+/* #playlists' rows (Reed, 2026-12-19): the playlist card's Boost pill, by the
+   card's rule (only a playlist whose feed declares a value block), revealed
+   here and paid by the album card's own handler off the row's attributes, as
+   /search pays a show row. The heart on the same rows is painted by
+   favorites-ui.js like every heart. */
+{
+  const plSection = document.querySelector('[data-booster-playlists]')
+  if (plSection) {
+    for (const b of plSection.querySelectorAll('[data-rr-boost]')) b.hidden = false
+    plSection.addEventListener('click', (e) => {
+      const btn = e.target.closest?.('[data-rr-boost]')
+      if (!btn) return
+      e.preventDefault()
+      const row = btn.closest('[data-rr]')
+      if (row) onShowBoost(row, btn)
+    })
+  }
+}
+
+/* A browser-made section of the owner's block: #latest right after the
+   member's own lists (#playlists, the music playlists they made, when the
+   edge rendered one, else Favorites), #recommended after #latest when it
+   exists, the homepage's order. ⚠️ #playlists stays directly under Favorite
+   Music (Reed, 2026-12-19): the edge renders it right after #favorites, and
+   the rails this inserts go after it, never between the two. */
 function personalSection(id, key) {
   const section = document.createElement('section')
   section.className = 'show-section show-section--bare'
   section.id = id
   section.dataset[key] = ''
   section.innerHTML = '<div class="bs-rails"></div>'
+  const lists = document.querySelector('[data-booster-playlists]') || document.querySelector('[data-booster-favorites]')
   const before = id === 'latest'
-    ? document.querySelector('[data-booster-favorites]')
-    : (document.querySelector('[data-booster-latest]') || document.querySelector('[data-booster-favorites]'))
+    ? lists
+    : (document.querySelector('[data-booster-latest]') || lists)
   if (!before) return null
   before.after(section)
   return section
@@ -460,8 +490,8 @@ function personalSection(id, key) {
 // other rail and links here; this one opens on LATEST_PAGE and its last tile
 // is View more, which asks the endpoint for a larger page (one call per
 // size, cached ten minutes at the edge) and appends what it had not shown,
-// up to the endpoint's LIMIT_MAX. #latest sits right after Favorites, ahead
-// of #recommended, the homepage's order. Removed when nothing is followed or
+// up to the endpoint's LIMIT_MAX. #latest sits right after Favorites (after
+// #playlists when the member made one), ahead of #recommended, the homepage's order. Removed when nothing is followed or
 // nothing came back; a visitor to another member's page never gets it.
 const LATEST_PAGE = 20
 const LATEST_MAX = 100
@@ -524,15 +554,28 @@ document.addEventListener('click', async (e) => {
 // recommend-rails.js#CARROT), in place of the four boosted rails the edge
 // rendered, which every other reader keeps. Nothing here is edge-rendered: it
 // needs an identity.
-async function repaintRecommended(favorites, owner = false) {
+//
+// The owner's Don't Recommend list (dont-recommend.js, 2026-12-19) leaves
+// out what it names, in the endpoint's SQL and again here; a list opened
+// after the paint paints the rails again. Only the owner's own browser can
+// open it, so a visitor's view is never touched.
+const DR_WAIT_MS = 8000
+let lastRecommended = null
+async function repaintRecommended(favorites, owner = false, known = undefined) {
   if (!owner) return
   for (const s of document.querySelectorAll('[data-booster-boosted]')) s.hidden = true
+  const dr = known !== undefined ? known : await dontRecommendNow(PK, DR_WAIT_MS).catch(() => null)
+  const drKey = listKey(dr)
+  const mine = (lastRecommended = { favorites, dr, drKey })
+  const exclude = excludeBody(dr)
   const resp = await fetch('/api/v1/recommend', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ pubkey: PK, ...(favorites.length ? { favorites } : {}), limit: 20 }),
+    body: JSON.stringify({ pubkey: PK, ...(favorites.length ? { favorites } : {}), limit: 20, ...(exclude ? { exclude } : {}) }),
   })
   if (!resp.ok) throw new Error(`recommend: HTTP ${resp.status}`)
-  const rails = recommendRailsHtml(await resp.json(), { owner, feeds: favorites })
+  const answer = filterRecommendations(await resp.json(), dr)
+  if (lastRecommended !== mine) return
+  const rails = recommendRailsHtml(answer, { owner, feeds: favorites })
   let section = document.querySelector('[data-booster-recommended]')
   if (!rails) { section?.remove(); return }
   if (!section) {
@@ -543,6 +586,11 @@ async function repaintRecommended(favorites, owner = false) {
   section.querySelector('.bs-rails').innerHTML = rails
   wireRailArt(section)
 }
+window.addEventListener(DONT_RECOMMEND_EVENT, (e) => {
+  const d = e.detail || {}
+  if (!lastRecommended || d.pubkey !== PK || listKey(d.list) === lastRecommended.drKey) return
+  repaintRecommended(lastRecommended.favorites, true, d.list).catch((err) => console.warn('[booster] recommend', err))
+})
 
 // The carrot's Import OPML button opens the panel (favorites-ui.js is loaded
 // by nav.js lazily; ask for it if it has not arrived).
@@ -550,7 +598,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-opml-import]')
   if (!b) return
   e.preventDefault()
-  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v456').catch(() => null)
+  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v483').catch(() => null)
   window.OBFavorites?.importOpml?.()
 })
 

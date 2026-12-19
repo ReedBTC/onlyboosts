@@ -35,8 +35,8 @@
  *     Found on the first preview: a pasted jingle at http://media.phoneboy.com,
  *     which answers on https.
  */
-import { VOICE_ICON_PATHS, WAVE_FLOOR, isAudioUrl } from './voice-clip.js?v=ob-v456'
-import { linkLabel } from './nostr-text.js?v=ob-v456'
+import { VOICE_ICON_PATHS, WAVE_FLOOR, isAudioUrl } from './voice-clip.js?v=ob-v483'
+import { linkLabel } from './nostr-text.js?v=ob-v483'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -204,7 +204,12 @@ async function saveClip(url, btn) {
   try {
     const res = await fetch(url, { mode: 'cors' })
     if (!res.ok) throw new Error(String(res.status))
-    const blob = await res.blob()
+    // ⚠️ RETYPED, NEVER THE HOST'S TYPE (Chad's security review, 2026-12-15,
+    // L1). A blob: URL is this origin's, and a clip host answering text/html
+    // would make it a page here if anything ever opened it rather than saved
+    // it; `download` makes it a save in current browsers, and this makes that
+    // the only thing it can be.
+    const blob = new Blob([await res.arrayBuffer()], { type: 'application/octet-stream' })
     const href = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = href

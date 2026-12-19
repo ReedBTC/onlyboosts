@@ -132,6 +132,18 @@ better than a real boost filtered out).
                       less than the donor paid, or a rounding above it,
                       never several times more, so a partner the bot's
                       figure overstates is refused (`_overstates`).
+                      The window is also centred on the PAYMENT (2026-12-16,
+                      Reed's call on seven copies he confirmed): chadf-boostbot
+                      stamps the payment's time in the receipt it signs and
+                      posts the note when it gets to it, twice 1 h 57 min and
+                      19 h 26 min late, so a window on the note's own time
+                      never met the donor's note. A relay note carrying
+                      `paid_at` (classify.receipt_paid_at: its own receipt,
+                      at most a week back) is matched within ±APP_WINDOW of
+                      either time, the nearer gap counting. Only the time
+                      widens: the partner is still signed by the named donor
+                      on the same episode and show. A note with no `paid_at`
+                      is matched exactly as before.
 
   1. strong message   The two notes share a run of the donor's own words:
                       the longest common contiguous word sequence, counting
@@ -480,6 +492,16 @@ def _sender_pubkey(row):
     return None
 
 
+def _centers(b):
+    """The times tier 0 looks around: the note's own, and the payment's when
+    the note carries one well before it (`paid_at`, the module docstring)."""
+    out = [b["created_at"]]
+    paid = b["paid_at"] if "paid_at" in b.keys() else None
+    if paid is not None and b["created_at"] - paid > APP_WINDOW:
+        out.append(paid)
+    return out
+
+
 def _sender_match(conn, b, sender, claimed):
     """Tier 0 (see the module docstring): the non-relay note SIGNED BY the
     donor the relay note names, on the same episode and show, within
@@ -489,31 +511,36 @@ def _sender_match(conn, b, sender, claimed):
     Returns (partner, "sender", gap) or None."""
     ph = ",".join("?" * len(RELAY_PUBLISHERS))
     egb = db.effective_guid("b")
-    cands = conn.execute(
-        f"""SELECT * FROM boosts b
-            WHERE b.booster_pubkey = ? AND b.created_at BETWEEN ? AND ?
-              AND COALESCE(b.item_guid,'') = ? AND COALESCE({egb},'') = ?
-              AND (b.client_id IS NULL OR b.client_id NOT IN ({ph}))
-              AND b.excluded = 0 AND b.dup_of IS NULL AND b.event_id != ?""",
-        [sender, b["created_at"] - APP_WINDOW, b["created_at"] + APP_WINDOW,
-         b["item_guid"] or "", b["canonical_guid"] or b["podcast_guid"] or ""]
-        + list(RELAY_PUBLISHERS) + [b["event_id"]]).fetchall()
-    seen = {o["event_id"] for o in cands}
-    cands = list(cands) + [
-        o for o, loc in _host_credit_candidates(conn, b, APP_WINDOW)
-        if o["event_id"] not in seen and o["booster_pubkey"] == sender
-        and o["client_id"] not in RELAY_PUBLISHERS
-        and (loc["item_guid"] or "") == (b["item_guid"] or "")]
-    seen = {o["event_id"] for o in cands}
-    cands += [o for o, _ in _own_credit_candidates(conn, b, APP_WINDOW)
-              if o["event_id"] not in seen and o["booster_pubkey"] == sender
-              and o["client_id"] not in RELAY_PUBLISHERS
-              and _mirror_corroborated(conn, b, o)]
+    centers = _centers(b)
+    cands, seen = [], set()
+    for center in centers:
+        found = list(conn.execute(
+            f"""SELECT * FROM boosts b
+                WHERE b.booster_pubkey = ? AND b.created_at BETWEEN ? AND ?
+                  AND COALESCE(b.item_guid,'') = ? AND COALESCE({egb},'') = ?
+                  AND (b.client_id IS NULL OR b.client_id NOT IN ({ph}))
+                  AND b.excluded = 0 AND b.dup_of IS NULL AND b.event_id != ?""",
+            [sender, center - APP_WINDOW, center + APP_WINDOW,
+             b["item_guid"] or "", b["canonical_guid"] or b["podcast_guid"] or ""]
+            + list(RELAY_PUBLISHERS) + [b["event_id"]]).fetchall())
+        found += [
+            o for o, loc in _host_credit_candidates(conn, b, APP_WINDOW, center)
+            if o["booster_pubkey"] == sender
+            and o["client_id"] not in RELAY_PUBLISHERS
+            and (loc["item_guid"] or "") == (b["item_guid"] or "")]
+        found += [o for o, _ in _own_credit_candidates(conn, b, APP_WINDOW, center)
+                  if o["booster_pubkey"] == sender
+                  and o["client_id"] not in RELAY_PUBLISHERS
+                  and _mirror_corroborated(conn, b, o)]
+        for o in found:
+            if o["event_id"] not in seen:
+                seen.add(o["event_id"])
+                cands.append(o)
     best = None
     for o in cands:
         if o["event_id"] in claimed or _overstates(b, o):
             continue
-        gap = abs(o["created_at"] - b["created_at"])
+        gap = min(abs(o["created_at"] - c) for c in centers)
         if best is None or gap < best[2]:
             best = (o, "sender", gap)
     return best
@@ -647,7 +674,7 @@ def _evidence(conn, b, o):
     return "msg+app" if (b_prose or (o_relay and o_prose)) else "app"
 
 
-def _host_credit_candidates(conn, b, window):
+def _host_credit_candidates(conn, b, window, center=None):
     """Notes whose boost_credits HOST row sits where relay note `b` sits.
 
     A boost made during a value-time split is one payment the donor's app
@@ -659,7 +686,9 @@ def _host_credit_candidates(conn, b, window):
     So the partner's location may also be its host credit: same show guid,
     the episode compared as `_episode_compatible` does. Sats and evidence are
     the payment's, unchanged: the credit's share is never the amount. Returns
-    [(row, location)], location a dict with the host's item_guid."""
+    [(row, location)], location a dict with the host's item_guid. `center`
+    is the time the window sits on, `b`'s own by default."""
+    center = b["created_at"] if center is None else center
     rows = conn.execute(
         """SELECT b.*, c.item_guid AS host_item FROM boost_credits c
            JOIN boosts b ON b.event_id = c.event_id
@@ -668,18 +697,20 @@ def _host_credit_candidates(conn, b, window):
              AND b.excluded = 0 AND b.dup_of IS NULL AND b.event_id != ?
              AND b.sats IS NOT NULL""",
         [b["canonical_guid"] or b["podcast_guid"] or "",
-         b["created_at"] - window, b["created_at"] + window, b["event_id"]]).fetchall()
+         center - window, center + window, b["event_id"]]).fetchall()
     return [(o, {"item_guid": o["host_item"]}) for o in rows]
 
 
-def _own_credit_candidates(conn, b, window):
+def _own_credit_candidates(conn, b, window, center=None):
     """Notes sitting on relay note `b`'s OWN host credit: the mirror of
     `_host_credit_candidates`. A bot that tags the song is filed under the
     song, and the donor's app that tagged the episode alone is filed under the
     episode, so the two meet only where `b`'s `role='host'` credit row puts
     the payment. Same show guid, the episode compared with the credit's as
     `_episode_compatible` does. Returns [(row, location)], location `b`
-    itself, since the episode was compared here against the credit's."""
+    itself, since the episode was compared here against the credit's.
+    `center` as in `_host_credit_candidates`."""
+    center = b["created_at"] if center is None else center
     out = []
     egb = db.effective_guid("b")
     for c in conn.execute(
@@ -690,8 +721,8 @@ def _own_credit_candidates(conn, b, window):
                 WHERE COALESCE({egb},'') = ? AND b.created_at BETWEEN ? AND ?
                   AND b.excluded = 0 AND b.dup_of IS NULL AND b.event_id != ?
                   AND b.sats IS NOT NULL""",
-            [c["podcast_guid"] or "", b["created_at"] - window,
-             b["created_at"] + window, b["event_id"]]).fetchall()
+            [c["podcast_guid"] or "", center - window,
+             center + window, b["event_id"]]).fetchall()
         out += [(o, b) for o in rows
                 if _episode_compatible(o, {"item_guid": c["item_guid"]})]
     return out

@@ -14,36 +14,36 @@
  * block we haven't resolved at render time, and a button that only ever
  * reports failure is worse than no button. See docs/show-pages-spec.md.
  */
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v456'
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v456'
-import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v456'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v456'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v483'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v483'
+import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v483'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v483'
 // The same "Sort: X ▾" dropdown the feeds use. feed-controls.js imports
 // nothing, so this costs the page ~4KB and no transitive dependencies;
 // rangeControl and mountFeedControls are deliberately not used (no range here,
 // and no sticky bar to mount into).
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v456'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v483'
 // The drawers' chart standing, the same function the Function ordered them by.
-import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v456'
+import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v483'
 // The drawer's per-row buttons are server-rendered, so only the busy-state
 // helper is needed here — the builder is for the feeds, which make theirs in JS.
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v456'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v483'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v456'
+} from '/assets/js/detail-page.js?v=ob-v483'
 // Its own module rather than a ninth export from detail-page.js, deliberately:
 // a stale copy of that file against a fresh copy of this one is a link-time
 // error that takes the whole page's JavaScript down. See the note at its head.
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v456'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v483'
 // The reaction bar and ⋮ on this page's server-rendered boost notes. Its own
 // module for the same reason show-desc.js is; see the note at its head.
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v456'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v456'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v456'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v483'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v483'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v483'
 // The podcast drawer's catalogue: the rest of the show's episodes, from
 // Podcast Index, merged in when the drawer is opened. See the note at its head.
-import { initEpisodeCatalogue } from '/assets/js/episode-catalogue.js?v=ob-v456'
+import { initEpisodeCatalogue } from '/assets/js/episode-catalogue.js?v=ob-v483'
 
 const VALUE_API = '/api/value'
 
@@ -343,6 +343,10 @@ async function openBoost(bundle, { itemGuid = '', episodeTitle = '', target = SH
         feedId: null,
       }) || '',
       feedUrl: target?.feed || '',   // the boostagram's `url` (bLIP-10)
+      // An album's track names its artist in the note (set for a music feed
+      // only); the builder ignores it on an album-level boost, with no track.
+      artist: target?.artist || '',
+      medium: target?.medium || '',   // the boost screen's noun (song / album)
     },
     recipientsBundle: bundle,
   })
@@ -366,6 +370,7 @@ async function onCommunityBoost(btn) {
     guid: btn.getAttribute('data-cs-boost') || '',
     feed: btn.getAttribute('data-cs-feed') || '',
     title: btn.getAttribute('data-cs-title') || '',
+    medium: btn.getAttribute('data-cs-medium') || '',   // "Boost album" for a music feed
   }
   if (!target.guid && !target.feed) return
   if (btn.disabled) return
@@ -507,7 +512,7 @@ hydrateProfiles()
 // the single capped response this used to be), and it is not fetched until a
 // control moves or "Load more" is pressed. Everything else is boost-section.js's, shared with
 // the identical section on /episode and /booster.
-initBoostSection({
+const boostSection = initBoostSection({
   fetchCorpus: async () => {
     const guid = SHOW?.guid
     if (!guid) throw new Error('corpus: no show guid')
@@ -520,3 +525,7 @@ initBoostSection({
   sortTitle: 'Sort the boosts sent to this show',
   emptyText: 'Nobody boosted this show in this time range \u2014 try a wider one.',
 })
+// A boost to this show shows here the moment it reaches OnlyBoosts' relay
+// (live-boosts.js). Boosts filed under one of the show's merged guids, and
+// song boosts credited here from another feed, wait for the index as before.
+if (SHOW?.guid) startLiveBoosts(boostSection, { '#i': [`podcast:guid:${SHOW.guid}`] })

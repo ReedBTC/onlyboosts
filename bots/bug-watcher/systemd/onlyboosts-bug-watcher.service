@@ -1,17 +1,21 @@
 [Unit]
-Description=onlyboosts — poll relay.mynostr.app for new bug reports and create GitHub issues
-Documentation=file://%h/onlyboosts/bots/bug-watcher/README.md
+Description=onlyboosts — poll relay.onlyboosts.social and relay.mynostr.app for new bug reports and open GitHub issues (tag onlyboosts-alpha → ReedBTC/onlyboosts)
+Documentation=file:///home/reed/onlyboosts/bots/bug-watcher/README.md
 After=network-online.target
 Wants=network-online.target
+OnFailure=lb-bot-alert@%n.service
 
 [Service]
 Type=oneshot
-# ⚠️ Adjust these two paths to wherever the onlyboosts repo lives on
-# the server (mirrors mynostr's unit, which uses its own repo path).
-WorkingDirectory=%h/onlyboosts
-ExecStart=%h/onlyboosts/bots/bug-watcher/run.sh
-# Bound runtime — a stuck WS connection should never stall the timer.
+User=reed
+# gh reads its token from ~/.config/gh/hosts.yml; systemd sets no HOME for User=.
+Environment=HOME=/home/reed
+WorkingDirectory=/home/reed/onlyboosts
+ExecStart=/home/reed/onlyboosts/bots/bug-watcher/run.sh
 TimeoutStartSec=60s
 Nice=10
 StandardOutput=journal
 StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

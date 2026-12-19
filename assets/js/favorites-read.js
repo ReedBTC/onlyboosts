@@ -32,10 +32,10 @@
  * `connect` and `verify` are injectable so the test can script relays that
  * hang, refuse, forge and disagree; production takes the defaults.
  */
-import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v456'
+import { verifyEvent } from '/assets/widgets/nostr-tools.js?v=ob-v483'
 /* The one definition of "which copy is the list": the spec's own, vendored in
  * the merge (vector 33), so the conformance suite tests the reader that ships. */
-import { newest } from '/assets/js/favorites-merge.js?v=ob-v456'
+import { newest } from '/assets/js/favorites-merge.js?v=ob-v483'
 
 /* Re-exported for the writer, which checks the browser's own copy of the
  * list with it (favorites-sync.js#loadCopy) and has no bundle import of its own. */

@@ -312,10 +312,13 @@ consent screen saying "BoostMeBitch"; that is Chad's project and was not
 pursued.)
 
 **⚠️ It is off until `GOOGLE_CLIENT_ID` in `googleDrive.js` is set**; every
-Drive button reads `driveConfigured()`. The CSP's `script-src` admits
-`https://accounts.google.com` on every page (the eight shells and the five
-edge-rendered pages) so Google's sign-in script can load on demand; the share
-card frames keep their own stricter policy.
+Drive button reads `driveConfigured()`. **Turning it on also means adding
+`https://accounts.google.com/gsi/` to `script-src` on every page** (the eight
+shells and the five edge-rendered pages), and only that path: the whole host
+was there until 2026-12-16 and was dropped on Chad's security review (M1),
+because public CSP-bypass lists name JSONP endpoints on it.
+`test-onboarding.mjs` fails if the client id and the policies disagree. The
+share card frames keep their own stricter policy.
 
 **Setup, Reed's to do** (BMB's `docs/ops.md` has the measured path):
 

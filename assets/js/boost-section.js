@@ -36,10 +36,11 @@
 import {
   boostRows, rowsFromRecords, sortBoostRows,
   filterBoostRows, filterBoostShow, searchBoostRows,
-} from '/assets/js/boost-list.js?v=ob-v456'
-import { rangeControl, sortControl, rangeDays, rangeCutoff } from '/assets/js/feed-controls.js?v=ob-v456'
-import { wireBoostNotes } from '/assets/js/boost-note-actions.js?v=ob-v456'
-import { hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v456'
+} from '/assets/js/boost-list.js?v=ob-v483'
+import { rangeControl, sortControl, rangeDays, rangeCutoff } from '/assets/js/feed-controls.js?v=ob-v483'
+import { wireBoostNotes } from '/assets/js/boost-note-actions.js?v=ob-v483'
+import { hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v483'
+import { watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v483'
 
 /* The sort menu, taken from boosts-feed.js#SORT_OPTIONS so the wording matches
  * the feed the reader was sent here from.
@@ -150,17 +151,92 @@ export function initBoostSection({
   let truncated = false
   let view = []
   let corpusPromise = null
+  // Live rows that arrived before the corpus was fetched (see addLive).
+  let liveRows = []
 
   whenApproached(section, () => {
     mountControls()
     paintMore()
   })
 
-  /* What a caller can drive from outside. Nothing does today: the By show menu
-   * is the way in since 2026-11-07 (the Shows rollup was until then), and it
-   * lives on this band. Kept so a future picker elsewhere on a page is one
-   * call rather than a re-derivation. */
-  return { setShow }
+  /* What a caller can drive from outside. `setShow`: nothing does today; the
+   * By show menu is the way in since 2026-11-07 (the Shows rollup was until
+   * then), and it lives on this band. Kept so a future picker elsewhere on a
+   * page is one call rather than a re-derivation. `live`: startLiveBoosts
+   * below. */
+  return { setShow, live: { add: addLive, confirm: confirmLive, expire: expireLive, known: knownLive } }
+
+  // ── Live rows (live-boosts.js; Reed, 2026-12-14) ───────────────────
+  /* A boost that reaches OnlyBoosts' own relay goes on top of the list the
+   * moment it arrives, while the list reads newest first: the opening view,
+   * or Latest boost with no search and no show picked, in any range (every
+   * range includes now). Otherwise it joins the corpus and shows at the next
+   * repaint. Counts are the server's and do not move. paintNextPage already
+   * skips a row the list holds, so a live row the corpus later contains is
+   * never painted twice. */
+  function newestFirst() { return sortKey === 'recent' && !query && !showGuid }
+  function liveLi(id) {
+    for (const el of list.querySelectorAll('[data-boost-note][data-event-id]')) {
+      if (el.dataset.eventId === id) return el.closest('li')
+    }
+    return null
+  }
+  function knownLive(id) {
+    return !!liveLi(id) || liveRows.some((r) => r.event_id === id) || !!rows?.some((r) => r.event_id === id)
+  }
+  function addLive(raw) {
+    const [row] = rowsFromRecords([raw])
+    if (!row?.event_id || liveLi(row.event_id)) return
+    const has = (arr) => arr.some((r) => r.event_id === row.event_id)
+    // Order is buildView's (every sort orders on time last), so where it
+    // joins the array does not matter.
+    if (rows) { if (!has(rows)) rows.push(row) }
+    else if (!has(liveRows)) liveRows.push(row)
+    if (!newestFirst()) return
+    // ⚠️ IN TIME ORDER, NOT ON TOP: before the first row older than it. Rows
+    // land in the order their lookups finish, and one the index confirms two
+    // minutes late is older than rows shown since. Below the last painted row
+    // it waits for "Load more" while there is more to load.
+    const cards = [...list.querySelectorAll(':scope > li > [data-boost-note][data-ts]')]
+    const slot = timeSlot(cards.map((el) => el.dataset.ts), row.created_at)
+    const before = cards[slot]?.closest('li') || null
+    if (!before && total > painted) return
+    // An empty window said so; it is not empty any more.
+    list.querySelector(':scope > li > p.show-empty')?.closest('li')?.remove()
+    const html = boostRows([row], names, rowOpts)
+    if (before) before.insertAdjacentHTML('beforebegin', html)
+    else list.insertAdjacentHTML('beforeend', html)
+    wireBoostNotes(list)
+    // The whole list, as paintRows does: the row's own <li> carries the
+    // data-pk it is matched on, and a query from inside it would miss it.
+    hydrateProfiles(list)
+  }
+  function confirmLive(raw) {
+    const [row] = rowsFromRecords([raw])
+    if (!row?.event_id) return
+    for (const arr of [rows, liveRows, view]) {
+      const i = arr ? arr.findIndex((r) => r.event_id === row.event_id) : -1
+      if (i >= 0) arr[i] = row
+    }
+    const li = liveLi(row.event_id)
+    if (!li) return
+    li.insertAdjacentHTML('beforebegin', boostRows([row], names, rowOpts))
+    const fresh = li.previousElementSibling
+    li.remove()
+    wireBoostNotes(list)
+    if (fresh) hydrateProfiles(list)
+  }
+  function expireLive(id) {
+    if (rows) rows = rows.filter((r) => r.event_id !== id)
+    liveRows = liveRows.filter((r) => r.event_id !== id)
+    const k = view.findIndex((r) => r.event_id === id)
+    if (k >= 0) {
+      view.splice(k, 1)
+      if (k < painted) painted--
+      total = view.length
+    }
+    liveLi(id)?.remove()
+  }
 
   // ── Controls ───────────────────────────────────────────────────────
   /* Three controls on one band, in reading order: the search box, then the
@@ -433,6 +509,9 @@ export function initBoostSection({
         return
       }
       rows = rowsFromRecords(res?.boosts)
+      // Live rows the index has not answered for yet stay in the list.
+      for (const r of liveRows) if (!rows.some((x) => x.event_id === r.event_id)) rows.unshift(r)
+      liveRows = []
       // Back to a Map: renderMessage does names.get(pk), and JSON has no Maps.
       names = new Map(Object.entries(res?.names || {}))
       truncated = !!res?.truncated
@@ -598,6 +677,30 @@ export function initBoostSection({
  * band and a load-more button on a section nobody scrolls to are two elements
  * built for nothing.
  */
+/**
+ * Keep a page's #boosts section live off OnlyBoosts' relay (live-boosts.js).
+ * `handle` is what initBoostSection returned (nothing when the page has no
+ * section: a subject with no boosts has no list to add to). `filter` names
+ * the subject: `#i` for a show or an episode, `authors` for a booster.
+ */
+export function startLiveBoosts(handle, filter) {
+  const live = handle?.live
+  const section = document.querySelector('[data-boost-section]')
+  if (!live || !section) return null
+  return watchLiveBoosts({
+    filter,
+    // The whole lookback, not "newer than the newest row": a note signed
+    // before a row already shown can still be published after it. A note the
+    // section holds is skipped before anything is asked (`known`).
+    since: Math.floor(Date.now() / 1000) - LIVE_LOOKBACK_SECS,
+    known: live.known,
+    isActive: () => section.isConnected,
+    onAdd: live.add,
+    onConfirm: live.confirm,
+    onExpire: live.expire,
+  })
+}
+
 function whenApproached(el, fn) {
   if (typeof IntersectionObserver !== 'function') { fn(); return }
   const io = new IntersectionObserver((entries) => {

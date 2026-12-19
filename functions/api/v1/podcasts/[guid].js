@@ -11,7 +11,8 @@
 //      ?shownotes=<item_guid>.
 //   2. `supporters` ranks boosters by sats sent TO THIS SHOW, all time. Opt in
 //      with ?supporters=1 — the Shows feed doesn't need it and it's a GROUP BY.
-//   3. `?corpus=1` answers something else entirely: every boost sent to this
+//   3. `?episodes=0` leaves the episode list out (a song boost's artist lookup).
+//   4. `?corpus=1` answers something else entirely: every boost sent to this
 //      show, in one bounded response, and none of the above. See fetchShowCorpus.
 import { json, preflight, corsHeaders, CREDITED_BOOST_SELECT, boostRecord, clampLimit,
          CORPUS_PAGE, corpusOrder, encodeCorpusCursor, corpusCursorWhere } from "../_common.js";
@@ -84,7 +85,11 @@ export async function onRequestGet({ request, env, params }) {
   // GROUP BY for a number nothing reads.
   const since = parseInt(u.searchParams.get("since"), 10);
   const windowed = Number.isFinite(since) && since > 0;
-  const eps = windowed
+  // `episodes=0` (2026-12-16): the show's own fields alone. A boost of a song
+  // asks for its artist (episode-card-actions.js#showArtist) on every press,
+  // and a podcast's 500 episodes are not worth carrying for one string.
+  const wantEpisodes = u.searchParams.get("episodes") !== "0";
+  const eps = !wantEpisodes ? { results: [] } : windowed
     ? await env.DB.prepare(
         `SELECT b.item_guid, e.title, e.image, e.published, e.duration, e.episode_number,
                 e.enclosure_url,

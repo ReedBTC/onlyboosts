@@ -349,7 +349,7 @@ export function resolveNoteFigure({
  */
 export function buildExternalNoteTemplate({
   paidSats, legsPaid, legsTotal, message, senderName, showTitle, episodeTitle, podcastGuid, itemGuid, bmbUrl,
-  mentionPubkeys = [], receipt = null, gif = null, song = null,
+  mentionPubkeys = [], receipt = null, gif = null, song = null, artist = null, playlistGuid = null,
 }) {
   const sats = Number(paidSats) || 0
   const paid = Number(legsPaid) || 0
@@ -390,11 +390,22 @@ export function buildExternalNoteTemplate({
   if (voiceUrl) lines.push(voiceUrl)
   lines.push('')
   lines.push(`🎙️ ${showEp}`)
-  // ⚠️ THE SONG IS NAMED ONLY WHEN THE CALLER SAYS A SONG SPLIT LANDED, and
+  // ⚠️ A SONG INSIDE AN EPISODE IS NAMED ONLY WHEN THE CALLER SAYS ITS SPLIT LANDED, and
   // the caller decides that from live leg state (BMB's rule). A note naming a
   // song that was never paid would credit it with sats it did not get.
   const songPair = song && song.feedGuid && song.itemGuid && song.itemGuid !== itemGuid
-  if (songPair && song.title) lines.push(`🎵 ${song.title}${song.artist ? ` - ${song.artist}` : ''}`)
+  if (songPair) {
+    if (song.title) lines.push(`🎵 ${song.title}${song.artist ? ` - ${song.artist}` : ''}`)
+  } else {
+    // A SONG BOOSTED ON ITS OWN names its artist the same way (Reed,
+    // 2026-12-16; OnlyBoosts Radio's note follows): the item IS the song and
+    // the whole boost paid it, so the line claims nothing the 🎙️ line does
+    // not. `artist` is passed only for a music feed's item (its show's
+    // author), folded to one line so the 🎵 line stays one line.
+    const by = typeof artist === 'string' ? artist.replace(/\s+/g, ' ').trim() : ''
+    const track = typeof episodeTitle === 'string' ? episodeTitle.replace(/\s+/g, ' ').trim() : ''
+    if (by && track && itemGuid) lines.push(`🎵 ${track} - ${by}`)
+  }
   if (bmbUrl) lines.push(bmbUrl)
   // ⚠️ THE ONE RECEIPT THIS NOTE QUOTES: the bot-signed summary for the
   // note's own figure (summaryReceipt.js, assets/js/zap-receipt.js). Fountain lists
@@ -430,6 +441,20 @@ export function buildExternalNoteTemplate({
   if (songPair && podcastGuid && itemGuid) {
     tags.push(['i', `podcast:guid:${song.feedGuid}`])
     tags.push(['i', `podcast:item:guid:${song.itemGuid}`])
+  }
+  // ⚠️ A SONG BOOSTED FROM A PLAYLIST'S PAGE NAMES THE PLAYLIST, AFTER THE SONG
+  // (Reed, 2026-12-19: "if you boost a song while you're viewing it from the
+  // playlist page ... then sure"). Boost Me Bitch's shape since 2026-11-18,
+  // read off its notes on relay.onlyboosts.social: the song's own feed and
+  // item, each with its `k`, then the playlist's `podcast:guid` with no `k` of
+  // its own. The song's feed stays in the feed position, where every other
+  // app credits a boost; the playlist guid last is what the collector and
+  // the edge ingest file as the boost's as-signed guid, and the collector
+  // credits it to the song through canonical_guid. Only on a plain song
+  // boost: a song played inside an episode already names two items, and a
+  // note never names more. Tags only: what is paid is the song's own block.
+  if (playlistGuid && !songPair && podcastGuid && itemGuid && playlistGuid !== podcastGuid) {
+    tags.push(['i', `podcast:guid:${playlistGuid}`])
   }
   tags.push(['amount', String(Math.round(sats * 1000))])
   if (quote) tags.push(quote.tag)

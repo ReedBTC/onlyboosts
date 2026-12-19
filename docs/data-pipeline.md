@@ -129,6 +129,9 @@ Bowl After Bowl, 25,265 sats); the pass runs every incremental cycle over a
   registration commit (21a70b1) finally reached the collector: it had been
   on origin since 2026-09-10 with "still to run on the collector box" in its
   message, and the timers run this checkout. `test_dedupe_sender.py`.
+  **Since 2026-12-16 the window is also centred on the payment**: a relay
+  note's own receipt dates it (`boosts.paid_at`, `classify.receipt_paid_at`),
+  and chadf-boostbot has posted copies 2, 4 and 19 hours after paying.
   **MSP_bot (`msp-2-0`, registered 2026-10-02) is the second bot on this
   tier**: the same 1%-leg shape for musicsideproject.com feeds, the same
   `sender` tag, and five of its first nine notes paired by it.
@@ -387,7 +390,7 @@ now, kept as a fallback.
 not shows, and the published index is a show-level rollup computed over everyone,
 so its counts would be wrong for a Follows audience.
 
-## Discoverability data: `show_similar`, `first_boost_ts`, `description`
+## Discoverability data: `show_similar`, `song_similar`, `track_count`, `first_boost_ts`, `description`
 
 Three collector-side pieces for the rails homepage, built 2026-10-17 on
 OB-web's spec, all ending in D1. **`bots/global-boost-scan/similar.py` is the
@@ -398,6 +401,8 @@ design record for the first**; the D1 shapes are commented in `d1/schema.sql`.
 | `show_similar` | per show with **>= 3 distinct boosters**, its **top 20** same-medium-side shows by cosine over the booster sets, `(podcast_guid, other_guid, score, shared_boosters, rank)`. Recomputed whole by `onlyboosts_globalscan.py similar` on the daily podroll run, replaced wholesale by `d1_sync.py --remote-similar`. 12,186 rows at build (454 podcast + 222 music seeds). |
 | `podcasts.first_boost_ts`, `episodes.first_boost_ts` | `MIN(created_at)` of the row's live boosts, on every projection path. Stored raw; the New and Noteworthy rail picks its window (measured: 41 shows first boosted in 30 days, 98 in 90, 3 of the 41 with three boosters). |
 | `podcasts.description` | the channel `<description>` off PI's byguid answer, HTML-stripped, via `enrich._show_from_feed`; `backfill_description.py` fills existing rows and bumps `updated_at` so the drift pass carries them. |
+| `song_similar` | 2026-12-19 (Reed's songs-first go, shape agreed with OB-web): `show_similar`'s rule per song, keyed on `item_guid` alone, `(item_guid, other_item_guid, podcast_guid, other_podcast_guid, score, shared_boosters, rank)`. A song's boosters come through `db.credited_rows()`, so a value-time split counts on the song it played over. Same-album pairs stay (the site's rail caps albums and artists; the API is uncapped). Same pass, same push. 4,215 rows at build (243 seeds). |
+| `podcasts.track_count` | 2026-12-19, music only: the feed's playable items, PI `episodeCount` first (via `enrich._show_from_feed`), the feed's own `<item>`-with-`<enclosure>` count off the podroll sweep's complete reads where PI has no entry or no count (`shows.track_count_src`, local only, records which). **A single is exactly 1; NULL is unknown, never "not a single" guessed as 0 or 1.** A missed lookup keeps the stored count; `backfill_track_count.py` fills existing rows. Reed: singles come off the Albums chart, filtered in the endpoint before ranking (the windows store no rank). |
 | `podcasts.newest_item_ts` | the newest episode's `datePublished` off PI `episodes/byfeedid` (byguid carries no newest-item field, measured), unix seconds, podcasts only, NULL for music and when PI lists no item (2026-10-29, OB-web's spec, Reed's call: a PODCAST whose newest episode is over 183 days old is not recommended; albums never go stale). One extra PI call per podcast refresh; `backfill_newest.py` fills boosted podcasts serially; a failed lookup keeps the stored date. |
 
 What a change elsewhere would break:
@@ -690,7 +695,9 @@ What a change elsewhere would break:
   the alias rungs. Measured on 2026-11-19 there are 37 such podcast boosts, and
   this pass leaves them alone on purpose.
 - **The as-signed `podcast_guid` stays on the row**, so which playlist a boost came
-  through is still there for whatever playlist support becomes.
+  through is still there. D1's `boosts.podcast_guid` is the effective guid, so D1
+  carries it separately as `boosts.as_signed_guid`, set only where the two differ
+  (2026-12-19; `db.as_signed_guid`).
 - **D1 is told the way `apply_aliases` tells it**: the boost is un-synced and queued
   for reprojection, and the playlist's row is recounted, which deletes it once
   nothing is left on it. The item's `enrich_failed` row is cleared too, because it
@@ -704,6 +711,38 @@ song feed we had no show row for yet, which the next `enrich` fetches). Of
 those, 21 were Reed's and 19 were ChadF's. 234 stay unplaced, almost all item-only
 notes whose item no feed we know carries; `episode-row` places each one on the
 first tick after its episode is enriched.
+
+## A Playlist's Own Boosts
+
+Reed, 2026-12-19: a playlist with a value block is boosted the way an album is,
+and a boost on a playlist belongs to that playlist. Two kinds of boost carry a
+playlist's guid as signed: a **direct** boost to the playlist (no item; the site's
+own note is a show-level boost with `i` = `podcast:guid:<playlist guid>`), and a
+song boosted **through** it (BoostMeBuddy's tagging), which the rungs above credit
+to the song.
+
+- **⚠️ A PLAYLIST IS NEVER A SHOW.** A direct boost is never credited, so its
+  effective guid stays the playlist's. It stays in `boosts`, reaches D1 under the
+  playlist guid and counts for its booster. However, `db.not_playlist` keeps it out
+  of every show projection: `podcasts` (full load, `_podcast_upsert_sql`, the
+  metadata-drift loop and the FTS rebuild), `podcast_windows`, the static shards'
+  show index and `show_similar`. The medium split would otherwise file a `musicL`
+  feed under Shows. The edge ingest makes no stub `podcasts` row for a playlist
+  guid either. It is matched on `playlists` alone, so a list feed that no
+  playlists.json source names is still a show if boosted directly (a known gap).
+- **`playlist_windows` counts a playlist like an album**: the credited rows on
+  its songs, plus every boost signed on its guid, each boost once
+  (`db.playlist_window_rows`). Only the box knows the as-signed guid of every
+  boost, so the site reads this table for every range, `all` included.
+- **`playlists.in_pi`** is whether Podcast Index holds the playlist by guid,
+  asked on the daily playlists pass; an error leaves the last answer. Boost Me
+  Bitch writes a playlist favorite to kind 10333 only when it is held, and the
+  site's heart follows it. On 2026-12-19, 21 of 41 were held, and 3 of the 5 with
+  a value block.
+
+On the day this shipped there were no direct playlist boosts. The 33 boosts
+through a playlist were all on songs still on that playlist, so every playlist's
+figures were unchanged.
 
 ## Songs Played Inside An Episode: `boost_credits`
 

@@ -71,6 +71,7 @@ const STATIC_URLS = [
   { loc: "/music/artists", changefreq: "hourly", priority: "0.8" },
   { loc: "/music/albums", changefreq: "hourly", priority: "0.8" },
   { loc: "/music/songs", changefreq: "hourly", priority: "0.8" },
+  { loc: "/playlists", changefreq: "daily", priority: "0.7" },
   { loc: "/boosts", changefreq: "hourly", priority: "0.8" },
   { loc: "/members", changefreq: "daily", priority: "0.7" },
   { loc: "/charts", changefreq: "daily", priority: "0.8" },

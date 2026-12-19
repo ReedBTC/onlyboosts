@@ -16,8 +16,16 @@ from nostr_utils import get_outbox_relays
 # coverage; it now answers 301 to relay.ditto.pub (in the log since at least
 # 2026-11-22), so every REQ came back empty. Ditto, already listed, is where it
 # went. Dropped from all three sets 2026-12-05.
+# relay.onlyboosts.social (2026-12-13) is ours and is fed from this index
+# (bots/relay-feed); it is scanned so a boost that reached only it is still
+# indexed. Re-reading what it was fed costs nothing: rows dedupe on event_id.
+# ⚠️ The site and OB Radio count a boost note only this relay took as published
+# because this scan reads it (site: publishSignedKindOne, boostagram.js,
+# docs/money-paths.md; app: beside its publish-relay constant). Dropping it here
+# makes such a note an orphan: tell OB-web and OB-app first.
 CORE_RELAYS = [
     "wss://relay.fountain.fm",
+    "wss://relay.onlyboosts.social",
     "wss://nos.lol",
     "wss://relay.ditto.pub",
     "wss://chadf.nostr1.com",

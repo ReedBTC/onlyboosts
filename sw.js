@@ -601,7 +601,7 @@
 // (`<pubkey>@<host>:<port>`) is paid to its pubkey rather than refused by the
 // wallet — a 2,200-sat leg to a .onion address failed three times on
 // 2026-09-04 with `encoding/hex: invalid byte: '@'`. Widget only.
-const VERSION = 'ob-v456';
+const VERSION = 'ob-v483';
 const STATIC_CACHE = `${VERSION}-static`;
 const HTML_CACHE = `${VERSION}-html`;
 const WIDGET_CACHE = `${VERSION}-widgets`;
@@ -647,26 +647,26 @@ const PRECACHE_URLS = [
   // opaque `onlyboosts_banner.png`, the og:image until 2026-11-27.
   '/assets/onlyboosts_banner_clear.png',
   '/assets/avatar-fallback.svg',
-  '/assets/css/theme.css?v=ob-v456',
-  '/assets/css/page.css?v=ob-v456',
-  '/assets/css/nav.css?v=ob-v456',
-  '/assets/css/footer.css?v=ob-v456',
-  '/assets/css/boosts-thread.css?v=ob-v456',
-  '/assets/css/boost-actions.css?v=ob-v456',
+  '/assets/css/theme.css?v=ob-v483',
+  '/assets/css/page.css?v=ob-v483',
+  '/assets/css/nav.css?v=ob-v483',
+  '/assets/css/footer.css?v=ob-v483',
+  '/assets/css/boosts-thread.css?v=ob-v483',
+  '/assets/css/boost-actions.css?v=ob-v483',
   // The episode card and its drawer. Precached alongside the others because the
   // homepage's feeds are painted in it and it used to be inline in index.html,
   // which IS precached — leaving it out would trade an inline block for a
   // network round trip on the one page this list exists to make fast.
-  '/assets/css/feed-cards.css?v=ob-v456',
-  '/assets/js/boosts-thread.js?v=ob-v456',
+  '/assets/css/feed-cards.css?v=ob-v483',
+  '/assets/js/boosts-thread.js?v=ob-v483',
   // A static import of boosts-thread.js, so precaching that without this one
   // leaves a returning visitor fetching half the graph from the network.
-  '/assets/js/primal-profiles.js?v=ob-v456',
-  '/assets/js/boost-actions.js?v=ob-v456',
-  '/assets/js/nav.js?v=ob-v456',
-  '/assets/js/nav-widget-boot.js?v=ob-v456',
-  '/assets/js/widget-loader.js?v=ob-v456',
-  '/assets/js/sw-register.js?v=ob-v456',
+  '/assets/js/primal-profiles.js?v=ob-v483',
+  '/assets/js/boost-actions.js?v=ob-v483',
+  '/assets/js/nav.js?v=ob-v483',
+  '/assets/js/nav-widget-boot.js?v=ob-v483',
+  '/assets/js/widget-loader.js?v=ob-v483',
+  '/assets/js/sw-register.js?v=ob-v483',
 ];
 
 self.addEventListener('install', (event) => {
@@ -734,6 +734,13 @@ function isLiveAPIRequest(url) {
 // arriving through the cache instead of through a button. Its metadata mode
 // would be harmless to cache, but one path serves both and the invoice is the
 // one that matters.
+// An index-membership check (`/api/v1/boosts?id=`): live-boosts.js asks it up
+// to nine times per new note, each with its own `n`, and an answer from a cache
+// is exactly the wrong one (a stale "not indexed"). Network only, never stored.
+function isIndexMembershipCheck(url) {
+  return url.pathname === '/api/v1/boosts' && url.searchParams.has('id');
+}
+
 function isUncacheableMoneyRequest(url) {
   return url.pathname === '/api/value'
     || url.pathname.startsWith('/api/value/')
@@ -813,6 +820,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isLiveAPIRequest(url)) {
     if (isUncacheableMoneyRequest(url)) return; // network only, never cached
+    if (isIndexMembershipCheck(url)) return; // network only, never cached
     // Network-first: the response is the live state of the index, so a cached
     // copy is only ever the offline fallback. Cached in its own bucket so an
     // API answer can never be confused with a static asset.

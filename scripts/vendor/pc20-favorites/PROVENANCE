@@ -1,6 +1,6 @@
 Vendored from https://github.com/ChadFarrow/PC20-Nostr
 commit 5b705e1b ("The empty hint applies once writing is on, and 381 names no relay cap", head of PR #59, a DRAFT on hold, 2026-12-13), read 2026-12-13
-NOT main: taken from the PR head at Chad's request (step 2 of the item-first rollout: every app reads the form before any app writes it). Re-vendor from main's SHA once #59 merges; a diff between the two is the spec moving after this copy.
+NOT main: taken from the PR head at Chad's request (step 2 of the item-first rollout: every app reads the form before any app writes it). Compared again 2026-12-19 with the PR head 5176bc2 (main merged in): both files and the reference are byte for byte the same. Re-vendor from main's SHA once #59 merges; a diff between the two is the spec moving after this copy.
 previously e2313257 (PR #59 head, read 2026-12-13, 34 vectors), ca652a9 (main, 2026-09-17, read 2026-10-03), and before that 0fc52c4 (PR #38 branch, read 2026-09-08)
 files: conformance/vectors.test.mjs, conformance/adapter.d.ts, unmodified (35 vectors)
 run by: scripts/test-favorites-merge.mjs (sets PC20_FAVORITES_ADAPTER to scripts/favorites-conformance-adapter.mjs)

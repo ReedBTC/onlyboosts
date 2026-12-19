@@ -21,6 +21,8 @@
  * test-sign-boost.mjs; the search page's in test-discover-home.mjs.
  */
 import assert from 'node:assert/strict'
+import { execSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, relative } from 'node:path'
@@ -107,12 +109,77 @@ await check("no script-src allows 'unsafe-inline'; each allows exactly the site'
     assert.deepEqual([...got].sort(), [...inline].sort(), `${f}: the hashes are stale (run scripts/stamp-assets.js)`)
   }
 })
-await check("the page policies are one policy: object-src 'none', base-uri 'self', the widget's eval and wasm", () => {
+await check("the page policies are one policy: object-src 'none', base-uri 'self', wasm and no eval", () => {
   const pages = policies.filter(([f]) => !f.endsWith('card-frame.js'))
   const norm = (p) => p.replace(/\s+/g, ' ').trim()
   assert.equal(new Set(pages.map(([, p]) => norm(p))).size, 1, 'every page carries the same policy')
   const p = norm(pages[0][1])
-  for (const want of ["object-src 'none'", "base-uri 'self'", "'unsafe-eval'", "'wasm-unsafe-eval'", "form-action 'self'"]) assert.ok(p.includes(want), want)
+  for (const want of ["object-src 'none'", "base-uri 'self'", "'wasm-unsafe-eval'", "form-action 'self'"]) assert.ok(p.includes(want), want)
+  // Chad's security review, 2026-12-15 (M1, M2): no 'unsafe-eval', and no
+  // whole third-party host in script-src, only the analytics beacon's path.
+  const src = (p.match(/script-src ([^;]*);/) || [])[1] || ''
+  assert.ok(!/(^|\s)'unsafe-eval'/.test(src), "'unsafe-eval' is back in script-src")
+  const hosts = src.split(/\s+/).filter((t) => /^https?:/.test(t))
+  assert.deepEqual(hosts, ['https://static.cloudflareinsights.com/beacon.min.js', 'https://static.cloudflareinsights.com/beacon.min.js/'])
+})
+await check('the static HTML that is not a page is sandboxed, scripts off (review L3)', () => {
+  const h = readFileSync(join(ROOT, '_headers'), 'utf8')
+  for (const path of ['/assets/brand/*', '/partials/*']) {
+    const block = h.split(/\n\s*\n/).find((b) => b.split('\n').some((l) => l.trim() === path)) || ''
+    assert.match(block, /Content-Security-Policy: sandbox; default-src 'none';/, path)
+    assert.ok(!/script-src|allow-scripts|allow-same-origin/.test(block), path)
+  }
+  // every HTML file outside the root that ships is under one of the two
+  const nested = execSync('git ls-files "*.html"', { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f.includes('/') && !f.startsWith('login-widget/') && !f.startsWith('scripts/'))
+  assert.deepEqual(nested.filter((f) => !/^(assets\/brand|partials)\//.test(f)), [])
+})
+await check("the wallet's logs go through scrubSecrets, as nwc.js's do (review L4)", () => {
+  for (const f of ['login-widget/src/lib/wallet.js', 'login-widget/src/lib/nwc.js']) {
+    const calls = readFileSync(join(ROOT, f), 'utf8').match(/console\.(?:warn|error|log|info)\([^\n]*\be\b[^\n]*\)/g) || []
+    assert.ok(calls.length > 0, f)
+    for (const c of calls) if (/e\?\.message|\be\)/.test(c)) assert.match(c, /scrubSecrets\(/, `${f}: ${c}`)
+  }
+})
+await check('⚠️ no shipped script calls eval or new Function, since the policy forbids both', () => {
+  // The widget's one source was NDK's emitter, tseep (aliased to its ee-safe
+  // build in vite.config.js). Spark's `Function("return this")` runs only
+  // where there is no globalThis, so never in a browser.
+  const files = [...walk(join(ROOT, 'assets', 'widgets')), ...walk(join(ROOT, 'assets', 'js'))].filter((f) => f.endsWith('.js'))
+  const bad = []
+  for (const f of files) {
+    const s = readFileSync(f, 'utf8')
+    if (/(?<![\w$.])eval\s*\(/.test(s) || /new Function\s*\(/.test(s)) bad.push(relative(ROOT, f))
+  }
+  assert.deepEqual(bad, [])
+  assert.match(readFileSync(join(ROOT, 'login-widget', 'vite.config.js'), 'utf8'), /find: \/\^tseep\$\/, replacement: resolve\(__dirname, 'src\/lib\/tseep-safe\.js'\)/)
+})
+await check('⚠️ the emitter survives a listener removed while it emits (the predeploy check)', async () => {
+  const { createRequire } = await import('node:module')
+  const req = createRequire(join(ROOT, 'login-widget', 'package.json'))
+  const run = (EE) => {
+    const ee = new EE(), calls = []
+    const a = () => { calls.push('a'); ee.off('connect', a) }   // NDK's pool does this
+    ee.on('connect', a); ee.on('connect', () => calls.push('b'))
+    let threw = null
+    try { ee.emit('connect') } catch (e) { threw = e.message }
+    return { calls, threw, ee }
+  }
+  // ee-safe itself: the second listener is skipped and the loop throws
+  const raw = run(req('tseep/lib/ee-safe.js').EventEmitter)
+  assert.ok(raw.threw && /not a function/.test(raw.threw), 'the bug this wrapper exists for is still in ee-safe')
+  const { EventEmitter } = await import(pathToFileURL(join(ROOT, 'login-widget/src/lib/tseep-safe.js')).href)
+  const fixed = run(EventEmitter)
+  assert.equal(fixed.threw, null)
+  assert.deepEqual(fixed.calls, ['a', 'b'])
+  fixed.calls.length = 0; fixed.ee.emit('connect')
+  assert.deepEqual(fixed.calls, ['b'], 'the removal still takes effect for the next emit')
+  // once, prepend and removeAllListeners keep ee-safe's behaviour
+  const ee = new EventEmitter(), seen = []
+  ee.once('x', () => seen.push('once')); ee.on('x', () => seen.push('on'))
+  ee.prependListener('x', () => { seen.push('pre'); ee.prependListener('x', () => seen.push('late')) })
+  ee.emit('x'); ee.emit('x')
+  assert.deepEqual(seen, ['pre', 'on', 'once', 'late', 'pre', 'on'])
+  ee.removeAllListeners('x'); assert.equal(ee.emit('x'), false)
 })
 await check('no inline event-handler attribute anywhere a policy without unsafe-inline would block', () => {
   const files = [...PAGES.map((p) => join(ROOT, p)), ...FUNCS, ...walk(join(ROOT, 'assets', 'js'))]
