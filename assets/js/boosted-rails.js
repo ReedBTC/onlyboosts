@@ -14,7 +14,7 @@
  *
  * ⚠️ IMPORTS ITS SIBLING AS './rail-tile.js?v=…' like every two-sided module.
  * No Date.now(), no locale. */
-import { tileHtml, railListHtml, kSats } from './rail-tile.js?v=ob-v494'
+import { tileHtml, railListHtml, kSats } from './rail-tile.js?v=ob-v495'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const isMusic = (r) => String(r?.medium || 'podcast') === 'music'

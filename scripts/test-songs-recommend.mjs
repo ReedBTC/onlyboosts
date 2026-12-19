@@ -463,4 +463,22 @@ await check('the homepage asks for a pool of songs and caps the rail; the owner\
   assert.ok(!read('partials/nav.html').includes('Music Recommended For You'))
 })
 
+await check('X-OB-Rows-Read: D1\'s rows_read summed over every .all(), the body untouched (2026-12-19)', async () => {
+  const db = makeDb()
+  let alls = 0
+  const env = { DB: { prepare: (sql) => ({
+    bind: (...a) => ({
+      all: async () => { alls++; return { results: db.prepare(sql).all(...a), meta: { rows_read: 7 } } },
+      first: async () => db.prepare(sql).get(...a) ?? null,
+    }),
+    all: async () => { alls++; return { results: db.prepare(sql).all(), meta: { rows_read: 7 } } },
+  }) } }
+  const r = await onRequestPost({ request: new Request('https://ob.invalid/api/v1/recommend', { method: 'POST', body: JSON.stringify({ pubkey: ME, favorites: FAVS }) }), env })
+  assert.equal(r.status, 200)
+  assert.ok(alls > 3, 'several statements ran')
+  assert.equal(r.headers.get('X-OB-Rows-Read'), String(alls * 7))
+  const plain = await post({ pubkey: ME, favorites: FAVS })
+  assert.deepEqual(ids((await r.json()).songs), ids(plain.j.songs), 'the count changes nothing in the answer')
+})
+
 console.log(failed ? `\n${passed} passed, ${failed} failed` : `\n${passed} passed`)

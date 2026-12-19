@@ -303,6 +303,25 @@ export function favoritesOf(body) {
   return { feeds, albumFavs, favItems };
 }
 
+/* ROWS READ, PER REQUEST, IN A HEADER (2026-12-19, before the songs merge).
+ * D1 bills by rows read and this endpoint runs once per member per homepage
+ * view, so what one call costs is reported on every answer as
+ * `X-OB-Rows-Read`: D1's own `meta.rows_read`, summed over every statement
+ * that returns it (`.all()` and `.run()`). `.first()` returns no meta, so the
+ * one statement that uses it (the music-seed count in song-recommend.js, a
+ * key lookup per seed) is left out of the sum. A header, so the body's
+ * contract is untouched; nothing is stored. */
+function countingDb(db, tally) {
+  const wrap = (st) => ({
+    bind: (...a) => wrap(st.bind(...a)),
+    all: async () => { const r = await st.all(); tally.rows += Number(r?.meta?.rows_read) || 0; return r; },
+    run: async () => { const r = await st.run(); tally.rows += Number(r?.meta?.rows_read) || 0; return r; },
+    first: (...a) => st.first(...a),
+    raw: (...a) => st.raw(...a),
+  });
+  return { prepare: (sql) => wrap(db.prepare(sql)) };
+}
+
 export async function onRequestPost({ request, env }) {
   let body;
   try { body = await request.json(); }
@@ -314,5 +333,9 @@ export async function onRequestPost({ request, env }) {
   // A visitor with no key and no list has nothing to seed with.
   if (!hex && !favorites.length) return json(request, { error: "pubkey or favorites required" }, { status: 400, cache: 0 });
   const songs = { albumFavs, favItems, limit: clampLimit(body?.songs_limit, SONGS_MAX, SONGS_MAX) };
-  return json(request, await recommendationsFor(env, hex, favorites, limit, excludeOf(body), songs), { cache: 0 });
+  const tally = { rows: 0 };
+  const counted = { ...env, DB: countingDb(env.DB, tally) };
+  const res = json(request, await recommendationsFor(counted, hex, favorites, limit, excludeOf(body), songs), { cache: 0 });
+  res.headers.set("X-OB-Rows-Read", String(tally.rows));
+  return res;
 }
