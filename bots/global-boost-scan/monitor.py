@@ -112,9 +112,12 @@ def report(conn, run):
     for r in run:
         clients[r["client_id"] or "unknown"] = clients.get(r["client_id"] or "unknown", 0) + 1
     items = {}
+    whole = 0      # boosts on the show or album itself, no episode named
     for r in run:
         if r["item_guid"]:
             items[r["item_guid"]] = items.get(r["item_guid"], 0) + 1
+        else:
+            whole += 1
     receipts = src.get("zap_receipt", 0)
     evidence = (f"**{receipts} of {len(run)}** carry a figure read off a zap receipt; "
                 f"the other {len(run) - receipts} are the note's own claim "
@@ -135,6 +138,8 @@ def report(conn, run):
     for item, n in sorted(items.items(), key=lambda x: -x[1]):
         lines.append(f"- Episode: [{_title(conn, 'episodes', 'item_guid', item)}]"
                      f"({SITE}/episode/{item}) ({n})")
+    if whole:
+        lines.append(f"- The show or album itself, no episode named ({whole})")
     lines += ["", "## Apps", *(f"- {k}: {v}" for k, v in sorted(clients.items(), key=lambda x: -x[1])),
               "", "## Messages"]
     msgs = {}

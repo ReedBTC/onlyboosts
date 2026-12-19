@@ -62,6 +62,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check("9 throwaway-key boosts on Show S" in title, f"title: {title}")
     check("**1 of 9** carry a figure read off a zap receipt" in body and "amount_tag: 8" in body,
           "the sats evidence is in the body")
+    _, body2 = monitor.report(conn, [dict(r, item_guid=None) if i < 2 else r for i, r in enumerate(bursts[0])])
+    check("no episode named (2)" in body2, "boosts on the show itself are listed too")
     check("Nothing has been hidden" in body and "Episode One" in body and "ev1" in body,
           "says nothing was hidden; names the episode; lists the event ids")
 

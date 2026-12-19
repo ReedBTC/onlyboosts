@@ -22,9 +22,9 @@ echo "=== $(date -u +%FT%TZ) OnlyBoosts incremental cycle ==="
 "$PY" "$BOT" incremental          # new boosts since last run → SQLite
 "$PY" "$BOT" resolve-guids        # canonicalize phantom guids (feed ids / item guids / slugs)
 "$PY" "$BOT" dedupe               # mark relay-bot notes duplicating another app's note (7d window)
-"$PY" "$BOT" monitor || echo "[warn] boost monitor failed; next tick retries"  # report throwaway-key bursts (monitor.py); hides nothing
 "$PY" "$BOT" split-credit         # value-time splits: credit song and host episode (split_credit.py)
 "$PY" "$BOT" enrich               # fill metadata/profiles for anything new
+"$PY" "$BOT" monitor || echo "[warn] boost monitor failed; next tick retries"  # report throwaway-key bursts (monitor.py); hides nothing; after enrich so a new show has its title
 "$PY" "$BOT" durations            # derive durations for boosted episodes with none (#40HPW evenness; capped per tick)
 # ── publish: export → push → cards → push, ONLY WHEN THE INDEX CHANGED ────────
 # `publish-due` digests every published column of every published table and
