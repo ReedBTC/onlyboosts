@@ -53,7 +53,7 @@ export async function detailNotFound(context, { title, line, card, status = 404,
        fallback is served when the /404 shell cannot be fetched. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -65,10 +65,10 @@ export async function detailNotFound(context, { title, line, card, status = 404,
   " />
   <title>${htmlEscape(title)} — OnlyBoosts</title>
   <link rel="icon" type="image/png" href="/assets/onlyboosts_favicon.png?v=d5" />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v480" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v480" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v480" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v485" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v485" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v485" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v485" />
 </head>
 <body>
 <section class="page-header">
@@ -84,7 +84,7 @@ export async function detailNotFound(context, { title, line, card, status = 404,
     </div>
   </div>
 </main>
-<script src="/assets/js/sw-register.js?v=ob-v480" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v485" defer></script>
 </body>
 </html>`, { status, headers });
 }

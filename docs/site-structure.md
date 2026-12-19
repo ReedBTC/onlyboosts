@@ -14,7 +14,7 @@ elsewhere would break and points here for the reasoning.
 |---|---|
 | `/` | **the discovery homepage since 2026-10-17**: rails of tiles (this week's shows, this month's albums, the #40HPW week, the personal rails, the three discovery instruments, the Because rails, the year's episodes and songs; the week's artists came off on 2026-10-21), the fact rails edge-rendered by `functions/index.js`. See **The Discovery Homepage** below |
 | `/podcasts/shows`, `/podcasts/episodes` | **the Podcast Charts** (2026-10-21): one chart per page, switched by the page head's underlined tabs, the chart box (scope, range, language, sort) under it. The bare `/podcasts` is Shows. See **The Chart Pages** below |
-| `/music/artists`, `/music/albums`, `/music/playlists`, `/music/songs` | **the Music Charts**, the same shape; the bare `/music` is Artists; Playlists since 2026-12-19 (`docs/playlists.md`) |
+| `/music/songs`, `/music/playlists`, `/music/albums`, `/music/artists` | **the Music Charts**, the same shape, in Reed's order of 2026-12-19 (Songs, Playlists, Albums, Artists; songs first class); the bare `/music` is Songs (Artists from 2026-08-31 until then); Playlists since 2026-12-19 (`docs/playlists.md`) |
 | `/boosts` | **the boost feed on its own page** (2026-10-21, Reed's call: readers treat it as their discovery feed). Global or Follows, newest first |
 | `/members` | the Top Members wall and the Boost Bots section, with the membership line |
 | `/charts` | **the weekly boards' own page, Weekly Charts, ONE PAGE SINCE 2026-11-22** (Reed: "one weekly charts page ... with its own hashtag address, so you can still share the address"): Songs, Podcasts, Artists and #40HPW stacked (Songs first since 2026-12-05, Reed: the OnlyBoosts podcast counts down the Top 10 songs, so that is the chart readers come for), each at `#songs`, `#podcasts`, `#artists`, `#hpw`, under jump links that are not tabs (no `data-view`, so the controller leaves them alone); `PAGES.charts.views` is empty in both declarations. The old view paths 302 to their sections (`VIEW_ANCHOR` in `functions/charts/[[path]].js`), and both head scripts skip a bare `#podcasts`/`#songs`/`#artists` on `/charts` (a four-day feed address from October, now the section). The boards paint in the browser after the anchor jump, so `loadPageSections` scrolls back to the section once they are in, unless the reader has scrolled. The nav names them "Top Songs Weekly Chart" and so on, so readers know past weeks are there. From 2026-10-21 to 2026-11-22 it was three views, the week's Top 10 beside Weeks at #1 for shows and for artists, and the #40HPW week beside Proof of #40HPW, one pair per view. The bare `/charts` opens on Songs. Each content board carries Billboard's columns (last on chart, weeks on chart, the ▲▼ under the position; `docs/feeds.md`) and no Weeks at #1 since 2026-12-05. **The address follows the scroll** (`initHashSpy('.charts-page > section[id]')` from `assets/js/hash-spy.js`, the detail pages' spy, started after the scroll-back), and every board has a link button beside its picture button. From 2026-10-17 to 2026-10-21 `/charts` was the hash-routed feed page that was `/` before that; **every `/charts#<feed>` and `/#<feed>` address in the wild is forwarded to its page by the head scripts of `charts.html` and `index.html`**, since a server never sees a hash. All five pages are one shell, `charts.html`, routed by `functions/_shared/charts-page.js` |
@@ -56,7 +56,7 @@ named Charts).
 | Page | Views | What it holds |
 |---|---|---|
 | `/podcasts` | `shows`, `episodes` | the Podcast Charts, the chart box as it was |
-| `/music` | `artists`, `albums`, `songs` | the Music Charts |
+| `/music` | `songs`, `playlists`, `albums`, `artists` | the Music Charts |
 | `/boosts` | one | the boost feed, Global or Follows |
 | `/members` | none | the Top Members wall, the Boost Bots, the membership line |
 | `/charts` | none (2026-11-22; `podcasts`, `music`, `hpw` before) | the weekly boards, all four on one page, with their week pickers and share buttons |
@@ -172,7 +172,8 @@ was picked from is in the session memory; direction A won, with the sans.
 - **⚠️ THE RAIL ORDER IS REED'S AND NOTHING A SIGNED-OUT VISITOR CANNOT SEE
   COMES BEFORE THE FOURTH RAIL.** Top Shows This Week, Top Albums This
   Month, the #40HPW week, THEN Podcasts Recommended For You, Music
-  Recommended For You, Top Podcasts From Your Nostr Follows and (2026-10-30,
+  Recommended For You (Songs Recommended For You since 2026-12-19, a songs
+  rail in its place, id unchanged), Top Podcasts From Your Nostr Follows and (2026-10-30,
   Reed's ask) Top Songs From Your Nostr Follows, `follows-songs` (since 2026-11-08 Latest
   From Podcasts You Follow, `follows-latest`, leads those four, behind the
   signed-out carrot), then New and

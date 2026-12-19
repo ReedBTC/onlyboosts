@@ -5,8 +5,8 @@ A member presses **Don't Recommend** on a song or an album in OnlyBoosts Radio, 
 ## Assumptions And Limits
 
 - **The site only reads the list.** It cannot add or undo entries; the app's Account tab does that. A manage row in the site's account menu is the next step, and it needs the writer (the set merge, the floor, the 60,000-byte cap) that the app's document specifies.
-- **Only the recommendation rails honour it.** Those are the homepage's Podcasts Recommended For You, Music Recommended For You and the Because rails, plus the owner's own `/booster#recommended`. Favorites, the follows rails, charts, search and every detail page are untouched: nothing the member chose, and nothing that is a fact.
-- **Those rails list shows and albums, never songs.** A song entry therefore removes nothing on the site today. That is the app's own rule: a disliked song never takes its album with it. `excludesSong` is the app's match, kept for a song rail if one is added.
+- **Only the recommendation rails honour it.** Those are the homepage's Podcasts Recommended For You, Songs Recommended For You and the Because rails, plus the owner's own `/booster#recommended`. Favorites, the follows rails, charts, search and every detail page are untouched: nothing the member chose, and nothing that is a fact.
+- **Every kind of entry counts on the songs rail** (since 2026-12-19, when the music rail became songs; branch `songs-first`). A song entry removes that song, an album entry all of its songs, and an artist entry all of theirs. That is `excludesSong`, the app's match. The app's other rule holds too: a disliked song never takes its album with it, so the Because rails, which list albums and shows, lose only what is named whole. Until then, with no song rail on the site, a song entry removed nothing.
 - **The app writes no artist entries yet.** "This Artist" waits on a publisher guid. The site honours one when it appears: in SQL through `podcasts.publisher_guid`, and in the browser where a row names its artist.
 - **A visitor to someone else's `/booster` sees that member's recommendations unfiltered.** Only the member's own browser can open the list.
 
@@ -63,12 +63,13 @@ Nothing in `login-widget/src/lib/siteApi.js` changed and the widget was not rebu
 
 ## The Endpoint
 
-`POST /api/v1/recommend` takes an additive `exclude: { feeds: [guid], publishers: [guid] }`:
+`POST /api/v1/recommend` takes an additive `exclude: { feeds: [guid], publishers: [guid], items: [{feed, item}] }`:
 
 - **Cleaning.** At most 500 of each, lowercased and deduped; bad entries are dropped, as `favorites` are.
-- **Where it applies.** The list is applied in SQL before the `LIMIT`, so a rail still fills. It covers Podcasts and Music Recommended For You and the Because rails' rows, through `LOWER(p.podcast_guid)` and `LOWER(COALESCE(p.publisher_guid, ''))` `NOT IN` a bound `json_each`.
+- **A song is a pair.** `items` names the song under its album, `{feed, item}`, never the item guid alone, as the keys do. `excludeBody` builds it from the item claims.
+- **Where it applies.** The list is applied in SQL before the `LIMIT`, so a rail still fills. Feeds and artists cover the podcast and album lists and the Because rails' rows, through `LOWER(p.podcast_guid)` and `LOWER(COALESCE(p.publisher_guid, ''))` `NOT IN` a bound `json_each`; all three kinds cover `songs` in each of its three sources (`functions/_shared/song-recommend.js`), the pair through `json_extract` on the bound array.
 - **Not stored, not logged.**
-- **Without `exclude`.** An absent, empty or all-invalid `exclude` runs the statements, bindings and bytes of the endpoint before this change. `test-dont-recommend.mjs` proves it against 635a2b39, read out of git.
+- **Without `exclude`.** An absent, empty or all-invalid `exclude` runs the statements, bindings and bytes of the endpoint before Don't Recommend, the `songs` statements and field aside. A list that names only songs runs the album and podcast statements as if there were none. `test-dont-recommend.mjs` proves both against 635a2b39, read out of git.
 
 ## Tests
 

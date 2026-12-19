@@ -9,7 +9,7 @@
        happens in lockstep. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -51,12 +51,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v480" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v485" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v485" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v480" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v480" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v485" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v485" />
 </head>
 <body>
 
@@ -135,7 +135,7 @@
           <!-- ⚠️ ONE ENTRY PER PAGE. Each section is a page since 2026-10-21
                and its bare path opens on its first chart (PAGES in
                charts.html's controller): /podcasts on Shows (Reed, 2026-09-03),
-               /music on Artists (2026-08-31), /charts on the Podcasts boards.
+               /music on Songs (2026-12-19), /charts on the Podcasts boards.
                The Global vs Follows axis stays absent: it is a control on the page. -->
           <!-- The three sections are accordions on a phone (Rotten Tomatoes'
                app pattern, Reed's pick 2026-10-20): the row itself opens the
@@ -169,7 +169,7 @@
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/music/playlists">Music Playlists</a>
-                <a href="/#rail-recommended-music">Music Recommended For You</a>
+                <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
@@ -189,9 +189,9 @@
                 <span class="nav-explore-label">Full Charts</span>
                 <a href="/podcasts/shows">Top Podcasts</a>
                 <a href="/podcasts/episodes">Top Episodes</a>
-                <a href="/music/artists">Top Artists</a>
-                <a href="/music/albums">Top Albums</a>
                 <a href="/music/songs">Top Songs</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/artists">Top Artists</a>
                 <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -270,7 +270,7 @@
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/music/playlists">Music Playlists</a>
-            <a href="/#rail-recommended-music">Music Recommended For You</a>
+            <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
@@ -330,9 +330,9 @@
             <span class="nav-ribbon-group">Full Charts</span>
             <a href="/podcasts/shows">Top Podcasts</a>
             <a href="/podcasts/episodes">Top Episodes</a>
-            <a href="/music/artists">Top Artists</a>
-            <a href="/music/albums">Top Albums</a>
             <a href="/music/songs">Top Songs</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/artists">Top Artists</a>
             <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -660,8 +660,8 @@
         <h3>Nostr Gang #40HPW Challenge</h3>
         <p>The week&rsquo;s ten members by hours of podcasts boosted, counted exactly as the Members tab counts them: the published duration of every episode the member boosted that week, each episode once. Like the three chart rails above it, the rail shows last week&rsquo;s final board until Tuesday at 8:00 a.m. US Eastern and the week in progress after that. A member past forty hours wears a gold badge. The rules dialog on the Members tab states the counting rules in full.</p>
 
-        <h3>Podcasts Recommended For You and Music Recommended For You</h3>
-        <p>These two rails are built from audience overlap, in six steps.</p>
+        <h3>Podcasts Recommended For You</h3>
+        <p>This rail is built from audience overlap, in six steps; the same steps find the similar albums that Songs Recommended For You draws on.</p>
         <ol>
           <li><strong>Similar shows.</strong> Once a day the indexer takes every show with at least three distinct boosters and finds its twenty most similar shows. Similarity is the overlap between the two shows&rsquo; sets of boosters, measured as cosine similarity: the number of members who boosted both, divided by the square root of the product of the two booster counts. Two shows boosted by exactly the same people score 1; two shows with no booster in common score 0. Podcasts are compared with podcasts and albums with albums.</li>
           <li><strong>Relay bots are not boosters.</strong> <a href="#bots">Accounts that publish on behalf of other people</a> are left out of the booster sets. One such key relaying hundreds of boosts would otherwise read as a single person who boosts everything, and would manufacture overlap between every show it touched.</li>
@@ -671,6 +671,15 @@
           <li><strong>Active podcasts only.</strong> A podcast whose newest episode is more than six months old is left off Podcasts Recommended For You. The date is the newest episode Podcast Index lists for the feed, boosted or not; a show with no date on record is kept. Albums are exempt, since a finished album does not go stale.</li>
         </ol>
         <p>The result is computed from the index when the page loads and is not kept. Nothing about you is written anywhere; the only thing read is the set of boosts already published to Nostr under your key.</p>
+
+        <h3>Songs Recommended For You</h3>
+        <p>The music rail recommends songs rather than albums, since most of the music boosted on Nostr is released one song at a time. It draws on three sources, in order, each filling what the one before it left.</p>
+        <ol>
+          <li><strong>Similar songs.</strong> Once a day the indexer takes every song with at least three distinct boosters and finds its twenty most similar songs, by the same cosine measure of booster overlap used for shows. A boost sent while a song played inside a podcast episode counts as a boost of that song. Your seeds are the songs you have boosted and the songs on your favorites list, and the same floor applies: a candidate ranks only if it is reached from two of your seeds or shares two boosters with one of them.</li>
+          <li><strong>Songs from similar albums.</strong> The albums most similar to the music you boost and favorite, found by the six steps above, contribute their boosted songs: the most boosted song of each album first, then the second of each, and so on.</li>
+          <li><strong>The most boosted songs.</strong> Whatever room is left is filled with the songs that have the most distinct boosters in the index.</li>
+        </ol>
+        <p>A song you have boosted or favorited is never recommended, and neither is any song on an album you have favorited whole. The rail shows ten songs, at most two from one album and three from one artist, so that one large album cannot fill it. As with the podcasts, nothing about you is stored.</p>
 
         <h3>Because You Boosted, Because You Follow</h3>
         <p>One rail per show, for up to five of the shows you have boosted or follow. Each rail is that show&rsquo;s own similar-show list from step one, keeping only the neighbours that share two or more boosters with it, minus anything among your seeds. The heading says which kind of seed the show is: &ldquo;Because you boosted&rdquo; for a show you boosted, &ldquo;Because you follow&rdquo; for a podcast on your favorites list and &ldquo;Because you favorited&rdquo; for an album there. The five are the shows with the most to recommend: of your twelve most-boosted shows and the shows you follow that have such neighbours, the one with the largest list is shown first, then the largest of what remains, and so on. A show appears on the first rail that reaches it and on no other, so each later rail is counted after the earlier ones have taken their shows, and a rail that would hold fewer than four shows is not shown.</p>
@@ -953,15 +962,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v480"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v485"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v480" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v485" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v480" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v485" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v480" defer></script>
+<script src="/assets/js/nav.js?v=ob-v485" defer></script>
 
 </body>
 </html>

@@ -41,21 +41,22 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v480'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v480'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v480'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v480'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v480'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v480'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v480'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v480'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v485'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v485'
+import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v485'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v485'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v485'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v485'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v485'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v485'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v480'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v485'
 
 const state = {
   pubkey: null,
   keys: new Set(),     // what the member's list holds, as favorites-merge keys
-  feeds: [],           // the feed guids on it (feeds, and the feeds of item entries), for the recommendations
+  feeds: [],           // the feed guids on it (feeds, and the feeds of item entries), for Latest and the seeds' count
+  seeds: [],           // what /api/v1/recommend takes as favorites: feeds favorited whole, then songs as {feed, item}
   trusted: false,
   privateOpened: false,
   privateUnread: false, // the list has an encrypted half this read could not open
@@ -185,6 +186,30 @@ export function feedGuidsOf(entries) {
   return [...out]
 }
 
+/* What POST /api/v1/recommend takes as `favorites` (2026-12-19, songs first
+ * class): the feeds favorited whole as bare guids, then every item entry as
+ * `{feed, item}`, both bare. The endpoint seeds its album side with both
+ * kinds' feeds, exactly what feedGuidsOf sent before, and its songs with the
+ * items; a feed favorited whole takes that album's songs out of the songs
+ * rail, a favorited song only itself. */
+const ITEM_PREFIX = 'podcast:item:guid:'
+export function recommendSeedsOf(entries) {
+  const out = []
+  const seen = new Set()
+  for (const e of entries ?? []) {
+    if (e.kind !== 'podcast:guid') continue
+    const g = feedGuidOf(e.id)
+    if (g && !seen.has(g)) { seen.add(g); out.push(g) }
+  }
+  for (const e of entries ?? []) {
+    if (e.kind !== 'podcast:item:guid' || !e.feed || typeof e.id !== 'string' || !e.id.startsWith(ITEM_PREFIX)) continue
+    const item = e.id.slice(ITEM_PREFIX.length)
+    const k = e.feed + '\n' + item
+    if (item && !seen.has(k)) { seen.add(k); out.push({ feed: e.feed, item }) }
+  }
+  return out
+}
+
 /* ⚠️ THE LIST REACHES THE RECOMMENDATIONS THROUGH THIS EVENT (2026-11-07).
  * discover.js listens on window and asks /api/v1/recommend again with the
  * feeds, so a followed show leaves the rails and starts seeding them (the
@@ -193,7 +218,10 @@ export function feedGuidsOf(entries) {
 function announce() {
   try {
     window.dispatchEvent(new CustomEvent('ob:favorites-read', {
-      detail: { pubkey: state.pubkey, trusted: state.trusted, local: state.local, feeds: state.trusted || state.local ? state.feeds.slice() : [] },
+      detail: {
+        pubkey: state.pubkey, trusted: state.trusted, local: state.local, feeds: state.trusted || state.local ? state.feeds.slice() : [],
+        seeds: state.trusted || state.local ? state.seeds.slice() : [],
+      },
     }))
   } catch (err) { console.warn('[favorites] announce', err) }
 }
@@ -207,6 +235,7 @@ async function load({ withWidget = false } = {}) {
     state.keys = new Set(); state.trusted = false; state.privateOpened = false; state.privateUnread = false
     state.local = local.length > 0
     state.feeds = local.map((r) => r.guid)
+    state.seeds = state.feeds.slice()
     paintAll()
     announce()
     return
@@ -224,6 +253,7 @@ async function load({ withWidget = false } = {}) {
     if (r.trusted) {
       state.keys = keysOf(r.entries)
       state.feeds = feedGuidsOf(r.entries)
+      state.seeds = recommendSeedsOf(r.entries)
       // No private content on the list, nothing to open: a click need not
       // read the list again (a new member's every press did, 2026-11-08).
       state.privateOpened = r.parsedPrivate !== null || !r.read?.content
@@ -711,7 +741,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v480')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v485')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -1360,6 +1390,8 @@ function boot() {
       if (state.loading) await state.loading.catch(() => {})
       return state.trusted || state.local ? state.feeds.slice() : []
     },
+    /* The recommendations' seeds (recommendSeedsOf), as of the last read. */
+    seeds: () => (state.trusted || state.local ? state.seeds.slice() : []),
     /* OPML (2026-11-07): the import panel, the export, and the local list a
      * signed-out visitor imported. The panel module loads on first use. */
     importOpml: () => openOpml('import'),

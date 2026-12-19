@@ -15,12 +15,14 @@
  * so a key here is the key the app compares.
  *
  * WHAT IT REMOVES. Only what OnlyBoosts recommends: the homepage's Podcasts
- * and Music Recommended For You and the Because rails, and the owner's
+ * and Songs Recommended For You and the Because rails, and the owner's
  * /booster#recommended. Never favorites, follows rails, charts, search or a
- * detail page: nothing the member chose and nothing that is a fact. Those
- * rails list shows and albums, never songs, so a song entry removes nothing
- * on the site today (a disliked song never takes its album with it, the
- * app's rule); `excludesSong` is the app's match, kept for a song rail.
+ * detail page: nothing the member chose and nothing that is a fact. Since the
+ * music rail became songs (2026-12-19) every kind of entry counts there: a
+ * song entry removes that song, an album entry its songs, an artist entry
+ * theirs (`excludesSong`, the app's match). A disliked song still never takes
+ * its album with it (the app's rule), so the album and Because rails lose
+ * only albums and shows named whole.
  *
  * ⚠️ ONE SIGNER REQUEST PER CHANGE, NONE PER PAGE LOAD. The parsed keys are
  * kept in this browser with the id of the event they came from. A page load
@@ -41,8 +43,8 @@
  * `window.LBLogin`. The event itself is checked here first (this member's,
  * this kind, this `d`) so nothing else is ever handed to it.
  */
-import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v480'
-import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v480'
+import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v485'
+import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v485'
 
 export const DONT_RECOMMEND_KIND = 30078
 export const DONT_RECOMMEND_D = 'onlyboosts:dont-recommend'
@@ -112,12 +114,25 @@ export function excludeBody(list) {
   if (!list?.keys?.length) return null
   const feeds = []
   const publishers = []
+  const items = []
   for (const k of list.keys) {
     if (k.startsWith(FEED) && !k.includes(' @ ')) feeds.push(k.slice(FEED.length))
     else if (k.startsWith(PUBLISHER)) publishers.push(k.slice(PUBLISHER.length))
+    else if (k.startsWith(ITEM)) {
+      // A song's key is its item claim, `podcast:item:guid:I @ F` (the
+      // feed bare): the endpoint takes it as {feed, item}, never the item
+      // guid alone.
+      const at = k.lastIndexOf(' @ ')
+      const item = at > 0 ? k.slice(ITEM.length, at) : ''
+      const feed = at > 0 ? k.slice(at + 3) : ''
+      if (item && feed) items.push({ feed, item })
+    }
   }
-  if (!feeds.length && !publishers.length) return null
-  return { feeds: feeds.slice(0, EXCLUDE_MAX), publishers: publishers.slice(0, EXCLUDE_MAX) }
+  if (!feeds.length && !publishers.length && !items.length) return null
+  return {
+    feeds: feeds.slice(0, EXCLUDE_MAX), publishers: publishers.slice(0, EXCLUDE_MAX),
+    ...(items.length ? { items: items.slice(0, EXCLUDE_MAX) } : {}),
+  }
 }
 
 /** The endpoint's answer less what the list names, in the browser: the
@@ -128,10 +143,12 @@ export function excludeBody(list) {
 export function filterRecommendations(answer, list) {
   if (!answer || typeof answer !== 'object' || !list?.keys?.length) return answer
   const keep = (r) => !excludesFeed(list, r?.guid)
+  const keepSong = (r) => !excludesSong(list, { feedGuid: r?.show?.guid, itemGuid: r?.guid, publisherGuid: r?.show?.publisher || null })
   return {
     ...answer,
     podcasts: Array.isArray(answer.podcasts) ? answer.podcasts.filter(keep) : answer.podcasts,
     music: Array.isArray(answer.music) ? answer.music.filter(keep) : answer.music,
+    ...(Array.isArray(answer.songs) ? { songs: answer.songs.filter(keepSong) } : {}),
     because: Array.isArray(answer.because)
       ? answer.because.map((b) => ({ ...b, rows: Array.isArray(b?.rows) ? b.rows.filter(keep) : b?.rows })).filter((b) => b.rows?.length)
       : answer.because,

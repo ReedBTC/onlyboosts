@@ -379,7 +379,8 @@ indexed Nostr boost; nothing about a visitor is stored.
 - **#40HPW**: the week's ten members by hours of podcasts boosted, as the
   Members tab counts them; gold past forty hours.
 - **Podcasts Recommended For You / Music Recommended For You** (named
-  Recommended For You / Recommended Music until 2026-10-21), six steps:
+  Recommended For You / Recommended Music until 2026-10-21; the music rail
+  is Songs Recommended For You since 2026-12-19, below), six steps:
   1. Daily, for every show with >= 3 distinct boosters, the collector finds its
      20 most similar shows: cosine similarity over the booster sets (members who
      boosted both / sqrt(boosters_a * boosters_b)). Podcasts against podcasts,
@@ -415,6 +416,27 @@ indexed Nostr boost; nothing about a visitor is stored.
      the newest item's datePublished from Podcast Index's episodes/byfeedid (byguid carries no newestItemPubdate), so an unboosted new episode counts;
      NULL is kept. Music is exempt.
   Computed per request from D1 (`POST /api/v1/recommend`), nothing stored.
+- **Songs Recommended For You** (Reed, 2026-12-19: "songs need to be made
+  first class citizens ... they want to be recommended songs, not albums";
+  the albums rail it replaced was Music Recommended For You). The
+  endpoint's `songs`, `functions/_shared/song-recommend.js`, three sources
+  in order, each filling what the one before left:
+  1. `song_similar` (OB-back's table): every song with >= 3 distinct
+     boosters, its 20 most similar songs by the same cosine over booster
+     sets, daily, time-split credits counted on the song. Seeds = the songs
+     the member boosted (through CREDITED) and the songs on their favorites
+     list ({feed, item}, from the browser); the shows' floor of two.
+  2. The album fill: `show_similar`'s music neighbours of the member's seed
+     feeds (the six steps above), their boosted songs round-robin, every
+     album's best-sold song first.
+  3. The most boosted songs in the index, by distinct boosters then sats.
+  Seeds are excluded, and so is every song of an album favorited whole (a
+  favorited song takes only itself). No music seed, no songs: a podcast
+  listener gets the hook, not the popular fill. The endpoint is UNCAPPED per album and
+  per artist, since OnlyBoosts Radio reads it too (Reed: "what the app sees,
+  I don't think we have to have that limitation"); the rails take at most 2
+  songs of an album and 3 of an artist (`recommend-rails.js#capSongs`). The
+  rail keeps the id `rail-recommended-music`, the nav's address.
 - **Because You Boosted X / Because You Follow X**: up to five rails, one per
   seed; each rail is that show's own top-20 list at `shared_boosters >= 2`,
   minus the member's seeds. Since 2026-11-07 the pool is the boosted seeds

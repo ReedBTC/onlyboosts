@@ -73,7 +73,7 @@ console.log('\nThe markers and the renderers agree:')
     assert.ok(!/data-rail="(shows|songs)-week"/.test(index), 'the two last-week rails came off the head (2026-11-29)')
     assert.ok(read('assets/css/discover.css').includes('.rail:empty { display: none; }'), 'an empty rail takes no room')
     assert.ok(!index.includes('artists-week') && !Object.keys(RAILS).includes('artists-week'), 'Top Artists This Week came off the page')
-    assert.ok(index.includes('<h2 id="rail-recommended">Podcasts Recommended For You</h2>') && index.includes('<h2 id="rail-recommended-music">Music Recommended For You</h2>'), 'both recommendation rails say what they recommend')
+    assert.ok(index.includes('<h2 id="rail-recommended">Podcasts Recommended For You</h2>') && index.includes('<h2 id="rail-recommended-music">Songs Recommended For You</h2>'), 'both recommendation rails say what they recommend')
   })
 }
 
@@ -588,7 +588,8 @@ console.log('\nThe search page:')
     const bareA = tile.bare(tile.showTile)({ guid: 'g', title: 'T', r_sats: 3, r_boosters: 1, r_boosts: 2, boosters: 7, sats: 9 }, 0)
     assert.ok(!bareA.includes('rt-sub') && bareA.includes('rt-title'), 'a personal rail\'s tile carries no figure line')
     const disc = readFileSync(new URL('../assets/js/discover.js', import.meta.url), 'utf8')
-    for (const t of ['map(bare(showTile))', 'map(bare(albumTile))', "bare(b.seed.medium === 'music' ? albumTile : showTile)"]) assert.ok(disc.includes(t), t)
+    // The music rail lists songs since 2026-12-19 (Reed), on the song tile, bare too.
+    for (const t of ['map(bare(showTile))', 'map(bare(songTile))', "bare(b.seed.medium === 'music' ? albumTile : showTile)"]) assert.ok(disc.includes(t), t)
     assert.equal(tile.rankTriplet({ chart: { sats: 1, boosts: 2 } }), null, 'a partial chart object prints no triplet')
     assert.ok(a.includes('role="button" tabindex="0"'), 'a figure takes the keyboard')
     assert.ok(a.includes('data-fig="sats" data-place="3"') && a.includes('data-fig="boosters" data-place="1"'), 'each figure names itself for the explainer')
@@ -1113,7 +1114,7 @@ console.log('\nThe nav bar: four ribbons (Charts became one 2026-11-21), then Bo
       assert.ok(rib.includes(`<h4>Discover</h4>\n            <a class="nav-full" href="${href}">${text} <span aria-hidden="true">→</span></a>`), `${r}: the full charts lead its Discover column`)
       assert.equal((rib.match(/class="nav-full"/g) || []).length, 1, `${r}: once`)
     }
-    const FULL = [['/podcasts/shows', 'Top Podcasts'], ['/podcasts/episodes', 'Top Episodes'], ['/music/artists', 'Top Artists'], ['/music/albums', 'Top Albums'], ['/music/songs', 'Top Songs']]
+    const FULL = [['/podcasts/shows', 'Top Podcasts'], ['/podcasts/episodes', 'Top Episodes'], ['/music/songs', 'Top Songs'], ['/music/albums', 'Top Albums'], ['/music/artists', 'Top Artists']]
     const charts = links.slice(links.indexOf('data-ribbon="charts"'))
     const overlay = nav.slice(nav.indexOf('<summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a>'), nav.indexOf('</details>', nav.indexOf('<summary><a href="/charts"><span aria-hidden="true">📈</span> Charts</a>')))
     for (const [where, block, label] of [['ribbon', charts, '<span class="nav-ribbon-group">'], ['overlay', overlay, '<span class="nav-explore-label">']]) {
@@ -1264,8 +1265,8 @@ console.log('\nThe member\'s recommendations on their own page (2026-10-20):')
     assert.ok(fs.includes('onStart = null, onFail = null') && fs.includes('onStart?.({ owner })') && fs.split('onFail?.({ owner })').length === 3, 'the section announces the start of a read and both failed ends')
     // The homepage's tiles, two-sided, bare (title alone), with the Because rails.
     const rails = read('assets/js/recommend-rails.js')
-    assert.ok(rails.includes("rail('recommended', 'Recommended Podcasts'") && rails.includes("rail('recommended-music', 'Recommended Music'") && rails.includes('rail(`because-${i}`'))
-    assert.ok(rails.includes("from './rail-tile.js?v=") && rails.includes('bare(showTile)') && rails.includes('bare(albumTile)'), 'two-sided, bare tiles')
+    assert.ok(rails.includes("rail('recommended', 'Recommended Podcasts'") && rails.includes("rail('recommended-music', 'Recommended Songs'") && rails.includes('rail(`because-${i}`'))
+    assert.ok(rails.includes("from './rail-tile.js?v=") && rails.includes('bare(showTile)') && rails.includes('bare(songTile)'), 'two-sided, bare tiles')
     assert.ok(src.includes('/assets/css/discover.css'), 'the rails need their stylesheet')
     // The drawer-era rollups are gone (2026-11-07); the ids are sections again, so no aliases.
     assert.ok(!src.includes('renderShows(') && !src.includes('renderEpisodes('))

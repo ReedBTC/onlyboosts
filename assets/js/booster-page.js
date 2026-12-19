@@ -19,23 +19,23 @@
  * `episode-section.js` attaches the controls and the verbs and nothing else.
  * That module is shared with the identical section on /episode/<guid>.
  */
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v480'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v480'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v480'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v485'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v485'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v485'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v480'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v480'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v480'
-import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v480'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v480'
-import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v480'
-import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v480'
-import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v480'
-import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v480'
-import { latestTile } from '/assets/js/rail-tile.js?v=ob-v480'
-import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v480'
+} from '/assets/js/detail-page.js?v=ob-v485'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v485'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v485'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v485'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v485'
+import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v485'
+import { feedGuidsOf, recommendSeedsOf } from '/assets/js/favorites-ui.js?v=ob-v485'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v485'
+import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v485'
+import { latestTile } from '/assets/js/rail-tile.js?v=ob-v485'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v485'
 
 const PK = document.body.dataset.boosterPk || ''
 const NPUB = document.body.dataset.boosterNpub || PK
@@ -414,7 +414,9 @@ initFavoritesSection({
   onEntries: (entries, { owner } = {}) => {
     const feeds = feedGuidsOf(entries)
     repaintLatest(feeds, !!owner).catch((err) => console.warn('[booster] latest', err))
-    repaintRecommended(feeds, !!owner).catch((err) => { console.warn('[booster] recommend', err); personalLoading(false, true) })
+    // The songs on the list seed Recommended Songs (2026-12-19): feeds
+    // favorited whole, then songs as {feed, item} (recommendSeedsOf).
+    repaintRecommended(recommendSeedsOf(entries), !!owner).catch((err) => { console.warn('[booster] recommend', err); personalLoading(false, true) })
   },
   onStart: ({ owner } = {}) => { if (owner) personalLoading(true) },
   onFail: ({ owner } = {}) => { if (owner) personalLoading(false, true) },
@@ -570,7 +572,7 @@ async function repaintRecommended(favorites, owner = false, known = undefined) {
   const exclude = excludeBody(dr)
   const resp = await fetch('/api/v1/recommend', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ pubkey: PK, ...(favorites.length ? { favorites } : {}), limit: 20, ...(exclude ? { exclude } : {}) }),
+    body: JSON.stringify({ pubkey: PK, ...(favorites.length ? { favorites } : {}), limit: 20, songs_limit: 60, ...(exclude ? { exclude } : {}) }),
   })
   if (!resp.ok) throw new Error(`recommend: HTTP ${resp.status}`)
   const answer = filterRecommendations(await resp.json(), dr)
@@ -598,7 +600,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-opml-import]')
   if (!b) return
   e.preventDefault()
-  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v480').catch(() => null)
+  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v485').catch(() => null)
   window.OBFavorites?.importOpml?.()
 })
 
