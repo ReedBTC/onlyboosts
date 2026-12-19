@@ -19,21 +19,22 @@
  * `episode-section.js` attaches the controls and the verbs and nothing else.
  * That module is shared with the identical section on /episode/<guid>.
  */
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v469'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v469'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v469'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v478'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v478'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v478'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v469'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v469'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v469'
-import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v469'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v469'
-import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v469'
-import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v469'
-import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v469'
-import { latestTile } from '/assets/js/rail-tile.js?v=ob-v469'
+} from '/assets/js/detail-page.js?v=ob-v478'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v478'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v478'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v478'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v478'
+import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v478'
+import { feedGuidsOf } from '/assets/js/favorites-ui.js?v=ob-v478'
+import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v478'
+import { latestTile } from '/assets/js/rail-tile.js?v=ob-v478'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v478'
 
 const PK = document.body.dataset.boosterPk || ''
 const NPUB = document.body.dataset.boosterNpub || PK
@@ -528,15 +529,28 @@ document.addEventListener('click', async (e) => {
 // recommend-rails.js#CARROT), in place of the four boosted rails the edge
 // rendered, which every other reader keeps. Nothing here is edge-rendered: it
 // needs an identity.
-async function repaintRecommended(favorites, owner = false) {
+//
+// The owner's Don't Recommend list (dont-recommend.js, 2026-12-19) leaves
+// out what it names, in the endpoint's SQL and again here; a list opened
+// after the paint paints the rails again. Only the owner's own browser can
+// open it, so a visitor's view is never touched.
+const DR_WAIT_MS = 8000
+let lastRecommended = null
+async function repaintRecommended(favorites, owner = false, known = undefined) {
   if (!owner) return
   for (const s of document.querySelectorAll('[data-booster-boosted]')) s.hidden = true
+  const dr = known !== undefined ? known : await dontRecommendNow(PK, DR_WAIT_MS).catch(() => null)
+  const drKey = listKey(dr)
+  const mine = (lastRecommended = { favorites, dr, drKey })
+  const exclude = excludeBody(dr)
   const resp = await fetch('/api/v1/recommend', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ pubkey: PK, ...(favorites.length ? { favorites } : {}), limit: 20 }),
+    body: JSON.stringify({ pubkey: PK, ...(favorites.length ? { favorites } : {}), limit: 20, ...(exclude ? { exclude } : {}) }),
   })
   if (!resp.ok) throw new Error(`recommend: HTTP ${resp.status}`)
-  const rails = recommendRailsHtml(await resp.json(), { owner, feeds: favorites })
+  const answer = filterRecommendations(await resp.json(), dr)
+  if (lastRecommended !== mine) return
+  const rails = recommendRailsHtml(answer, { owner, feeds: favorites })
   let section = document.querySelector('[data-booster-recommended]')
   if (!rails) { section?.remove(); return }
   if (!section) {
@@ -547,6 +561,11 @@ async function repaintRecommended(favorites, owner = false) {
   section.querySelector('.bs-rails').innerHTML = rails
   wireRailArt(section)
 }
+window.addEventListener(DONT_RECOMMEND_EVENT, (e) => {
+  const d = e.detail || {}
+  if (!lastRecommended || d.pubkey !== PK || listKey(d.list) === lastRecommended.drKey) return
+  repaintRecommended(lastRecommended.favorites, true, d.list).catch((err) => console.warn('[booster] recommend', err))
+})
 
 // The carrot's Import OPML button opens the panel (favorites-ui.js is loaded
 // by nav.js lazily; ask for it if it has not arrived).
@@ -554,7 +573,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-opml-import]')
   if (!b) return
   e.preventDefault()
-  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v469').catch(() => null)
+  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v478').catch(() => null)
   window.OBFavorites?.importOpml?.()
 })
 

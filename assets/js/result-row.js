@@ -28,12 +28,12 @@
  * one money path, not a second. A row whose show is unknown or synthetic
  * carries neither verb (show-link.js#isSyntheticGuid).
  */
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v469'
-import { fmtDate } from './boost-list.js?v=ob-v469'
-import { episodeBoostLink } from './episode-link.js?v=ob-v469'
-import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v469'
-import { boosterPageHref } from './booster-link.js?v=ob-v469'
-import { isSafeUrl } from './nostr-text.js?v=ob-v469'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v478'
+import { fmtDate } from './boost-list.js?v=ob-v478'
+import { episodeBoostLink } from './episode-link.js?v=ob-v478'
+import { showPageHref, episodePageHref, publisherPageHref, isSyntheticGuid } from './show-link.js?v=ob-v478'
+import { boosterPageHref } from './booster-link.js?v=ob-v478'
+import { isSafeUrl } from './nostr-text.js?v=ob-v478'
 
 function esc(s) {
   return String(s ?? '')
