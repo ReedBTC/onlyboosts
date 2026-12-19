@@ -19,40 +19,17 @@
 // treats "no such table" as an honest empty answer, never a 500: /playlists
 // says there are none yet, the rail renders nothing, /booster has no section.
 //
-// ⚠️ THE FIGURES ARE COMPUTED ONCE AND KEPT IN KV, NEVER PER VIEW. A
-// playlist's figures are the Nostr boosts on its songs: every playlist's
-// distinct songs joined to the credited boosts, about 13,900 items across 41
-// playlists (OB-back, 2026-12-18). That is the chartTable arrangement
-// (functions/_shared/feed-rank.js): one table for all playlists, served from
-// KV, refreshed in the background when it is older than PLAYLIST_TTL_SECS,
-// with a lock key so a burst at expiry refreshes once. /playlists, the rail
-// and the /playlist header all read the same table. Crawlers multiplied by
-// big reads tripled D1's reads the week this was built, so no page view runs
-// the join. The table records the rows the compute read (`rows_read`, D1's
-// own meta) so the cost is measured, not guessed.
+// ⚠️ THE FIGURES ARE THE COLLECTOR'S, NEVER THE EDGE'S (round three,
+// 2026-12-19). A playlist's figures are the Nostr boosts on its songs and on
+// the playlist itself, per range, in OB-back's `playlist_windows`, which
+// _shared/playlist-chart.js reads for EVERY range, all time included. The
+// six-hour KV table that computed all time at the edge (round one) is
+// retired, so the edge can never diverge from the box when the first boost
+// to a playlist itself lands. This module keeps the playlists' rows, their
+// songs, the drawer's and the page's reads, and the value block's display.
 import { CREDITED, CREDIT_ROW_COLS, CREDIT_ROW_JOINS } from "./credited.js";
 import { excludedGuids } from "./podcast-index.js";
 import { npubEncode } from "../../assets/js/mention-search.js";
-import { comparePlaylists, PLAYLIST_ORDERS } from "../../assets/js/playlist-row.js";
-
-/* Hours, per the brief: a playlist changes weekly at most (Chad's on Mondays,
-   podtunes' on Fridays), and a boost moves a playlist's figure by a few sats
-   out of thousands. The KV entry outlives the logical TTL so a stale copy is
-   there to serve while it refreshes. */
-export const PLAYLIST_TTL_SECS = 6 * 3600;
-const PLAYLIST_KV_TTL_SECS = 48 * 3600;
-const PLAYLIST_LOCK_SECS = 120;
-const PLAYLIST_CACHE_VERSION = 1;
-export const PLAYLIST_TABLE_KEY = `playlists:v${PLAYLIST_CACHE_VERSION}:table`;
-
-/* The two orders Reed is comparing (2026-12-18): the combined sats on a
-   playlist's songs, which favours the long lists, and the sats per song,
-   which favours short lists of hits. `total` is the default. */
-export const PLAYLIST_SORTS = Object.fromEntries(PLAYLIST_ORDERS);
-export const DEFAULT_PLAYLIST_SORT = "total";
-export function playlistSortOf(raw) {
-  return Object.prototype.hasOwnProperty.call(PLAYLIST_SORTS, raw) ? raw : DEFAULT_PLAYLIST_SORT;
-}
 
 /* A page of songs on /playlist/<guid>: the edge renders the first page and
    the rest load in place from /api/v1/playlists/<guid>?after=<position>. A
@@ -117,27 +94,17 @@ export function creditFor(source) {
    listed twice counts once. */
 export const PLAYLIST_ROWS_SQL = `
   SELECT p.playlist_guid AS guid, p.feed_url, p.title, p.description, p.author,
-         p.image, p.link, p.source, p.source_page, p.owner_pubkey,
+         p.image, p.link, p.source, p.source_page, p.owner_pubkey, p.value_json,
          p.song_count, p.updated
     FROM playlists p
    WHERE COALESCE(p.gone, 0) = 0`;
 
-export const PLAYLIST_FIGURES_SQL = `
-  SELECT s.playlist_guid AS guid,
-         COALESCE(SUM(b.sats), 0) AS sats,
-         COUNT(DISTINCT b.event_id) AS boosts,
-         COUNT(DISTINCT b.booster_pubkey) AS boosters,
-         COUNT(DISTINCT b.item_guid) AS boosted_songs
-    FROM (SELECT DISTINCT pi.playlist_guid, pi.item_guid
-            FROM playlist_items pi
-            JOIN playlists p ON p.playlist_guid = pi.playlist_guid
-           WHERE COALESCE(p.gone, 0) = 0 AND pi.item_guid IS NOT NULL) s
-    JOIN ${CREDITED} b ON b.item_guid = s.item_guid
-   GROUP BY s.playlist_guid`;
-
-/* The figures for one playlist as a row of the table: avg is sats per song
-   over the songs the feed lists (song_count, which the collector counts after
-   the exclusions), so a playlist with no song has no average. */
+/* One playlist as a record: its row and one range's figures (`f`, a
+   playlist_windows row or the Follows aggregate). `boostable` says the feed
+   declares a channel value block, the gate for showing a Boost on a
+   playlist (round three): a fact for every visitor, so the server decides it,
+   while what a boost pays is always the live /api/value answer, never this
+   stored copy. */
 export function tableRow(p, f, sources) {
   const src = sources.get(p.source) || null;
   const songs = Number(p.song_count) || 0;
@@ -160,102 +127,8 @@ export function tableRow(p, f, sources) {
     boosts: Number(f?.boosts) || 0,
     boosters: Number(f?.boosters) || 0,
     boosted_songs: Number(f?.boosted_songs) || 0,
-    avg: songs ? Math.round(sats / songs) : 0,
+    boostable: valueRecipients(p.value_json).length > 0,
   };
-}
-
-/** Computes the table: `{ t, rows, rows_read, missing }`. */
-export async function computePlaylistTable(env) {
-  const t = Math.floor(Date.now() / 1000);
-  let lists, figures;
-  try {
-    [lists, figures] = await Promise.all([
-      env.DB.prepare(PLAYLIST_ROWS_SQL).all(),
-      env.DB.prepare(PLAYLIST_FIGURES_SQL).all(),
-    ]);
-  } catch (err) {
-    if (isMissingTable(err)) return { t, rows: [], rows_read: 0, missing: true };
-    throw err;
-  }
-  const sources = await playlistSources(env);
-  const byGuid = new Map((figures.results || []).map((f) => [f.guid, f]));
-  const rows = (lists.results || []).map((p) => tableRow(p, byGuid.get(p.guid), sources));
-  const rowsRead = (Number(lists.meta?.rows_read) || 0) + (Number(figures.meta?.rows_read) || 0);
-  console.log(`[playlists] table computed: ${rows.length} playlists, ${rowsRead} rows read`);
-  return { t, rows, rows_read: rowsRead, missing: false };
-}
-
-/* KV: the chart table's namespace choice (CHART_KV, else the oracle's
-   SIGN_RATELIMIT; keys `playlists:` sit beside `chart:` and `rl:`). */
-export function playlistCacheOf(context) {
-  const env = context?.env || {};
-  const kv = env.CHART_KV || env.SIGN_RATELIMIT || null;
-  const usable = kv && typeof kv.get === "function" && typeof kv.put === "function";
-  return {
-    kv: usable ? kv : null,
-    waitUntil: typeof context?.waitUntil === "function" ? context.waitUntil.bind(context) : null,
-  };
-}
-
-async function refresh(env, kv, background) {
-  if (background) {
-    const lock = `${PLAYLIST_TABLE_KEY}:lock`;
-    if (await kv.get(lock).catch(() => null)) return null;
-    await kv.put(lock, "1", { expirationTtl: PLAYLIST_LOCK_SECS }).catch(() => {});
-  }
-  const table = await computePlaylistTable(env);
-  // A missing table is not kept: the first sync must show at once, not
-  // hours later.
-  if (!table.missing) {
-    await kv.put(PLAYLIST_TABLE_KEY, JSON.stringify(table), { expirationTtl: PLAYLIST_KV_TTL_SECS }).catch((err) => {
-      console.warn("[playlists] cache put failed", err);
-    });
-  }
-  return table;
-}
-
-/** The table, from KV when there is one. Never throws: a failure is an
- *  empty table with `failed: true`, which every surface renders honestly. */
-export async function playlistTable(context) {
-  const env = context?.env || {};
-  const { kv, waitUntil } = playlistCacheOf(context);
-  try {
-    if (!kv) return await computePlaylistTable(env);
-    let hit = null;
-    try {
-      hit = await kv.get(PLAYLIST_TABLE_KEY, { type: "json", cacheTtl: 60 });
-    } catch (err) {
-      console.warn("[playlists] cache get failed", err);
-    }
-    if (hit && Array.isArray(hit.rows) && Number.isFinite(hit.t)) {
-      if (Math.floor(Date.now() / 1000) - hit.t > PLAYLIST_TTL_SECS) {
-        const p = refresh(env, kv, true).catch((err) => console.warn("[playlists] refresh failed", err));
-        if (waitUntil) waitUntil(p); else await p;
-      }
-      return hit;
-    }
-    return await refresh(env, kv, false);
-  } catch (err) {
-    console.warn("[playlists] table failed", err);
-    return { t: Math.floor(Date.now() / 1000), rows: [], rows_read: 0, missing: false, failed: true };
-  }
-}
-
-/* The table's rows in one of the two orders, excluded playlists out. The
-   comparator is playlist-row.js's, which the browser re-sorts with, so a
-   switched order and a reloaded one agree. */
-export function sortPlaylists(rows, sort, excluded = new Set()) {
-  return rows
-    .filter((r) => r && r.guid && !excluded.has(r.guid))
-    .slice()
-    .sort(comparePlaylists(playlistSortOf(sort)));
-}
-
-/** The sorted list every surface reads: `{ rows, missing, failed, t }`. */
-export async function playlistList(context, sort) {
-  const table = await playlistTable(context);
-  const excluded = await excludedGuids(context?.env);
-  return { ...table, rows: sortPlaylists(table.rows || [], sort, excluded) };
 }
 
 /* ── One playlist ───────────────────────────────────────────────────────── */
@@ -495,14 +368,6 @@ export async function playlistBoostSections(env, guid, { limit = PLAYLIST_BOOSTS
     boosts: b.results || [],
     rows_read: { community: Number(c.meta?.rows_read) || 0, boosts: Number(b.meta?.rows_read) || 0 },
   };
-}
-
-/** The playlists one person made (owner_pubkey), table order. */
-export async function playlistsOwnedBy(context, hex) {
-  const npub = npubEncode(hex);
-  if (!npub) return [];
-  const { rows } = await playlistList(context, DEFAULT_PLAYLIST_SORT);
-  return rows.filter((r) => r.owner_npub === npub);
 }
 
 /* ── The channel value block, for display only ──────────────────────────── */

@@ -234,16 +234,16 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v475" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v475" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v475" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v475" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v475" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v476" />
   <!-- The album page's two boost sections bring their own sheets: the
        Nostr Community wall's, and the boost cards' (/show's pair). -->
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v475" />
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v475" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v475" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v476" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v476" />
 </head>
 <body data-playlist-guid="${htmlEscape(guid)}">
 
@@ -664,12 +664,12 @@ ${sections ? `
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v475" defer></script>
-<script src="/assets/js/playlist-page.js?v=ob-v475" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v476" defer></script>
+<script src="/assets/js/playlist-page.js?v=ob-v476" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v475"></script>
-<script src="/assets/js/sw-register.js?v=ob-v475" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v476"></script>
+<script src="/assets/js/sw-register.js?v=ob-v476" defer></script>
 </body>
 </html>`;
 }
@@ -697,6 +697,25 @@ function creditHtml(one, row, maker) {
       : htmlEscape(row.credit));
   }
   return parts.length ? `<p class="show-credit">${parts.join(" · ")}</p>` : "";
+}
+
+/* ⚠️ MONEY PATH: BOOST THIS PLAYLIST (round three, Reed, 2026-12-19: "If a
+   playlist has a value block, you should be able to boost it ... the same way
+   you'd boost an album"). Drawn only when the feed declares a channel value
+   block; it ships `hidden` and playlist-page.js reveals it, as the /show
+   hero's does. The element it sits in carries the album card's attribute
+   contract (guid, feed URL, title, noun), so the album's own handler,
+   show-card-actions.js#onShowBoost, pays it: /api/value with this playlist's
+   guid and feed URL, the channel block read live from the feed. Outside every
+   song row (`[data-rr]`): a song's Boost pays the song, never this block. */
+function boostButtonHtml(one, title) {
+  if (!valueRecipients(one.value_json).length || !(one.guid || isSafeUrl(one.feed_url))) return "";
+  return `<div class="pl-boost" data-pl-boost-target data-guid="${htmlEscape(one.guid || "")}" data-title="${htmlEscape(title)}" data-noun="playlist" data-feed-url="${isSafeUrl(one.feed_url) ? htmlEscape(one.feed_url) : ""}">
+          <button type="button" class="btn btn-boost" data-boost-show hidden>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="14" height="14"><path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clip-rule="evenodd"/></svg>
+            Boost Playlist
+          </button>
+        </div>`;
 }
 
 function renderHeader(one, row, art, title, songs, figures, stats, maker, source) {
@@ -729,6 +748,7 @@ function renderHeader(one, row, art, title, songs, figures, stats, maker, source
         }</p>
         ${creditHtml(one, row, maker)}
         ${drawnFrom}
+        ${boostButtonHtml(one, title)}
         <div class="show-actions">
           ${isSafeUrl(one.feed_url)
             ? `<a class="btn btn-quiet" href="${htmlEscape(one.feed_url)}" target="_blank" rel="noopener">RSS feed</a>`

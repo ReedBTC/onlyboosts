@@ -15,12 +15,13 @@
  * /playlists moved to /music/playlists with round two (2026-12-19); its
  * in-place order went with it.
  */
-import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v475'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v475'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v475'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v475'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v475'
-import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v475'
+import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v476'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v476'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v476'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v476'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v476'
+import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v476'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v476'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''
@@ -34,6 +35,21 @@ if (GUID) {
   // after paint, and every boost note's verbs (reply, zap, repost, like).
   hydrateProfiles()
   initBoostNoteActions()
+}
+
+/* ⚠️ MONEY PATH: Boost This Playlist (round three). The hero's button pays
+   the playlist feed's own channel block through the album card's handler
+   (show-card-actions.js#onShowBoost), off its container's attributes; the
+   Function draws it only for a feed that declares a block. Revealed here,
+   resolved on click, as a card's pill is. A song row's Boost (below) is a
+   different button and pays the song. */
+const plBoost = main.querySelector?.('[data-pl-boost-target] [data-boost-show]')
+if (plBoost) {
+  plBoost.hidden = false
+  plBoost.addEventListener('click', (e) => {
+    e.preventDefault()
+    onShowBoost(plBoost.closest('[data-pl-boost-target]'), plBoost)
+  })
 }
 
 /* A row's verbs and its artwork's fallback: a dead cover becomes the row's
@@ -53,7 +69,9 @@ main.addEventListener?.('click', (e) => {
   if (!btn) return
   e.preventDefault()
   const row = btn.closest('[data-rr]')
-  if (row && btn.dataset.rrBoost === 'episode') onBoostClick(row, btn)
+  // A song boosted here names this playlist in the note's tags (Reed,
+  // 2026-12-19); what it pays is the song's own value block, unchanged.
+  if (row && btn.dataset.rrBoost === 'episode') onBoostClick(row, btn, { playlistGuid: GUID || null })
 })
 
 /* ── Show More Songs ──────────────────────────────────────────────────── */

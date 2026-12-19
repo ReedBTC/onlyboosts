@@ -39,6 +39,8 @@ const chart = await import('../functions/_shared/playlist-chart.js')
 const rowMod = await import('../assets/js/playlist-row.js')
 const cardMod = await import('../assets/js/playlist-card.js')
 const resultRow = await import('../assets/js/result-row.js')
+const valueBlock = await import('../assets/js/value-block.js')
+const podcastsApi = await import('../functions/api/v1/podcasts.js')
 const listApi = await import('../functions/api/v1/playlists.js')
 const oneApi = await import('../functions/api/v1/playlists/[guid].js')
 const oldPage = await import('../functions/playlists.js')
@@ -109,6 +111,10 @@ function makeDb({ tables = true, round2 = true } = {}) {
   // s5: one loyal booster, six boosts (1m). The row that tells boosters from
   // boosts in the chart: with the breadth read as boosts, it leads the chart.
   for (let i = 0; i < 6; i++) b.run(`l${i}`, pk(20), T.month + 300 + i, i ? 16 : 20, 'alb-l', 's5', 'fountain')
+  // A boost to a playlist ITSELF (round three): the playlist's guid is the
+  // boost's guid, no item. It counts in the playlist's figures and in no
+  // album's, and it is what moves pl-wide ahead of pl-long on the chart.
+  b.run('d1', pk(30), T.week + 30, 21, 'pl-wide', null, 'onlyboosts')
   const c = db.prepare(`INSERT INTO boost_credits(event_id,role,podcast_guid,item_guid,sats,pct,method) VALUES(?,?,?,?,?,?,?)`)
   c.run('e5', 'track', 'alb-b', 's3', 400, 40, 'rss')
   c.run('e5', 'host', 'host', 'h1', 600, 40, 'rss')
@@ -203,14 +209,22 @@ function creditedRows(db) {
 function bruteFigures(db, { cutoff = 0, follows = null } = {}) {
   const rows = creditedRows(db).filter((r) => r.created_at >= cutoff && (!follows || follows.includes(r.booster_pubkey)))
   const out = {}
+  const direct = db.prepare('SELECT * FROM boosts').all().filter((r) => r.created_at >= cutoff && (!follows || follows.includes(r.booster_pubkey)))
   for (const p of db.prepare("SELECT playlist_guid FROM playlists WHERE COALESCE(gone,0) = 0 AND playlist_guid <> 'pl-excl'").all()) {
     const songs = new Set(db.prepare('SELECT item_guid FROM playlist_items WHERE playlist_guid = ?').all(p.playlist_guid).map((r) => r.item_guid))
-    const on = rows.filter((r) => songs.has(r.item_guid))
+    // Its songs' credited rows and the boosts to the playlist itself, one
+    // row per boost (the larger reading where a boost is both).
+    const byEvent = new Map()
+    for (const r of [...rows.filter((r) => songs.has(r.item_guid)), ...direct.filter((r) => r.podcast_guid === p.playlist_guid).map((r) => ({ ...r, item_guid: null }))]) {
+      const had = byEvent.get(r.event_id)
+      if (!had || r.sats > had.sats) byEvent.set(r.event_id, { ...r, item_guid: had?.item_guid ?? r.item_guid })
+    }
+    const on = [...byEvent.values()]
     out[p.playlist_guid] = {
       sats: on.reduce((s, r) => s + r.sats, 0),
       boosts: new Set(on.map((r) => r.event_id)).size,
       boosters: new Set(on.map((r) => r.booster_pubkey)).size,
-      boosted_songs: new Set(on.map((r) => r.item_guid)).size,
+      boosted_songs: new Set(on.map((r) => r.item_guid).filter(Boolean)).size,
       latest: on.length ? Math.max(...on.map((r) => r.created_at)) : null,
     }
   }
@@ -254,37 +268,22 @@ await check('the credit line names where a playlist was made, or its curator', a
   assert.equal(shared.creditFor(src.get('chadf')), 'Curated by ChadF', 'a curated source is named for its curator')
 })
 
-// ── The six-hour table (all time before the collector's windows) ────────────
-console.log('the KV table')
+// ── The figures are the collector's ─────────────────────────────────────────
+console.log('the figures')
 
-await check('the table\'s figures equal the brute force: a song listed twice once, a split boost at the song\'s share', async () => {
+await check('every range reads playlist_windows and nothing else: no figure is computed at the edge, all time included', async () => {
   const db = makeDb()
-  const t = await shared.computePlaylistTable(makeEnv(db))
-  const want = bruteFigures(db)
-  for (const r of t.rows.filter((r) => r.guid !== 'pl-excl')) {
-    const w = want[r.guid]
-    assert.deepEqual({ sats: r.sats, boosts: r.boosts, boosters: r.boosters, boosted_songs: r.boosted_songs }, { sats: w.sats, boosts: w.boosts, boosters: w.boosters, boosted_songs: w.boosted_songs }, r.guid)
+  const asked = []
+  const base = makeEnv(db)
+  const env = { ...base, DB: { prepare: (q) => { asked.push(q); return base.DB.prepare(q) } } }
+  for (const range of ['all', '1y', '1m', '1w']) {
+    asked.length = 0
+    await listApi.onRequestGet(ctx(env, `/api/v1/playlists?range=${range}`))
+    const sql = asked.join('\n')
+    assert.ok(sql.includes('FROM playlist_windows'), `${range}: the windows`)
+    assert.ok(!/FROM boosts|boost_credits|playlist_items/.test(sql), `${range}: no boosts, credits or items read`)
   }
-  assert.equal(t.rows.find((r) => r.guid === 'pl-long').sats, 1500, 's1 (600 + 400) and s2 (500); s1 listed twice counts once')
-  assert.equal(t.rows.find((r) => r.guid === 'pl-short').sats, 700, 's3: its own 300 plus the 400 the split credits it')
-})
-
-await check('KV: computed once and put; a fresh hit is served without D1; a missing table is never kept', async () => {
-  const store = new Map()
-  const kv = { get: async (k, o) => (store.has(k) ? (o?.type === 'json' ? JSON.parse(store.get(k)) : store.get(k)) : null), put: async (k, v) => { store.set(k, v) } }
-  const env = makeEnv(makeDb(), { kv })
-  const first = await shared.playlistTable({ env })
-  assert.ok(store.has(shared.PLAYLIST_TABLE_KEY))
-  let asked = 0
-  const counting = { ...env, DB: { prepare: (q) => { asked++; return env.DB.prepare(q) } } }
-  const second = await shared.playlistTable({ env: counting })
-  assert.equal(asked, 0, 'a fresh hit reads no D1')
-  assert.deepEqual(second.rows, first.rows)
-  const store2 = new Map()
-  const kv2 = { get: async (k) => store2.get(k) ?? null, put: async (k, v) => { store2.set(k, v) } }
-  const none = await shared.playlistTable({ env: makeEnv(makeDb({ tables: false }), { kv: kv2 }) })
-  assert.equal(none.missing, true)
-  assert.ok(![...store2.keys()].includes(shared.PLAYLIST_TABLE_KEY), 'a missing table is not cached')
+  assert.equal(shared.computePlaylistTable, undefined, 'the six-hour KV table is retired')
 })
 
 // ── The chart ───────────────────────────────────────────────────────────────
@@ -309,8 +308,9 @@ await check('every range: the figures are the brute force\'s, and the chart orde
   const all = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
   const bySats = all.playlists.slice().sort((a, b) => b.sats - a.sats).map((p) => p.guid)
   assert.notDeepEqual(all.playlists.map((p) => p.guid), bySats, 'the chart differs from the sats order')
-  assert.deepEqual(all.playlists.map((p) => p.guid), ['pl-long', 'pl-wide', 'pl-short', 'pl-loyal', 'pl-big'],
-    'worked by hand: long 1+3+2=6, wide 4+2+1=7, short 2+4+2=8 and loyal 3+1+4=8 split on boosters, big last')
+  assert.deepEqual(all.playlists.map((p) => p.guid), ['pl-wide', 'pl-long', 'pl-short', 'pl-loyal', 'pl-big'],
+    'worked by hand: wide 4+1+1=6 and long 1+3+2=6 split on boosters (6 to 2), short 2+4+2=8 and loyal 3+1+4=8 split on boosters, big last')
+  assert.equal(all.playlists.find((p) => p.guid === 'pl-wide').sats, 71, 'its songs\' 50 and the 21 sent to the playlist itself')
   assert.ok(all.playlists.some((p) => p.guid === 'pl-big' && p.boosts === 0), 'all time lists a playlist with no boost yet')
   const week = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?range=1w')
   assert.deepEqual(week.playlists.map((p) => p.guid).sort(), ['pl-short', 'pl-wide'], 'a window lists only the playlists boosted in it')
@@ -387,15 +387,10 @@ await check('Follows (POST): the follow set\'s own boosts, counted live, windowe
   assert.equal(bad.status, 400)
 })
 
-await check('before round two (no playlist_windows): all time from the KV table in chart order; a window says pending, never another range\'s figures', async () => {
+await check('before round two (no playlist_windows): every range says pending, all time included, never a figure computed here', async () => {
   const db = makeDb({ round2: false })
   const env = makeEnv(db)
-  const all = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
-  assert.equal(all.pending, false)
-  const want = bruteFigures(db)
-  assert.deepEqual(all.playlists.map((p) => p.guid), bruteChartOrder(want))
-  assert.ok(all.playlists.every((p) => p.language == null && p.source_feed == null), 'the channel facts read null on an older D1')
-  for (const range of ['1w', '1m', '1y']) {
+  for (const range of ['all', '1w', '1m', '1y']) {
     const r = await listApi.onRequestGet(ctx(env, `/api/v1/playlists?range=${range}`))
     assert.equal(r.status, 200)
     const j = await r.json()
@@ -435,7 +430,13 @@ await check('the card: rank, figures in the site\'s order, "N songs" and the cre
   assert.match(long, /href="\/playlist\/pl-long"/)
   assert.ok(long.indexOf('pcast-sats') < long.indexOf('boosts<') && long.indexOf('boosts<') < long.indexOf('booster'), 'sats, boosts, boosters')
   assert.match(long, /<div class="pcast-note">5 songs · Made on v4vmusic.com<\/div>/)
-  assert.ok(!long.includes('ob-boost-pill') && !long.includes('data-fav'), 'no Boost pill, no heart')
+  // Round three: a playlist whose feed declares a value block carries the
+  // album card's pill, hidden until the verbs arrive, and the album card's
+  // attribute contract for onShowBoost.
+  assert.match(long, /<button type="button" class="ob-boost-pill" hidden data-boost-show/)
+  assert.match(long, /data-guid="pl-long" data-title="Long List" data-noun="playlist" data-feed-url="https:\/\/v4vmusic.com\/playlist\/long.xml"/)
+  const wide = cardMod.playlistCardHtml(cards.find((c) => c.guid === 'pl-wide'))
+  assert.ok(!wide.includes('ob-boost-pill'), 'no value block, no pill')
   assert.match(long, /data-lazy-songs/)
   const big = cardMod.playlistCardHtml(cards.find((c) => c.guid === 'pl-big'))
   assert.ok(!big.includes('<details'), 'no drawer on a playlist with no boost')
@@ -444,6 +445,65 @@ await check('the card: rank, figures in the site\'s order, "N songs" and the cre
   assert.ok(!short.includes('javascript:'), 'a javascript: image is never a src')
   const rows = cardMod.songRowsHtml([{ guid: 's1', title: 'A <b>song</b>', in_index: true, album: 'Al', artist: 'Ar', sats: 5, boosts: 1 }])
   assert.ok(rows.includes('A &lt;b&gt;song&lt;/b&gt;') && rows.includes('href="/episode/s1"'))
+})
+
+// ── Boosting a playlist (round three) ───────────────────────────────────────
+console.log('boosting a playlist')
+
+/* The five playlists that declare a channel value block, as /api/value
+   answered for them on 2026-12-19 (source rss, level feed). The money path's
+   parser must keep every leg, its weight and a custom key and value. */
+const PLAYLIST_VALUES = {"c4194418-e8f0-4737-bfd3-ea31e3e170b7": {"level": "feed", "source": "rss", "value": {"model": {"type": "lightning", "method": "keysend", "suggested": "0.00000005000"}, "recipients": [{"name": "Sovereign Feeds", "type": "node", "address": "035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc3536e9d8", "split": 5, "fee": false}, {"name": "Boostagram Ball", "type": "node", "address": "021f548a8ab5eb8e7cf91e4c9777c388463e213485ece9a1808e3c6850084ee630", "split": 85, "fee": false}, {"name": "IPFSPodcasting.net", "type": "node", "address": "028eb5be336f7fdf2a4e40c57ff55d3d5d71277bb4197ea14957f756bff249e623", "split": 5, "fee": false}, {"name": "kolomona@getalby.com", "type": "node", "address": "030a58b8653d32b99200a2334cfe913e51dc7d155aa0116c176657a4f1722677a3", "split": 1, "fee": false, "customKey": "696969", "customValue": "912ezE5oAMbMPuxCiHq8"}, {"name": "SirLibre", "type": "node", "address": "036342a5df26bc0f6d2368e7deeac7eadb9bfe57dffaa491cded856bcfe71125c9", "split": 4, "fee": false}]}}, "287e27fa-adc5-4762-956f-0282bba5ed77": {"level": "feed", "source": "rss", "value": {"model": {"type": "lightning", "method": "keysend", "suggested": "0.00000050000"}, "recipients": [{"name": "kolomona@fountain.fm", "type": "node", "address": "03b6f613e88bd874177c28c6ad83b3baba43c4c656f56be1f8df84669556054b79", "split": 958, "fee": false, "customKey": "906608", "customValue": "01arpnAY9hHWR1ihl8YyUr"}, {"name": "Podcastindex.org", "type": "node", "address": "03ae9f91a0cb8ff43840e3c322c4c61f019d8c1c3cea15a25cfc425ac605e61a4a", "split": 1, "fee": false}, {"name": "Sovereign Feeds-TheSplitKit", "type": "node", "address": "035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc3536e9d8", "split": 5, "fee": false}]}}, "6b1d2f0e-8c2a-4f5e-9a4b-3e7d1c9a5f21": {"level": "feed", "source": "rss", "value": {"model": {"type": "lightning", "method": "keysend"}, "recipients": [{"name": "podtunes", "type": "node", "address": "02bbca95e84cc4fa37bb91f34b86a259fffa33f65939fbf5ce22070ad9857ce1a6", "split": 100, "fee": false, "customKey": "696969", "customValue": "11"}]}}, "a3c9e7b2-5d14-4b8f-8e61-2f9d0c4b7a83": {"level": "feed", "source": "rss", "value": {"model": {"type": "lightning", "method": "keysend"}, "recipients": [{"name": "podtunes", "type": "node", "address": "02bbca95e84cc4fa37bb91f34b86a259fffa33f65939fbf5ce22070ad9857ce1a6", "split": 100, "fee": false, "customKey": "696969", "customValue": "11"}]}}, "65b0c4fe-e65f-5642-9a28-69355b876112": {"level": "feed", "source": "rss", "value": {"model": {"type": "lightning", "method": "keysend", "suggested": "0.00000005000"}, "recipients": [{"name": "Sir Libre", "type": "node", "address": "03460a453d13c98ff06b36b3b6a8c06a7b48328ad5f983dacc3a7b0991b841bc57", "split": 95, "fee": false}, {"name": "Sovereign Feeds - StevenB++", "type": "lnaddress", "address": "steven@curiohoster.com", "split": 5, "fee": false}]}}}
+
+await check('the five real playlist blocks parse whole: every leg, its weight, the custom keys and values; no override touches them', () => {
+  assert.equal(Object.keys(PLAYLIST_VALUES).length, 5)
+  for (const [guid, api] of Object.entries(PLAYLIST_VALUES)) {
+    assert.equal(api.source, 'rss', `${guid}: read from the feed`)
+    const parsed = valueBlock.fromApiValue(api)
+    const legs = api.value.recipients.filter((r) => (r.type === 'node' || r.type === 'lnaddress') && Number(r.split) > 0)
+    assert.equal(parsed.recipients.length, legs.length, guid)
+    assert.deepEqual(parsed.recipients.map((r) => [r.address, r.splitWeight]), legs.map((r) => [r.address, Number(r.split)]), guid)
+    assert.deepEqual(valueBlock.applyExternalOverrides(parsed.recipients), parsed.recipients, `${guid}: the overrides are a passthrough`)
+  }
+  const pt = valueBlock.fromApiValue(PLAYLIST_VALUES['6b1d2f0e-8c2a-4f5e-9a4b-3e7d1c9a5f21'])
+  assert.equal(pt.recipients[0].customKey, '696969'); assert.equal(pt.recipients[0].customValue, '11')
+  const ball = valueBlock.fromApiValue(PLAYLIST_VALUES['c4194418-e8f0-4737-bfd3-ea31e3e170b7'])
+  assert.ok(ball.recipients.some((r) => r.customKey === '696969' && r.customValue === '912ezE5oAMbMPuxCiHq8'))
+})
+
+await check('the hero: a Boost Playlist button on a playlist with a value block, outside every song row, with the album card\'s attributes; none without', async () => {
+  const html = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  const m = html.match(/<div class="pl-boost" data-pl-boost-target data-guid="pl-long" data-title="Long List" data-noun="playlist" data-feed-url="https:\/\/v4vmusic.com\/playlist\/long.xml">\s*<button type="button" class="btn btn-boost" data-boost-show hidden>/)
+  assert.ok(m, 'the button and its target')
+  assert.ok(m.index < html.indexOf('id="songs"'), 'in the hero, above the songs')
+  // ⚠️ A song's Boost pays the song: no row carries the playlist's guid or feed.
+  const rows = html.slice(html.indexOf('data-pl-songs'), html.indexOf('</ul>', html.indexOf('data-pl-songs')))
+  assert.ok(!rows.includes('pl-long') && !rows.includes('v4vmusic.com/playlist/long.xml'), 'no song row names the playlist')
+  const wide = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-wide', { guid: 'pl-wide' }))).text()
+  assert.ok(!wide.includes('data-pl-boost-target'), 'no value block, no button')
+  const j = await getJson(listApi.onRequestGet, makeEnv(makeDb()), '/api/v1/playlists')
+  assert.equal(j.playlists.find((p) => p.guid === 'pl-long').boostable, true)
+  assert.equal(j.playlists.find((p) => p.guid === 'pl-wide').boostable, false)
+  assert.ok(!JSON.stringify(j).includes('02ab'), 'the API hands out no address: payment reads /api/value live')
+})
+
+await check('one handler: the hero and the card pay through the album card\'s onShowBoost, and the screen says "Boost playlist"', () => {
+  assert.match(read('assets/js/playlist-page.js'), /onShowBoost\(plBoost\.closest\('\[data-pl-boost-target\]'\), plBoost\)/)
+  assert.match(read('assets/js/playlist-card-actions.js'), /onShowBoost\(card, btn\)/)
+  assert.match(read('assets/js/show-card-actions.js'), /medium: noun === 'album' \? 'music' : noun === 'playlist' \? 'musicL' : ''/)
+  assert.match(read('login-widget/src/components/ExternalBoostModal.jsx'), /isPlaylistFeed \? 'playlist' : isMusicFeed \? 'album' : 'show'/)
+  assert.ok(/musicl/.test(read('assets/widgets/login-widget.js')), 'the built widget carries it')
+})
+
+await check('a song names the playlist only when boosted from the playlist\'s own page; payment is the song\'s, unchanged', () => {
+  assert.match(read('assets/js/playlist-page.js'), /onBoostClick\(row, btn, \{ playlistGuid: GUID \|\| null \}\)/)
+  for (const f of ['assets/js/search-page.js', 'assets/js/discover.js', 'assets/js/booster-page.js', 'assets/js/episode-page.js', 'assets/js/playlist-card-actions.js']) {
+    assert.ok(!/playlistGuid/.test(read(f)), `${f} never names a playlist`)
+  }
+  // The value lookup reads the row's own feed guid and URL; the option rides
+  // only into the note's episode object.
+  const eca = read('assets/js/episode-card-actions.js')
+  assert.ok(/const podcastGuid = d\.showGuid \|\| null/.test(eca) && /playlistGuid: playlistGuid \|\| '',/.test(eca))
 })
 
 // ── The songs and their sections ────────────────────────────────────────────

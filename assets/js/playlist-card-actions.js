@@ -1,27 +1,42 @@
-/* The verbs on a playlist card, the other half of playlist-card.js: the artist
- * card's three, no money path.
+/* The verbs on a playlist card, the other half of playlist-card.js.
  *
  *   artwork fallback     the error path needs a listener the string cannot carry
  *   the last-boost line  the absolute date is the fact; "3d ago" is a reading
  *   the drawer's rows    the songs boosted in the card's range, on first open
- *
- * No Boost pill and no heart: see the header of playlist-card.js.
+ *   the Boost pill       MONEY PATH: the album card's own handler, unchanged
+ *                        (show-card-actions.js#onShowBoost), off the card's
+ *                        attributes; drawn only on a playlist with a value block
  */
-import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v475'
-import { getPlaylistDrawer } from '/assets/js/ob-live.js?v=ob-v475'
-import { COPY, songRowsHtml } from '/assets/js/playlist-card.js?v=ob-v475'
-import { num } from '/assets/js/show-card.js?v=ob-v475'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v475'
+import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v476'
+import { getPlaylistDrawer } from '/assets/js/ob-live.js?v=ob-v476'
+import { COPY, songRowsHtml } from '/assets/js/playlist-card.js?v=ob-v476'
+import { num } from '/assets/js/show-card.js?v=ob-v476'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v476'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v476'
 
 /** Wire every playlist card under `root` not wired yet. Idempotent. */
 export function wirePlaylistCards(root) {
   const cards = Array.from(root?.querySelectorAll?.('[data-playlist-card]:not([data-wired])') || [])
   for (const card of cards) {
     card.setAttribute('data-wired', '')
-    try { wireArtwork(card); wireLatest(card); wireDrawer(card) } catch (err) {
+    try { wireArtwork(card); wireLatest(card); wireDrawer(card); wireBoostPill(card) } catch (err) {
       console.warn('[playlist-card] wiring failed', err)
     }
   }
+}
+
+/* The album card's wiring (show-card-actions.js#wireBoostPill), for the same
+   handler: there is one resolve-and-pay sequence for a feed-level boost, and
+   a playlist's is an album's. */
+function wireBoostPill(card) {
+  const btn = card.querySelector('[data-boost-show]')
+  if (!btn) return
+  btn.hidden = false
+  btn.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    onShowBoost(card, btn)
+  })
 }
 
 function wireArtwork(card) {

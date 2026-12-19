@@ -18,10 +18,10 @@
  * A song our index does not hold links to its episode page with its album
  * (`?show=`), which asks Podcast Index, and carries no figures.
  */
-import { resultRowHtml, episodeRowHtml } from './result-row.js?v=ob-v475'
-import { tileHtml, railListHtml } from './rail-tile.js?v=ob-v475'
-import { num } from './boost-list.js?v=ob-v475'
-import { isSafeUrl } from './nostr-text.js?v=ob-v475'
+import { resultRowHtml, episodeRowHtml } from './result-row.js?v=ob-v476'
+import { tileHtml, railListHtml } from './rail-tile.js?v=ob-v476'
+import { num } from './boost-list.js?v=ob-v476'
+import { isSafeUrl } from './nostr-text.js?v=ob-v476'
 
 function esc(s) {
   return String(s ?? '')
@@ -44,26 +44,6 @@ export function compactSats(n) {
 }
 const plural = (n, one, many = `${one}s`) => `${num(n)} ${Number(n) === 1 ? one : many}`
 
-/* ── The order ──────────────────────────────────────────────────────────── */
-
-/* The two orders Reed is comparing (2026-12-18). One comparator for the edge
-   and the browser, so a switched order and a reloaded one agree: the chosen
-   figure, then sats, boosts, boosters, then the title, then the guid. */
-export const PLAYLIST_ORDERS = [
-  ['total', 'Most Sats on Its Songs'],
-  ['avg', 'Most Sats per Song'],
-]
-export function comparePlaylists(sort) {
-  const first = sort === 'avg' ? (r) => Number(r.avg) || 0 : (r) => Number(r.sats) || 0
-  return (a, b) =>
-    first(b) - first(a) ||
-    (Number(b.sats) || 0) - (Number(a.sats) || 0) ||
-    (Number(b.boosts) || 0) - (Number(a.boosts) || 0) ||
-    (Number(b.boosters) || 0) - (Number(a.boosters) || 0) ||
-    String(a.title || '').localeCompare(String(b.title || ''), 'en-US') ||
-    (a.guid < b.guid ? -1 : a.guid > b.guid ? 1 : 0)
-}
-
 /* ── A playlist ─────────────────────────────────────────────────────────── */
 
 /** Who made it and where: "By Aaron of Essex · Made on v4vmusic.com · 141 songs". */
@@ -79,8 +59,8 @@ export function playlistFigures(p) {
   return `Nostr Boosts: ${compactSats(p?.sats)} sats · ${plural(p?.boosts, 'boost')} · ${plural(p?.boosters, 'booster')}`
 }
 
-/* The row carries its figures as data, so the browser re-orders the list
-   with the comparator above and never asks the server again. */
+/* The row carries its figures as data, the facts a later verb can read
+   without asking the server again. */
 export function playlistRowHtml(p) {
   const row = resultRowHtml({
     href: playlistPageHref(p?.guid),
@@ -90,7 +70,7 @@ export function playlistRowHtml(p) {
     img: p?.img,
     glyph: '🎵',
   })
-  const data = ` data-pl-row data-guid="${esc(p?.guid || '')}" data-title="${esc(p?.title || '')}" data-sats="${Number(p?.sats) || 0}" data-boosts="${Number(p?.boosts) || 0}" data-boosters="${Number(p?.boosters) || 0}" data-avg="${Number(p?.avg) || 0}"`
+  const data = ` data-pl-row data-guid="${esc(p?.guid || '')}" data-title="${esc(p?.title || '')}" data-sats="${Number(p?.sats) || 0}" data-boosts="${Number(p?.boosts) || 0}" data-boosters="${Number(p?.boosters) || 0}"`
   return row.replace('<li class="cs-row"', () => `<li class="cs-row"${data}`)
 }
 

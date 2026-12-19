@@ -13,22 +13,27 @@
  * card painted on hydration and the same card rebuilt after a re-sort are one
  * string, and gaining an edge render later is a change to a Function alone.
  *
- * ⚠️ NO BOOST PILL AND NO HEART, DELIBERATELY. Boosting a playlist's own value
- * block is an undecided money path (round one shows it for information and
- * pays nothing from it), and a playlist favorite is deferred (Reed,
- * 2026-12-18). Boosting stays at the song, one drawer-click and one page
- * away, where every Boost pays the song's own value block.
+ * ⚠️ THE BOOST PILL ONLY WHERE THE PLAYLIST HAS A VALUE BLOCK (round three,
+ * Reed, 2026-12-19: "If a playlist has a value block, you should be able to
+ * boost it ... the same way you'd boost an album"). It is the album card's
+ * pill and the album card's handler (show-card-actions.js#onShowBoost), off
+ * the card's own attributes: /api/value with the playlist's guid and feed
+ * URL, which reads the playlist feed's CHANNEL block, live, at click time.
+ * `boostable` (the server's reading of the stored block) only decides whether
+ * the pill is drawn; what is paid is never the stored copy. The curator's
+ * block never pays a song: a song is boosted from its own row, which pays the
+ * song's own block (docs/money-paths.md, Boosting A Playlist).
  */
-import { playlistPageHref } from './playlist-row.js?v=ob-v475'
-import { episodePageHref } from './show-link.js?v=ob-v475'
-import { coverChain } from './cover-art.js?v=ob-v475'
-import { htmlEscape } from './nostr-text.js?v=ob-v475'
-import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v475'
+import { playlistPageHref } from './playlist-row.js?v=ob-v476'
+import { episodePageHref } from './show-link.js?v=ob-v476'
+import { coverChain } from './cover-art.js?v=ob-v476'
+import { htmlEscape } from './nostr-text.js?v=ob-v476'
+import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v476'
 // Re-exported: playlists-feed.js reads the formatting helpers through this
 // module, the arrangement artists-feed.js has with publisher-card.js. ⚠️ An
 // import is not a re-export; this line missing is a link-time error that
 // takes the whole feed down (the ob-v53 class).
-export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v475'
+export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v476'
 
 const esc = htmlEscape
 
@@ -85,6 +90,8 @@ export function toCard(p) {
     credit: typeof p.credit === 'string' ? p.credit : '',
     author: typeof p.author === 'string' ? p.author : '',
     songs: num(p.songs),
+    feed: typeof p.feed === 'string' ? p.feed : '',
+    boostable: p.boostable === true,
     boosts: num(p.boosts),
     sats: num(p.sats),
     boosters: num(p.boosters),
@@ -120,6 +127,14 @@ export function playlistCardHtml(p, { rank = null, copy = COPY } = {}) {
     ? `<h3 class="pcast-title"><a class="ob-show-link" href="${esc(href)}" title="Nostr boosts to the songs on ${esc(shown)}">${esc(shown)}</a></h3>`
     : `<h3 class="pcast-title ob-show-unnamed">${esc(shown)}</h3>`
 
+  /* Ships `hidden`; playlist-card-actions.js reveals it (a verb). Drawn only
+     for a playlist whose feed declares a value block, and never without a
+     guid or a feed to resolve it by. */
+  const pill = p.boostable && named && (p.guid || p.feed)
+    ? `<button type="button" class="ob-boost-pill" hidden data-boost-show` +
+      ` title="Boost ${esc(p.title)}" aria-label="Boost ${esc(p.title)}">Boost</button>`
+    : ''
+
   const stats =
     `<div class="pcast-meta ob-show-stats">` +
       `<span class="ob-stats-label">Nostr Stats:</span>` +
@@ -128,6 +143,7 @@ export function playlistCardHtml(p, { rank = null, copy = COPY } = {}) {
       `<span>${esc(plural(p.boosts, 'boost', 'boosts'))}</span>` +
       `<span class="pcast-dot" aria-hidden="true">·</span>` +
       `<span>${esc(plural(p.boosters, 'booster', 'boosters'))}</span>` +
+      pill +
     `</div>`
 
   const latestEl = p.latest
@@ -156,9 +172,13 @@ export function playlistCardHtml(p, { rank = null, copy = COPY } = {}) {
       `</details>`
     : ''
 
+  // The album card's attribute contract with onShowBoost: guid, feed URL,
+  // title, and the noun the boost screen and its toasts say.
   return `<article class="pcast-card" data-playlist-card` +
     attr('data-guid', p.guid) +
     attr('data-title', p.title) +
+    attr('data-noun', copy.noun) +
+    attr('data-feed-url', p.feed) +
     `>${head}${drawer}</article>`
 }
 

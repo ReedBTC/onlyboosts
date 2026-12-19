@@ -679,7 +679,9 @@ console.log('\nThe featured carousel:')
   })
   check('the two boost handlers the hero reuses are exported', () => {
     assert.ok(/export async function onShowBoost\(card, btn\)/.test(read('assets/js/show-card-actions.js')))
-    assert.ok(/export async function onBoostClick\(card, btn\)/.test(read('assets/js/episode-card-actions.js')))
+    // The playlist page's option (round three: a song boosted there names the
+    // playlist) is the one argument after (card, btn); the hero passes none.
+    assert.ok(/export async function onBoostClick\(card, btn(, \{ playlistGuid = null \} = \{\})?\)/.test(read('assets/js/episode-card-actions.js')))
   })
 
   const db = new DatabaseSync(':memory:')

@@ -1191,6 +1191,8 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         song: songLanded ? episode.song : null,
         // A music feed's own song names its artist (the caller passes it only then).
         artist: episode?.artist || null,
+        // A song boosted from a playlist's page names the playlist (tags only).
+        playlistGuid: episode?.playlistGuid || null,
       })
       // The only difference between the two routes is where the signature
       // comes from. Both produce a signed event and both publish it from the
@@ -1443,6 +1445,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         bmbUrl: episode?.bmbUrl,
         song: songProjected ? episode.song : null,
         artist: episode?.artist || null,
+        playlistGuid: episode?.playlistGuid || null,
       })
       const signed = await signKindOneShareWithUser(template)
       if (cancelledRef.current) return
@@ -1764,9 +1767,13 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   }
 
   const isMusicFeed = episode?.medium === 'music'
+  // A playlist (a musicL feed, round three, 2026-12-19): its own boost, with
+  // no item, says "Boost playlist". Only the words; the subject's value block
+  // and the note are the album-level boost's exactly.
+  const isPlaylistFeed = /^musicl$/i.test(String(episode?.medium || ''))
   const boostNoun = episode?.song ? 'song'
-    : episode?.itemGuid ? (isMusicFeed ? 'song' : 'episode')
-    : (isMusicFeed ? 'album' : 'show')
+    : episode?.itemGuid ? ((isMusicFeed || isPlaylistFeed) ? 'song' : 'episode')
+    : (isPlaylistFeed ? 'playlist' : isMusicFeed ? 'album' : 'show')
   // ⚠️ ONE COPY TABLE, THE SAME PATTERN THE FEED RENDERERS USE. The donation
   // and the boost are one flow with one subject swapped, so the wording is a
   // lookup rather than a branch scattered through the markup. Anything that

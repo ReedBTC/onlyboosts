@@ -22,7 +22,7 @@ import { headOf } from "../../../_shared/head.js";
 import { excludedGuids } from "../../../_shared/podcast-index.js";
 import { toHexPubkey } from "../_common.js";
 import {
-  GUID_MAX, SONGS_PAGE, DRAWER_SONGS, playlistByGuid, playlistSongs, playlistTable, valueRecipients,
+  GUID_MAX, SONGS_PAGE, DRAWER_SONGS, playlistByGuid, playlistSongs, valueRecipients,
   isMissingTable, isMissingSchema, playlistBoostedSongs,
 } from "../../../_shared/playlists.js";
 import { chartRecord } from "../../../_shared/playlist-chart.js";

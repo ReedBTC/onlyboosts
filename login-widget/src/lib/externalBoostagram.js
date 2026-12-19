@@ -349,7 +349,7 @@ export function resolveNoteFigure({
  */
 export function buildExternalNoteTemplate({
   paidSats, legsPaid, legsTotal, message, senderName, showTitle, episodeTitle, podcastGuid, itemGuid, bmbUrl,
-  mentionPubkeys = [], receipt = null, gif = null, song = null, artist = null,
+  mentionPubkeys = [], receipt = null, gif = null, song = null, artist = null, playlistGuid = null,
 }) {
   const sats = Number(paidSats) || 0
   const paid = Number(legsPaid) || 0
@@ -441,6 +441,20 @@ export function buildExternalNoteTemplate({
   if (songPair && podcastGuid && itemGuid) {
     tags.push(['i', `podcast:guid:${song.feedGuid}`])
     tags.push(['i', `podcast:item:guid:${song.itemGuid}`])
+  }
+  // ⚠️ A SONG BOOSTED FROM A PLAYLIST'S PAGE NAMES THE PLAYLIST, AFTER THE SONG
+  // (Reed, 2026-12-19: "if you boost a song while you're viewing it from the
+  // playlist page ... then sure"). Boost Me Bitch's shape since 2026-11-18,
+  // read off its notes on relay.onlyboosts.social: the song's own feed and
+  // item, each with its `k`, then the playlist's `podcast:guid` with no `k` of
+  // its own. The song's feed stays in the feed position, where every other
+  // app credits a boost; the playlist guid last is what the collector and
+  // the edge ingest file as the boost's as-signed guid, and the collector
+  // credits it to the song through canonical_guid. Only on a plain song
+  // boost: a song played inside an episode already names two items, and a
+  // note never names more. Tags only: what is paid is the song's own block.
+  if (playlistGuid && !songPair && podcastGuid && itemGuid && playlistGuid !== podcastGuid) {
+    tags.push(['i', `podcast:guid:${playlistGuid}`])
   }
   tags.push(['amount', String(Math.round(sats * 1000))])
   if (quote) tags.push(quote.tag)
