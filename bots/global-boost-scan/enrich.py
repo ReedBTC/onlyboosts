@@ -110,7 +110,20 @@ def _show_from_feed(feed, podcast_guid=None):
         # search (podcasts_fts) and nothing else. Not length-capped: measured
         # 2026-10-17, the episode column it mirrors tops out at 9.5 KB.
         "description": clean_html(feed.get("description")),
+        # Music only: how many items the feed carries, so the site can tell a
+        # single from an album. PI's episodeCount matched the feed's own <item>
+        # count 39 of 39 on a 2026-12-19 sample. A 0 or a missing count is
+        # unknown, never a guess (db.upsert_show keeps the value it had); the
+        # podroll sweep's RSS count fills where PI has none.
+        "track_count": _track_count(feed),
     }
+
+
+def _track_count(feed):
+    if (feed.get("medium") or "podcast") != "music":
+        return None
+    n = feed.get("episodeCount")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else None
 
 
 def feed_answers(feed):

@@ -390,7 +390,7 @@ now, kept as a fallback.
 not shows, and the published index is a show-level rollup computed over everyone,
 so its counts would be wrong for a Follows audience.
 
-## Discoverability data: `show_similar`, `first_boost_ts`, `description`
+## Discoverability data: `show_similar`, `song_similar`, `track_count`, `first_boost_ts`, `description`
 
 Three collector-side pieces for the rails homepage, built 2026-10-17 on
 OB-web's spec, all ending in D1. **`bots/global-boost-scan/similar.py` is the
@@ -401,6 +401,8 @@ design record for the first**; the D1 shapes are commented in `d1/schema.sql`.
 | `show_similar` | per show with **>= 3 distinct boosters**, its **top 20** same-medium-side shows by cosine over the booster sets, `(podcast_guid, other_guid, score, shared_boosters, rank)`. Recomputed whole by `onlyboosts_globalscan.py similar` on the daily podroll run, replaced wholesale by `d1_sync.py --remote-similar`. 12,186 rows at build (454 podcast + 222 music seeds). |
 | `podcasts.first_boost_ts`, `episodes.first_boost_ts` | `MIN(created_at)` of the row's live boosts, on every projection path. Stored raw; the New and Noteworthy rail picks its window (measured: 41 shows first boosted in 30 days, 98 in 90, 3 of the 41 with three boosters). |
 | `podcasts.description` | the channel `<description>` off PI's byguid answer, HTML-stripped, via `enrich._show_from_feed`; `backfill_description.py` fills existing rows and bumps `updated_at` so the drift pass carries them. |
+| `song_similar` | 2026-12-19 (Reed's songs-first go, shape agreed with OB-web): `show_similar`'s rule per song, keyed on `item_guid` alone, `(item_guid, other_item_guid, podcast_guid, other_podcast_guid, score, shared_boosters, rank)`. A song's boosters come through `db.credited_rows()`, so a value-time split counts on the song it played over. Same-album pairs stay (the site's rail caps albums and artists; the API is uncapped). Same pass, same push. 4,215 rows at build (243 seeds). |
+| `podcasts.track_count` | 2026-12-19, music only: the feed's playable items, PI `episodeCount` first (via `enrich._show_from_feed`), the feed's own `<item>`-with-`<enclosure>` count off the podroll sweep's complete reads where PI has no entry or no count (`shows.track_count_src`, local only, records which). **A single is exactly 1; NULL is unknown, never "not a single" guessed as 0 or 1.** A missed lookup keeps the stored count; `backfill_track_count.py` fills existing rows. Reed: singles come off the Albums chart, filtered in the endpoint before ranking (the windows store no rank). |
 | `podcasts.newest_item_ts` | the newest episode's `datePublished` off PI `episodes/byfeedid` (byguid carries no newest-item field, measured), unix seconds, podcasts only, NULL for music and when PI lists no item (2026-10-29, OB-web's spec, Reed's call: a PODCAST whose newest episode is over 183 days old is not recommended; albums never go stale). One extra PI call per podcast refresh; `backfill_newest.py` fills boosted podcasts serially; a failed lookup keeps the stored date. |
 
 What a change elsewhere would break:

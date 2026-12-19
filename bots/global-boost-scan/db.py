@@ -186,7 +186,10 @@ CREATE TABLE IF NOT EXISTS shows (
     publisher_feed_url TEXT,
     checked_at    INTEGER,       -- when we last LOOKED at Podcast Index for this show
                                  -- (the refresh gate — see shows_needing_refresh)
-    updated_at    INTEGER        -- when the row's CONTENT last changed (the D1 drift gate)
+    updated_at    INTEGER,       -- when the row's CONTENT last changed (the D1 drift gate)
+    track_count   INTEGER,       -- music only: the feed's playable items (a single is 1).
+                                 -- NULL = unknown, never "not a single". See the migration.
+    track_count_src TEXT         -- 'pi' | 'rss': who answered; local only, never projected
 );
 
 -- <podcast:podroll> — the shows a show's own feed recommends. Feed-level only:
@@ -931,6 +934,19 @@ def _migrate(conn):
         # the new address: once switched, feed_url IS that address and the fetch
         # has nothing to redirect, yet byguid still names the old entry.
         conn.execute("ALTER TABLE shows ADD COLUMN feed_moved_to TEXT")
+    for col, decl in (("track_count", "INTEGER"), ("track_count_src", "TEXT")):
+        if col not in show_cols:
+            # 2026-12-19 (Reed's songs-first go, via OB-web): how many tracks a
+            # music feed carries, so the site can tell a single (1) from an album
+            # and take singles off the Albums chart. Podcast Index's episodeCount
+            # first (enrich._show_from_feed; it matched the feed's own <item>
+            # count 39 of 39 on a sample), the feed's own count of <item>s with an
+            # <enclosure> as the fallback where PI has no entry or no count
+            # (podroll.count_tracks on the podroll sweep's complete reads,
+            # set_rss_track_count). NULL means unknown, and the site reads NULL
+            # as "not a single", so nothing here ever guesses 0 or 1. Podcasts
+            # stay NULL. backfill_track_count.py fills existing rows.
+            conn.execute(f"ALTER TABLE shows ADD COLUMN {col} {decl}")
     # Show similarity (similar.py): recomputed whole on the daily podroll run,
     # replaced wholesale in D1 on the podroll rule. rank is 1..TOP per show.
     conn.execute("""CREATE TABLE IF NOT EXISTS show_similar (
@@ -940,6 +956,18 @@ def _migrate(conn):
                       shared_boosters INTEGER NOT NULL,
                       rank            INTEGER NOT NULL,
                       PRIMARY KEY (podcast_guid, rank))""")
+    # Song similarity (similar.py#compute_songs), the same rule one level down:
+    # keyed on item_guid alone, as D1's episodes are. Recomputed and replaced
+    # with show_similar.
+    conn.execute("""CREATE TABLE IF NOT EXISTS song_similar (
+                      item_guid          TEXT NOT NULL,
+                      other_item_guid    TEXT NOT NULL,
+                      podcast_guid       TEXT,
+                      other_podcast_guid TEXT,
+                      score              REAL NOT NULL,
+                      shared_boosters    INTEGER NOT NULL,
+                      rank               INTEGER NOT NULL,
+                      PRIMARY KEY (item_guid, rank))""")
     # The refresh gate asks "does this show have a recently aired episode" once
     # per boosted show; without this it is a 12k-row scan per show.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_guid)")
@@ -1047,7 +1075,8 @@ def upsert_boosts(conn, boosts):
 # provenance. `updated_at` moves only when one of these differs — see the
 # episode twin below for why a look that found nothing new must not stamp it.
 SHOW_CONTENT_COLS = ("title", "image", "artwork", "feed_url", "feed_id", "itunes_id",
-                     "medium", "author", "language", "description", "newest_item_ts")
+                     "medium", "author", "language", "description", "newest_item_ts",
+                     "track_count")
 
 
 def upsert_show(conn, show, discovered_via="boost"):
@@ -1062,26 +1091,37 @@ def upsert_show(conn, show, discovered_via="boost"):
     to D1 whether or not Podcast Index said anything new. Returns whether the
     content changed."""
     now = int(time.time())
-    show = {"language": None, "description": None, "newest_item_ts": None, **show}
+    show = {"language": None, "description": None, "newest_item_ts": None,
+            "track_count": None, **show}
     show = _clean_fields(show, {"description": FEED_DESCRIPTION_MAX, "podcast_guid": KEY_MAX})
     # `language` and `description` are defaulted ahead of the spread so a builder
     # that predates the column writes NULL instead of failing the bind and taking
     # the whole cycle down; every current builder supplies them explicitly.
     before = conn.execute(
-        f"SELECT updated_at, {', '.join(SHOW_CONTENT_COLS)} FROM shows WHERE podcast_guid=?",
+        f"SELECT updated_at, track_count_src, {', '.join(SHOW_CONTENT_COLS)} "
+        f"FROM shows WHERE podcast_guid=?",
         (show["podcast_guid"],)).fetchone()
     if show.get("newest_item_ts") is None and before is not None and before["newest_item_ts"]:
         # A missed newest-item lookup (or a builder that never asks, like the
         # music side) is not news: keep the date we had rather than NULL it.
         show = {**show, "newest_item_ts": before["newest_item_ts"]}
+    if show.get("track_count") is None and before is not None:
+        # Same rule for the track count: PI with no count (or a feed PI does not
+        # know, answered by the RSS fallback) keeps what we had.
+        show = {**show, "track_count": before["track_count"]}
+        src = before["track_count_src"]
+    else:
+        src = "pi" if show.get("track_count") is not None else None
     changed = before is None or any(before[c] != show.get(c) for c in SHOW_CONTENT_COLS)
     conn.execute(
         """INSERT INTO shows (podcast_guid, title, image, artwork, feed_url, feed_id,
                               itunes_id, medium, author, language, description,
-                              newest_item_ts, discovered_via, checked_at, updated_at)
+                              newest_item_ts, track_count, track_count_src,
+                              discovered_via, checked_at, updated_at)
            VALUES (:podcast_guid, :title, :image, :artwork, :feed_url, :feed_id,
                    :itunes_id, :medium, :author, :language, :description,
-                   :newest_item_ts, :discovered_via, :now, :updated_at)
+                   :newest_item_ts, :track_count, :track_count_src,
+                   :discovered_via, :now, :updated_at)
            ON CONFLICT(podcast_guid) DO UPDATE SET
              title=excluded.title, image=excluded.image, artwork=excluded.artwork,
              feed_url=excluded.feed_url,
@@ -1089,9 +1129,10 @@ def upsert_show(conn, show, discovered_via="boost"):
              medium=excluded.medium, author=excluded.author,
              language=excluded.language, description=excluded.description,
              newest_item_ts=excluded.newest_item_ts,
+             track_count=excluded.track_count, track_count_src=excluded.track_count_src,
              checked_at=excluded.checked_at,
              updated_at=excluded.updated_at""",
-        {**show, "discovered_via": discovered_via, "now": now,
+        {**show, "track_count_src": src, "discovered_via": discovered_via, "now": now,
          "updated_at": now if changed else before["updated_at"]})
     conn.commit()
     return changed
@@ -1772,6 +1813,23 @@ def set_show_publisher(conn, podcast_guid, pub_guid, pub_url):
     return True
 
 
+def set_rss_track_count(conn, podcast_guid, n):
+    """The podroll sweep's count of a music feed's playable items
+    (podroll.count_tracks), written only where Podcast Index did not answer
+    (track_count_src is not 'pi'): PI first, the feed itself as the fallback.
+    `n` is None on an incomplete read and writes nothing; podcasts are never
+    written. Bumps updated_at only on a change, which carries it to D1 on the
+    metadata-drift pass. Returns whether anything moved."""
+    if not n:
+        return False
+    cur = conn.execute(
+        "UPDATE shows SET track_count=?, track_count_src='rss', updated_at=? "
+        "WHERE podcast_guid=? AND medium='music' AND COALESCE(track_count_src,'') <> 'pi' "
+        "AND track_count IS NOT ?",
+        (int(n), int(time.time()), podcast_guid, int(n)))
+    return cur.rowcount > 0
+
+
 def publishers_needing_fetch(conn, max_age, retry_age=None):
     """Distinct publisher feeds due a fetch: declared by at least one show, and
     never fetched or fetched too long ago. Same two-age transient rule as the
@@ -2028,6 +2086,23 @@ def replace_show_similar(conn, rows):
         "INSERT INTO show_similar (podcast_guid, other_guid, score, shared_boosters, rank) "
         "VALUES (?,?,?,?,?)", rows)
     conn.commit()
+
+
+SONG_SIMILAR_COLS = ("item_guid", "other_item_guid", "podcast_guid", "other_podcast_guid",
+                     "score", "shared_boosters", "rank")
+
+
+def replace_song_similar(conn, rows):
+    """Wholesale replace of song_similar (similar.py#compute_songs's rows)."""
+    conn.execute("DELETE FROM song_similar")
+    conn.executemany(f"INSERT INTO song_similar ({', '.join(SONG_SIMILAR_COLS)}) "
+                     "VALUES (?,?,?,?,?,?,?)", rows)
+    conn.commit()
+
+
+def song_similar_rows(conn):
+    return conn.execute(f"SELECT {', '.join(SONG_SIMILAR_COLS)} FROM song_similar "
+                        "ORDER BY item_guid, rank").fetchall()
 
 
 def similar_rows(conn):
