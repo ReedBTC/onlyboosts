@@ -33,9 +33,13 @@ proxied ones. Four rules hold it together:
 
 - **⚠️ It accepts a lightning address and NEVER a URL**, so a caller cannot steer
   the outbound fetch. The callback the recipient's own metadata returns is held
-  to the same host rule the client applies (`CALLBACK_HOST_ALLOWLIST`), which is
-  restated in the Function because a Pages Function cannot import from
-  `login-widget/src`. **The two copies must stay in step.**
+  to the same host rule the client applies (`callbackHostAllowed` in
+  `login-widget/src/lib/callbackHost.js`: the address's own host or a subdomain,
+  Wallet of Satoshi's API domain for its own addresses, and `getalby.com` for any
+  domain, since Alby hosts addresses on members' own domains), which is restated
+  in the Function because a Pages Function cannot import from `login-widget/src`.
+  **The two copies must stay in step**; `scripts/test-lnurl-callback.mjs` runs
+  both.
 - **An upstream error is mirrored, not replaced.** `readErrorReason` prints the
   recipient's own explanation, which is often the only account a donor gets of
   why a leg failed; answering with our own wording would delete it.
