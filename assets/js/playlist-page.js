@@ -15,12 +15,12 @@
  * /playlists moved to /music/playlists with round two (2026-12-19); its
  * in-place order went with it.
  */
-import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v474'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v474'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v474'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v474'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v474'
-import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v474'
+import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v475'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v475'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v475'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v475'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v475'
+import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v475'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''

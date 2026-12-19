@@ -19,16 +19,16 @@
  * 2026-12-18). Boosting stays at the song, one drawer-click and one page
  * away, where every Boost pays the song's own value block.
  */
-import { playlistPageHref } from './playlist-row.js?v=ob-v474'
-import { episodePageHref } from './show-link.js?v=ob-v474'
-import { coverChain } from './cover-art.js?v=ob-v474'
-import { htmlEscape } from './nostr-text.js?v=ob-v474'
-import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v474'
+import { playlistPageHref } from './playlist-row.js?v=ob-v475'
+import { episodePageHref } from './show-link.js?v=ob-v475'
+import { coverChain } from './cover-art.js?v=ob-v475'
+import { htmlEscape } from './nostr-text.js?v=ob-v475'
+import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v475'
 // Re-exported: playlists-feed.js reads the formatting helpers through this
 // module, the arrangement artists-feed.js has with publisher-card.js. ⚠️ An
 // import is not a re-export; this line missing is a link-time error that
 // takes the whole feed down (the ob-v53 class).
-export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v474'
+export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v475'
 
 const esc = htmlEscape
 

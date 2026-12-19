@@ -21,9 +21,9 @@
  * links is the cards' rule (show-link.js, booster-link.js), so a row the
  * rule declines is printed without a link rather than with a dead one.
  */
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v474'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v474'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v474'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v475'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v475'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v475'
 
 const HOVER_OPEN_MS = 120
 const HOVER_CLOSE_MS = 220

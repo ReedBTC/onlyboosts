@@ -37,14 +37,14 @@
 // rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
 // none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v474';
-import { httpsUrl } from './cover-art.js?v=ob-v474';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v474';
-import { boosterPageHref } from './booster-link.js?v=ob-v474';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v474';
-import { weekDateString } from './pacific-week.js?v=ob-v474';
-import { initials } from './hpw-board.js?v=ob-v474';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v474';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v475';
+import { httpsUrl } from './cover-art.js?v=ob-v475';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v475';
+import { boosterPageHref } from './booster-link.js?v=ob-v475';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v475';
+import { weekDateString } from './pacific-week.js?v=ob-v475';
+import { initials } from './hpw-board.js?v=ob-v475';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v475';
 
 const esc = htmlEscape;
 
