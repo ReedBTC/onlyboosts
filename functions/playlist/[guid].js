@@ -603,7 +603,7 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
 
   ${valueBlockHtml(valueRecipients(one.value_json))}
 ${sections ? `
-  <!-- rows read: community ${sections.rows_read.community}, boosts ${sections.rows_read.boosts} -->` : ""}
+  <!-- rows read: community ${sections.rows_read.community}, boosts ${sections.rows_read.boosts} (${Object.entries(sections.rows_read.parts || {}).map(([k, v]) => `${k} ${v}`).join(", ")}) -->` : ""}
 
 </main>
 
