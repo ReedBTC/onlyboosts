@@ -378,6 +378,24 @@ indexed Nostr boost; nothing about a visitor is stored.
   month, year), shows (month, year), then songs and albums.
 - **#40HPW**: the week's ten members by hours of podcasts boosted, as the
   Members tab counts them; gold past forty hours.
+- **How Recommended For You works, the figure** (`/about#for-you`, Reed
+  2026-12-19: "a little infographic on how the for you algorithm works ...
+  show how favorites get mixed into that as well"). Five steps down, two
+  example lanes across, one seeded by a boost and one by a favorite: your
+  seeds; who else boosted them; what else they boosted; what is left out
+  (already yours, Don't Recommend, the floor); your rails. HTML and CSS, not
+  an image (`.rfy` in `assets/css/page.css`), so it wraps on a phone and
+  follows the theme. The names and figures in it are labelled as examples.
+  Every rail's "How this works" opens its own heading since the same day:
+  the three For You rails `#for-you`, the Because rails `#because`, Latest
+  `#latest-from-follows` (`recommend-rails.js#howHref`, `index.html`).
+  **Favorites are seeds; the overlap is boosts only.** Measured on the
+  songs-first preview 2026-12-19: a body with no pubkey and one favorited
+  song (Lord Have Mercy) answered 100 songs, 67 traced to that favorite (20
+  from song_similar, 47 from similar albums) and 33 from the popular fill,
+  plus a "Because you favorited Lord Have Mercy" rail. Another member's
+  favorites list feeds nobody's recommendations: `show_similar` and
+  `song_similar` are built from boosts alone.
 - **Podcasts Recommended For You / Music Recommended For You** (named
   Recommended For You / Recommended Music until 2026-10-21; the music rail
   is Songs Recommended For You since 2026-12-19, below), six steps:

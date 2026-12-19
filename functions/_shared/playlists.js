@@ -256,7 +256,7 @@ const SONG_SET = `SELECT DISTINCT item_guid FROM playlist_items
    for 1w/1m/1y, the episodes columns for all time, the follow set's own
    boosts for Follows). The rows are what the card's own figures were
    computed over, the artist drawer's rule one tier over. */
-export const DRAWER_SONGS = 50;
+export const DRAWER_SONGS = 10;
 /* A boosted song has an episodes row (every row there comes from a boost),
    so the display fields come from it and its album; the playlist's own
    display fields are not joined back, which would cost a lookup per row. */

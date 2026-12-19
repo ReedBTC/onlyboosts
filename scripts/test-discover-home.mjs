@@ -951,7 +951,10 @@ console.log('\nThe recommendations and the data rails, over the real schema:')
     assert.ok(html.includes('<h2 id="rail-recommended">Recommended Podcasts</h2>') && html.includes('Pod &lt;1&gt;'))
     // "you" on every page, the homepage's wording (Reed's call, 2026-11-07, over "Because Reed boosted").
     assert.ok(html.includes('Because you follow <a href="/show/s1">Seed</a>'), html)
-    assert.ok(html.includes('the same podcasts you do'), 'the viewer is addressed')
+    assert.ok(html.includes('the podcasts you boost or follow'), 'the viewer is addressed')
+    // Each rail's How this works opens its own part of /about (2026-12-19).
+    assert.ok(html.includes('href="/about#for-you">How this works'), 'Recommended Podcasts links to #for-you')
+    assert.ok(html.includes('href="/about#because">How this works'), 'a Because rail links to #because')
     assert.ok(!html.includes('rail-recommended-music'), 'an empty list is no rail')
     assert.ok(!html.includes('rt-ranks') && !html.includes('sats'), 'bare tiles')
     assert.equal(recommendRailsHtml({ podcasts: [], music: [], because: [] }), '')

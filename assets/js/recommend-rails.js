@@ -21,16 +21,16 @@
  * ⚠️ IMPORTS ITS SIBLING AS './rail-tile.js?v=…' like every two-sided module;
  * the Function reaches it by relative path and esbuild inlines it. No
  * Date.now(), no locale. */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v491'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v493'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
 
 /* The caps (2 an album, 3 an artist on a rail; the endpoint's `songs` are
  * uncapped): song-caps.js, shared with the edge's Because rails. */
-export { capSongs, SONGS_PER_ALBUM, SONGS_PER_ARTIST } from './song-caps.js?v=ob-v491'
-import { capSongs } from './song-caps.js?v=ob-v491'
-import { episodePageHref } from './show-link.js?v=ob-v491'
+export { capSongs, SONGS_PER_ALBUM, SONGS_PER_ARTIST } from './song-caps.js?v=ob-v493'
+import { capSongs } from './song-caps.js?v=ob-v493'
+import { episodePageHref } from './show-link.js?v=ob-v493'
 /** A recommended song's tile: the song tile of Top Songs From Your Nostr
  *  Follows. Callers wrap it in `bare`, the personal rails' rule. */
 export const songTile = (r, i) => episodeTile(r, i, '🎵')
@@ -164,12 +164,18 @@ export function latestRailHtml(episodes, { more = false } = {}) {
   return rail('follows-latest', 'Latest From Podcasts You Follow', LATEST_SUB, railListHtml(tiles))
 }
 
+/* Each rail's "How this works" opens its own part of /about (Reed,
+   2026-12-19: from a Recommended For You rail it should land on that
+   heading, not the top of the whole rails section). */
+const HOW_ANCHOR = { recommended: 'for-you', 'recommended-music': 'for-you', 'follows-latest': 'latest-from-follows' }
+const howHref = (key) => `/about#${HOW_ANCHOR[key] || (String(key).startsWith('because') ? 'because' : 'recommendations')}`
+
 function rail(key, title, sub, list) {
   return `
     <section class="rail" data-rail="${esc(key)}" aria-labelledby="rail-${esc(key)}">
       <div class="rail-head">
         <h2 id="rail-${esc(key)}">${title}</h2>
-        <span class="rail-sub">${sub} · <a href="/about#recommendations">How this works</a></span>
+        <span class="rail-sub">${sub} · <a href="${howHref(key)}">How this works</a></span>
       </div>
       <div class="rail-track">${list}</div>
     </section>`
@@ -186,8 +192,8 @@ export function recommendRailsHtml(recs, { owner = false, feeds = [], songMax = 
   if (!pods.length && !music.length && !because.length && !owner) return ''
   const sides = recs?.sides && typeof recs.sides === 'object' ? recs.sides : null
   const out = []
-  const PSUB = 'Podcasts boosted by the members who boost the same podcasts you do'
-  const MSUB = 'Songs boosted by the members who boost the same music you do'
+  const PSUB = 'Podcasts boosted by the members who boost the podcasts you boost or follow'
+  const MSUB = 'Songs boosted by the members who boost the music you boost or favorite'
   if (pods.length) out.push(rail('recommended', 'Recommended Podcasts', PSUB, railListHtml(pods.map(bare(showTile)))))
   else if (owner) out.push(rail('recommended', 'Recommended Podcasts', PSUB, lockedRailHtml(sides?.podcast > 0 ? HOOKS.podcastsThin : HOOKS.podcastsNone)))
   if (music.length) out.push(rail('recommended-music', 'Recommended Songs', MSUB, railListHtml(music.map(bare(songTile)))))

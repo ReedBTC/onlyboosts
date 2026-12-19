@@ -394,7 +394,8 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `#favorites` `#latest` `#recommended` `#shows` `#episodes` `#boosts`.
   `/artist`: `#albums` `#community-artists`. `/playlist`: `#songs` `#community` `#boosts` `#value-block`;
   `/booster` also `#playlists`. So are `/about#membership`,
-  `/about#bots`, `/about#charts`, `/about#recommendations`.
+  `/about#bots`, `/about#charts`, `/about#recommendations`, and the rails' own
+  `/about#for-you` `#podcasts-for-you` `#songs-for-you` `#because` `#latest-from-follows`.
 - **The hash spy uses `replaceState`, never `pushState`.**
 - **Every drawer opens on "Overall"**, except the `/show` drawer, which is the show's
   or album's whole catalogue from Podcast Index and opens on Latest (albums since 2026-12-12).
