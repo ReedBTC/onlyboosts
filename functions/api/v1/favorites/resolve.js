@@ -112,6 +112,29 @@ export async function onRequestPost({ request, env, waitUntil }) {
     }
   }
 
+  // Our playlists (round three, 2026-12-19): a feed favorite in a musicL run
+  // is a playlist we carry, named from `playlists` and linked to its own
+  // page, before Podcast Index is asked. Its own read; a D1 without the table
+  // asks Podcast Index as before.
+  const notShows = feedSet.filter((g) => !out.feeds[g]);
+  if (notShows.length) {
+    try {
+      const { results } = await env.DB.prepare(
+        `SELECT playlist_guid, title, image, author, feed_url
+         FROM playlists WHERE playlist_guid IN (SELECT value FROM json_each(?)) AND COALESCE(gone, 0) = 0`,
+      ).bind(JSON.stringify(notShows)).all();
+      for (const r of results ?? []) {
+        out.feeds[r.playlist_guid] = {
+          title: r.title || null, image: r.image || null, artwork: null, medium: "musicL",
+          author: r.author || null, feed: r.feed_url || null,
+          href: `/playlist/${encodeURIComponent(r.playlist_guid)}`, indexed: true,
+        };
+      }
+    } catch (err) {
+      if (!/no such table/i.test(String(err?.message || err))) throw err;
+    }
+  }
+
   // Podcast Index, for what the index has never seen: the shows first (the
   // items' show lines need them too), then the episodes.
   const lists = { ua: "OnlyBoosts-Favorites/1.0", waitUntil: typeof waitUntil === "function" ? waitUntil : undefined };

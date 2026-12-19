@@ -115,6 +115,21 @@ export function followsFiguresSql(followsIn, cutoff, { asSigned = true } = {}) {
    GROUP BY playlist_guid`;
 }
 
+/* The playlists Podcast Index holds (`in_pi = 1`, OB-back's round three; NULL
+   is "never asked" and counts as not held). The heart is offered on those
+   alone: Boost Me Bitch's rule, since another app can resolve only a feed
+   Podcast Index knows. Its own read, so a D1 without the column (before
+   OB-back's push) answers an empty set, no heart, and nothing else changes. */
+export async function heldByPodcastIndex(env) {
+  try {
+    const r = await env.DB.prepare("SELECT playlist_guid FROM playlists WHERE in_pi = 1").all();
+    return new Set((r.results || []).map((x) => x.playlist_guid));
+  } catch (err) {
+    if (/no such (column|table)/i.test(String(err?.message || err))) return new Set();
+    throw err;
+  }
+}
+
 /** `{ rows }` of the playlists, the channel facts null on an older D1. */
 async function playlistRows(env) {
   try {
@@ -223,10 +238,11 @@ export async function playlistChart(context, {
     if (isMissingSchema(err)) return { rows: [], total: 0, nextOffset: null, pending: true, source: null, rows_read: 0 };
     throw err;
   }
-  const [figures, sources, excluded] = await Promise.all([
+  const [figures, sources, excluded, held] = await Promise.all([
     figuresFor(context, { range, followsIn, cutoff }),
     playlistSources(env),
     excludedGuids(env),
+    heldByPodcastIndex(env),
   ]);
   const rows_read = lists.rows_read + figures.rows_read;
   if (!figures.byGuid) {
@@ -235,7 +251,7 @@ export async function playlistChart(context, {
   const everyone = range === "all" && !followsIn;
   let corpus = lists.rows
     .filter((p) => p.guid && !excluded.has(p.guid))
-    .map((p) => record(p, figures.byGuid.get(p.guid), sources))
+    .map((p) => ({ ...record(p, figures.byGuid.get(p.guid), sources), in_pi: held.has(p.guid) }))
     .filter((r) => everyone || r.boosts > 0);
   if (lang === "unknown") corpus = corpus.filter((r) => r.language == null);
   else if (lang) corpus = corpus.filter((r) => r.language === lang);

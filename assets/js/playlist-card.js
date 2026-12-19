@@ -28,6 +28,7 @@ import { playlistPageHref } from './playlist-row.js?v=ob-v476'
 import { episodePageHref } from './show-link.js?v=ob-v476'
 import { coverChain } from './cover-art.js?v=ob-v476'
 import { htmlEscape } from './nostr-text.js?v=ob-v476'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v476'
 import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v476'
 // Re-exported: playlists-feed.js reads the formatting helpers through this
 // module, the arrangement artists-feed.js has with publisher-card.js. ⚠️ An
@@ -92,6 +93,7 @@ export function toCard(p) {
     songs: num(p.songs),
     feed: typeof p.feed === 'string' ? p.feed : '',
     boostable: p.boostable === true,
+    in_pi: p.in_pi === true,
     boosts: num(p.boosts),
     sats: num(p.sats),
     boosters: num(p.boosters),
@@ -135,6 +137,15 @@ export function playlistCardHtml(p, { rank = null, copy = COPY } = {}) {
       ` title="Boost ${esc(p.title)}" aria-label="Boost ${esc(p.title)}">Boost</button>`
     : ''
 
+  /* The heart (round three): Boost Me Bitch's playlist favorite, a feed entry
+     in a musicL run, offered only on a playlist Podcast Index holds (`in_pi`),
+     since another app resolves only a feed Podcast Index knows. Ships hidden;
+     favorites-ui.js reveals it for a signed-in member, as every heart. Ahead
+     of the Boost pill, the album card's order. */
+  const fav = p.in_pi && named && p.guid
+    ? favoriteButtonHtml({ kind: 'show', guid: p.guid, medium: 'musicL', label: p.title })
+    : ''
+
   const stats =
     `<div class="pcast-meta ob-show-stats">` +
       `<span class="ob-stats-label">Nostr Stats:</span>` +
@@ -143,6 +154,7 @@ export function playlistCardHtml(p, { rank = null, copy = COPY } = {}) {
       `<span>${esc(plural(p.boosts, 'boost', 'boosts'))}</span>` +
       `<span class="pcast-dot" aria-hidden="true">·</span>` +
       `<span>${esc(plural(p.boosters, 'booster', 'boosters'))}</span>` +
+      fav +
       pill +
     `</div>`
 

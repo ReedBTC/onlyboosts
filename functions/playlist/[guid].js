@@ -55,6 +55,7 @@ import {
 } from "../_shared/playlists.js";
 import { chartRecord } from "../_shared/playlist-chart.js";
 import { showPageHref } from "../../assets/js/show-link.js";
+import { favoriteButtonHtml } from "../../assets/js/favorite-button.js";
 import { songRowsHtml, valueBlockHtml, playlistPageHref } from "../../assets/js/playlist-row.js";
 import { boosterPageHref } from "../../assets/js/booster-link.js";
 
@@ -721,6 +722,16 @@ function boostButtonHtml(one, title) {
         </div>`;
 }
 
+/* The heart (round three, 2026-12-19): Boost Me Bitch's playlist favorite, a
+   feed entry in a musicL run, as a .btn in .show-actions like /show's. Only
+   for a playlist Podcast Index holds (the chart record's `in_pi`, OB-back's
+   column; NULL or absent is no heart). Ships hidden; favorites-ui.js reveals
+   it for a signed-in member. */
+function heartHtml(one, row, title) {
+  if (!row?.in_pi || !one.guid) return "";
+  return favoriteButtonHtml({ kind: "show", guid: one.guid, medium: "musicL", label: title, extraClass: "btn" });
+}
+
 function renderHeader(one, row, art, title, songs, figures, stats, maker, source) {
   const updated = Number(one.updated) ? fmtDate(Number(one.updated)) : null;
   // The playlist's place on the all-time Playlists chart, the album page's
@@ -753,6 +764,7 @@ function renderHeader(one, row, art, title, songs, figures, stats, maker, source
         ${drawnFrom}
         ${boostButtonHtml(one, title)}
         <div class="show-actions">
+          ${heartHtml(one, row, title)}
           ${isSafeUrl(one.feed_url)
             ? `<a class="btn btn-quiet" href="${htmlEscape(one.feed_url)}" target="_blank" rel="noopener">RSS feed</a>`
             : ""}

@@ -41,6 +41,8 @@ const cardMod = await import('../assets/js/playlist-card.js')
 const resultRow = await import('../assets/js/result-row.js')
 const valueBlock = await import('../assets/js/value-block.js')
 const podcastsApi = await import('../functions/api/v1/podcasts.js')
+const resolveApi = await import('../functions/api/v1/favorites/resolve.js')
+const favButton = await import('../assets/js/favorite-button.js')
 const listApi = await import('../functions/api/v1/playlists.js')
 const oneApi = await import('../functions/api/v1/playlists/[guid].js')
 const oldPage = await import('../functions/playlists.js')
@@ -80,7 +82,7 @@ const HOSTILE = '<img src=x onerror=alert(1)>'
 /* `tables: false` is a D1 before the collector's first playlist sync;
    `round2: false` one before OB-back's round two (no playlist_windows, no
    section or channel columns). */
-function makeDb({ tables = true, round2 = true, asSigned = false } = {}) {
+function makeDb({ tables = true, round2 = true, asSigned = false, inPi = false } = {}) {
   const db = new DatabaseSync(':memory:')
   db.exec(SCHEMA)
   if (!tables) { db.exec('DROP TABLE IF EXISTS playlist_windows; DROP TABLE playlist_items; DROP TABLE playlists;'); return db }
@@ -158,6 +160,14 @@ function makeDb({ tables = true, round2 = true, asSigned = false } = {}) {
   // OB-back's round three: the as-signed guid where it differs from the
   // effective one. e2 is a song boost made THROUGH Long List (BMB's shape),
   // e4 a boost signed with some folded phantom, which must mean nothing here.
+  // OB-back's round three: whether Podcast Index holds the playlist (1 held,
+  // 0 not, NULL never asked). Long List is held, Wide List is not, Short List
+  // never asked.
+  if (inPi) {
+    db.exec("ALTER TABLE playlists ADD COLUMN in_pi INTEGER")
+    db.prepare("UPDATE playlists SET in_pi = 1 WHERE playlist_guid = 'pl-long'").run()
+    db.prepare("UPDATE playlists SET in_pi = 0 WHERE playlist_guid = 'pl-wide'").run()
+  }
   if (asSigned) {
     db.exec("ALTER TABLE boosts ADD COLUMN as_signed_guid TEXT")
     db.prepare("UPDATE boosts SET as_signed_guid = 'pl-long' WHERE event_id = 'e2'").run()
@@ -556,6 +566,49 @@ await check('the boost row\'s label is /playlist\'s alone: off by default, the s
   for (const f of ['functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js']) {
     assert.ok(!/playlistVia/.test(read(f)), f)
   }
+})
+
+// ── The heart (round three) ─────────────────────────────────────────────────
+console.log('the heart')
+
+await check('a playlist\'s heart says Favorite, never Follow, and hands the writer "musicL" exactly', () => {
+  const w = favButton.wordsFor('show', 'musicL')
+  assert.equal(w.follow, false); assert.equal(w.off, 'Favorite')
+  assert.equal(favButton.wordsFor('show', 'podcast').follow, true, 'a podcast is still followed')
+  assert.equal(favButton.wordsFor('show', 'music').follow, false)
+  const html = favButton.favoriteButtonHtml({ kind: 'show', guid: 'pl-long', medium: 'musicL', label: 'Long List' })
+  assert.match(html, /data-fav="show" data-fav-id="podcast:guid:pl-long" data-fav-medium="musicL"/)
+  assert.match(html, / hidden /, 'ships hidden, revealed for a signed-in member')
+})
+
+await check('the heart shows only where Podcast Index holds the playlist (in_pi = 1); NULL, 0, or no column is no heart', async () => {
+  const card = async (env, guid) => {
+    const j = await getJson(listApi.onRequestGet, env, '/api/v1/playlists')
+    return cardMod.playlistCardHtml(cardMod.toCard(j.playlists.find((p) => p.guid === guid)))
+  }
+  const held = makeEnv(makeDb({ inPi: true }))
+  assert.match(await card(held, 'pl-long'), /data-fav="show" data-fav-id="podcast:guid:pl-long" data-fav-medium="musicL"/)
+  assert.ok(!(await card(held, 'pl-wide')).includes('data-fav'), 'in_pi = 0')
+  assert.ok(!(await card(held, 'pl-short')).includes('data-fav'), 'in_pi NULL (never asked)')
+  assert.ok(!(await card(makeEnv(makeDb()), 'pl-long')).includes('data-fav'), 'no column: no heart, nothing else changes')
+  const hero = await (await onePage.onRequestGet(ctx(held, '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  assert.match(hero, /class="ob-fav-pill btn" hidden data-fav="show" data-fav-id="podcast:guid:pl-long" data-fav-medium="musicL"/)
+  const plain = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  assert.ok(!plain.includes('data-fav="show"'), 'no column, no hero heart')
+})
+
+await check('resolve names a favorited playlist from our table, musicL, linked to its page, before Podcast Index is asked', async () => {
+  const res = await getJson(resolveApi.onRequestPost, makeEnv(makeDb()), '/api/v1/favorites/resolve', {},
+    { method: 'POST', body: JSON.stringify({ feeds: ['pl-long', 'alb-a'] }), headers: { 'Content-Type': 'application/json' } })
+  assert.equal(res.feeds['pl-long'].medium, 'musicL')
+  assert.equal(res.feeds['pl-long'].href, '/playlist/pl-long')
+  assert.equal(res.feeds['pl-long'].title, 'Long List')
+})
+
+await check('OPML export writes no playlist: a podcast app\'s follow list is subscriptions', () => {
+  const ui = read('assets/js/favorites-ui.js')
+  assert.match(ui, /e\.kind === 'podcast:guid' && !isPlaylistMedium\(e\.medium\)/)
+  assert.match(ui, /if \(isPlaylistMedium\(row\?\.medium\)\) continue/)
 })
 
 // ── The songs and their sections ────────────────────────────────────────────

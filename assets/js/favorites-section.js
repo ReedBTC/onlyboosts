@@ -57,6 +57,9 @@ export const GROUPS = [
   { key: 'episodes', title: 'Episodes', kind: 'item', music: false },
   { key: 'artists', title: 'Artists', kind: 'artist', music: true },
   { key: 'albums', title: 'Albums', kind: 'feed', music: true },
+  // A playlist favorite (round three, 2026-12-19): a feed entry in a musicL
+  // run, Boost Me Bitch's shape. Beside the albums, the charts' order.
+  { key: 'playlists', title: 'Playlists', kind: 'feed', music: true },
   { key: 'songs', title: 'Songs', kind: 'item', music: true },
 ]
 
@@ -69,8 +72,8 @@ export const DRAWERS = [
     empty: { owner: 'You don’t follow any podcasts yet. Press Follow on a podcast, or import your podcast app’s OPML, to start a list other Podcasting 2.0 apps can read too.', visitor: 'No podcasts followed yet.' } },
   { key: 'episodes', title: 'Favorite Podcast Episodes', groups: ['episodes'], titles: false, menu: false, opml: false,
     empty: { owner: 'No favorite episodes yet. Press the heart on an episode to keep it here.', visitor: 'No favorite episodes yet.' } },
-  { key: 'music', title: 'Favorite Music', groups: ['artists', 'albums', 'songs'], titles: true, menu: true, opml: false,
-    empty: { owner: 'No favorite music yet. Press the heart on an artist, an album or a song to keep it here.', visitor: 'No favorite music yet.' } },
+  { key: 'music', title: 'Favorite Music', groups: ['artists', 'albums', 'playlists', 'songs'], titles: true, menu: true, opml: false,
+    empty: { owner: 'No favorite music yet. Press the heart on an artist, an album, a playlist or a song to keep it here.', visitor: 'No favorite music yet.' } },
 ]
 
 /**
@@ -83,6 +86,7 @@ export const GROUP_OPTIONS = [
   ['all', 'All'],
   ['artists', 'Artists'],
   ['albums', 'Albums'],
+  ['playlists', 'Playlists'],
   ['songs', 'Songs'],
 ]
 
@@ -115,14 +119,22 @@ export function groupEntries(entries, resolved) {
       const guid = bare(e.id, FEED_PREFIX)
       if (!guid) continue
       const r = feeds[guid] ?? null
-      const medium = mediumOf(r, e.medium)
-      buckets.get(medium === 'music' ? 'albums' : 'shows').push({
+      const folded = mediumOf(r, e.medium)
+      // ⚠️ A PLAYLIST KEEPS THE NAMESPACE'S SPELLING, `musicL`. mediumOf folds
+      // case for the heading; the row's medium is what its heart hands the
+      // writer, and a folded "musicl" would open a second run beside Boost Me
+      // Bitch's "musicL". Albums and shows are unchanged (their spelling is
+      // already lower case).
+      const playlist = folded === 'musicl'
+      const medium = playlist ? 'musicL' : folded
+      buckets.get(playlist ? 'playlists' : medium === 'music' ? 'albums' : 'shows').push({
         key: e.id,
         title: r?.title ?? null,
         // Every show has a page here since 2026-12-11 (Podcast Index's, until
         // its first boost); an unnamed one still links there, because the
         // page asks Podcast Index again and a lookup that failed here may not.
-        href: r?.href ?? `/show/${encodeURIComponent(guid)}`,
+        // A playlist's page is /playlist/<guid>.
+        href: r?.href ?? (playlist ? `/playlist/${encodeURIComponent(guid)}` : `/show/${encodeURIComponent(guid)}`),
         image: r?.image ?? null,
         artwork: r?.artwork ?? null,
         sub: r?.author ?? null,

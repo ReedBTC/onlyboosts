@@ -1485,5 +1485,83 @@ await check('isNip44Payload: real NIP-44 v2 passes; error text, another version,
 })
 await check('no stand-in codec in the shipped writer', () => assert.doesNotMatch(src, /'T:'|base64/))
 
+
+// ---- A playlist favorite (round three, 2026-12-19): Boost Me Bitch writes a
+// feed entry in a ["medium","musicL"] run. The vendored merge and this writer
+// must carry it untouched, public and private, through a merge and a Put back:
+// the run kept, its medium's case kept (a lowered "musicl" would open a second
+// run beside BMB's), every other entry byte for byte.
+const PL1 = 'podcast:guid:8a9e6834-f8cc-4b85-ac85-2cc718f6d04f'
+const PL2 = 'podcast:guid:c4194418-e8f0-4737-bfd3-ea31e3e170b7'
+const ALB = 'podcast:guid:cccccccc-0000-0000-0000-000000000003'
+const bmbShaped = () => [
+  ['alt', 'PC 2.0 Favorites'],
+  ['medium', 'podcast'], ['i', FEED], ['i', FEED, ITEM],
+  ['medium', 'musicL'], ['i', PL1],
+  ['medium', 'music'], ['i', ALB],
+]
+const runOf = (tags, id) => {
+  let medium = null
+  for (const t of tags) {
+    if (t[0] === 'medium') medium = t[1]
+    else if (t[0] === 'i' && t[1] === id && t.length === 2) return medium
+  }
+  return undefined
+}
+const mediums = (tags) => tags.filter((t) => t[0] === 'medium').map((t) => t[1])
+
+await check('[playlists] a public musicL entry survives a merge: one musicL run, its case kept, every other entry unchanged', async () => {
+  const w = twoRelays()
+  hold(w, list(bmbShaped(), '', 1000))
+  const r = await S.syncFavorites(addFeed(FEED2), deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.equal(runOf(r.event.tags, PL1), 'musicL', 'the playlist stays in its musicL run')
+  assert.deepEqual(mediums(r.event.tags).filter((m) => /^music/i.test(m)).sort(), ['music', 'musicL'], 'one run each, no "musicl"')
+  for (const t of bmbShaped().filter((x) => x[0] === 'i')) assert.ok(r.event.tags.some((u) => JSON.stringify(u) === JSON.stringify(t)), `${t.join(' ')} unchanged`)
+  assert.equal(runOf(r.event.tags, ALB), 'music')
+})
+
+await check('[playlists] the heart adds a playlist INTO the existing musicL run, and removes it cleanly', async () => {
+  const w = twoRelays()
+  hold(w, list(bmbShaped(), '', 1000))
+  const store = makeStore()
+  const add = await S.syncFavorites({ op: 'add', kind: 'feed', id: PL2, medium: 'musicL' }, deps(w, store))
+  assert.equal(add.status, 'published', JSON.stringify(add).slice(0, 200))
+  assert.equal(runOf(add.event.tags, PL2), 'musicL')
+  assert.equal(mediums(add.event.tags).filter((m) => m === 'musicL').length, 1, 'one musicL run, not a second')
+  clock += 10
+  const rm = await S.syncFavorites({ op: 'remove', kind: 'feed', id: PL2, medium: 'musicL' }, deps(w, store))
+  assert.equal(rm.status, 'published', JSON.stringify(rm).slice(0, 200))
+  assert.equal(runOf(rm.event.tags, PL2), undefined)
+  assert.equal(runOf(rm.event.tags, PL1), 'musicL', 'the other playlist stays')
+})
+
+await check('[playlists] a PRIVATE musicL entry survives a merge, inside the encrypted half, case kept', async () => {
+  const w = twoRelays()
+  const inside = M.encodePlaintext(bmbShaped().filter((t) => t[0] !== 'alt'))
+  hold(w, list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private']], await encrypt(inside), 1000))
+  const r = await S.syncFavorites(addFeed(FEED2), deps(w, makeStore()))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(iTags(r.event), [], 'nothing disclosed into the public half')
+  const after = M.decodePlaintext(await decrypt(r.event.content))
+  assert.equal(runOf(after, PL1), 'musicL')
+  assert.ok(!mediums(after).includes('musicl'))
+})
+
+await check('[playlists] Put back restores a list holding a musicL entry byte for byte', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const before = list([...bmbShaped(), ['medium', 'podcast'], ...range(1, 20).map((n) => ['i', fid(n)])], '', 1000)
+  hold(w, before)
+  await visit(w, store)
+  const wiped = feedsList([1], 2000)
+  hold(w, wiped)
+  const card = await S.syncFavorites(addFeed(fid(50)), deps(w, store))
+  assert.equal(card.status, 'shrunk')
+  const r = await S.restoreFavorites({ from: before, expect: wiped.id, adds: [] }, deps(w, store))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.deepEqual(r.event.tags, before.tags, 'the earlier tags, musicL run included, byte for byte')
+})
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')
 process.exit(failures ? 1 : 0)
