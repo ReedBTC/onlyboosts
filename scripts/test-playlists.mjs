@@ -567,6 +567,14 @@ await check('/playlist/<guid>: the first page and Show More; the owner links the
   const big = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-big', { guid: 'pl-big' }))).text()
   assert.equal((big.match(/class="cs-row"/g) || []).length, 100)
   assert.match(big, /data-pl-more data-after="297"/)
+  // ⚠️ Inside the scroller, as its last item (Reed, 2026-12-19): a button
+  // below the 32rem box grew a list nobody could see grow.
+  const list = big.slice(big.indexOf('<ul class="ep-list cs-list" data-pl-songs>'))
+  const end = list.indexOf('</ul>')
+  assert.ok(list.indexOf('data-pl-more') > 0 && list.indexOf('data-pl-more') < end, 'Show More is inside the songs list')
+  assert.match(list.slice(0, end + 5), /<li class="pl-more"><button[^>]*data-pl-more[^>]*>Show More Songs<\/button><\/li><\/ul>$/, 'and its last item')
+  const long = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-long', { guid: 'pl-long' }))).text()
+  assert.ok(!long.includes('data-pl-more') && !long.includes('class="pl-more"'), 'a one-page list has no Show More at all')
   const short = await (await onePage.onRequestGet(ctx(makeEnv(makeDb()), '/playlist/pl-short', { guid: 'pl-short' }))).text()
   assert.ok(short.includes(`href="/booster/${REED_NPUB}"`))
   for (const g of ['pl-gone', 'nope', 'pl-excl']) {

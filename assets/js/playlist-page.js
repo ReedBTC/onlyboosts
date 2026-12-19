@@ -15,12 +15,12 @@
  * /playlists moved to /music/playlists with round two (2026-12-19); its
  * in-place order went with it.
  */
-import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v471'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v471'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v471'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v471'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v471'
-import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v471'
+import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v474'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v474'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v474'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v474'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v474'
+import { songRowsHtml } from '/assets/js/playlist-row.js?v=ob-v474'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''
@@ -57,9 +57,15 @@ main.addEventListener?.('click', (e) => {
 })
 
 /* ── Show More Songs ──────────────────────────────────────────────────── */
+/* ⚠️ THE BUTTON LIVES INSIDE THE SCROLLER, as the list's last item (Reed,
+ * 2026-12-19): the new rows go in ABOVE it, so it moves down with them, and
+ * the last page removes it. Focus: a press leaves it on the button, which
+ * stays where the new songs end; when the last page removes the button, focus
+ * moves to the first new song's link rather than falling to the page. */
 const more = main.querySelector?.('[data-pl-more]')
 const list = main.querySelector?.('[data-pl-songs]')
-if (more && list && GUID) {
+const moreItem = more?.closest('.pl-more')
+if (more && list && moreItem && GUID) {
   more.addEventListener('click', async () => {
     if (more.getAttribute('aria-busy') === 'true') return
     const after = more.dataset.after
@@ -67,7 +73,7 @@ if (more && list && GUID) {
     more.setAttribute('aria-busy', 'true')
     const label = more.textContent
     more.textContent = 'Loading songs…'
-    more.parentElement.querySelector('.ob-report')?.remove()
+    moreItem.querySelector('.ob-report')?.remove()
     try {
       const r = await fetch(`/api/v1/playlists/${encodeURIComponent(GUID)}?after=${encodeURIComponent(after)}`, { headers: { Accept: 'application/json' } })
       if (!r.ok) throw Object.assign(new Error(`/api/v1/playlists → ${r.status}`), { reportable: r.status >= 500 })
@@ -75,11 +81,17 @@ if (more && list && GUID) {
       const tpl = document.createElement('template')
       tpl.innerHTML = songRowsHtml(j.songs || [], { sectionBefore: j.section_before || null })
       const fresh = [...tpl.content.children]
-      list.append(...fresh)
+      moreItem.before(...fresh)
       for (const li of fresh) wireRows(li)
-      if (j.next == null) more.parentElement.hidden = true
-      else more.dataset.after = String(j.next)
       more.textContent = label
+      if (j.next == null) {
+        const hadFocus = document.activeElement === more
+        const first = fresh.map((li) => li.querySelector('a[href]')).find(Boolean)
+        moreItem.remove()
+        if (hadFocus && first) first.focus()
+      } else {
+        more.dataset.after = String(j.next)
+      }
     } catch (err) {
       more.textContent = 'Couldn’t load more songs. Try again'
       if (err?.reportable) {

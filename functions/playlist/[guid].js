@@ -234,16 +234,16 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v471" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v471" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v471" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v471" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v474" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v474" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v474" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v474" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v474" />
   <!-- The album page's two boost sections bring their own sheets: the
        Nostr Community wall's, and the boost cards' (/show's pair). -->
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v471" />
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v471" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v471" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v474" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v474" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v474" />
 </head>
 <body data-playlist-guid="${htmlEscape(guid)}">
 
@@ -664,12 +664,12 @@ ${sections ? `
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v471" defer></script>
-<script src="/assets/js/playlist-page.js?v=ob-v471" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v474" defer></script>
+<script src="/assets/js/playlist-page.js?v=ob-v474" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v471"></script>
-<script src="/assets/js/sw-register.js?v=ob-v471" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v474"></script>
+<script src="/assets/js/sw-register.js?v=ob-v474" defer></script>
 </body>
 </html>`;
 }
@@ -770,20 +770,26 @@ function renderDescription(paragraphs) {
 /* The first page of songs, in the playlist's own order; the button loads the
    next page in place (playlist-page.js), never a reload. A real link to the
    API's next page is not offered: without JavaScript the first page is the
-   page. */
+   page.
+
+   ⚠️ THE BUTTON IS THE LIST'S LAST ITEM, INSIDE THE SCROLLER (Reed,
+   2026-12-19: "the show more songs should go at the bottom of the scroll feed
+   inside the drawer"). `.ep-list` scrolls at 32rem; a button below the box
+   lengthened a list the reader could not see grow, so the press read as doing
+   nothing. Inside it, the new songs land above it and it moves down with
+   them; the last page removes it. */
 function renderSongs(page, songs) {
   const rows = songRowsHtml(page.songs);
+  const more = page.next == null ? ""
+    : `<li class="pl-more"><button type="button" class="btn btn-quiet" data-pl-more data-after="${page.next}">Show More Songs</button></li>`;
   return `<section class="show-section" id="songs">
     <div class="show-section-head">
       <h2>Songs</h2>
       <p class="show-section-sub">In the playlist’s own order. Each Boost pays that song’s own value block.</p>
     </div>
     ${rows
-      ? `<ul class="ep-list cs-list" data-pl-songs>${rows}</ul>`
+      ? `<ul class="ep-list cs-list" data-pl-songs>${rows}${more}</ul>`
       : `<p class="cs-empty">No songs listed in this playlist yet.</p>`}
-    <div class="pl-more"${page.next == null ? " hidden" : ""}>
-      <button type="button" class="btn btn-quiet" data-pl-more data-after="${page.next ?? ""}">Show More Songs</button>
-    </div>
     <p class="cs-note">${num(songs)} song${songs === 1 ? "" : "s"} in all.</p>
   </section>`;
 }

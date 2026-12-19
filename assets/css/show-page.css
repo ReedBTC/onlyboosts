@@ -1138,7 +1138,9 @@ a.boost-who:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px
 .pl-value-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .pl-value-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.2rem; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
 .pl-value-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
-.pl-more { display: flex; justify-content: center; margin: 0.9rem 0 0; }
+/* Show More Songs is the songs list's last item, inside its scroller (Reed,
+   2026-12-19), so a press grows the list where the reader is looking. */
+.pl-more { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem; padding: 0.85rem 1rem; }
 .pl-more[hidden] { display: none; }
 /* The curator's section headers inside a playlist's songs (round two: Chad's
    "166th Edition" and "26 plays"), a heading row in the list, in the section
