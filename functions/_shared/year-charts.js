@@ -54,10 +54,11 @@ const WK = (col) => `((${col} + ${pacificOffsetSql(col)} - ${MONDAY_EPOCH}) / ${
 const bucketOf = (ws) => Math.floor((ws + pacificOffset(ws) - MONDAY_EPOCH) / WEEK);
 
 /** The figures and series the year page draws, beyond the boards:
- *  - months: every Pacific calendar month of the index up to `ye` (the whole
- *    site's history, so the year is read against the one before it);
- *  - weeks: the year's chart weeks, boosts, other-app boosts and #40HPW
- *    finishers per week;
+ *  - months: the chart year's Pacific calendar months, for the Biggest Month
+ *    card (the Boosts by Month graph is gone, Reed 2026-12-20: "That doesn't
+ *    even tell a story"; a site-wide monthly line belongs on the stats page);
+ *  - weeks: the year's chart weeks, boosts, other-app boosts, music boosts
+ *    and #40HPW finishers per week;
  *  - apps: the year's boosts by client, Fountain and the APP_CLIENTS;
  *  - facts: the stat cards' single figures. */
 export async function yearStats(env, ys, ye) {
@@ -69,8 +70,8 @@ export async function yearStats(env, ys, ye) {
             COUNT(DISTINCT booster_pubkey) AS boosters,
             SUM(CASE WHEN client_id = 'fountain' THEN 1 ELSE 0 END) AS fountain,
             SUM(CASE WHEN client_id IN (${apps}) THEN 1 ELSE 0 END) AS apps
-       FROM boosts WHERE created_at < ?
-      GROUP BY m ORDER BY m`).bind(...APP_CLIENTS, ye).all();
+       FROM boosts WHERE created_at >= ? AND created_at < ?
+      GROUP BY m ORDER BY m`).bind(...APP_CLIENTS, ys, ye).all();
   const weeksQ = env.DB.prepare(
     `SELECT ${WK("created_at")} AS wk, COUNT(*) AS boosts, COALESCE(SUM(sats),0) AS sats,
             SUM(CASE WHEN client_id IN (${apps}) THEN 1 ELSE 0 END) AS apps
@@ -101,14 +102,26 @@ export async function yearStats(env, ys, ye) {
             COUNT(DISTINCT CASE WHEN COALESCE(pc.medium,'podcast') = 'music' THEN pc.publisher_guid END) AS artists
        FROM ${CREDITED} b LEFT JOIN podcasts pc ON pc.podcast_guid = b.podcast_guid
       WHERE b.created_at >= ? AND b.created_at < ?`).bind(ys, ye).first();
+  /* Music boosts per chart week (Reed, 2026-12-20: "a chart of the number of
+   * music boosts", beside Fountain and Every Other App). A boost counts as
+   * music when any side of it is credited to a music feed, so a boost sent
+   * while a song played inside a podcast is a music boost: it paid the song.
+   * COUNT(DISTINCT event_id), the CREDITED rule, so its two sides are one
+   * boost; a boost lies in one week, so the weeks add up to the year. */
+  const musicQ = env.DB.prepare(
+    `SELECT ${WK("b.created_at")} AS wk, COUNT(DISTINCT b.event_id) AS music
+       FROM ${CREDITED} b JOIN podcasts pc ON pc.podcast_guid = b.podcast_guid
+      WHERE pc.medium = 'music' AND b.created_at >= ? AND b.created_at < ?
+      GROUP BY wk`).bind(ys, ye).all();
   const newQ = env.DB.prepare(
     `SELECT COUNT(*) AS n FROM (
        SELECT booster_pubkey, MIN(created_at) AS f FROM boosts GROUP BY booster_pubkey)
       WHERE f >= ? AND f < ?`).bind(ys, ye).first();
 
-  const [months, weeks, clients, hpw, reach, fresh] = await Promise.all([monthsQ, weeksQ, clientsQ, hpwQ, reachQ, newQ]);
+  const [months, weeks, clients, hpw, reach, fresh, musicWk] = await Promise.all([monthsQ, weeksQ, clientsQ, hpwQ, reachQ, newQ, musicQ]);
 
   const byWk = new Map(weeks.results.map((r) => [Number(r.wk), r]));
+  const musicByWk = new Map(musicWk.results.map((r) => [Number(r.wk), Number(r.music || 0)]));
   const hpwByWk = new Map();
   const finishers = new Set();
   for (const r of hpw.results) {
@@ -120,7 +133,7 @@ export async function yearStats(env, ys, ye) {
   for (let w = ys; w < ye; w = nextWeek(w)) {
     const k = bucketOf(w), r = byWk.get(k);
     slotOf.set(k, series.length);
-    series.push({ start: w, boosts: Number(r?.boosts || 0), sats: Number(r?.sats || 0), apps: Number(r?.apps || 0), hpw: hpwByWk.get(k) || 0 });
+    series.push({ start: w, boosts: Number(r?.boosts || 0), sats: Number(r?.sats || 0), apps: Number(r?.apps || 0), music: musicByWk.get(k) || 0, hpw: hpwByWk.get(k) || 0 });
   }
 
   /* Who finished, and which weeks (Reed, 2026-11-22): one row per member,
@@ -172,6 +185,7 @@ export async function yearStats(env, ys, ye) {
     })),
     weeks: series,
     apps: { total, fountain, other: appBoosts, rows: appRows },
+    music: series.reduce((t, w) => t + w.music, 0),
     hpw: { members: finishers.size, weeks: hpw.results.length, finishers: finisherRows },
     reach: { podcasts: Number(reach?.podcasts || 0), songs: Number(reach?.songs || 0), artists: Number(reach?.artists || 0) },
     newBoosters: Number(fresh?.n || 0),
