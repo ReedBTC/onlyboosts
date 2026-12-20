@@ -29,12 +29,14 @@ Phase one surfaces playlists; it does not make them, pay their curators, or read
 
 | Key | Source | Kind | Count on 2026-12-18 |
 |---|---|---|---|
-| `bmb` | Made on Boost Me Bitch: its public store listing, `https://www.boostmebuddy.com/api/community-playlists` | `bmb-store` | 4 |
+| `bmb` | Made on Boost Me Bitch: Boost Me Buddy's own list of the playlists made there, `https://www.boostmebuddy.com/feeds/playlists.opml` (since 2026-12-20; the store listing at `/api/community-playlists` before that, which the site's `llms.txt` says is not a public API). Checked every two minutes for a new playlist | `opml` | 4 (5 on 2026-12-20) |
 | `v4vmusic` | Made on v4vmusic.com: hand-picked feeds whose owners published them (Chad's consent rule) | `feeds` | 18 |
 | `podtunes` | Made on podtunes.app: its two weekly chart feeds | `feeds` | 2 |
 | `chadf` | Curated by ChadF: the children of his publisher feed, expanded on every run | `publisher` | 17 |
 
 Adding a hand-picked feed: only a `musicL` feed its owner published, and Boost Me Bitch's list is the reference. A v4vmusic `/s/<n>` link is a web page, not a feed.
+
+**Chad's directory** (`directory` in `playlists.json`, 2026-12-20, Reed: "keep an eye on this and add new playlists"): `https://www.boostmebuddy.com/feeds/directory.opml`, every playlist Boost Me Buddy lists, one group per source. On the daily pass a feed there that no source names is fetched under the source its group maps to (`directory.groups`); a group with no mapping is logged and skipped, since the site could not label it. The directory never marks a playlist gone, and a pass that could not read it marks nothing gone. On 2026-12-20 it listed 43, every one already named by a source.
 
 ## The Data
 

@@ -25,6 +25,7 @@ echo "=== $(date -u +%FT%TZ) OnlyBoosts incremental cycle ==="
 "$PY" "$BOT" split-credit         # value-time splits: credit song and host episode (split_credit.py)
 "$PY" "$BOT" enrich               # fill metadata/profiles for anything new
 "$PY" "$BOT" durations            # derive durations for boosted episodes with none (#40HPW evenness; capped per tick)
+"$PY" "$BOT" playlists --new-only || echo "[warn] new-playlist check failed; next tick retries"  # a playlist just made on Boost Me Buddy: fetched, stored and pushed to D1 within a tick (playlists.py); one small OPML read when nothing is new
 # ── publish: export → push → cards → push, ONLY WHEN THE INDEX CHANGED ────────
 # `publish-due` digests every published column of every published table and
 # compares it with what the last full export recorded (and with what the last

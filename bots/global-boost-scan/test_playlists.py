@@ -270,6 +270,89 @@ g = d1_sync.build_playlists_sql(conn)
 check(len(g) == 1 and g[0][1] is None and "DELETE FROM playlists" in g[0][2][1],
       "a playlist put on the exclusion list is deleted from D1")
 
+print("opml sources and the directory (2026-12-20)")
+import argparse                                   # noqa: E402
+import onlyboosts_globalscan as gs                # noqa: E402
+NS = 'xmlns:podcast="https://podcastindex.org/namespace/1.0"'
+BMB_OPML = f"""<?xml version="1.0"?><opml version="2.0" {NS}><head><title>t</title></head><body>
+  <outline type="rss" text="New One" title="New One" xmlUrl="https://bmb.invalid/new.xml" podcast:guid="AAAA-new"/>
+  <outline type="rss" text="Held" title="Held" xmlUrl="https://example.invalid/v.xml" podcast:guid="{LIST}"/>
+</body></opml>"""
+DIR_OPML = f"""<?xml version="1.0"?><opml version="2.0" {NS}><head/><body>
+  <outline text="Made on Boost Me Buddy" title="Made on Boost Me Buddy">
+    <outline type="rss" text="New One" xmlUrl="https://bmb.invalid/new.xml" podcast:guid="aaaa-new"/>
+  </outline>
+  <outline text="Made on v4vmusic.com">
+    <outline type="rss" text="Fixed" xmlUrl="https://example.invalid/v.xml"/>
+    <outline type="rss" text="Only Here" xmlUrl="https://v4v.invalid/only.xml" podcast:guid="bbbb"/>
+    <outline type="rss" text="Other URL" xmlUrl="https://v4v.invalid/OTHER-url.xml" podcast:guid="{LIST}"/>
+  </outline>
+  <outline text="Made somewhere new">
+    <outline type="rss" text="Unknown" xmlUrl="https://new.invalid/x.xml"/>
+  </outline>
+</body></opml>"""
+groups = pl.parse_opml(BMB_OPML)
+check(groups[0][0] is None and [r["guid"] for r in groups[0][1]] == ["aaaa-new", LIST.lower()]
+      and groups[0][1][0]["feed_url"] == "https://bmb.invalid/new.xml",
+      "opml: loose outlines, guid lower-cased, feed URL kept")
+dg = pl.parse_opml(DIR_OPML)
+check([g for g, _ in dg] == ["Made on Boost Me Buddy", "Made on v4vmusic.com", "Made somewhere new"]
+      and pl.parse_opml(DIR_OPML.replace(' podcast:guid="bbbb"', ""))[1][1][1]["guid"] is None,
+      "opml: one group per source, a missing guid tolerated")
+pages = {"https://bmb.invalid/list.opml": BMB_OPML, "https://bmb.invalid/directory.opml": DIR_OPML}
+pl._get_text = lambda url, session: (200, pages[url]) if url in pages else (503, None)
+dcfg = {"sources": [{"key": "bmb", "kind": "opml", "url": "https://bmb.invalid/list.opml"},
+                    {"key": "v4v", "kind": "feeds", "feeds": [{"url": "https://example.invalid/v.xml"}]}],
+        "directory": {"url": "https://bmb.invalid/directory.opml",
+                      "groups": {"Made on Boost Me Buddy": "bmb", "Made on v4vmusic.com": "v4v"}}}
+t, failed = pl.expand_sources(dcfg, None, log=lambda m: None)
+check([x["source"] for x in t] == ["bmb", "bmb"] and [x["feed_url"] for x in t]
+      == ["https://bmb.invalid/new.xml", "https://example.invalid/v.xml"] and not failed,
+      "an opml source names its feeds; the held one once (first source wins)")
+logs = []
+extra, ok = pl.directory_targets(dcfg, None, {x["feed_url"].lower() for x in t},
+                                 {LIST: "https://example.invalid/v.xml"}, log=logs.append)
+check(ok and [(x["source"], x["feed_url"]) for x in extra] == [("v4v", "https://v4v.invalid/only.xml")],
+      "the directory adds only what no source names, filed under its group's source; "
+      "a held guid at another URL is not fetched twice")
+check(any("Made somewhere new" in m and "skipped" in m for m in logs),
+      "an unmapped group is logged and skipped")
+pages.pop("https://bmb.invalid/directory.opml")
+extra, ok = pl.directory_targets(dcfg, None, set(), {}, log=lambda m: None)
+check(extra == [] and not ok, "an unread directory adds nothing and says so")
+pages.pop("https://bmb.invalid/list.opml")
+_, failed = pl.expand_sources(dcfg, None, log=lambda m: None)
+check(failed == ["bmb"], "an unread opml source is a failed source (nothing marked gone)")
+pages["https://bmb.invalid/list.opml"] = BMB_OPML
+fetched = []
+real_by_host = pl._by_host
+pl._by_host = lambda rows, k, work, log, label: (fetched.extend(rows), [
+    dict(r, status="ok", items=[], meta={"playlist_guid": "aaaa-new", "title": "New One"}) for r in rows])[1]
+res, failed = pl.fetch_playlists(dcfg, log=lambda m: None, held={LIST: "https://example.invalid/v.xml"})
+check(pl.DIRECTORY in failed and len(fetched) == 2, "the pass flags an unread directory to its caller")
+fetched.clear()
+
+before = conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0]
+gargs = argparse.Namespace(no_push=True)
+gs._playlists_new_only(gargs, conn, {"sources": [dcfg["sources"][0]]}, lambda m: None)
+check(fetched == [{"source": "bmb", "feed_url": "https://bmb.invalid/new.xml", "source_page": None,
+                   "owner_pubkey": None}] and conn.execute("SELECT source FROM playlists WHERE "
+                   "playlist_guid='aaaa-new'").fetchone()[0] == "bmb",
+      "the 2-minute check fetches and stores only the playlist we did not hold")
+check(conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0] == before + 1, "…one row added")
+fetched.clear()
+gs._playlists_new_only(gargs, conn, {"sources": [dcfg["sources"][0]]}, lambda m: None)
+check(fetched == [], "nothing new: the 2-minute check fetches no feed")
+pl._by_host = lambda rows, k, work, log, label: (fetched.extend(rows), [
+    dict(r, status="http-404", items=None, meta=None) for r in rows])[1]
+pages["https://bmb.invalid/list.opml"] = BMB_OPML.replace("new.xml", "broken.xml").replace("AAAA-new", "cccc")
+gs._playlists_new_only(gargs, conn, {"sources": [dcfg["sources"][0]]}, lambda m: None)
+gs._playlists_new_only(gargs, conn, {"sources": [dcfg["sources"][0]]}, lambda m: None)
+check([r["feed_url"] for r in fetched] == ["https://bmb.invalid/broken.xml"],
+      "a new feed that will not fetch is not asked again on the next tick")
+pl._by_host = real_by_host
+conn.execute("DELETE FROM playlists WHERE playlist_guid='aaaa-new'")
+
 print()
 print("all passed" if not failures else f"{len(failures)} FAILED")
 sys.exit(1 if failures else 0)

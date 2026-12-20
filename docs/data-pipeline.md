@@ -730,6 +730,11 @@ to the song.
   feed under Shows. The edge ingest makes no stub `podcasts` row for a playlist
   guid either. It is matched on `playlists` alone, so a list feed that no
   playlists.json source names is still a show if boosted directly (a known gap).
+- **New playlists arrive within a tick**: the 2-minute tick reads Boost Me
+  Buddy's own playlist list (`playlists --new-only`, one small OPML request
+  when nothing is new, 0.2 s) and fetches, stores and pushes to D1 only a
+  playlist we do not hold; edits to a held list, Chad's directory and Podcast
+  Index stay on the daily pass (`docs/playlists.md`, The Sources).
 - **`playlist_windows` counts a playlist like an album**: the credited rows on
   its songs, plus every boost signed on its guid, each boost once
   (`db.playlist_window_rows`). Only the box knows the as-signed guid of every
