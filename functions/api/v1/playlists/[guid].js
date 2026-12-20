@@ -6,8 +6,10 @@
 // value block, names and shares only, for information: nothing pays it.
 //
 // A song is { position, guid, title, img, in_index, sats, boosts, boosters,
-// section, section_purpose, show: { guid, title, img, art2, feed, medium,
-// author } }: the figures only for a song our index holds; `section` is the
+// section, section_purpose, url, duration, show: { guid, title, img, art2,
+// feed, medium, author, single } } (`url` the audio file, `duration` seconds,
+// `single` the index's one-track flag, all three since 2026-12-20 for
+// OnlyBoosts Radio; `?limit=` up to 500 the same day): the figures only for a song our index holds; `section` is the
 // curator's section header it sits under (Chad's "166th Edition"), or null.
 // `next` is the position to ask after, null at the end; `section_before` is
 // the section a later page continues. A page is SONGS_PAGE songs, read by
@@ -18,11 +20,12 @@
 // up to DRAWER_SONGS. POST the same with { follows, since? } for a Follows
 // card: the follow set's boosts, counted live.
 import { json, preflight } from "../_common.js";
+import { withRowsRead } from "../../../_shared/rows-read.js";
 import { headOf } from "../../../_shared/head.js";
 import { excludedGuids } from "../../../_shared/podcast-index.js";
 import { toHexPubkey } from "../_common.js";
 import {
-  GUID_MAX, SONGS_PAGE, DRAWER_SONGS, playlistByGuid, playlistSongs, valueRecipients,
+  GUID_MAX, SONGS_PAGE, SONGS_PAGE_MAX, DRAWER_SONGS, playlistByGuid, playlistSongs, valueRecipients,
   isMissingTable, isMissingSchema, playlistBoostedSongs,
 } from "../../../_shared/playlists.js";
 import { chartRecord } from "../../../_shared/playlist-chart.js";
@@ -52,7 +55,7 @@ async function drawer(request, env, guid, { range, followsIn = null, cutoff = nu
 
 export async function onRequestOptions({ request }) { return preflight(request); }
 
-export async function onRequestGet(context) {
+async function getOne(context) {
   const { request, env, params } = context;
   const guid = guidOf(params);
   if (!guid) return json(request, { error: "bad guid" }, { status: 400 });
@@ -66,6 +69,11 @@ export async function onRequestGet(context) {
   const afterRaw = u.searchParams.get("after");
   const after = afterRaw == null ? null : Number.parseInt(afterRaw, 10);
   if (afterRaw != null && !(Number.isInteger(after) && after >= -1)) return json(request, { error: "bad after" }, { status: 400 });
+  // ?limit= (1-SONGS_PAGE_MAX, SONGS_PAGE): a player queueing the whole list
+  // asks for fewer, larger pages (OB-app, 2026-12-20).
+  const limitRaw = u.searchParams.get("limit");
+  const limit = limitRaw == null ? SONGS_PAGE : Number.parseInt(limitRaw, 10);
+  if (!(Number.isInteger(limit) && limit >= 1 && limit <= SONGS_PAGE_MAX)) return json(request, { error: `bad limit (1-${SONGS_PAGE_MAX})` }, { status: 400 });
 
   try {
     const one = await playlistByGuid(env, guid);
@@ -73,7 +81,7 @@ export async function onRequestGet(context) {
     if (!one || Number(one.gone) || (await excludedGuids(env)).has(guid)) {
       return json(request, { error: "playlist not found" }, { status: 404, cache: 60 });
     }
-    const page = await playlistSongs(env, guid, { after: after ?? -1, limit: SONGS_PAGE });
+    const page = await playlistSongs(env, guid, { after: after ?? -1, limit });
     if (after != null) return json(request, { guid, songs: page.songs, next: page.next, section_before: page.section_before }, { cache: 300 });
 
     const row = await chartRecord(context, guid);
@@ -115,4 +123,6 @@ export async function onRequestPost(context) {
   return drawer(request, env, guid, { range: "follows", followsIn, cutoff }, 0);
 }
 
+/* X-OB-Rows-Read on the GET (OB-app, 2026-12-20; _shared/rows-read.js). */
+export const onRequestGet = withRowsRead(getOne);
 export const onRequestHead = headOf(onRequestGet);

@@ -22,6 +22,7 @@
 // playlist_windows table is not on D1); the list is empty, never approximate.
 // See functions/_shared/playlist-chart.js.
 import { json, preflight, readLang, clampLimit, toHexPubkey } from "./_common.js";
+import { withRowsRead } from "../../_shared/rows-read.js";
 import { headOf } from "../../_shared/head.js";
 import {
   playlistChart, PLAYLIST_RANGE_DAYS, PLAYLIST_CHART_SORTS, DEFAULT_CHART_SORT,
@@ -70,7 +71,7 @@ function answer(request, p, out, extra = {}, cache = 120) {
   }, { cache });
 }
 
-export async function onRequestGet(context) {
+async function getList(context) {
   const { request } = context;
   const p = readPlaylistParams(new URL(request.url));
   if (p.error) return json(request, { error: p.error }, { status: 400 });
@@ -106,4 +107,7 @@ export async function onRequestPost(context) {
   return answer(request, p, out, { scope: "follows", follows: hexes.length }, 0);
 }
 
+/* X-OB-Rows-Read on the GET (OB-app, 2026-12-20: the radio reads the
+   directory; _shared/rows-read.js). */
+export const onRequestGet = withRowsRead(getList);
 export const onRequestHead = headOf(onRequestGet);
