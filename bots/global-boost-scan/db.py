@@ -258,7 +258,8 @@ CREATE INDEX IF NOT EXISTS idx_pub_albums_album ON publisher_albums(album_guid);
 -- a 404/410 or a feed its source stopped naming sets gone=1). `playlist_items`
 -- is its song list as the feed gives it, replaced wholesale per playlist.
 -- d1_hash is what --remote-playlists last pushed, so only a changed playlist is
--- rewritten there.
+-- rewritten there. changed_at is when the playlist's CONTENT last changed (see
+-- stamp_playlist_changes); content_hash, local only, is what it compares.
 CREATE TABLE IF NOT EXISTS playlists (
     playlist_guid   TEXT PRIMARY KEY,  -- the channel podcast:guid
     feed_url        TEXT,
@@ -280,7 +281,9 @@ CREATE TABLE IF NOT EXISTS playlists (
     source_feed     TEXT,              -- the channel txt purpose="source-feed" URL
     language        TEXT,              -- channel <language>, primary subtag; NULL = none declared
     in_pi           INTEGER,           -- 1 Podcast Index holds the guid, 0 it says no, NULL never asked
-    pi_checked_at   INTEGER            -- when in_pi was last answered (an error leaves both)
+    pi_checked_at   INTEGER,           -- when in_pi was last answered (an error leaves both)
+    changed_at      INTEGER,           -- when the content last changed (stamp_playlist_changes)
+    content_hash    TEXT               -- the hash changed_at was stamped on; local only
 );
 CREATE TABLE IF NOT EXISTS playlist_items (
     playlist_guid   TEXT NOT NULL,
@@ -921,6 +924,12 @@ def _migrate(conn):
     for col in ("in_pi", "pi_checked_at"):
         if col not in pl_cols:
             conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} INTEGER")
+    # 2026-12-20 (OB-web for OnlyBoosts Radio, Reed's go): when a playlist's
+    # content last changed, so the app refetches only then. Stamped on the next pass.
+    if "changed_at" not in pl_cols:
+        conn.execute("ALTER TABLE playlists ADD COLUMN changed_at INTEGER")
+    if "content_hash" not in pl_cols:
+        conn.execute("ALTER TABLE playlists ADD COLUMN content_hash TEXT")
     pli_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_items)")}
     for col in ("section", "section_purpose"):
         if col not in pli_cols:
@@ -2010,6 +2019,39 @@ def playlist_rows(conn):
             FROM playlists p
             WHERE NOT {show_excluded('p.playlist_guid', 'p.feed_url')}
             ORDER BY p.playlist_guid""").fetchall()
+
+
+#: Columns of a playlist row that are bookkeeping, not content: a refetch that
+#: finds nothing new still moves them. `updated` is the curator's own
+#: lastBuildDate, which their software may bump with nothing changed.
+PLAYLIST_NOT_CONTENT = {"updated", "fetched_at", "checked_at", "status", "d1_hash",
+                        "in_pi", "pi_checked_at", "changed_at", "content_hash"}
+
+
+def stamp_playlist_changes(conn, now=None):
+    """Move changed_at on every playlist whose content differs from the last
+    stamp; returns how many moved. Content is exactly what the site and the app
+    read: the row less PLAYLIST_NOT_CONTENT (song_count and gone included), and
+    every song as playlist_item_rows projects it, so a swap at the same count, a
+    song's new title, art, enclosure or duration, and a song newly excluded all
+    count. An unchanged refetch moves nothing. A row never stamped takes its
+    fetched_at, so the column is never NULL after the first pass."""
+    import hashlib
+    now = now or int(time.time())
+    moved = 0
+    for p in playlist_rows(conn):
+        guid = p["playlist_guid"]
+        row = {k: p[k] for k in p.keys() if k not in PLAYLIST_NOT_CONTENT}
+        items = [list(r) for r in playlist_item_rows(conn, guid)]
+        h = hashlib.sha256(json.dumps([row, items], sort_keys=True, default=str)
+                           .encode()).hexdigest()
+        if h == p["content_hash"]:
+            continue
+        at = now if p["content_hash"] is not None else (p["fetched_at"] or now)
+        conn.execute("UPDATE playlists SET content_hash=?, changed_at=? WHERE playlist_guid=?",
+                     (h, at, guid))
+        moved += 1
+    return moved
 
 
 def _playlist_song_excluded(alias):

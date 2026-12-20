@@ -246,6 +246,47 @@ check((rows["e4"]["podcast_guid"], rows["e4"]["as_signed_guid"]) == (LIST, None)
 check(db.is_list_feed(conn, LIST) and not db.is_list_feed(conn, ALBUM),
       "a listed playlist is a list feed before it has a shows row")
 
+print("changed_at (OnlyBoosts Radio refetches a playlist when it moves)")
+import copy                   # noqa: E402
+conn.execute("UPDATE playlists SET changed_at=NULL, content_hash=NULL")
+fa = conn.execute("SELECT fetched_at FROM playlists WHERE playlist_guid=?", (LIST,)).fetchone()[0]
+stamp = lambda t: db.stamp_playlist_changes(conn, t)                    # noqa: E731
+changed = lambda: conn.execute("SELECT changed_at FROM playlists WHERE playlist_guid=?",  # noqa: E731
+                               (LIST,)).fetchone()[0]
+check(stamp(NOW + 10) == 1 and changed() == fa, "the first stamp takes fetched_at, never NULL")
+check(stamp(NOW + 20) == 0 and changed() == fa, "nothing changed, nothing moves")
+db.upsert_playlist(conn, r, NOW + 30)
+check(stamp(NOW + 30) == 0 and changed() == fa, "an unchanged refetch moves nothing")
+db.set_playlists_in_pi(conn, {LIST: False}, NOW + 40)
+r_bumped = copy.deepcopy(r)
+r_bumped["meta"]["updated"] = (r["meta"].get("updated") or 0) + 3600
+db.upsert_playlist(conn, r_bumped, NOW + 40)
+check(stamp(NOW + 40) == 0, "bookkeeping is not content: in_pi, and the curator's lastBuildDate alone")
+r_swap = copy.deepcopy(r)
+r_swap["items"][1]["item_guid"] = SONG_X
+db.upsert_playlist(conn, r_swap, NOW + 50)
+check(db.playlist_rows(conn)[0]["song_count"] == 2 and stamp(NOW + 50) == 1 and changed() == NOW + 50,
+      "a swap at the same count moves it")
+r_title = copy.deepcopy(r_swap)
+r_title["meta"]["title"] = "Boostagram Ball, Renamed"
+db.upsert_playlist(conn, r_title, NOW + 60)
+check(stamp(NOW + 60) == 1 and changed() == NOW + 60, "a new title moves it")
+r_art = copy.deepcopy(r_title)
+r_art["meta"]["image"] = "https://img/new-cover"
+db.upsert_playlist(conn, r_art, NOW + 70)
+check(stamp(NOW + 70) == 1 and changed() == NOW + 70, "new art moves it")
+conn.execute("UPDATE episodes SET duration=201 WHERE item_guid=?", (SONG_A,))
+check(stamp(NOW + 80) == 1, "a song's own field (duration) moves it")
+conn.execute("INSERT INTO excluded_ids (kind, id) VALUES ('episode', ?)", (SONG_A,))
+check(stamp(NOW + 90) == 1 and changed() == NOW + 90, "a song newly excluded moves it")
+conn.execute("DELETE FROM excluded_ids WHERE kind='episode' AND id=?", (SONG_A,))
+db.upsert_playlist(conn, r, NOW)
+stamp(NOW + 100)
+check("changed_at" in d1_sync.PLAYLIST_COLS and "content_hash" not in d1_sync.PLAYLIST_COLS,
+      "changed_at reaches D1; the hash stays local")
+g = d1_sync.build_playlists_sql(conn)
+check(g and f",{NOW + 100});" in g[0][2][1], "the pushed row carries the stamp")
+
 print("in_pi")
 answers = {LIST: {"status": "true", "feed": {"id": 7, "podcastGuid": LIST}},
            ALBUM: {"status": "true", "feed": [], "description": "No feeds match this guid."},

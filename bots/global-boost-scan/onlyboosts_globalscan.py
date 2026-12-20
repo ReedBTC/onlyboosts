@@ -1508,8 +1508,10 @@ def cmd_playlists(args):
         db.store_playlist_songs(conn, asked, found, int(time.time()))
         conn.commit()
         print(f"  songs: {len(found)} of {len(asked)} answered in {time.time() - t1:.0f}s")
+    moved = db.stamp_playlist_changes(conn)
+    conn.commit()
     total = conn.execute("SELECT COUNT(*) FROM playlists WHERE gone=0").fetchone()[0]
-    print(f"  {total} live playlist(s) stored")
+    print(f"  {total} live playlist(s) stored, {moved} changed")
 
 
 def cmd_similar(args):
