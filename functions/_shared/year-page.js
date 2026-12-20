@@ -116,15 +116,20 @@ const MIN_APP_ROW = 5;
 
 /* ── Music Boosts ───────────────────────────────────────────────────────── */
 
-/* The year's music boosts (Reed, 2026-12-20: "a chart of the number of music
- * boosts ... kind of like we have this Fountain and every other app
- * section"): the year split between music and everything else, then the
- * music boosts by chart week on the other-app bars' frame. A boost is music
- * when any side of it is credited to a music feed (yearStats' musicQ), so the
- * rest are the podcast side of the medium partition, unidentified shows
- * included, and the two add up to the year's boosts. */
+/* The year's music (Reed, 2026-12-20): the year's boosts split between music
+ * and everything else, then music's sats, boosts and boosters by month. A
+ * boost is music when any side of it is credited to a music feed (yearStats'
+ * musicQ), so the rest are the podcast side of the medium partition,
+ * unidentified shows included, and the two add up to the year's boosts.
+ *
+ * ⚠️ THREE CHARTS, NEVER ONE WITH TWO AXES. Reed first asked for three bars a
+ * month with sats on an axis of its own; bars on two scales invite comparing
+ * heights that measure different things, so the three are small multiples
+ * (Reed, 2026-12-20, when asked for the best form): one chart a figure, each on
+ * its own scale, stacked so a month sits in the same column in all three, in
+ * the site's order, sats, boosts, boosters. */
 function musicChart(d) {
-  const total = d.stats.apps.total, music = Math.min(d.stats.music, total);
+  const total = d.stats.apps.total, mu = d.stats.music, music = Math.min(mu.boosts, total);
   if (!total) return "";
   const rest = total - music;
   const seg = (cls, n, label) => n
@@ -136,19 +141,79 @@ function musicChart(d) {
       `<li><span class="ya-sw ya-podcast"></span>Podcasts <strong>${fmt(rest)}</strong> (${pctLabel(pct(rest, total))})</li>` +
     `</ul>`;
 
-  const weekly = dualSvg(() => {
-    const g = weekFrame(d, 150, 12, Math.max(1, ...d.stats.weeks.map((w) => w.music)), short);
-    d.stats.weeks.forEach((w, i) => {
-      const tip = `Week of ${pacificDate(w.start, { month: "short", day: "numeric" })}${g.live(i) ? " (in progress)" : ""}: ${fmt(w.music)} music boosts, ${pctLabel(pct(w.music, w.boosts))} of the week`;
-      g.parts.push(g.bar(i, w.music, tip));
+  /* Every boost by the same months, for a month's share: the chart year's
+     days before its first month count there, as they do in the music. */
+  const first = mu.months[0].month;
+  const all = new Map();
+  for (const m of d.stats.months) {
+    const k = m.month < first ? first : m.month;
+    const a = all.get(k) || { sats: 0, boosts: 0 };
+    all.set(k, { sats: a.sats + m.sats, boosts: a.boosts + m.boosts });
+  }
+  const live = (i) => d.open && mu.months[i].month === monthKeyOf(d.through);
+  const name = (i) => {
+    const [, m] = mu.months[i].month.split("-").map(Number);
+    let n = MONTH[m - 1];
+    if (i === 0 && d.start < Date.UTC(Number(mu.months[0].month.slice(0, 4)), m - 1, 1) / 1000) n += ` (from ${pacificDate(d.start, { month: "short", day: "numeric" })})`;
+    if (live(i)) n += " (to date)";
+    else if (i === 11 && !d.open) n += ` (to ${pacificDate(d.end - 86400, { month: "short", day: "numeric" })})`;
+    return n;
+  };
+  const panel = (key, title, figure, tipOf) => {
+    const vals = mu.months.map((m) => m[key]);
+    const svg = dualSvg(() => {
+      const g = monthFrame(130, 16, Math.max(1, ...vals), short, live, mu.months.map((m) => Number(m.month.slice(5)) - 1));
+      const peak = vals.indexOf(Math.max(...vals));
+      vals.forEach((v, i) => g.parts.push(g.bar(i, v, tipOf(i, v))));
+      if (vals[peak] > 0) g.parts.push(g.label(peak, vals[peak], short(vals[peak])));
+      return `<svg class="yc-svg" viewBox="0 0 ${W} ${g.H}" role="img" aria-label="${esc(`${title}, ${d.year}`)}">${g.parts.join("")}</svg>`;
     });
-    return `<svg class="yc-svg" viewBox="0 0 ${W} ${g.H}" role="img" aria-label="Music boosts by week of ${esc(d.year)}">${g.parts.join("")}</svg>`;
-  });
+    return `<h3 class="yc-sub">${esc(title)} <span class="yc-total">${figure}</span></h3>${svg}`;
+  };
+  const share = (n, of, noun) => (of > 0 ? `, ${pctLabel(pct(n, of))} of the month's ${noun}` : "");
+  const panels =
+    panel("sats", "Sats by Month", `${fmt(mu.sats)} in ${esc(d.year)}`, (i, v) =>
+      `${name(i)}: ${fmt(v)} sats to music${share(v, all.get(mu.months[i].month)?.sats, "sats")}`) +
+    panel("boosts", "Boosts by Month", `${fmt(mu.boosts)} in ${esc(d.year)}`, (i, v) =>
+      `${name(i)}: ${fmt(v)} music boost${v === 1 ? "" : "s"}${share(v, all.get(mu.months[i].month)?.boosts, "boosts")}`) +
+    panel("boosters", "Boosters by Month", `${fmt(mu.boosters)} in ${esc(d.year)}`, (i, v) =>
+      `${name(i)}: ${fmt(v)} booster${v === 1 ? "" : "s"} boosted music`);
 
   return figure("Music Boosts",
-    `The ${esc(d.year)} boosts that paid for music, against every other boost. A boost sent while a song played inside a podcast pays the song, and counts here as music.`,
-    split + `<h3 class="yc-sub">Music Boosts by Week</h3>${weekly}`,
+    `The ${esc(d.year)} boosts that paid for music, against every other boost, then music's sats, boosts and boosters by month, each on its own scale. A boost sent while a song played inside a podcast pays the song: it counts here as music, with the song's share of its sats. A booster counts once a month and once in the year.`,
+    split + panels,
     "");
+}
+
+/* "YYYY-MM" of a unix time, in Pacific time, the months' own clock. */
+function monthKeyOf(unix) {
+  const m = pacificDate(unix, { month: "numeric" }), y = pacificDate(unix, { year: "numeric" });
+  return `${y}-${String(m).padStart(2, "0")}`;
+}
+
+/* ── The monthly bar frame ───────────────────────────────────────────────
+ * Twelve months across, a zero and a top gridline, the month's name under
+ * its bar (a letter on the phone's drawing, where three letters collide),
+ * `bar(i, v, tip)` and `label(i, v, text)` for the one value printed, over
+ * the tallest bar. The month in progress is faded. */
+function monthFrame(H, T, top, label, live, mons) {
+  const L = 34, R = 12, B = 22, slots = 12;
+  const max = top <= 4 ? Math.max(2, top) : niceMax(top);
+  const bw = (W - L - R) / slots;
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const x = (i) => L + i * bw;
+  const parts = [];
+  for (const v of [0, max]) parts.push(`<line class="yc-grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="yc-axis" x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${label(v)}</text>`);
+  for (let i = 0; i < slots; i++) {
+    parts.push(`<text class="yc-axis" x="${(x(i) + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${W >= 500 ? MON[mons[i]] : MON[mons[i]][0]}</text>`);
+  }
+  const gap = Math.max(2, bw * 0.18);
+  const bar = (i, v, tip) => {
+    const h = (H - T - B) * (v / max);
+    return `<rect class="yc-bar${live(i) ? " yc-bar--live" : ""}" x="${(x(i) + gap / 2).toFixed(1)}" y="${(H - B - h).toFixed(1)}" width="${(bw - gap).toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${esc(tip)}</title></rect>`;
+  };
+  const lab = (i, v, text) => `<text class="yc-val" x="${(x(i) + bw / 2).toFixed(1)}" y="${(y(v) - 4).toFixed(1)}" text-anchor="middle">${esc(text)}</text>`;
+  return { H, parts, bar, label: lab };
 }
 
 /* ── Fountain and Every Other App ───────────────────────────────────────── */
