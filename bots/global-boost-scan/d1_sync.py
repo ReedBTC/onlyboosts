@@ -1163,6 +1163,13 @@ def cmd_remote_playlists(args):
     if not groups:
         print("D1 playlists: nothing changed")
         return
+    push_playlist_groups(conn, cf, groups)
+
+
+def push_playlist_groups(conn, cf, groups, log=print):
+    """Send build_playlists_sql groups, each playlist in its own request(s), and
+    record its hash once it landed. The 2-minute new-playlist check calls this
+    with just the new playlists' groups."""
     BATCH = 100
     started, rows, done = time.time(), 0, 0
     for guid, h, stmts, n in groups:
@@ -1172,7 +1179,7 @@ def cmd_remote_playlists(args):
             ok, detail = _d1_exec(*cf, "\n".join(stmts[i:i + BATCH]))
             if not ok:
                 # A missing table means --apply-schema has not run on the remote yet.
-                print(f"[error] playlists {guid}: batch {i // BATCH} failed: {detail}")
+                log(f"[error] playlists {guid}: batch {i // BATCH} failed: {detail}")
                 break
         if not ok:
             continue
@@ -1180,8 +1187,9 @@ def cmd_remote_playlists(args):
         conn.commit()
         done += 1
         rows += n
-    print(f"D1 playlists: {done} of {len(groups)} changed playlist(s) replaced, "
-          f"{rows} song row(s), {time.time() - started:.0f}s")
+    log(f"D1 playlists: {done} of {len(groups)} changed playlist(s) replaced, "
+        f"{rows} song row(s), {time.time() - started:.0f}s")
+    return done
 
 
 def cmd_remote_windows(args):

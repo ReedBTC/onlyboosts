@@ -1436,9 +1436,12 @@ def cmd_playlists(args):
     log = lambda m: print(m, flush=True)                                  # noqa: E731
     conn = db.connect(DB_PATH, check_same_thread=False)
     cfg = playlists_mod.load_list(args.list) if args.list else playlists_mod.load_list()
+    if args.new_only:
+        return _playlists_new_only(args, conn, cfg, log)
     t0 = time.time()
     print("Playlists: reading the sources in playlists.json...")
-    results, failed = playlists_mod.fetch_playlists(cfg, log=log)
+    held = dict(conn.execute("SELECT playlist_guid, feed_url FROM playlists").fetchall())
+    results, failed = playlists_mod.fetch_playlists(cfg, log=log, held=held)
     counts = Counter(r["status"] for r in results)
     print(f"  fetched in {time.time() - t0:.0f}s — "
           + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
@@ -1462,11 +1465,14 @@ def cmd_playlists(args):
             db.upsert_playlist(conn, r, now)
         else:
             db.mark_playlist_failed(conn, r["feed_url"], r["status"], now)
-    read = [s["key"] for s in cfg.get("sources", []) if s.get("key") not in failed]
-    left = db.mark_playlists_left(conn, read, [r["feed_url"] for r in results])
+    if playlists_mod.DIRECTORY in failed:
+        print("  directory unread: nothing marked gone this run")
+    else:
+        read = [s["key"] for s in cfg.get("sources", []) if s.get("key") not in failed]
+        left = db.mark_playlists_left(conn, read, [r["feed_url"] for r in results])
+        if left:
+            print(f"  {left} playlist(s) no longer named by their source or the directory: marked gone")
     conn.commit()
-    if left:
-        print(f"  {left} playlist(s) no longer named by their source: marked gone")
 
     # Whether Podcast Index holds each playlist: the site's heart follows BMB,
     # which writes a playlist favorite to kind 10333 only when it does.
@@ -1482,7 +1488,16 @@ def cmd_playlists(args):
 
     # Songs: display fields for those with no episodes row, one fetch per song feed.
     pending = db.playlist_songs_pending(conn, playlists_mod.SONG_RETRY, now)
-    if not pending or args.resolve_songs == 0:
+    _resolve_playlist_songs(conn, pending, args.resolve_songs, log)
+    moved = db.stamp_playlist_changes(conn)
+    conn.commit()
+    total = conn.execute("SELECT COUNT(*) FROM playlists WHERE gone=0").fetchone()[0]
+    print(f"  {total} live playlist(s) stored, {moved} changed")
+
+
+def _resolve_playlist_songs(conn, pending, limit, log):
+    """Display fields for `pending` songs, reading at most `limit` song feeds."""
+    if not pending or limit == 0:
         print(f"  songs: {len(pending)} awaiting display fields"
               + ("" if pending else " — all answered or asked within the day"))
     else:
@@ -1497,7 +1512,7 @@ def cmd_playlists(args):
             url = r["feed_url"] or pi_urls.get(r["feed_guid"])
             if url:
                 by_feed[url].append((r["feed_guid"], r["item_guid"]))
-        feeds = sorted(by_feed, key=lambda u: -len(by_feed[u]))[:args.resolve_songs]
+        feeds = sorted(by_feed, key=lambda u: -len(by_feed[u]))[:limit]
         batch = {u: by_feed[u] for u in feeds}
         asked = [k for u in feeds for k in by_feed[u]]
         asked += [(r["feed_guid"], r["item_guid"]) for r in pending
@@ -1509,10 +1524,57 @@ def cmd_playlists(args):
         db.store_playlist_songs(conn, asked, found, int(time.time()))
         conn.commit()
         print(f"  songs: {len(found)} of {len(asked)} answered in {time.time() - t1:.0f}s")
-    moved = db.stamp_playlist_changes(conn)
+
+
+def _playlists_new_only(args, conn, cfg, log):
+    """The 2-minute check (Reed, 2026-12-20: a playlist made on Boost Me Buddy
+    should show here right away): read the `opml` sources' lists, and fetch,
+    store and push to D1 only the playlists we do not hold. Edits to a list we
+    hold, the directory, Podcast Index and the rest of the songs stay daily."""
+    rows = conn.execute("SELECT playlist_guid, feed_url FROM playlists").fetchall()
+    held_urls = {(u or "").lower() for _g, u in rows}
+    held_guids = {g for g, _u in rows}
+    now = int(time.time())
+    try:
+        tried = {u: t for u, t in json.loads(db.get_meta(conn, "playlists_quick_tried", "{}")).items()
+                 if now - t < playlists_mod.QUICK_RETRY}
+    except ValueError:
+        tried = {}
+    targets, _ok = playlists_mod.new_in_quick_sources(cfg, held_urls, held_guids, log=log)
+    targets = [t for t in targets if t["feed_url"] not in tried]
+    if not targets:
+        return
+    results = playlists_mod.fetch_targets(targets, log=log)
+    stored = []
+    for r in results:
+        if r["status"] == "ok" and r["meta"]["playlist_guid"] not in held_guids:
+            db.upsert_playlist(conn, r, now)
+            stored.append(r["meta"]["playlist_guid"])
+            log(f"  new playlist: {r['meta'].get('title')!r} ({len(r['items'])} song(s)) from {r['source']}")
+        else:
+            tried[r["feed_url"]] = now
+            log(f"  [{r['status']}] new playlist feed not stored, tried again in an hour: {r['feed_url']}")
+    db.set_meta(conn, "playlists_quick_tried", json.dumps(tried))
     conn.commit()
-    total = conn.execute("SELECT COUNT(*) FROM playlists WHERE gone=0").fetchone()[0]
-    print(f"  {total} live playlist(s) stored, {moved} changed")
+    if not stored:
+        return
+    keys = {(i["feed_guid"], i["item_guid"]) for g in stored
+            for i in conn.execute("SELECT feed_guid, item_guid FROM playlist_items WHERE playlist_guid=?",
+                                  (g,)).fetchall()}
+    pending = [p for p in db.playlist_songs_pending(conn, playlists_mod.SONG_RETRY, now)
+               if (p["feed_guid"], p["item_guid"]) in keys]
+    _resolve_playlist_songs(conn, pending, playlists_mod.QUICK_SONG_FEEDS, log)
+    db.stamp_playlist_changes(conn)
+    conn.commit()
+    if args.no_push:
+        return
+    import d1_sync
+    cf = d1_sync._cf(load_config(d1_sync.CREDENTIALS))
+    if not cf:
+        log("  [warn] no D1 credentials: the new playlist(s) reach D1 on the daily pass")
+        return
+    groups = [g for g in d1_sync.build_playlists_sql(conn) if g[0] in set(stored)]
+    d1_sync.push_playlist_groups(conn, cf, groups, log=log)
 
 
 def cmd_monitor(args):
@@ -2076,6 +2138,11 @@ def main():
                     help="cap on song feeds read per run for display fields "
                          "(0 = skip; the backlog continues next run)")
     pl.add_argument("--list", default=None, help="a playlists.json other than the repo's")
+    pl.add_argument("--new-only", action="store_true",
+                    help="the 2-minute check: fetch and push only playlists the opml sources "
+                         "name that we do not hold")
+    pl.add_argument("--no-push", action="store_true",
+                    help="with --new-only: store what is new, push nothing to D1")
     pl.add_argument("--dry-run", action="store_true",
                     help="fetch the playlists and report; write nothing")
     pl.set_defaults(func=cmd_playlists)

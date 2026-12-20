@@ -1,11 +1,11 @@
 {
-  "_about": "The playlists OnlyBoosts lists, by where each was made. Mirrors Boost Me Bitch's /playlists (lib/curated-playlists.ts on ChadFarrow/boostmebitch main @ cab86bee, read 2026-12-18): Reed's rule is that OnlyBoosts surfaces every playlist BMB surfaces. A hand-picked feed is one whose owner published it (Chad's consent rule); add only a musicL feed. The collector reads this file; the site reads the groups.",
+  "_about": "The playlists OnlyBoosts lists, by where each was made. Mirrors Boost Me Bitch's /playlists (lib/curated-playlists.ts on ChadFarrow/boostmebitch main @ cab86bee, read 2026-12-18): Reed's rule is that OnlyBoosts surfaces every playlist BMB surfaces. A hand-picked feed is one whose owner published it (Chad's consent rule); add only a musicL feed. The collector reads this file; the site reads the groups. Since 2026-12-20 the bmb source is Boost Me Buddy's own list of the playlists made there (feeds/playlists.opml; its llms.txt says the /api routes are not public), and `directory` is Chad's directory of every playlist Boost Me Buddy lists: a feed there that no source names is fetched under the source its group maps to, and an unmapped group is skipped.",
   "sources": [
     {
       "key": "bmb",
       "name": "Boost Me Bitch",
-      "kind": "bmb-store",
-      "url": "https://www.boostmebuddy.com/api/community-playlists",
+      "kind": "opml",
+      "url": "https://www.boostmebuddy.com/feeds/playlists.opml",
       "makeUrl": "https://boostmebitch.com/playlists/make"
     },
     {
@@ -102,5 +102,14 @@
       "url": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/refs/heads/main/docs/chadf-musicl-publisher.xml",
       "about": "Songs played on Podcasting 2.0 music shows, a playlist per show, plus a few more. Picked by ChadF; the publisher feed lists its own playlists, so a new one appears without a change here."
     }
-  ]
+  ],
+  "directory": {
+    "url": "https://www.boostmebuddy.com/feeds/directory.opml",
+    "groups": {
+      "Made on Boost Me Buddy": "bmb",
+      "Made on v4vmusic.com": "v4vmusic",
+      "Made on podtunes.app": "podtunes",
+      "Curated music playlists": "chadf"
+    }
+  }
 }

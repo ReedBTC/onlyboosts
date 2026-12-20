@@ -9,13 +9,33 @@ a fan-out to Podcast Index per view.
 
 Sources, by `kind` in playlists.json:
 
-  bmb-store  Boost Me Bitch's public store listing (JSON). Each row names a
-             feedUrl and an ownerPubkey, BMB's authenticated maker.
+  opml       an OPML file of playlist feeds (Boost Me Buddy's
+             feeds/playlists.opml, every playlist made there, newest first).
+             The maker is the channel's own txt npub, which BMB's feeds carry.
+             Since 2026-12-20 the `bmb` source: boostmebuddy.com/llms.txt says
+             its /api routes are not a public API, so the store listing below
+             is no longer read.
+  bmb-store  Boost Me Bitch's store listing (JSON, /api/community-playlists).
+             Each row names a feedUrl and an ownerPubkey. Kept working, unused.
   feeds      fixed feed URLs (v4vmusic.com, podtunes.app), each optionally with
              the maker's `page`.
   publisher  a publisher feed (medium publisher) whose channel-level remoteItems
              are playlists, expanded on every run so a new list appears by
              itself (ChadF's).
+
+Discovery (2026-12-20, Reed: "keep an eye on this and add new playlists"):
+playlists.json's `directory` is Chad's feeds/directory.opml, every playlist
+Boost Me Buddy lists, one group per source. A feed there that no source names
+is fetched under the source its group maps to (`directory.groups`); an
+unmapped group is logged and skipped. The directory never marks a playlist
+gone itself, and a run that could not read it marks nothing gone (a playlist
+only the directory names would look dropped).
+
+The 2-minute check (`playlists --new-only`, on the incremental tick): reads
+the `opml` sources' lists only, and fetches, stores and pushes to D1 just the
+playlists we do not hold, so a playlist made on Boost Me Buddy shows within a
+tick or two. Its songs' display fields are resolved up to QUICK_SONG_FEEDS
+song feeds; the daily pass does the rest and every edit to an existing list.
 
 What a playlist feed looks like, measured on all 41 on 2026-12-18: medium
 musicL, no <item> at all, every song a channel-level
@@ -78,6 +98,7 @@ import html
 import json
 import re
 import time
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
@@ -96,6 +117,11 @@ LIST_PATH = Path(__file__).resolve().parent.parent.parent / "playlists.json"
 STORE_MAX_BYTES = 2 * 1024 * 1024
 STORE_TIMEOUT = 25
 SONG_RETRY = 86400          # an unanswered song is asked again after a day
+QUICK_SONG_FEEDS = 20       # song feeds the 2-minute check reads for a new playlist; the daily pass does the rest
+QUICK_RETRY = 3600          # a new feed that would not fetch or parse is tried again after an hour
+# boostmebuddy.com/llms.txt asks an agent to name its app, version and a link.
+OPML_UA = {"User-Agent": "OnlyBoosts/1.0 (+https://onlyboosts.social; playlists)"}
+PI_NS = "{https://podcastindex.org/namespace/1.0}"
 PLAYLIST_MEDIUM = "musicl"
 
 _TXT_RE = re.compile(r"<(?:[a-zA-Z0-9]+:)?txt\b([^>]*)>(.*?)</(?:[a-zA-Z0-9]+:)?txt>",
@@ -287,6 +313,53 @@ def _get_json(url, session):
         resp.close()
 
 
+def _get_text(url, session):
+    resp = session.get(url, headers=OPML_UA, timeout=STORE_TIMEOUT, max_bytes=STORE_MAX_BYTES)
+    try:
+        return resp.status_code, (resp.text if resp.status_code == 200 else None)
+    finally:
+        resp.close()
+
+
+def parse_opml(text):
+    """[(group, [{title, feed_url, guid}, ...]), ...] in document order. A group
+    is an <outline> with no xmlUrl (its `text`); a feed outside any group is
+    under None. guid is podcast:guid lower-cased, None when absent."""
+    body = ET.fromstring(text.encode() if isinstance(text, str) else text).find("body")
+    if body is None:
+        return []
+    out = []
+
+    def feeds(node):
+        rows = []
+        for o in node.iter("outline"):
+            url = (o.get("xmlUrl") or "").strip()
+            if url:
+                rows.append({"title": o.get("title") or o.get("text"), "feed_url": url,
+                             "guid": _norm((o.get(PI_NS + "guid") or "").lower()) or None})
+        return rows
+    loose = []
+    for o in body.findall("outline"):
+        if (o.get("xmlUrl") or "").strip():
+            loose.extend(feeds(o))
+        else:
+            out.append(((o.get("text") or o.get("title") or "").strip(), feeds(o)))
+    if loose:
+        out.insert(0, (None, loose))
+    return out
+
+
+def read_opml(url, session):
+    """(status, groups) — groups is None unless the file answered and parsed."""
+    status, text = _get_text(url, session)
+    if status != 200 or not text:
+        return status, None
+    try:
+        return status, parse_opml(text)
+    except ET.ParseError:
+        return "unparseable", None
+
+
 def expand_sources(cfg, session, log=print):
     """[{source, feed_url, source_page, owner_pubkey}], plus the sources that
     could not be read (their playlists keep their rows, untouched).
@@ -310,6 +383,16 @@ def expand_sources(cfg, session, log=print):
                     targets.append({"source": key, "feed_url": str(p["feedUrl"]).strip(),
                                     "source_page": None,
                                     "owner_pubkey": npub_hex(p.get("ownerPubkey"))})
+            elif kind == "opml":
+                status, groups = read_opml(src["url"], session)
+                if groups is None:
+                    log(f"  {key}: playlist list unreadable (http {status})")
+                    failed.append(key)
+                    continue
+                for _g, rows in groups:
+                    for r in rows:
+                        targets.append({"source": key, "feed_url": r["feed_url"],
+                                        "source_page": None, "owner_pubkey": None})
             elif kind == "feeds":
                 for f in src.get("feeds", []):
                     if f.get("url"):
@@ -345,6 +428,44 @@ def expand_sources(cfg, session, log=print):
             seen.add(k)
             out.append(t)
     return out, failed
+
+
+DIRECTORY = "directory"      # the sentinel fetch_playlists puts in `failed` when it is unread
+
+
+def directory_targets(cfg, session, named, held, log=print):
+    """(targets, ok): the playlists in cfg["directory"] (Chad's directory of every
+    playlist Boost Me Buddy lists) that no source names, each filed under the
+    source its group maps to. `named` is the lower-cased feed URLs the sources
+    gave; `held` is {playlist_guid: feed_url} of what we hold, so a feed a source
+    names under another URL is not fetched twice. An unknown group is logged and
+    skipped: the site could not label it. ok is False when the file is unread."""
+    d = cfg.get("directory") or {}
+    if not d.get("url"):
+        return [], True
+    status, groups = read_opml(d["url"], session)
+    if groups is None:
+        log(f"  directory: unreadable (http {status}); the sources alone this run")
+        return [], False
+    keys = {s.get("key") for s in cfg.get("sources", [])}
+    mapping = d.get("groups") or {}
+    out, total = [], 0
+    for group, rows in groups:
+        total += len(rows)
+        key = mapping.get(group)
+        if key not in keys:
+            log(f"  directory: group {group!r} maps to no source; its {len(rows)} playlist(s) skipped")
+            continue
+        for r in rows:
+            url = r["feed_url"].lower()
+            if url in named:
+                continue
+            if r["guid"] and (held.get(r["guid"]) or "").lower() in named:
+                continue
+            out.append({"source": key, "feed_url": r["feed_url"], "source_page": None,
+                        "owner_pubkey": None})
+    log(f"  directory: {total} playlist(s) listed, {len(out)} no source names")
+    return out, True
 
 
 def _fetch_one(t, session):
@@ -395,12 +516,48 @@ def _by_host(rows, url_key, work, log, label):
     return results
 
 
-def fetch_playlists(cfg, log=print):
-    """(results, failed_sources). Each result: source fields + status, meta, items."""
+def fetch_playlists(cfg, log=print, held=None):
+    """(results, failed_sources). Each result: source fields + status, meta, items.
+    DIRECTORY is in failed_sources when the directory was configured and unread;
+    the caller then marks nothing gone, since a playlist only the directory
+    names would look dropped."""
     with safe_fetch.Session() as session:
         targets, failed = expand_sources(cfg, session, log)
+        extra, ok = directory_targets(cfg, session, {t["feed_url"].lower() for t in targets},
+                                      held or {}, log)
+    if not ok:
+        failed.append(DIRECTORY)
+    targets += extra
     results = _by_host(targets, "feed_url", _fetch_one, log, "playlist feed(s)")
     return results, failed
+
+
+def new_in_quick_sources(cfg, held_urls, held_guids, log=print):
+    """(targets, read_ok): a target for each playlist an `opml` source names
+    that we do not hold (by feed URL or guid), for the 2-minute check. Reads
+    only the `opml` sources (Boost Me Buddy's own list: one small file)."""
+    targets, ok = [], True
+    with safe_fetch.Session() as session:
+        for src in cfg.get("sources", []):
+            if src.get("kind") != "opml":
+                continue
+            status, groups = read_opml(src["url"], session)
+            if groups is None:
+                log(f"  {src.get('key')}: playlist list unreadable (http {status})")
+                ok = False
+                continue
+            for _g, rows in groups:
+                for r in rows:
+                    if r["feed_url"].lower() in held_urls or (r["guid"] and r["guid"] in held_guids):
+                        continue
+                    targets.append({"source": src["key"], "feed_url": r["feed_url"],
+                                    "source_page": None, "owner_pubkey": None})
+    return targets, ok
+
+
+def fetch_targets(targets, log=print):
+    """The playlist feeds `targets` name, fetched with the pass's politeness."""
+    return _by_host(targets, "feed_url", _fetch_one, log, "new playlist feed(s)")
 
 
 # ── songs ────────────────────────────────────────────────────────────────────
