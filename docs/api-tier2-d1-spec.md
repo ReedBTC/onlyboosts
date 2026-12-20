@@ -270,6 +270,17 @@ carries the member's Don't Recommend list (`docs/dont-recommend.md`). Up to
 the rails still fill. It applies to both lists and the Because rows, and is
 never stored or logged. Without it the endpoint is unchanged byte for byte.
 
+**`album_singles: false` (2026-12-20, Reed via OnlyBoosts Radio: "the album
+discovery should not include singles").** Leaves singles out of `music`, the
+album list alone, by the Albums chart's rule (`_shared/singles.js`:
+`track_count = 1`; NULL is not a single), in the WHERE before the `LIMIT`, so
+the list still fills; a single the member boosted is still a seed. The opted-in
+answer's `music` rows carry `single: true|false`, read off the row (always
+`false` while the filter holds; the app drops a `true` as a second guard). Only
+the literal `false` opts in. Without it the endpoint is unchanged byte for byte,
+and the podcast list, the Because rails and the songs are untouched either way
+(`test-dont-recommend.mjs`).
+
 **`songs` (2026-12-19, Reed: songs first class).** Additive; every other field
 is unchanged. Songs Recommended For You, read by the homepage, the owner's
 `/booster#recommended` and OnlyBoosts Radio's For You.

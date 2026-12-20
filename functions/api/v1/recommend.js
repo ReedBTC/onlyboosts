@@ -2,7 +2,8 @@
 //
 //   body  { pubkey?: <hex|npub>, favorites?: [feedGuid | {feed, item}], limit?: n,   (pubkey or favorites)
 //           songs_limit?: n (default and most 100),
-//           exclude?: { feeds?: [feedGuid], publishers?: [publisherGuid], items?: [{feed, item}] } }
+//           exclude?: { feeds?: [feedGuid], publishers?: [publisherGuid], items?: [{feed, item}] },
+//           album_singles?: false }
 //   200   { seeds, sides: { podcast, music }, podcasts: [row], music: [row], because: [{ seed, rows, why }],  (up to five)
 //           songs: [song], because_songs: [{ seed: { guid, title, feed, album, medium }, rows: [song], why }] }
 //
@@ -19,6 +20,16 @@
 // seeded by a SONG, each capped as a rail is (2 an album, 3 an artist) and at
 // most `limit` long; the site shows them where `because` has a music rail,
 // which an older reader still finds there unchanged.
+//
+// `album_singles: false` (2026-12-20, Reed via OnlyBoosts Radio: "the album
+// discovery should not include singles") leaves singles out of `music`, the
+// album list alone, by the Albums chart's own rule (_shared/singles.js:
+// track_count = 1, NULL is not a single), in the WHERE before the LIMIT, so
+// the list still fills. The opted-in answer's music rows also carry
+// `single: true|false`, read off the row and not off the filter, the app's
+// second guard. Only the literal `false` opts in; a request without it runs
+// byte for byte the SQL and the answer it ran before (test-dont-recommend.mjs).
+// The podcast list, the Because rails and the songs are untouched.
 //
 // `pubkey` is optional since 2026-11-07 (Reed's ask): a visitor with no
 // Nostr account can hand over the feeds of an imported OPML file alone and
@@ -64,6 +75,7 @@
 import { json, preflight, toHexPubkey, clampLimit, PUBLISHERS } from "./_common.js";
 import { recommendSongs, SONGS_MAX } from "../../_shared/song-recommend.js";
 import { countingDb } from "../../_shared/rows-read.js";
+import { NOT_A_SINGLE } from "../../_shared/singles.js";
 
 const MAX_FAVORITES = 500;
 const MAX_EXCLUDE = 500;
@@ -79,6 +91,8 @@ function record(r) {
     medium: r.medium || null, sats: r.total_sats, boosters: r.booster_count, boosts: r.boost_count,
     score: r.score != null ? Number(Number(r.score).toFixed(4)) : undefined,
     shared: r.shared ?? undefined, via: r.via ?? undefined,
+    // Only an `album_singles: false` statement reads `tracks` (recommendFor).
+    single: r.tracks !== undefined ? r.tracks === 1 : undefined,
   };
 }
 
@@ -118,19 +132,22 @@ const EXCLUDE_SQL = `
         AND LOWER(COALESCE(p.publisher_guid, '')) NOT IN (SELECT value FROM json_each(?5))`;
 const exclusionArgs = (exclude, args) => (exclude ? [...args, ...Array(3 - args.length).fill(null), exclude.feeds, exclude.publishers] : args);
 
-async function recommendFor(env, seedsJson, music, limit, now = Date.now(), exclude = null) {
+async function recommendFor(env, seedsJson, music, limit, now = Date.now(), exclude = null, noSingles = false) {
   const side = music ? "= 'music'" : "<> 'music'";
   const fresh = !music;
+  // A constant fragment with no bindings, so ?3 to ?5 are numbered as before.
+  const albumsOnly = music && noSingles;
   const run = (withFresh) => env.DB.prepare(
     `WITH seeds AS (SELECT value AS guid FROM json_each(?1))
-     SELECT ${TILE_COLS},
+     SELECT ${TILE_COLS},${albumsOnly ? " p.track_count AS tracks," : ""}
             SUM(s.score) AS score, MAX(s.shared_boosters) AS shared, COUNT(*) AS via
        FROM show_similar s
        JOIN seeds ON seeds.guid = s.podcast_guid
        JOIN podcasts p ON p.podcast_guid = s.other_guid
       WHERE s.other_guid NOT IN (SELECT guid FROM seeds)
         AND COALESCE(p.medium, 'podcast') ${side}
-        AND COALESCE(p.title, '') <> ''
+        AND COALESCE(p.title, '') <> ''${albumsOnly ? `
+        AND ${NOT_A_SINGLE("p")}` : ""}
         ${withFresh ? "AND (p.newest_item_ts IS NULL OR p.newest_item_ts >= ?3)" : ""}${exclude ? EXCLUDE_SQL : ""}
       GROUP BY s.other_guid
      HAVING COUNT(*) >= 2 OR MAX(s.shared_boosters) >= 2
@@ -221,7 +238,7 @@ async function becauseOf(env, hex, seedsJson, boosted, favorites, limit, exclude
  *  the recommendations belong on it). `favorites` is empty there: the list
  *  is a Nostr event only the browser reads, and booster-page.js asks again
  *  with it. `hex` may be null for a favorites-only visitor (2026-11-07). */
-export async function recommendationsFor(env, hex, favorites = [], limit = 10, exclude = null, songs = null) {
+export async function recommendationsFor(env, hex, favorites = [], limit = 10, exclude = null, songs = null, { noSingles = false } = {}) {
   const empty = { seeds: 0, sides: { podcast: 0, music: 0 }, podcasts: [], music: [], because: [], songs: [], because_songs: [] };
   if (hex && PUBLISHERS.includes(hex)) return empty;
   const { seeds, boosted } = await seedsOf(env, hex, favorites);
@@ -232,7 +249,7 @@ export async function recommendationsFor(env, hex, favorites = [], limit = 10, e
   const showExclude = exclude && (exclude.hasFeeds || exclude.hasPublishers) ? exclude : null;
   const [podcasts, music, because, sides, songRows] = await Promise.all([
     recommendFor(env, seedsJson, false, limit, undefined, showExclude),
-    recommendFor(env, seedsJson, true, limit, undefined, showExclude),
+    recommendFor(env, seedsJson, true, limit, undefined, showExclude, noSingles),
     becauseOf(env, hex, seedsJson, boosted, favorites, limit, showExclude).catch((e) => { console.warn("[recommend] because", e?.message); return []; }),
     sidesOf(env, seedsJson).catch((e) => { console.warn("[recommend] sides", e?.message); return { podcast: 0, music: 0 }; }),
     recommendSongs(env, hex, { feeds: seeds, albumFavs: songs?.albumFavs ?? favorites, favItems: songs?.favItems ?? [] }, exclude, songs?.limit ?? SONGS_MAX, { becauseLimit: limit })
@@ -318,7 +335,7 @@ export async function onRequestPost({ request, env }) {
   // X-OB-Rows-Read: what this call cost on D1 (_shared/rows-read.js).
   const tally = { rows: 0 };
   const counted = { ...env, DB: countingDb(env.DB, tally) };
-  const res = json(request, await recommendationsFor(counted, hex, favorites, limit, excludeOf(body), songs), { cache: 0 });
+  const res = json(request, await recommendationsFor(counted, hex, favorites, limit, excludeOf(body), songs, { noSingles: body?.album_singles === false }), { cache: 0 });
   res.headers.set("X-OB-Rows-Read", String(tally.rows));
   return res;
 }
