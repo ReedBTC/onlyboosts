@@ -8,12 +8,12 @@
 // is year-charts.js.
 //
 // THE FIGURES AND GRAPHS (Reed's asks, 2026-11-21): a sideways row of stat
-// cards above the boards (the homepage rails' gesture), Boosts by Month
-// above them too, and below them Fountain and Every Other App and #40HPW
-// Finishers by Week. The graphs are inline SVG drawn here, facts rendered at
-// the edge like everything else on the page; a hover title on each mark
-// carries its figure. Up and down on the monthly line are the market chart's
-// green and red, the one place the page wears a second colour.
+// cards above the boards (the homepage rails' gesture), and below them Music
+// Boosts (2026-12-20, where Boosts by Month was until Reed dropped it that
+// day: "That doesn't even tell a story"), Fountain and Every Other App, and
+// #40HPW Finishers by Week. The graphs are inline SVG drawn here, facts
+// rendered at the edge like everything else on the page; a hover title on
+// each mark carries its figure.
 //
 // ⚠️ CACHED AT THE EDGE FOR TEN MINUTES (caches.default). Five aggregations
 // over a year of boosts per view is the D1 cost the chart strip's KV cache
@@ -94,7 +94,7 @@ function statCards(d) {
   return `<ul class="ys-cards" aria-label="${esc(d.year)} in figures">${cards.join("")}</ul>`;
 }
 
-/* ── Boosts by Month ────────────────────────────────────────────────────── */
+/* ── The two-width drawing ───────────────────────────────────────────────── */
 
 /* ⚠️ EVERY GRAPH IS DRAWN TWICE, AT TWO WIDTHS (Reed, 2026-11-22: a phone
  * must see the whole graph without scrolling). One SVG drawn 720 units wide
@@ -114,52 +114,41 @@ function dualSvg(draw) {
 }
 const MIN_APP_ROW = 5;
 
-function monthsSvg(d) {
-  /* The chart year's months only (Reed, 2026-11-22); the site-wide line
-   * belongs on the stats page. Each month's colour is against the month
-   * before it, so January is read against the prior December, which is in
-   * `months` but not drawn. The month in progress is a hollow point with no
-   * segment into it: a part month is never compared whole. */
-  const all = d.stats.months;
-  const cur = d.open ? pacificDate(d.through, { year: "numeric", month: "2-digit" }).replace(/(\d+)\/(\d+)/, "$2-$1") : null;
-  const first = all.findIndex((m) => m.month.startsWith(`${d.year}-`));
-  if (first < 0) return "";
-  const ms = all.slice(first).filter((m) => m.month.startsWith(`${d.year}-`));
-  const H = 210, L = 46, R = 16, T = 14, B = 28;
-  const max = niceMax(Math.max(...ms.map((m) => m.boosts)));
-  const span = Math.max(ms.length - 1, 1);
-  const x = (i) => L + 8 + (i * (W - L - R - 16)) / span;
-  const y = (v) => T + (H - T - B) * (1 - v / max);
-  const parts = [];
-  for (const f of [0, 0.5, 1]) {
-    const v = max * f;
-    parts.push(`<line class="yc-grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`);
-    parts.push(`<text class="yc-axis" x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${short(v)}</text>`);
-  }
-  ms.forEach((m, i) => {
-    parts.push(`<text class="yc-axis" x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle">${MON[Number(m.month.slice(5)) - 1]}</text>`);
-  });
-  for (let i = 1; i < ms.length; i++) {
-    if (ms[i].month === cur) continue;
-    const dir = ms[i].boosts >= ms[i - 1].boosts ? "up" : "down";
-    parts.push(`<line class="yc-seg yc-${dir}" x1="${x(i - 1).toFixed(1)}" y1="${y(ms[i - 1].boosts).toFixed(1)}" x2="${x(i).toFixed(1)}" y2="${y(ms[i].boosts).toFixed(1)}"/>`);
-  }
-  ms.forEach((m, i) => {
-    const partial = m.month === cur;
-    const prev = all[first + i - 1];
-    const change = prev && prev.boosts ? ((m.boosts - prev.boosts) / prev.boosts) * 100 : null;
-    const dir = !prev || partial ? "flat" : m.boosts >= prev.boosts ? "up" : "down";
-    const tip = `${monthName(m.month, true)}${partial ? " so far" : ""}: ${fmt(m.boosts)} boosts, ${fmt(m.sats)} sats, ${fmt(m.boosters)} boosters` +
-      (change !== null && !partial ? `; ${change >= 0 ? "up" : "down"} ${Math.abs(Math.round(change))}% on ${MONTH[Number(prev.month.slice(5)) - 1]}` : "");
-    parts.push(`<circle class="yc-dot yc-${dir}${partial ? " yc-partial" : ""}" cx="${x(i).toFixed(1)}" cy="${y(m.boosts).toFixed(1)}" r="4"><title>${esc(tip)}</title></circle>`);
+/* ── Music Boosts ───────────────────────────────────────────────────────── */
+
+/* The year's music boosts (Reed, 2026-12-20: "a chart of the number of music
+ * boosts ... kind of like we have this Fountain and every other app
+ * section"): the year split between music and everything else, then the
+ * music boosts by chart week on the other-app bars' frame. A boost is music
+ * when any side of it is credited to a music feed (yearStats' musicQ), so the
+ * rest are the podcast side of the medium partition, unidentified shows
+ * included, and the two add up to the year's boosts. */
+function musicChart(d) {
+  const total = d.stats.apps.total, music = Math.min(d.stats.music, total);
+  if (!total) return "";
+  const rest = total - music;
+  const seg = (cls, n, label) => n
+    ? `<span class="ya-seg ${cls}" style="flex-grow:${n}" title="${esc(`${label}: ${fmt(n)} boosts, ${pctLabel(pct(n, total))}`)}"></span>` : "";
+  const split = `<div class="ya-split" role="img" aria-label="${esc(`Music ${pctLabel(pct(music, total))}, podcasts ${pctLabel(pct(rest, total))}`)}">` +
+    seg("ya-music", music, "Music") + seg("ya-podcast", rest, "Podcasts") + `</div>` +
+    `<ul class="ya-key">` +
+      `<li><span class="ya-sw ya-music"></span>Music <strong>${fmt(music)}</strong> (${pctLabel(pct(music, total))})</li>` +
+      `<li><span class="ya-sw ya-podcast"></span>Podcasts <strong>${fmt(rest)}</strong> (${pctLabel(pct(rest, total))})</li>` +
+    `</ul>`;
+
+  const weekly = dualSvg(() => {
+    const g = weekFrame(d, 150, 12, Math.max(1, ...d.stats.weeks.map((w) => w.music)), short);
+    d.stats.weeks.forEach((w, i) => {
+      const tip = `Week of ${pacificDate(w.start, { month: "short", day: "numeric" })}${g.live(i) ? " (in progress)" : ""}: ${fmt(w.music)} music boosts, ${pctLabel(pct(w.music, w.boosts))} of the week`;
+      g.parts.push(g.bar(i, w.music, tip));
+    });
+    return `<svg class="yc-svg" viewBox="0 0 ${W} ${g.H}" role="img" aria-label="Music boosts by week of ${esc(d.year)}">${g.parts.join("")}</svg>`;
   });
 
-  return `<svg class="yc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Boosts by month, ${esc(d.year)}">${parts.join("")}</svg>`;
-}
-
-function monthsChart(d) {
-  const graph = dualSvg(() => monthsSvg(d));
-  return graph ? figure("Boosts by Month", "", graph, "") : "";
+  return figure("Music Boosts",
+    `The ${esc(d.year)} boosts that paid for music, against every other boost. A boost sent while a song played inside a podcast pays the song, and counts here as music.`,
+    split + `<h3 class="yc-sub">Music Boosts by Week</h3>${weekly}`,
+    "");
 }
 
 /* ── Fountain and Every Other App ───────────────────────────────────────── */
@@ -384,7 +373,7 @@ export function yearHtml(d) {
         rows: d.boosters.map((m) => memberChartRowHtml(m)),
       })}
     </div>
-    ${d.stats ? monthsChart(d) : ""}
+    ${d.stats ? musicChart(d) : ""}
     ${d.stats ? `<div class="yc-pair">${appsChart(d)}${hpwChart(d)}</div>` : ""}`;
 }
 
