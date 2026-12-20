@@ -20,6 +20,11 @@
  *      (635a2b39, read out of git), the `songs` statements and field aside.
  *      A list naming only songs runs the album side as if there were none.
  *      The songs themselves are scripts/test-songs-recommend.mjs.
+ *   6. `album_singles: false` (2026-12-20, OnlyBoosts Radio's Discover Albums)
+ *      leaves singles out of `music` before the LIMIT, keeps a NULL track
+ *      count, flags each row `single` off the row itself, names its `feed`
+ *      (2026-12-20, so the app reads the album's RSS), and changes no other
+ *      statement; any other value is no field at all (held in 5).
  */
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -414,7 +419,10 @@ await check('without exclude, the SQL, the bindings and the answer\'s bytes are 
   for (const body of [{ pubkey: ME, limit: 2 }, { pubkey: ME, favorites: ['album-1'], limit: 10 }, { favorites: ['show-1'] },
     { pubkey: ME, exclude: {} }, { pubkey: ME, exclude: { feeds: [], publishers: [42, '', 'x y'] } }, { pubkey: ME, exclude: ['show-a'] },
     // A list naming only songs leaves the album and podcast side as it was.
-    { pubkey: ME, exclude: { items: [{ feed: 'album-a', item: 'x' }] } }]) {
+    { pubkey: ME, exclude: { items: [{ feed: 'album-a', item: 'x' }] } },
+    // Only the literal false opts in to album_singles (2026-12-20); anything else is no field.
+    { pubkey: ME, limit: 2, album_singles: true }, { pubkey: ME, album_singles: 'false' },
+    { pubkey: ME, album_singles: 0 }, { pubkey: ME, album_singles: null }, { favorites: ['show-1'], album_singles: [] }]) {
     const a = []; const b = []
     const now = await post(recommendNow, body, a)
     const base = await post(recommendBase, { ...body, exclude: undefined }, b)
@@ -439,6 +447,53 @@ await check('with exclude, the named shows, albums and artists are left out in S
   assert.deepEqual(rails, [['show-1', ['show-b', 'show-c', 'show-d', 'show-e', 'show-f']]], 'off the Because rails too; a seed is still a seed (the album rail falls under four and goes)')
   assert.ok(log.some(([s]) => s.includes('NOT IN (SELECT value FROM json_each(?4))')), 'in SQL, before the LIMIT')
   assert.equal(j.seeds, before.seeds)
+})
+
+await check('album_singles: false leaves singles out of the album list before the LIMIT, and nothing else moves', async () => {
+  /* Its own member and seed, so the fixture above is untouched: THEM boosted
+     one album, itself a single (a single still seeds), whose neighbours are
+     two singles, one album with no track count yet and one with nine. */
+  const THEM = 'c'.repeat(64)
+  const pod = db.prepare('INSERT INTO podcasts(podcast_guid,title,image,medium,total_sats,booster_count,boost_count,first_boost_ts,publisher_guid,track_count) VALUES(?,?,?,?,?,?,?,?,?,?)')
+  pod.run('seed-single', 'Seed Single', null, 'music', 300, 2, 2, nowS - 100 * 86400, null, 1)
+  for (const [g, tracks] of [['single-x', 1], ['album-null', null], ['single-y', 1], ['album-nine', 9]]) pod.run(g, 'Title ' + g, null, 'music', 500, 4, 4, nowS - 50 * 86400, null, tracks)
+  const sim = db.prepare('INSERT INTO show_similar(podcast_guid,other_guid,score,shared_boosters,rank) VALUES(?,?,?,?,?)')
+  ;['single-x', 'album-null', 'single-y', 'album-nine'].forEach((g, i) => sim.run('seed-single', g, 0.9 - i / 10, 3, i + 1))
+  db.prepare('INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid) VALUES(?,?,?,?,?,?)').run('e9', THEM, nowS - 70, 100, 'seed-single', null)
+  db.prepare('UPDATE podcasts SET feed_url = ? WHERE podcast_guid = ?').run('https://feeds.invalid/nine.xml', 'album-nine')
+
+  const plain = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 2 })).text)
+  assert.deepEqual(plain.music.map((r) => r.guid), ['single-x', 'album-null'], 'without the field, singles stay')
+  assert.ok(plain.music.every((r) => !('single' in r) && !('feed' in r)), 'and no row carries the flag or the feed')
+
+  const onLog = []
+  const off = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 10 })).text)
+  const on = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 2, album_singles: false }, onLog)).text)
+  assert.deepEqual(on.music.map((r) => [r.guid, r.single, r.feed]), [['album-null', false, null], ['album-nine', false, 'https://feeds.invalid/nine.xml']],
+    'both singles out in SQL and the list still fills to the limit; a NULL track count is not a single; each row names its feed (null when unknown)')
+  const ten = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 10, album_singles: false })).text)
+  assert.deepEqual(ten.music.map((r) => r.guid), ['album-null', 'album-nine'])
+  assert.deepEqual(off.music.map((r) => r.guid), ['single-x', 'album-null', 'single-y', 'album-nine'])
+  assert.equal(on.seeds, off.seeds, 'the single the member boosted is still a seed')
+
+  // Every statement but the album list's is the one asked without the field.
+  const isAlbums = (sql) => sql.includes("= 'music'") && sql.includes('SUM(s.score)')
+  const others = (log) => norm(log).filter(([sql]) => !isAlbums(sql))
+  const plainLog = []; await post(recommendNow, { pubkey: THEM, limit: 2 }, plainLog)
+  assert.deepEqual(others(onLog), others(plainLog), 'the podcast list, the Because rails and the seeds read as before')
+  assert.equal(norm(onLog).length, norm(plainLog).length)
+  const albumSql = onLog.find(([sql]) => isAlbums(sql))[0]
+  assert.match(albumSql, /p\.track_count AS tracks, p\.feed_url,/)
+  assert.match(albumSql, /AND \(p\.track_count IS NULL OR p\.track_count <> 1\)/)
+  assert.ok(albumSql.indexOf('track_count <> 1') < albumSql.indexOf('LIMIT ?2'), 'before the LIMIT')
+  assert.ok(on.because.every((b) => b.rows.every((r) => !('single' in r) && !('feed' in r))), 'the Because rails carry no flag and no feed')
+
+  // The flag is read off the row, not off the filter: with the clause taken
+  // out of the statement, a single comes through and says so.
+  const leaky = { DB: { prepare: (sql) => envOf([]).DB.prepare(sql.replace('(p.track_count IS NULL OR p.track_count <> 1)', '1')) } }
+  const r = await recommendNow({ request: new Request('https://ob.invalid/api/v1/recommend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pubkey: THEM, limit: 10, album_singles: false }) }), env: leaky })
+  assert.deepEqual(JSON.parse(await r.text()).music.map((x) => [x.guid, x.single]),
+    [['single-x', true], ['album-null', false], ['single-y', true], ['album-nine', false]])
 })
 
 await check('exclude is cleaned: lowercased, deduped, capped at 500 a kind, bad entries dropped', () => {

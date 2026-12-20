@@ -365,8 +365,9 @@ Reasoning in `docs/data-pipeline.md`.
 - **⚠️ THE INDEX IS LOAD-BEARING FOR LOCAL BITCOINERS' PUBLISH DECISION**: a
   dropped row in `/api/v1/boosts` is a duplicate note there. Flag such a change.
 - **⚠️ A SINGLE IS A SONG, NOT AN ALBUM** (Reed, 2026-12-19): `podcasts.track_count = 1`,
-  NULL never; off the Albums chart and the music album search before ranking, kept
-  on an artist's list (`_shared/singles.js`); its heart saves the song (`docs/favorites.md`).
+  NULL never; off the Albums chart and the music album search before ranking (and
+  recommend's album list on `album_singles: false`, the app's), kept on an artist's
+  list (`_shared/singles.js`); its heart saves the song (`docs/favorites.md`).
 - **A song boosted off a playlist is credited to the song's feed**, per boost through
   `canonical_guid`, never an alias; the as-signed playlist guid stays on the row
   (D1: `boosts.as_signed_guid`).
