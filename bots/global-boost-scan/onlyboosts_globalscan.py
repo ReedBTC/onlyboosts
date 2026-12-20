@@ -2078,7 +2078,7 @@ def main():
                     help="fetch the playlists and report; write nothing")
     pl.set_defaults(func=cmd_playlists)
 
-    mo = sub.add_parser("monitor", help="report suspicious boosts (throwaway-key bursts) as "
+    mo = sub.add_parser("monitor", help="report suspicious boosts (burner keys: new, no profile, no receipt) as "
                                          "issues in the private alerts repo; hides nothing")
     mo.add_argument("--dry-run", action="store_true", help="report what would be opened; open nothing")
     mo.set_defaults(func=cmd_monitor)

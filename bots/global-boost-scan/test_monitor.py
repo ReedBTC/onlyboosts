@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""monitor.py over a fixture box database: the one-shot burst rule (the
-throwaway keys, the window, the floor, excluded and duplicate boosts out), the
-report's sats evidence, one issue per incident with a later boost folded in,
-and a dry run opening nothing. Run: python3 test_monitor.py (from this directory).
+"""monitor.py over a fixture box database: the burner-key rule (a key new to
+the index, no profile once looked up, no zap receipt; excluded and duplicate
+boosts out), the report's lines and ids, one issue per incident with a later
+boost folded in, and a dry run opening nothing.
+Run: python3 test_monitor.py (from this directory).
 """
 import os
 import sys
@@ -22,6 +23,7 @@ def check(cond, msg):
 
 
 NOW = 1_800_000_000
+HEX = lambda i: f"{i:064x}"   # noqa: E731
 with tempfile.TemporaryDirectory() as tmp:
     conn = db.connect(os.path.join(tmp, "box.db"), apply_exclusions=False)
     conn.execute("INSERT INTO shows (podcast_guid, title) VALUES ('S','Show S'),('T','Show T'),('U','Show U')")
@@ -30,62 +32,97 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def boost(show, pk, at, sats=1000, src="amount_tag", msg="test", excluded=0, dup=None, item="ep1"):
         n[0] += 1
+        eid = HEX(n[0])
         conn.execute("""INSERT INTO boosts (event_id, booster_pubkey, created_at, sats, podcast_guid,
                         item_guid, message, amount_source, client_id, excluded, dup_of)
                         VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                     (f"ev{n[0]}", pk, at, sats, show, item, msg, src, "itdv", excluded, dup))
-        return f"ev{n[0]}"
+                     (eid, pk, at, sats, show, item, msg, src, "itdv", excluded, dup))
+        return eid
 
-    # S: nine throwaway keys inside two hours, one of them with a zap receipt.
-    for i in range(9):
-        boost("S", f"throw{i}", NOW - 7200 + i * 600, src="zap_receipt" if i == 0 else "amount_tag")
-    # A real listener boosting S nine times in the same window: one key, never one-shot.
-    for i in range(9):
-        boost("S", "regular", NOW - 7000 + i * 60, msg="great show")
-    # T: seven throwaway keys (under the floor of eight).
-    for i in range(7):
-        boost("T", f"t{i}", NOW - 3600 + i * 60)
-    # U: eight throwaway keys, but two are excluded and one is a duplicate.
-    for i in range(8):
-        boost("U", f"u{i}", NOW - 3600 + i * 60, excluded=1 if i < 2 else 0, dup="ev1" if i == 2 else None)
-    # S again, long ago: outside the lookback.
-    for i in range(9):
-        boost("S", f"old{i}", NOW - 10 * 86400 + i * 60)
+    def looked(pk, name=None):
+        if name is None:
+            conn.execute("INSERT INTO enrich_failed (kind, id, last_try) VALUES ('profile', ?, ?)", (pk, NOW))
+        else:
+            conn.execute("INSERT INTO profiles (pubkey, name, checked_at) VALUES (?, ?, ?)", (pk, name, NOW))
+
+    # S: three burner keys within two hours, one more with a zap receipt (real sats: fine).
+    burners = [HEX(1000 + i) for i in range(4)]
+    for i, pk in enumerate(burners):
+        looked(pk)
+        boost("S", pk, NOW - 7200 + i * 600, src="zap_receipt" if i == 3 else "amount_tag",
+              item=None if i == 2 else "ep1")
+    # A brand-new member WITH a profile, no receipt (an OnlyBoosts or LB first boost): not flagged.
+    newbie = HEX(2000)
+    looked(newbie, "Alice")
+    boost("S", newbie, NOW - 3000, msg="first boost!")
+    # A long-standing booster with no profile, boosting today: their key is not new.
+    veteran = HEX(3000)
+    looked(veteran)
+    boost("S", veteran, NOW - 30 * 86400)
+    boost("S", veteran, NOW - 3000)
+    # A new key not yet looked up: waits for the next tick.
+    fresh = HEX(4000)
+    boost("T", fresh, NOW - 600)
+    # U: burners, but one excluded and one a duplicate.
+    for i in range(2):
+        pk = HEX(5000 + i)
+        looked(pk)
+        boost("U", pk, NOW - 3600 + i * 60, excluded=1 if i == 0 else 0, dup=HEX(1) if i == 1 else None)
+    # S long ago: outside the lookback.
+    old = HEX(6000)
+    looked(old)
+    boost("S", old, NOW - 10 * 86400)
     conn.commit()
 
-    bursts = monitor.one_shot_bursts(conn, NOW)
-    check(len(bursts) == 1 and bursts[0][0]["guid"] == "S" and len(bursts[0]) == 9,
-          f"one burst, on S, of the nine throwaway keys: {[(b[0]['guid'], len(b)) for b in bursts]}")
-    check(all(r["booster_pubkey"] != "regular" for r in bursts[0]), "a repeat booster is never a throwaway key")
+    runs = monitor.burner_boosts(conn, NOW)
+    check(len(runs) == 1 and runs[0][0]["guid"] == "S" and len(runs[0]) == 3,
+          f"one incident, on S, of the three unbacked burner boosts: {[(r[0]['guid'], len(r)) for r in runs]}")
+    pks = {r["booster_pubkey"] for r in runs[0]}
+    check(burners[3] not in pks, "a zap receipt clears a burner (real sats are fine)")
+    check(newbie not in pks and veteran not in pks, "a new key with a profile, and an old key, are never flagged")
+    conn.execute("INSERT INTO enrich_failed (kind, id, last_try) VALUES ('profile', ?, ?)", (fresh, NOW))
+    conn.commit()
+    check(any(r[0]["guid"] == "T" for r in monitor.burner_boosts(conn, NOW)),
+          "a key flagged once its profile lookup has come back empty")
+    conn.execute("DELETE FROM enrich_failed WHERE id=?", (fresh,))
+    conn.commit()
+    one = monitor.burner_boosts(conn, NOW)
+    check(len(one) == 1, "…and not before")
 
-    title, body = monitor.report(conn, bursts[0])
-    check("9 throwaway-key boosts on Show S" in title, f"title: {title}")
-    check("**1 of 9** carry a figure read off a zap receipt" in body and "amount_tag: 8" in body,
-          "the sats evidence is in the body")
-    _, body2 = monitor.report(conn, [dict(r, item_guid=None) if i < 2 else r for i, r in enumerate(bursts[0])])
-    check("no episode named (2)" in body2, "boosts on the show itself are listed too")
-    check("Nothing has been hidden" in body and "Episode One" in body and "ev1" in body,
-          "says nothing was hidden; names the episode; lists the event ids")
+    title, body = monitor.report(conn, runs[0])
+    check("3 burner-key boosts on Show S" in title, f"title: {title}")
+    check("Nothing has been hidden" in body and "`S`" in body and "`ep1`" in body,
+          "says nothing was hidden; the show's and the episode's guids are printed")
+    first = runs[0][0]
+    check(f"`{first['event_id']}`" in body and "https://njump.me/nevent1" in body and "`npub1" in body,
+          "each boost has its hex id, a nevent link and its npub")
+    check("no episode named (1)" in body and "the show itself" in body, "a boost on the show itself is listed")
+    check("amount_tag: 3" in body, "the sats evidence is in the body")
+    _, solo = monitor.report(conn, runs[0][:1])
+    check("**1 boost on Show S**" in solo and "a key new" in solo, "one boost reads in the singular")
 
     opened = []
     opener = lambda t, b: (opened.append(t), "https://github.com/x/1")[1]  # noqa: E731
     check(monitor.run(conn, now=NOW, dry_run=True, opener=opener, log=lambda m: None) == 1 and not opened,
           "a dry run opens nothing")
     check(monitor.run(conn, now=NOW, opener=opener, log=lambda m: None) == 1 and len(opened) == 1,
-          "the burst opens one issue")
+          "the incident opens one issue")
     check(monitor.run(conn, now=NOW + 120, opener=opener, log=lambda m: None) == 0 and len(opened) == 1,
           "the next tick does not open it again")
-    late = boost("S", "throw-late", NOW + 600)
+    late_pk = HEX(7000)
+    looked(late_pk)
+    late = boost("S", late_pk, NOW + 600)
     conn.commit()
     check(monitor.run(conn, now=NOW + 700, opener=opener, log=lambda m: None) == 0 and len(opened) == 1,
-          "a later throwaway boost extending the burst opens no second issue")
+          "a later burner boost on the same show within the fold opens no second issue")
     ids = conn.execute("SELECT event_ids FROM monitor_incidents").fetchone()[0]
     check(late in ids, "…and is folded into the incident")
 
     def boom(t, b):
         raise RuntimeError("gh down")
-    for i in range(8):
-        boost("T", f"t2{i}", NOW + 86400 + i * 60)
+    pk = HEX(8000)
+    looked(pk)
+    boost("T", pk, NOW + 86400)
     conn.commit()
     check(monitor.run(conn, now=NOW + 86400 + 600, opener=boom, log=lambda m: None) == 0
           and conn.execute("SELECT COUNT(*) FROM monitor_incidents").fetchone()[0] == 1,
