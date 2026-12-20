@@ -184,6 +184,29 @@ await check('the publisher filter (an artist\'s declaring shows) agrees too', as
   }
 })
 
+await check('every podcasts row names its publisher, on every path, null where the index has none (2026-12-20, OnlyBoosts Radio)', async () => {
+  const want = Object.fromEntries(SHOWS.map(([g, , , , pub]) => [g, pub]))
+  const since = NOW - 400 * 86400
+  const paths = {
+    all: podcastParams(url('/api/v1/podcasts', ['range=all', 'sort=chart'])),
+    allSats: podcastParams(url('/api/v1/podcasts', ['range=all', 'sort=sats'])),
+    window: podcastParams(url('/api/v1/podcasts', ['range=1y', 'sort=chart'])),
+    since: podcastParams(url('/api/v1/podcasts', ['range=1y', `since=${since}`])),
+    follows: { ...podcastParams(url('/api/v1/podcasts', ['range=all'])), followsIn: SHOWS.map((_, i) => `'${pk(i + 1)}'`).join(',') },
+    search: podcastParams(url('/api/v1/podcasts', ['range=all', 'sort=sats', 'q=album'])),
+  }
+  for (const [name, p] of Object.entries(paths)) {
+    const r = await globalPodcasts(env, p)
+    assert(r.podcasts.length > 0, `${name}: no rows to check`)
+    for (const row of r.podcasts) {
+      assert('publisher' in row, `${name}: ${row.guid} has no publisher key`)
+      assert(row.publisher === (want[row.guid] ?? null), `${name}: ${row.guid} publisher ${row.publisher}, want ${want[row.guid] ?? null}`)
+    }
+  }
+  const all = await globalPodcasts(env, paths.all)
+  assert(all.podcasts.some((r) => r.publisher === null) && all.podcasts.some((r) => r.publisher === 'pub1'), 'the fixture lists both a null and a known publisher')
+})
+
 await check('every episodes page over a range reads episode_windows and answers what the live GROUP BY answers', async () => {
   let n = 0
   for (const range of RANGES) for (const sort of SORTS) for (const side of SIDES) for (const extra of [...EXTRAS, 'q=crossover']) {

@@ -76,6 +76,10 @@ function showRecord(r) {
     art2: r.artwork || null,
     feed: r.feed_url,
     medium: r.medium, author: r.author,
+    // The artist's (or show's) publisher guid, null where the index has none
+    // (2026-12-20, OnlyBoosts Radio: Don't Recommend's artists left out of
+    // Discover's chart fill; null is "no artist known", never a match).
+    publisher: r.publisher ?? null,
     // RSS <language>, primary subtag. Null means the feed declares none, which is
     // NOT English — see readLang in _common.js.
     language: r.language || null,
@@ -266,7 +270,7 @@ export async function globalPodcasts(env, p) {
     if (p.singlesOff) where.push(NOT_A_SINGLE("pc"));
     base = `
       SELECT b.podcast_guid                     AS guid,
-             pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author,
+             pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author, pc.publisher_guid AS publisher,
              pc.language,
              COUNT(DISTINCT b.event_id)         AS boost_count,
              COALESCE(SUM(b.sats),0)            AS total_sats,
@@ -296,7 +300,7 @@ export async function globalPodcasts(env, p) {
     if (p.singlesOff) where.push(NOT_A_SINGLE("pc"));
     base = `
       SELECT w.podcast_guid                     AS guid,
-             pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author,
+             pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author, pc.publisher_guid AS publisher,
              pc.language,
              w.boost_count                      AS boost_count,
              w.total_sats                       AS total_sats,
@@ -325,7 +329,7 @@ export async function globalPodcasts(env, p) {
     if (p.singlesOff) where.push(NOT_A_SINGLE("pc"));
     base = `
       SELECT b.podcast_guid                     AS guid,
-             pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author,
+             pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author, pc.publisher_guid AS publisher,
              pc.language,
              COUNT(DISTINCT b.event_id)         AS boost_count,
              COALESCE(SUM(b.sats),0)            AS total_sats,
@@ -344,7 +348,7 @@ export async function globalPodcasts(env, p) {
     if (p.publisher) { where.push("p.publisher_guid = ?"); args.push(p.publisher); }
     if (p.singlesOff) where.push(NOT_A_SINGLE("p"));
     base = `
-      SELECT p.podcast_guid AS guid, p.title, p.image, p.artwork, p.feed_url,
+      SELECT p.podcast_guid AS guid, p.title, p.image, p.artwork, p.feed_url, p.publisher_guid AS publisher,
              p.medium, p.author, p.language, p.boost_count, p.total_sats, p.booster_count,
              p.episode_count, p.latest_ts
       FROM podcasts p
