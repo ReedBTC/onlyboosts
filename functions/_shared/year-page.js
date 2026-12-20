@@ -180,7 +180,7 @@ function musicChart(d) {
       `${name(i)}: ${fmt(v)} booster${v === 1 ? "" : "s"} boosted music`);
 
   return figure("Music Boosts",
-    `The ${esc(d.year)} boosts that paid for music, against every other boost, then music's sats, boosts and boosters by month, each on its own scale. A boost sent while a song played inside a podcast pays the song: it counts here as music, with the song's share of its sats. A booster counts once a month and once in the year.`,
+    `Music's share of the ${esc(d.year)} boosts, then its sats, boosts and boosters by month, each chart on its own scale. A boost sent while a song played inside a podcast counts as music, with the song's share of its sats; a booster counts once a month, and once in the year's total.`,
     split + panels,
     "");
 }
