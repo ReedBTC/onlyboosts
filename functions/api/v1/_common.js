@@ -456,7 +456,16 @@ export function boostRecord(r) {
  * so nothing attributed it: 23 notes and 2,391 sats ranked as a member until
  * this entry. Nothing it has published since 2026-10-03 carries a NIP-73 tag,
  * so no new note of its indexes until Chad fixes the bot; this entry cleans
- * up the history and is ready for the day the tags return. */
+ * up the history and is ready for the day the tags return.
+ *
+ * ⚠️ THE TENTH IS BOOST ME BUDDY'S SITE ACCOUNT (0f496812…39e8), REGISTERED
+ * 2026-12-20 ON REED'S INSTRUCTION ("the Boost Me Buddy bot should be treated
+ * like the other bots", in OB-back's tab, relayed). Per boostmebuddy.com's
+ * llms.txt it signs the boost note of anyone signed out or boosting
+ * anonymously there: BoostMeBitch's site account's role, one app over. Its
+ * notes carry client `boostmebuddy`; 3 in the index on the day. The collector
+ * registers it in clients.PUBLISHER_PUBKEYS (OB-back's bmb-buddy-bot); it is
+ * not a relay publisher, so live-boosts.js's RELAY_PUBLISHER_KEYS leaves it out. */
 export const PUBLISHERS = [
   "d35ae076512c29b01a5b33aa764ed4db44a9d0bbd96009705f48101f6cfe76a2", // lnaddress-music
   "c330881e28768381dd8bdfd274341dca0c5882c29b8642ea4bc82f7563264592", // Local Bitcoiners show account
@@ -467,6 +476,7 @@ export const PUBLISHERS = [
   "978bbd44d918cc998c21f63150171046ae1173bbea1b7d1c6500d82b1063ed36", // candr_boost_bot (Chad and Reed's show, 2026-10-20)
   "48b9a2a96255f6b253f2fedffbeeaac1bdce5051daa546b198f800cb5535e80e", // BoostAfterBoost (the Homegrown Hits / Bowl After Bowl node, candr's software, 2026-10-29)
   "f051ceb67c01d65e6d6168f9bb4d76222c4450e85757c93931ad2bc316cbc1cb", // libre-relay-bot (Chad's reader of the #SirLibre IRC announcer on Sir Libre's node, 2026-11-09)
+  "0f49681278b9476945ab7860f2c700974f878ce9b8155ad893463336811739e8", // Boost Me Buddy's site account (2026-12-20)
 ];
 
 /* ⚠️ BOOSTMEBITCH IS IN BOTH LISTS AND THAT IS NOT A CONTRADICTION. The app
