@@ -276,7 +276,12 @@ CREATE TABLE IF NOT EXISTS playlists (
   -- row less bookkeeping, or any song as projected (a swap at the same count, a
   -- song's fields, an exclusion). An unchanged refetch leaves it. OnlyBoosts
   -- Radio refetches a playlist it keeps on the phone when this moves.
-  changed_at    INTEGER
+  changed_at    INTEGER,
+  --   ALTER TABLE playlists ADD COLUMN non_music INTEGER;   (2026-12-20)
+  -- non_music: of the song_count songs, how many have a medium (playlist_items
+  -- .medium as the site derives it) that is declared and is not music, case-folded.
+  -- OnlyBoosts Radio shows music only and keeps song_count - non_music.
+  non_music     INTEGER
 );
 -- position = the remoteItem's index in the feed; a song in an excluded show is
 -- left out, so positions can skip. resolved: 1 = the song is in `episodes`,
@@ -288,7 +293,7 @@ CREATE TABLE IF NOT EXISTS playlist_items (
   feed_guid     TEXT,
   item_guid     TEXT,
   feed_url      TEXT,
-  medium        TEXT,
+  medium        TEXT,                -- lowercased: our show's, else the remoteItem's, else the song feed's own (db.PLAYLIST_ITEM_MEDIUM)
   item_title    TEXT,
   item_image    TEXT,
   album_title   TEXT,

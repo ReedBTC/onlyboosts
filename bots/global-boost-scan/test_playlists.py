@@ -155,7 +155,7 @@ check([p["feed_url"] for p in pending if p["item_guid"] == SONG_B] == ["https://
 db.store_playlist_songs(conn, [(ALBUM, SONG_B), (BANNED, SONG_C)],
                         {(ALBUM, SONG_B): {"title": "Song B", "image": None, "album_title": "Their Album",
                                            "author": "Them", "enclosure_url": "https://b.mp3",
-                                           "duration": 180}}, NOW)
+                                           "duration": 180}}, NOW, {(ALBUM, SONG_B): "music"})
 check(db.playlist_songs_pending(conn, pl.SONG_RETRY, NOW) == [], "nothing is asked twice in a day")
 check([p["item_guid"] for p in db.playlist_songs_pending(conn, pl.SONG_RETRY, NOW + pl.SONG_RETRY + 1)]
       == [SONG_C], "an unanswered song is asked again after SONG_RETRY; an answered one never")
@@ -285,7 +285,7 @@ stamp(NOW + 100)
 check("changed_at" in d1_sync.PLAYLIST_COLS and "content_hash" not in d1_sync.PLAYLIST_COLS,
       "changed_at reaches D1; the hash stays local")
 g = d1_sync.build_playlists_sql(conn)
-check(g and f",{NOW + 100});" in g[0][2][1], "the pushed row carries the stamp")
+check(g and f",{NOW + 100}," in g[0][2][1], "the pushed row carries the stamp")
 
 print("in_pi")
 answers = {LIST: {"status": "true", "feed": {"id": 7, "podcastGuid": LIST}},
@@ -393,6 +393,54 @@ check([r["feed_url"] for r in fetched] == ["https://bmb.invalid/broken.xml"],
       "a new feed that will not fetch is not asked again on the next tick")
 pl._by_host = real_by_host
 conn.execute("DELETE FROM playlists WHERE playlist_guid='aaaa-new'")
+
+print("medium (OnlyBoosts Radio shows music only, 2026-12-20)")
+L2 = "dddd-medium"
+conn.execute("INSERT INTO playlists (playlist_guid, feed_url, fetched_at) VALUES (?, 'https://m.invalid/l.xml', ?)",
+             (L2, NOW))
+for pos, fg, ig, med in [(1, "f-pod", "s1", None), (2, "f-mus", "s2", "music"), (3, ALBUM, "s3", "podcast"),
+                         (4, "f-none", "s4", None), (5, "f-case", "s5", None), (6, "f-old", "s6", None)]:
+    conn.execute("INSERT INTO playlist_items (playlist_guid, position, feed_guid, item_guid, feed_url, medium) "
+                 "VALUES (?,?,?,?,?,?)", (L2, pos, fg, ig, f"https://{fg}.invalid/feed.xml", med))
+songs = {k: {"title": k, "image": None, "album_title": None, "author": None,
+             "enclosure_url": None, "duration": None} for k in ("s1", "s2", "s4", "s5")}
+db.store_playlist_songs(conn, [("f-pod", "s1"), ("f-mus", "s2"), ("f-none", "s4"), ("f-case", "s5")],
+                        {(fg, k): songs[k] for fg, k in [("f-pod", "s1"), ("f-mus", "s2"),
+                                                         ("f-none", "s4"), ("f-case", "s5")]},
+                        NOW, {("f-pod", "s1"): "podcast", ("f-mus", "s2"): "video",
+                              ("f-none", "s4"): None, ("f-case", "s5"): " Music "})
+# s6 was cached before the medium column: answered, never read for it.
+conn.execute("INSERT INTO playlist_songs (feed_guid, item_guid, title, resolved, checked_at) "
+             "VALUES ('f-old', 's6', 'Old Song', 0, ?)", (NOW,))
+meds = {r["item_guid"]: r["medium"] for r in db.playlist_item_rows(conn, L2)}
+check(meds == {"s1": "podcast", "s2": "music", "s3": "music", "s4": None, "s5": "music", "s6": None},
+      "medium: our show's, else the remoteItem's, else the song feed's own, lowercased; none is NULL")
+row = [p for p in db.playlist_rows(conn) if p["playlist_guid"] == L2][0]
+check((row["song_count"], row["non_music"]) == (6, 1), "non_music counts only a declared medium other than music")
+pend = lambda t: sorted(p["item_guid"] for p in db.playlist_songs_pending(conn, pl.SONG_RETRY, t))  # noqa: E731
+check(pend(NOW) == ["s3", "s6"], "a song cached before the column is read once more (s3: never looked up)")
+stamp(NOW + 200)
+c0 = conn.execute("SELECT changed_at FROM playlists WHERE playlist_guid=?", (L2,)).fetchone()[0]
+db.store_playlist_songs(conn, [("f-old", "s6")], {}, NOW + 300, {("f-old", "s6"): "Podcast"})
+check(conn.execute("SELECT title, resolved, medium, medium_at FROM playlist_songs WHERE item_guid='s6'")
+      .fetchone()[:] == ("Old Song", 0, "Podcast", NOW + 300),
+      "its feed no longer lists it: the fields stay, the medium is kept")
+check(pend(NOW + 300) == ["s3"], "…and it is not asked again")
+check(stamp(NOW + 400) >= 1 and conn.execute("SELECT changed_at FROM playlists WHERE playlist_guid=?",
+                                             (L2,)).fetchone()[0] == NOW + 400 != c0,
+      "a newly known medium moves changed_at")
+row = [p for p in db.playlist_rows(conn) if p["playlist_guid"] == L2][0]
+check(row["non_music"] == 2 and "non_music" in d1_sync.PLAYLIST_COLS, "non_music reaches D1")
+real_fetch = pl.fetch_feed
+pl.fetch_feed = lambda url, session: ("<rss><channel><title>Album</title><podcast:medium>Music</podcast:medium>"
+                                      "<item><guid>s9</guid><title>Nine</title></item></channel></rss>"
+                                      if "up" in url else None)
+found, mediums = pl.resolve_song_feeds({"https://up.invalid/f.xml": [("fu", "s9"), ("fu", "gone")],
+                                        "https://down.invalid/f.xml": [("fd", "s8")]}, log=lambda m: None)
+pl.fetch_feed = real_fetch
+check(set(found) == {("fu", "s9")} and mediums == {("fu", "s9"): "music", ("fu", "gone"): "music"},
+      "the feed's medium names every song asked of a feed that answered, listed or not; a dead feed names none")
+conn.execute("DELETE FROM playlists WHERE playlist_guid=?", (L2,))
 
 print()
 print("all passed" if not failures else f"{len(failures)} FAILED")

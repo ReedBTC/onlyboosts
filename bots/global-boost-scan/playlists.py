@@ -85,7 +85,9 @@ else from a cache, `playlist_songs`, filled by fetching each SONG FEED once
 however many songs it holds (enrich.fetch_feed + parse_feed_episodes), with
 Podcast Index only to find the feed URL of the ~8% of entries that carry none
 (resolved=0). A song nothing answered for stays resolved=NULL and is asked
-again after SONG_RETRY. The playlist feeds hold a feedGuid that equals our
+again after SONG_RETRY. The same read keeps the song feed's <podcast:medium>
+(playlist_songs.medium, since 2026-12-20, for OnlyBoosts Radio's music-only
+rule); a song cached before that is read once more for it. The playlist feeds hold a feedGuid that equals our
 shows.podcast_guid on every host, Wavlake included (checked 2026-12-18 by
 feedUrl; the publisher-feed Wavlake trap in publishers.py does not apply).
 
@@ -566,20 +568,24 @@ def _feed_channel(xml):
     head = channel_head(xml)
     image, artwork = _images(head)
     return {"album_title": _tag(head, "title"), "author": _tag(head, "author"),
-            "image": image or artwork}
+            "image": image or artwork,
+            "medium": (_tag(head, "medium") or "").strip().lower() or None}
 
 
 def resolve_song_feeds(pending, log=print):
-    """pending: {feed_url: [(feed_guid, item_guid), ...]} → {(feed_guid, item_guid): fields}.
+    """pending: {feed_url: [(feed_guid, item_guid), ...]} → (found, mediums):
+    found {(feed_guid, item_guid): fields} for each song its feed still lists;
+    mediums {(feed_guid, item_guid): the feed's <podcast:medium> or None} for
+    every wanted song whose feed answered, listed or not.
 
     One fetch per song feed however many of its songs we want."""
     rows = [{"feed_url": u, "want": w} for u, w in pending.items()]
-    found = {}
+    found, mediums = {}, {}
 
     def work(r, session):
         xml = fetch_feed(r["feed_url"], session)
         if not xml:
-            return {}
+            return {}, {}
         ch = _feed_channel(xml)
         eps = parse_feed_episodes(xml)
         hits = {}
@@ -590,10 +596,11 @@ def resolve_song_feeds(pending, log=print):
                                   "album_title": ch["album_title"], "author": ch["author"],
                                   "enclosure_url": e["enclosure_url"],
                                   "duration": e["duration"]}
-        return hits
-    for hits in _by_host(rows, "feed_url", work, log, "song feed(s)"):
+        return hits, {k: ch["medium"] for k in r["want"]}
+    for hits, meds in _by_host(rows, "feed_url", work, log, "song feed(s)"):
         found.update(hits)
-    return found
+        mediums.update(meds)
+    return found, mediums
 
 
 def pi_holds(playlist_guids, key, secret, log=print):

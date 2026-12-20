@@ -179,7 +179,7 @@ PLAYLIST_ROWS_PER_STMT = 40
 PLAYLIST_COLS = ("playlist_guid", "feed_url", "title", "description", "author", "image",
                  "link", "source", "source_page", "owner_pubkey", "value_json",
                  "song_count", "updated", "fetched_at", "gone", "source_feed", "language",
-                 "in_pi", "pi_checked_at", "changed_at")
+                 "in_pi", "pi_checked_at", "changed_at", "non_music")
 PLAYLIST_ITEM_COLS = ("playlist_guid", "position", "feed_guid", "item_guid", "feed_url",
                       "medium", "item_title", "item_image", "album_title", "author",
                       "enclosure_url", "duration", "resolved", "section", "section_purpose")

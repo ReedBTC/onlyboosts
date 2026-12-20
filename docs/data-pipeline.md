@@ -752,6 +752,16 @@ to the song.
   it; an unchanged refetch does not (`db.stamp_playlist_changes`, run at the end
   of the playlists pass and before the D1 push). `updated` cannot do this: it is
   the curator's lastBuildDate.
+- **`playlist_items.medium` and `playlists.non_music`** serve OnlyBoosts Radio,
+  which shows music only (Reed, 2026-12-20) and drops a song whose medium is
+  declared and is not music. A song's medium is our show's (by its episode's
+  show, else the playlist's feedGuid), else the remoteItem's own attribute, else
+  the song feed's `<podcast:medium>` that the song pass now keeps
+  (`playlist_songs.medium`), lowercased (`db.PLAYLIST_ITEM_MEDIUM`). The show's
+  comes first because the site reads D1 `podcasts.medium` first, and that is
+  the same `shows.medium`; so `non_music`, the count of a playlist's kept songs
+  with a declared medium other than music, is exactly what the site's own
+  derivation finds. A newly known medium is content and moves `changed_at`.
 
 On the day this shipped there were no direct playlist boosts. The 33 boosts
 through a playlist were all on songs still on that playlist, so every playlist's
