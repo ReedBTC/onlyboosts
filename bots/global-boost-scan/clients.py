@@ -159,6 +159,15 @@ from urllib.parse import urlparse
 # Libre's IRC nick, which is not on Nostr. Since 2026-11-08 15:05Z it writes
 # `["sender", npub]` for a Fountain sender. Registered 2026-11-09 on Chad's
 # request (PR #2) and Reed's instruction; in RELAY_PUBLISHERS the same day.
+# ⚠️ THE ELEVENTH IS BOOST ME BUDDY'S SITE ACCOUNT (npub1payk...), the fifth's
+# arrangement on Chad's newer app: it signs the note of a person who is signed
+# out or boosts anonymously, for a 1% stamp (boostmebuddy.com/llms.txt). Its
+# notes carry the `boostmebuddy` client tag, so this moves `client_src` only;
+# what it is FOR is keeping one key that signs many people's boosts off the
+# member boards and out of similarity, like the fifth. 3 notes when registered
+# (2026-09-11..2026-11-21). Reed, 2026-12-20: "the Boost Me Buddy bot should
+# be treated like the other bots". Not a relay publisher: it publishes the
+# boost itself, so it is never a duplicate of another app's note.
 PUBLISHER_PUBKEYS = {
     "f3bd42a91af5f3f1c40ca45ad2269464ab79996b32da78e8ed2ab91111b08e65": "chadf-boostbot",
     "d35ae076512c29b01a5b33aa764ed4db44a9d0bbd96009705f48101f6cfe76a2": "lnaddress-music",
@@ -170,6 +179,7 @@ PUBLISHER_PUBKEYS = {
     "978bbd44d918cc998c21f63150171046ae1173bbea1b7d1c6500d82b1063ed36": "candr-boost",
     "48b9a2a96255f6b253f2fedffbeeaac1bdce5051daa546b198f800cb5535e80e": "boostafterboost",
     "f051ceb67c01d65e6d6168f9bb4d76222c4450e85757c93931ad2bc316cbc1cb": "libre-relay-bot",
+    "0f49681278b9476945ab7860f2c700974f878ce9b8155ad893463336811739e8": "boostmebuddy",
 }
 
 # Fountain links its own episode/show pages from the URL slot of each NIP-73
