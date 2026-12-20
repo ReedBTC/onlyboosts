@@ -124,6 +124,14 @@ Reed's second walkthrough (2026-12-19, ob-v477), two changes and one deferral:
 - **The card's Boost pill sits at the right edge signed out.** A hidden heart still matched `.ob-fav-pill + .ob-boost-pill`, which took the pill's `margin-left: auto`; signed out, the pill sat against the figures and moved right once a member signed in and the heart appeared. The same rule did it on every show and album card in production. `theme.css` now skips a hidden heart (`:where(:not([hidden]))`, same specificity).
 - **The playlist's boost list keeps the newest 50, with no date range, search or Load more; deferred by Reed** (2026-12-19: "we can skip the date range search and load more on Playlist Boost. We can skip that for now."). The corpus endpoint round four proposed (`/api/v1/playlists/<guid>?corpus=1`) is not built.
 
+## For OnlyBoosts Radio
+
+*2026-12-20.* The Android app plays playlists (Reed started it in OB-app's tab that day), and asked for what a player needs without reading 2,000 album feeds off the artists' hosts. All additive; the site's pages render none of it.
+
+- **A song now carries `url`, `duration` and `show.single`.** `url` is the audio file: `playlist_items.enclosure_url` (the collector's copy from the song's own feed) first, then `episodes.enclosure_url`, null where neither has one. `duration` is `playlist_items.duration` in seconds, null where unknown. `show.single` is `/api/v1/episodes`' flag (the index's `track_count` of exactly 1; no index row is never a single).
+- **`GET /api/v1/playlists/<guid>?limit=`** takes 1 to 500 songs a page (`SONGS_PAGE_MAX`), default 100, on the first page and on `?after=` pages alike. The largest playlist (2,096 songs) is five calls.
+- **`X-OB-Rows-Read`** rides both GETs (`_shared/rows-read.js`, shared with `/api/v1/recommend`): D1's rows read for the call, summed over every statement. An answer the edge cached (both are: 120 s for the directory, 300 s for a playlist) carries the count of the call that filled it.
+
 ## Rules A Change Elsewhere Would Break
 
 - **⚠️ A song's Boost pays the song, never the playlist; the playlist's Boost pays the playlist's block, never a song.** The curator's block reaches no song row (Boost Me Bitch's PR #249 draws the same line); the hero's button sits outside every song row, and no song row carries the playlist's guid or feed.

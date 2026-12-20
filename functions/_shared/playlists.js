@@ -35,6 +35,10 @@ import { npubEncode } from "../../assets/js/mention-search.js";
    the rest load in place from /api/v1/playlists/<guid>?after=<position>. A
    keyset on position, never OFFSET, so a later page reads only its rows. */
 export const SONGS_PAGE = 100;
+/* The largest page `?limit=` may ask for (OB-app, 2026-12-20: the radio
+   queues a whole playlist for Shuffle; the largest, 2,096 songs, is five
+   calls at this size, twenty-one at the page's hundred). */
+export const SONGS_PAGE_MAX = 500;
 export const GUID_MAX = 200;
 
 export function isMissingTable(err) {
@@ -149,11 +153,14 @@ const PLAYLIST_ONE_SQL_V1 = PLAYLIST_ONE_SQL.replace("gone,\n         source_fee
 export const PLAYLIST_SONGS_SQL = `
   SELECT pi.position, pi.feed_guid, pi.item_guid, pi.feed_url, pi.medium,
          pi.item_title, pi.item_image, pi.album_title, pi.author, pi.duration,
+         pi.enclosure_url,
          pi.section, pi.section_purpose,
          e.item_guid AS e_guid, e.title AS e_title, e.image AS e_image, e.podcast_guid AS e_show,
+         e.enclosure_url AS e_url,
          e.total_sats, e.boost_count, e.booster_count,
          pc.title AS p_title, pc.image AS p_image, pc.artwork AS p_art2,
-         pc.feed_url AS p_feed, pc.medium AS p_medium, pc.author AS p_author
+         pc.feed_url AS p_feed, pc.medium AS p_medium, pc.author AS p_author,
+         pc.track_count AS p_tracks
     FROM playlist_items pi
     LEFT JOIN episodes e ON e.item_guid = pi.item_guid
     LEFT JOIN podcasts pc ON pc.podcast_guid = COALESCE(e.podcast_guid, pi.feed_guid)
@@ -195,6 +202,12 @@ export function songRecord(r) {
     // or null. The page prints a heading wherever it changes.
     section: typeof r.section === "string" && r.section.trim() ? r.section.trim() : null,
     section_purpose: r.section_purpose === "episode" || r.section_purpose === "playcount" ? r.section_purpose : null,
+    // What a player needs to queue the song without reading its album's feed
+    // (OB-app, 2026-12-20): the audio file, the collector's copy from the
+    // song's own feed first and the index's second, and its length in
+    // seconds, null where neither knows.
+    url: r.enclosure_url || r.e_url || null,
+    duration: Number.isFinite(Number(r.duration)) && Number(r.duration) > 0 ? Math.round(Number(r.duration)) : null,
     show: {
       guid: showGuid,
       title: r.p_title || r.album_title || null,
@@ -203,6 +216,9 @@ export function songRecord(r) {
       feed: r.p_feed || r.feed_url || null,
       medium,
       author: r.p_author || r.author || null,
+      // A one-track release, /api/v1/episodes' flag: the index's track count
+      // of exactly 1; NULL (or no index row) is never a single.
+      single: r.p_tracks === 1,
     },
   };
 }

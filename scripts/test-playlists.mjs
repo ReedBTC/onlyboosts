@@ -649,6 +649,38 @@ await check('keyset pages on skipping positions: 100, 100, 30, then the end; an 
   assert.equal(a.songs.find((s) => s.position === 21).title, 'Unknown song')
 })
 
+await check('OnlyBoosts Radio (2026-12-20): a song carries url, duration and show.single; ?limit= to 500; X-OB-Rows-Read on both GETs', async () => {
+  const db = makeDb()
+  db.prepare('UPDATE playlist_items SET enclosure_url = ?, duration = ? WHERE playlist_guid = ? AND position = ?').run('https://cdn.example/s1.mp3', 215, 'pl-long', 0)
+  db.prepare('UPDATE episodes SET enclosure_url = ? WHERE item_guid = ?').run('https://cdn.example/s2-index.mp3', 's2')
+  db.prepare('UPDATE podcasts SET track_count = 1 WHERE podcast_guid = ?').run('alb-b')
+  db.prepare('UPDATE podcasts SET track_count = 2 WHERE podcast_guid = ?').run('alb-a')
+  const env = makeEnv(db)
+  const res = await oneApi.onRequestGet(ctx(env, '/api/v1/playlists/pl-long', { guid: 'pl-long' }))
+  assert.ok(Number(res.headers.get('X-OB-Rows-Read')) > 0, 'the cost header on the playlist GET')
+  const long = await res.json()
+  const at = (pos) => long.songs.find((x) => x.position === pos)
+  assert.equal(at(0).url, 'https://cdn.example/s1.mp3', "the collector's copy from the song's own feed")
+  assert.equal(at(0).duration, 215)
+  assert.equal(at(2).url, 'https://cdn.example/s2-index.mp3', "the index's when the collector has none")
+  assert.equal(at(2).duration, null)
+  assert.equal(at(7).url, null, 'neither: null, never an empty string')
+  assert.equal(at(0).show.single, false, 'two tracks')
+  assert.equal(at(7).show.single, false, 'no index row is never a single')
+  const short = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-short', { guid: 'pl-short' })
+  assert.equal(short.songs[0].show.single, true, 'a track count of 1')
+  const big = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-big?after=-1&limit=500', { guid: 'pl-big' })
+  assert.equal(big.songs.length, 230); assert.equal(big.next, null)
+  const fifty = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-big?limit=50', { guid: 'pl-big' })
+  assert.equal(fifty.songs.length, 50); assert.equal(fifty.next, 49 * 3)
+  for (const bad of ['0', '501', 'x', '-5']) {
+    const r = await oneApi.onRequestGet(ctx(env, `/api/v1/playlists/pl-big?limit=${bad}`, { guid: 'pl-big' }))
+    assert.equal(r.status, 400, `limit=${bad}`)
+  }
+  const dir = await listApi.onRequestGet(ctx(env, '/api/v1/playlists?limit=100'))
+  assert.ok(Number(dir.headers.get('X-OB-Rows-Read')) > 0, 'the cost header on the directory')
+})
+
 await check('sections: a heading wherever the label changes, carried across a page boundary, never repeated', async () => {
   const env = makeEnv(makeDb())
   const a = await shared.playlistSongs(env, 'pl-big')
