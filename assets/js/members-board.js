@@ -28,41 +28,41 @@
  * to be authentic to a high-score table; collapsing the repeats is exactly what
  * the rename did, once the repeats stopped being a story and became a backfill.
  */
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v499'
-import { httpsUrl } from '/assets/js/cover-art.js?v=ob-v499'
-import { htmlEscape } from '/assets/js/nostr-text.js?v=ob-v499'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v499'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v500'
+import { httpsUrl } from '/assets/js/cover-art.js?v=ob-v500'
+import { htmlEscape } from '/assets/js/nostr-text.js?v=ob-v500'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v500'
 /* ⚠️ THE SAME WALL /show AND /episode RENDER, not a copy of it. It moved out of
  * functions/_shared/detail-page.js into a two-sided module for exactly this;
  * that file re-exports every name, so both Functions were untouched. A reader
  * who screenshots the wall here and on a show page must not be able to tell
  * them apart. */
-import { renderSupporters, initShowMore, compact } from '/assets/js/supporter-wall.js?v=ob-v499'
+import { renderSupporters, initShowMore, compact } from '/assets/js/supporter-wall.js?v=ob-v500'
 /* ⚠️ EXACT BOOST COUNTS HERE, COMPACT SATS. On the wall a row is one of a
  * hundred and `1k` is plenty; here there are four rows and the count is the
  * disclosure itself — "35 boosts for listeners with no identity" is the claim
  * the section exists to make, and `1k` rounds the evidence away. */
-import { num } from '/assets/js/boost-list.js?v=ob-v499'
-import { rangeControl, sortControl } from '/assets/js/feed-controls.js?v=ob-v499'
+import { num } from '/assets/js/boost-list.js?v=ob-v500'
+import { rangeControl, sortControl } from '/assets/js/feed-controls.js?v=ob-v500'
 /* ⚠️ THE SAME WEEK RULE THE ENDPOINT CUTS ON, not a second copy of it. That
  * module is two-sided for exactly this: the picker steps and enumerates weeks
  * without a round trip per press, and a Pacific week containing a DST
  * transition is 167 or 169 hours, so a client that stepped by a flat 604800
  * would drift an hour past every March and every November while still
  * producing Mondays. */
-import { weekDateString, prevWeek, pacificWeekStart } from '/assets/js/pacific-week.js?v=ob-v499'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v499'
-import { weekLabel, boardHtml, initials, COPY } from '/assets/js/hpw-board.js?v=ob-v499'
+import { weekDateString, prevWeek, pacificWeekStart } from '/assets/js/pacific-week.js?v=ob-v500'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v500'
+import { weekLabel, boardHtml, initials, COPY } from '/assets/js/hpw-board.js?v=ob-v500'
 /* The picker's markup and delegate moved to week-picker.js on 2026-09-03, when
  * the chart boards on the Shows and Artists feeds needed the same stepper;
  * flipHtml is the same shape over the two stacked all-time boards. */
-import { pickerHtml, flipHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v499'
+import { pickerHtml, flipHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v500'
 /* The members' Weeks at #1 board — the Charts page's own, two-sided since the
  * same day, stacked behind Proof of #40HPW here. */
-import { memberOnesBoardHtml } from '/assets/js/chart-board.js?v=ob-v499'
+import { memberOnesBoardHtml } from '/assets/js/chart-board.js?v=ob-v500'
 /* The share control: Post to Nostr, Copy link, Share image. A verb, mounted
  * onto each board after it is painted; the same module /hpw/<week> uses. */
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v499'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v500'
 
 const esc = htmlEscape
 /* The weekly board's link button: the section's address on /charts, the
@@ -404,6 +404,10 @@ const BOT_ROLES = {
      where Sir Libre's node announces each boost; the same sentence shape. */
   f051ceb67c01d65e6d6168f9bb4d76222c4450e85757c93931ad2bc316cbc1cb:
     "Posts the boosts announced by Sir Libre's node in the #SirLibre IRC channel, naming the listener and their app.",
+  /* Boost Me Buddy's site account, 2026-12-20: BoostMeBitch's arrangement
+     one app over, so BoostMeBitch's sentence shape. */
+  '0f49681278b9476945ab7860f2c700974f878ce9b8155ad893463336811739e8':
+    'Signs a note for a boost sent from boostmebuddy.com by someone signed out or boosting anonymously.',
 }
 
 async function bots(signal) {

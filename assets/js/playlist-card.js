@@ -24,17 +24,17 @@
  * block never pays a song: a song is boosted from its own row, which pays the
  * song's own block (docs/money-paths.md, Boosting A Playlist).
  */
-import { playlistPageHref } from './playlist-row.js?v=ob-v499'
-import { episodePageHref } from './show-link.js?v=ob-v499'
-import { coverChain } from './cover-art.js?v=ob-v499'
-import { htmlEscape } from './nostr-text.js?v=ob-v499'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v499'
-import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v499'
+import { playlistPageHref } from './playlist-row.js?v=ob-v500'
+import { episodePageHref } from './show-link.js?v=ob-v500'
+import { coverChain } from './cover-art.js?v=ob-v500'
+import { htmlEscape } from './nostr-text.js?v=ob-v500'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v500'
+import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v500'
 // Re-exported: playlists-feed.js reads the formatting helpers through this
 // module, the arrangement artists-feed.js has with publisher-card.js. ⚠️ An
 // import is not a re-export; this line missing is a link-time error that
 // takes the whole feed down (the ob-v53 class).
-export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v499'
+export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v500'
 
 const esc = htmlEscape
 
