@@ -555,6 +555,24 @@ console.log('\n⚠️ A booster\'s rank is over the WALL\'s population:')
   }
 }
 
+// ── The bot lists stay in step (2026-12-20, Boost Me Buddy's site account) ──
+// PUBLISHERS (the wall and every member figure), RANK_PUBLISHERS (the rank
+// populations, restated because feed-rank.js may not import the API surface)
+// and BOT_ROLES (the Boost Bots section's sentences) name the same keys.
+{
+  const { PUBLISHERS } = await import('../functions/api/v1/_common.js')
+  const hexes = (src) => new Set(src.match(/[0-9a-f]{64}/g) || [])
+  const rankSrc = readFileSync(join(ROOT, 'functions/_shared/feed-rank.js'), 'utf8')
+  const rank = hexes(rankSrc.slice(rankSrc.indexOf('const RANK_PUBLISHERS = ['), rankSrc.indexOf('];', rankSrc.indexOf('const RANK_PUBLISHERS = ['))))
+  const boardSrc = readFileSync(join(ROOT, 'assets/js/members-board.js'), 'utf8')
+  const roles = hexes(boardSrc.slice(boardSrc.indexOf('const BOT_ROLES = {'), boardSrc.indexOf('\n}\n', boardSrc.indexOf('const BOT_ROLES = {'))))
+  check('PUBLISHERS, RANK_PUBLISHERS and BOT_ROLES name the same keys, Boost Me Buddy\'s among them', () => {
+    assert.deepEqual([...rank].sort(), [...PUBLISHERS].sort(), 'RANK_PUBLISHERS restates PUBLISHERS')
+    for (const k of PUBLISHERS) assert.ok(roles.has(k), `BOT_ROLES has a sentence for ${k.slice(0, 8)}`)
+    assert.ok(PUBLISHERS.includes('0f49681278b9476945ab7860f2c700974f878ce9b8155ad893463336811739e8'), 'Boost Me Buddy')
+  })
+}
+
 console.log(failed
   ? `\n${failed} FAILED, ${passed} passed`
   : `\n${passed} checks passed`)
