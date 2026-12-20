@@ -156,7 +156,8 @@ async function episodesOfMedium(env, q, medium, limit) {
      SELECT e.item_guid, e.podcast_guid, e.title, e.image, e.published, e.enclosure_url,
             e.boost_count, e.total_sats, e.booster_count, e.latest_ts,
             p.title AS p_title, p.image AS p_image, p.artwork AS p_artwork,
-            p.feed_url AS p_feed, p.medium AS p_medium, p.author AS p_author
+            p.feed_url AS p_feed, p.medium AS p_medium, p.author AS p_author,
+            p.track_count AS p_tracks
        FROM hits h
        JOIN episodes e ON e.item_guid = h.item_guid
        LEFT JOIN podcasts p ON p.podcast_guid = e.podcast_guid
@@ -174,6 +175,8 @@ async function episodesOfMedium(env, q, medium, limit) {
         guid: r.podcast_guid, title: r.p_title, img: r.p_image,
         art2: r.p_artwork || null, feed: r.p_feed,
         medium: r.p_medium || "podcast", author: r.p_author,
+        // A one-track release (OB-app, 2026-12-20); NULL is never a single.
+        single: r.p_tracks === 1,
       },
       boosts: r.boost_count, sats: r.total_sats, boosters: r.booster_count,
       latest: r.latest_ts,

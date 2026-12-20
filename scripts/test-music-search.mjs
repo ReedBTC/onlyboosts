@@ -149,10 +149,23 @@ await check('music: the artist name finds the songs; the null-medium, podcast an
     guid: 's-path', title: 'The Path', img: 'https://img.example/path.jpg', date: 1790000000,
     url: 'https://cdn.example/path.mp3',
     show: { guid: 'alb-path', title: 'The Path', img: 'https://img.example/path.jpg', art2: 'https://img.example/path-2.jpg',
-      feed: 'https://feed.example/path.xml', medium: 'music', author: 'Zazawowow' },
+      feed: 'https://feed.example/path.xml', medium: 'music', author: 'Zazawowow', single: false },
     boosts: 40, sats: 4000, boosters: 5, latest: 1796004000,
   })
   assert.equal(j.episodes[2].img, 'https://img.example/interlude.jpg', "a song's own art before its album's")
+})
+await check('show.single: true on a track count of exactly 1, false on more and on NULL (OB-app, 2026-12-20)', async () => {
+  try {
+    db.prepare('UPDATE podcasts SET track_count = 1 WHERE podcast_guid = ?').run('alb-path')
+    const one = await body('type=episodes&q=zaza&medium=music')
+    assert.equal(one.episodes.find((e) => e.guid === 's-path').show.single, true)
+    assert.equal(one.episodes.find((e) => e.guid === 's-ant').show.single, false, 'NULL is never a single')
+    db.prepare('UPDATE podcasts SET track_count = 2 WHERE podcast_guid = ?').run('alb-path')
+    const two = await body('type=episodes&q=zaza&medium=music')
+    assert.equal(two.episodes.find((e) => e.guid === 's-path').show.single, false)
+  } finally {
+    db.prepare('UPDATE podcasts SET track_count = NULL WHERE podcast_guid = ?').run('alb-path')
+  }
 })
 await check('music: a song and album title match too, and nothing without a base row comes back', async () => {
   const j = await body('type=episodes&q=path&medium=music')

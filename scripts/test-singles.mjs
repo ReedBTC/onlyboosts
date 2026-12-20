@@ -217,4 +217,21 @@ await check('a song row says single: true on a track count of 1, false on more a
   assert.ok(!('a2-1' in by), 'a favorited album\'s songs are the member\'s already')
 })
 
+await check('/api/v1/episodes and type=episodes&medium=music carry show.single, on the row path and the grouped path (OB-app, 2026-12-20)', async () => {
+  const { onRequestGet } = await import('../functions/api/v1/episodes.js')
+  const db = makeDb()
+  db.prepare('INSERT INTO episodes_fts(item_guid,title,show,description) VALUES(?,?,?,?)').run('single-song', 'The Single', 'The Single', '')
+  const env = envOf(db)
+  const get = async (q) => (await onRequestGet({ request: new Request(`https://ob.invalid/api/v1/episodes?${q}`), env })).json()
+  for (const q of ['medium=music&sort=chart&range=all', 'medium=music&sort=sats&range=all', `medium=music&sort=sats&since=${NOW - 100000}`]) {
+    const by = Object.fromEntries((await get(q)).episodes.map((e) => [e.guid, e.show.single]))
+    assert.equal(by['single-song'], true, q)
+    assert.equal(by['a2-1'], false, q)
+    assert.equal(by['an-1'], false, `${q}: NULL is never a single`)
+  }
+  const search = await import('../functions/api/v1/search.js')
+  const s = await (await search.onRequestGet({ request: new Request('https://ob.invalid/api/v1/search?q=single&type=episodes&medium=music'), env })).json()
+  assert.equal(s.episodes.find((e) => e.guid === 'single-song')?.show.single, true)
+})
+
 console.log(failed ? `\n${passed} passed, ${failed} failed` : `\n${passed} passed`)
