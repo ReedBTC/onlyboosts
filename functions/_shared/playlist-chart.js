@@ -60,6 +60,12 @@ const ROWS_SQL = `
          p.song_count, p.updated, p.language, p.source_feed
     FROM playlists p
    WHERE COALESCE(p.gone, 0) = 0`;
+/* ROWS_SQL plus OB-back's `changed_at` (2026-12-20, for OnlyBoosts Radio):
+   when the playlist's content last changed, its songs included, which the
+   curator's own `updated` does not track. Asked first; a D1 without the
+   column falls back to ROWS_SQL, so `changed` reads null and nothing else
+   changes until the column lands. */
+const ROWS_SQL_CHANGED = ROWS_SQL.replace("p.language, p.source_feed", "p.language, p.source_feed, p.changed_at");
 
 const WINDOW_SQL = `
   SELECT playlist_guid AS guid, total_sats AS sats, boost_count AS boosts,
@@ -132,14 +138,17 @@ export async function heldByPodcastIndex(env) {
 
 /** `{ rows }` of the playlists, the channel facts null on an older D1. */
 async function playlistRows(env) {
-  try {
-    const r = await env.DB.prepare(ROWS_SQL).all();
-    return { rows: r.results || [], rows_read: Number(r.meta?.rows_read) || 0 };
-  } catch (err) {
-    if (!/no such column/i.test(String(err?.message || err))) throw err;
-    const r = await env.DB.prepare(PLAYLIST_ROWS_SQL).all();
-    return { rows: r.results || [], rows_read: Number(r.meta?.rows_read) || 0 };
+  const noColumn = (err) => /no such column/i.test(String(err?.message || err));
+  for (const sql of [ROWS_SQL_CHANGED, ROWS_SQL]) {
+    try {
+      const r = await env.DB.prepare(sql).all();
+      return { rows: r.results || [], rows_read: Number(r.meta?.rows_read) || 0 };
+    } catch (err) {
+      if (!noColumn(err)) throw err;
+    }
   }
+  const r = await env.DB.prepare(PLAYLIST_ROWS_SQL).all();
+  return { rows: r.results || [], rows_read: Number(r.meta?.rows_read) || 0 };
 }
 
 /* One record: tableRow's (the shape every playlist surface already reads)
@@ -149,6 +158,8 @@ function record(p, f, sources) {
   r.latest = Number(f?.latest) || null;
   r.language = typeof p.language === "string" && p.language ? p.language : null;
   r.source_feed = typeof p.source_feed === "string" && /^https?:\/\//i.test(p.source_feed) ? p.source_feed : null;
+  // When the content last changed (epoch seconds), null before OB-back's column.
+  r.changed = Number(p.changed_at) > 0 ? Number(p.changed_at) : null;
   return r;
 }
 

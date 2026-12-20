@@ -130,6 +130,7 @@ Reed's second walkthrough (2026-12-19, ob-v477), two changes and one deferral:
 
 - **A song now carries `url`, `duration` and `show.single`.** `url` is the audio file: `playlist_items.enclosure_url` (the collector's copy from the song's own feed) first, then `episodes.enclosure_url`, null where neither has one. `duration` is `playlist_items.duration` in seconds, null where unknown. `show.single` is `/api/v1/episodes`' flag (the index's `track_count` of exactly 1; no index row is never a single).
 - **`GET /api/v1/playlists/<guid>?limit=`** takes 1 to 500 songs a page (`SONGS_PAGE_MAX`), default 100, on the first page and on `?after=` pages alike. The largest playlist (2,096 songs) is five calls.
+- **`changed`** on the directory rows and the playlist record: OB-back's `playlists.changed_at`, epoch seconds when the playlist's content last changed (its songs as projected, exclusions included; never the curator's `updated` alone, never an `in_pi` answer). The app refetches a kept playlist when it moves. Read with the round-two facts (`ROWS_SQL_CHANGED`); a D1 without the column falls back to `ROWS_SQL` and `changed` reads null, so this side can ship before the column.
 - **`X-OB-Rows-Read`** rides both GETs (`_shared/rows-read.js`, shared with `/api/v1/recommend`): D1's rows read for the call, summed over every statement. An answer the edge cached (both are: 120 s for the directory, 300 s for a playlist) carries the count of the call that filled it.
 
 ## Rules A Change Elsewhere Would Break

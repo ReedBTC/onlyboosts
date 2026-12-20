@@ -681,6 +681,23 @@ await check('OnlyBoosts Radio (2026-12-20): a song carries url, duration and sho
   assert.ok(Number(dir.headers.get('X-OB-Rows-Read')) > 0, 'the cost header on the directory')
 })
 
+await check('changed (OB-back\'s playlists.changed_at, 2026-12-20): on the directory and the record when D1 has it; null, with language kept, when it does not', async () => {
+  const before = makeEnv(makeDb())
+  const dir0 = await getJson(listApi.onRequestGet, before, '/api/v1/playlists?limit=100')
+  const long0 = dir0.playlists.find((p) => p.guid === 'pl-long')
+  assert.equal(long0.changed, null, 'no column: null')
+  assert.equal(long0.language, 'en', 'no column: the round-two facts still read (not the round-one fallback)')
+  const db = makeDb()
+  try { db.exec('ALTER TABLE playlists ADD COLUMN changed_at INTEGER') } catch (e) { if (!/duplicate column/.test(e.message)) throw e }
+  db.prepare('UPDATE playlists SET changed_at = ? WHERE playlist_guid = ?').run(1797700000, 'pl-long')
+  const env = makeEnv(db)
+  const dir = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?limit=100')
+  assert.equal(dir.playlists.find((p) => p.guid === 'pl-long').changed, 1797700000)
+  assert.equal(dir.playlists.find((p) => p.guid === 'pl-short').changed, null, 'a NULL stamp reads null')
+  const one = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-long', { guid: 'pl-long' })
+  assert.equal(one.playlist.changed, 1797700000, 'the playlist record carries it too')
+})
+
 await check('sections: a heading wherever the label changes, carried across a page boundary, never repeated', async () => {
   const env = makeEnv(makeDb())
   const a = await shared.playlistSongs(env, 'pl-big')
