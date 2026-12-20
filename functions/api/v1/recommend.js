@@ -27,7 +27,9 @@
 // track_count = 1, NULL is not a single), in the WHERE before the LIMIT, so
 // the list still fills. The opted-in answer's music rows also carry
 // `single: true|false`, read off the row and not off the filter, the app's
-// second guard. Only the literal `false` opts in; a request without it runs
+// second guard, and `feed`, the feed URL (podcasts.feed_url, the key
+// /api/v1/podcasts and search rows use; null when unknown), so the app reads
+// a recommended album's songs off its RSS with no second call. Only the literal `false` opts in; a request without it runs
 // byte for byte the SQL and the answer it ran before (test-dont-recommend.mjs).
 // The podcast list, the Because rails and the songs are untouched.
 //
@@ -91,8 +93,9 @@ function record(r) {
     medium: r.medium || null, sats: r.total_sats, boosters: r.booster_count, boosts: r.boost_count,
     score: r.score != null ? Number(Number(r.score).toFixed(4)) : undefined,
     shared: r.shared ?? undefined, via: r.via ?? undefined,
-    // Only an `album_singles: false` statement reads `tracks` (recommendFor).
+    // Only an `album_singles: false` statement reads `tracks` and `feed_url` (recommendFor).
     single: r.tracks !== undefined ? r.tracks === 1 : undefined,
+    feed: r.feed_url !== undefined ? r.feed_url : undefined,
   };
 }
 
@@ -139,7 +142,7 @@ async function recommendFor(env, seedsJson, music, limit, now = Date.now(), excl
   const albumsOnly = music && noSingles;
   const run = (withFresh) => env.DB.prepare(
     `WITH seeds AS (SELECT value AS guid FROM json_each(?1))
-     SELECT ${TILE_COLS},${albumsOnly ? " p.track_count AS tracks," : ""}
+     SELECT ${TILE_COLS},${albumsOnly ? " p.track_count AS tracks, p.feed_url," : ""}
             SUM(s.score) AS score, MAX(s.shared_boosters) AS shared, COUNT(*) AS via
        FROM show_similar s
        JOIN seeds ON seeds.guid = s.podcast_guid

@@ -22,7 +22,8 @@
  *      The songs themselves are scripts/test-songs-recommend.mjs.
  *   6. `album_singles: false` (2026-12-20, OnlyBoosts Radio's Discover Albums)
  *      leaves singles out of `music` before the LIMIT, keeps a NULL track
- *      count, flags each row `single` off the row itself, and changes no other
+ *      count, flags each row `single` off the row itself, names its `feed`
+ *      (2026-12-20, so the app reads the album's RSS), and changes no other
  *      statement; any other value is no field at all (held in 5).
  */
 import assert from 'node:assert/strict'
@@ -459,16 +460,17 @@ await check('album_singles: false leaves singles out of the album list before th
   const sim = db.prepare('INSERT INTO show_similar(podcast_guid,other_guid,score,shared_boosters,rank) VALUES(?,?,?,?,?)')
   ;['single-x', 'album-null', 'single-y', 'album-nine'].forEach((g, i) => sim.run('seed-single', g, 0.9 - i / 10, 3, i + 1))
   db.prepare('INSERT INTO boosts(event_id,booster_pubkey,created_at,sats,podcast_guid,item_guid) VALUES(?,?,?,?,?,?)').run('e9', THEM, nowS - 70, 100, 'seed-single', null)
+  db.prepare('UPDATE podcasts SET feed_url = ? WHERE podcast_guid = ?').run('https://feeds.invalid/nine.xml', 'album-nine')
 
   const plain = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 2 })).text)
   assert.deepEqual(plain.music.map((r) => r.guid), ['single-x', 'album-null'], 'without the field, singles stay')
-  assert.ok(plain.music.every((r) => !('single' in r)), 'and no row carries the flag')
+  assert.ok(plain.music.every((r) => !('single' in r) && !('feed' in r)), 'and no row carries the flag or the feed')
 
   const onLog = []
   const off = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 10 })).text)
   const on = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 2, album_singles: false }, onLog)).text)
-  assert.deepEqual(on.music.map((r) => [r.guid, r.single]), [['album-null', false], ['album-nine', false]],
-    'both singles out in SQL and the list still fills to the limit; a NULL track count is not a single')
+  assert.deepEqual(on.music.map((r) => [r.guid, r.single, r.feed]), [['album-null', false, null], ['album-nine', false, 'https://feeds.invalid/nine.xml']],
+    'both singles out in SQL and the list still fills to the limit; a NULL track count is not a single; each row names its feed (null when unknown)')
   const ten = JSON.parse((await post(recommendNow, { pubkey: THEM, limit: 10, album_singles: false })).text)
   assert.deepEqual(ten.music.map((r) => r.guid), ['album-null', 'album-nine'])
   assert.deepEqual(off.music.map((r) => r.guid), ['single-x', 'album-null', 'single-y', 'album-nine'])
@@ -481,10 +483,10 @@ await check('album_singles: false leaves singles out of the album list before th
   assert.deepEqual(others(onLog), others(plainLog), 'the podcast list, the Because rails and the seeds read as before')
   assert.equal(norm(onLog).length, norm(plainLog).length)
   const albumSql = onLog.find(([sql]) => isAlbums(sql))[0]
-  assert.match(albumSql, /p\.track_count AS tracks/)
+  assert.match(albumSql, /p\.track_count AS tracks, p\.feed_url,/)
   assert.match(albumSql, /AND \(p\.track_count IS NULL OR p\.track_count <> 1\)/)
   assert.ok(albumSql.indexOf('track_count <> 1') < albumSql.indexOf('LIMIT ?2'), 'before the LIMIT')
-  assert.ok(on.because.every((b) => b.rows.every((r) => !('single' in r))), 'the Because rails carry no flag')
+  assert.ok(on.because.every((b) => b.rows.every((r) => !('single' in r) && !('feed' in r))), 'the Because rails carry no flag and no feed')
 
   // The flag is read off the row, not off the filter: with the clause taken
   // out of the statement, a single comes through and says so.

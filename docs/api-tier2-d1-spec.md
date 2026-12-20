@@ -276,7 +276,10 @@ album list alone, by the Albums chart's rule (`_shared/singles.js`:
 `track_count = 1`; NULL is not a single), in the WHERE before the `LIMIT`, so
 the list still fills; a single the member boosted is still a seed. The opted-in
 answer's `music` rows carry `single: true|false`, read off the row (always
-`false` while the filter holds; the app drops a `true` as a second guard). Only
+`false` while the filter holds; the app drops a `true` as a second guard) and
+`feed`, the feed URL (`podcasts.feed_url`, the key `/api/v1/podcasts` and
+search rows use; null when unknown), so the app reads an album's songs off its
+RSS with no second call. Only
 the literal `false` opts in. Without it the endpoint is unchanged byte for byte,
 and the podcast list, the Because rails and the songs are untouched either way
 (`test-dont-recommend.mjs`).
