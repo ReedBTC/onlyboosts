@@ -270,7 +270,13 @@ CREATE TABLE IF NOT EXISTS playlists (
   -- never asked; an error leaves the last answer. Daily. The heart shows on 1 only
   -- (BMB writes a playlist favorite to kind 10333 only for one PI holds).
   in_pi         INTEGER,
-  pi_checked_at INTEGER
+  pi_checked_at INTEGER,
+  --   ALTER TABLE playlists ADD COLUMN changed_at INTEGER;   (2026-12-20)
+  -- changed_at: when the playlist's content last changed (epoch seconds): its
+  -- row less bookkeeping, or any song as projected (a swap at the same count, a
+  -- song's fields, an exclusion). An unchanged refetch leaves it. OnlyBoosts
+  -- Radio refetches a playlist it keeps on the phone when this moves.
+  changed_at    INTEGER
 );
 -- position = the remoteItem's index in the feed; a song in an excluded show is
 -- left out, so positions can skip. resolved: 1 = the song is in `episodes`,

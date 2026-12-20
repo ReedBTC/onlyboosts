@@ -739,6 +739,14 @@ to the song.
   Bitch writes a playlist favorite to kind 10333 only when it is held, and the
   site's heart follows it. On 2026-12-19, 21 of 41 were held, and 3 of the 5 with
   a value block.
+- **`playlists.changed_at`** is when a playlist's content last changed, for
+  OnlyBoosts Radio, which keeps a playlist's songs on the phone and refetches
+  only when this moves (OB-web, Reed's go, 2026-12-20). Content is the row less
+  bookkeeping, plus every song as projected, so a swap at the same count, a
+  song's title, art, enclosure or duration, and a song newly excluded all move
+  it; an unchanged refetch does not (`db.stamp_playlist_changes`, run at the end
+  of the playlists pass and before the D1 push). `updated` cannot do this: it is
+  the curator's lastBuildDate.
 
 On the day this shipped there were no direct playlist boosts. The 33 boosts
 through a playlist were all on songs still on that playlist, so every playlist's

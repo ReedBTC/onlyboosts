@@ -52,6 +52,10 @@ Rules:
     pushed with the show and episode windows on every tick (d1_sync
     --remote-windows), not by this daily pass. They count the songs' boosts
     and the playlist's own (signed on its guid), like an album's.
+  * changed_at (2026-12-20, for OnlyBoosts Radio's copy on the phone): when the
+    playlist's content last changed, stamped by db.stamp_playlist_changes at the
+    end of this pass and again before the D1 push. `updated` cannot do this job:
+    it is the curator's lastBuildDate and moves only when their software bumps it.
   * in_pi: whether Podcast Index holds the playlist by guid (pi_holds), asked on
     this daily pass; the site shows the favorite heart only on a held one.
 
@@ -70,7 +74,6 @@ two requests to one host, HOST_WORKERS hosts at once. Read-only against the
 network; the caller (onlyboosts_globalscan.py `playlists`) owns every write.
 """
 
-import hashlib
 import html
 import json
 import re
@@ -398,12 +401,6 @@ def fetch_playlists(cfg, log=print):
         targets, failed = expand_sources(cfg, session, log)
     results = _by_host(targets, "feed_url", _fetch_one, log, "playlist feed(s)")
     return results, failed
-
-
-def content_hash(meta, items):
-    """What the D1 projection of one playlist depends on, minus the song fields."""
-    h = hashlib.sha256(json.dumps([meta, items], sort_keys=True, default=str).encode())
-    return h.hexdigest()
 
 
 # ── songs ────────────────────────────────────────────────────────────────────

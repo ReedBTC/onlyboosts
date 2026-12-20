@@ -179,7 +179,7 @@ PLAYLIST_ROWS_PER_STMT = 40
 PLAYLIST_COLS = ("playlist_guid", "feed_url", "title", "description", "author", "image",
                  "link", "source", "source_page", "owner_pubkey", "value_json",
                  "song_count", "updated", "fetched_at", "gone", "source_feed", "language",
-                 "in_pi", "pi_checked_at")
+                 "in_pi", "pi_checked_at", "changed_at")
 PLAYLIST_ITEM_COLS = ("playlist_guid", "position", "feed_guid", "item_guid", "feed_url",
                       "medium", "item_title", "item_image", "album_title", "author",
                       "enclosure_url", "duration", "resolved", "section", "section_purpose")
@@ -1157,6 +1157,8 @@ def cmd_remote_playlists(args):
         print("[error] CF_ACCOUNT_ID / CF_D1_DATABASE_ID / CF_API_TOKEN missing from credentials.env")
         return
     conn = db.connect(DB_PATH)
+    db.stamp_playlist_changes(conn)    # an exclusion or a song's fields may have moved since the pass
+    conn.commit()
     groups = build_playlists_sql(conn)
     if not groups:
         print("D1 playlists: nothing changed")
