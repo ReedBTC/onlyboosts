@@ -28,6 +28,11 @@ db.prepare('INSERT INTO podcasts(podcast_guid,title,image,medium,author) VALUES(
   .run('album-1', 'An Album', 'https://x/b.jpg', 'music', 'Artist')
 db.prepare('INSERT INTO podcasts(podcast_guid,title,medium) VALUES(?,?,?)')
   .run('untitled-1', null, null)
+// A single and a two-track album (OB-app's flag, 2026-12-20).
+db.prepare('INSERT INTO podcasts(podcast_guid,title,medium,track_count) VALUES(?,?,?,?)')
+  .run('single-1', 'A Single', 'music', 1)
+db.prepare('INSERT INTO podcasts(podcast_guid,title,medium,track_count) VALUES(?,?,?,?)')
+  .run('album-2', 'Two Tracks', 'music', 2)
 db.prepare('INSERT INTO episodes(item_guid,podcast_guid,title,image) VALUES(?,?,?,?)')
   .run('ep-1', 'show-1', 'Episode One', 'https://x/e.jpg')
 db.prepare('INSERT INTO episodes(item_guid,podcast_guid,title) VALUES(?,?,?)')
@@ -94,11 +99,20 @@ await check('indexed feed, item pair and publisher resolve from D1 with pages he
   piCalls.length = 0
   const { status, body } = await post({ feeds: ['show-1', 'album-1'], items: [['show-1', 'ep-1']], publishers: ['pub-1'] })
   assert.equal(status, 200)
-  assert.deepEqual(body.feeds['show-1'], { title: 'A Podcast', image: 'https://x/a.jpg', artwork: 'https://x/a2.jpg', medium: 'podcast', author: 'Host', feed: null, href: '/show/show-1', indexed: true })
+  assert.deepEqual(body.feeds['show-1'], { title: 'A Podcast', image: 'https://x/a.jpg', artwork: 'https://x/a2.jpg', medium: 'podcast', author: 'Host', feed: null, single: false, href: '/show/show-1', indexed: true })
   assert.equal(body.feeds['album-1'].medium, 'music')
+  assert.equal(body.feeds['album-1'].single, false, 'an unread track count is never a single')
   assert.deepEqual(body.items['show-1|ep-1'], { title: 'Episode One', image: 'https://x/e.jpg', href: '/episode/ep-1', indexed: true })
   assert.deepEqual(body.publishers['pub-1'], { title: 'The Artist', image: 'https://x/p.jpg', artwork: null, medium: 'publisher', href: '/artist/pub-1', indexed: true })
   assert.equal(piCalls.length, 0, 'nothing asked of Podcast Index')
+})
+
+await check('single on a feed row: the index track count of exactly 1, never NULL or more (OB-app, 2026-12-20)', async () => {
+  const { status, body } = await post({ feeds: ['single-1', 'album-2', 'album-1'] })
+  assert.equal(status, 200)
+  assert.equal(body.feeds['single-1'].single, true)
+  assert.equal(body.feeds['album-2'].single, false)
+  assert.equal(body.feeds['album-1'].single, false)
 })
 
 await check('an item is the PAIR: the same item guid under another feed is not this favorite', async () => {
@@ -115,7 +129,7 @@ await check('an untitled indexed show is asked of Podcast Index, and has no link
 await check('an unknown feed and item pair go to Podcast Index and link to the pages here', async () => {
   piCalls.length = 0
   const { body } = await post({ feeds: ['pi-show', 'dead', 'nobody'], items: [['pi-show', 'pi-ep']] })
-  assert.deepEqual(body.feeds['pi-show'], { title: 'PI Show', image: 'https://pi/i.jpg', artwork: 'https://pi/a.jpg', medium: 'music', author: 'PI Artist', feed: null, href: '/show/pi-show', indexed: false })
+  assert.deepEqual(body.feeds['pi-show'], { title: 'PI Show', image: 'https://pi/i.jpg', artwork: 'https://pi/a.jpg', medium: 'music', author: 'PI Artist', feed: null, single: false, href: '/show/pi-show', indexed: false })
   assert.equal(body.feeds['dead'], undefined, 'a PI miss is simply absent')
   assert.equal(body.feeds['nobody'], undefined)
   assert.deepEqual(body.items['pi-show|pi-ep'], { title: 'PI Episode', image: 'https://pi/e.jpg', href: '/episode/pi-ep?show=pi-show', indexed: false })

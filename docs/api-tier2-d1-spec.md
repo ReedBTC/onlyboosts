@@ -311,7 +311,11 @@ is unchanged. Songs Recommended For You, read by the homepage, the owner's
   Reed's caps cover; the app reads `songs`). `because` is unchanged, album
   rails included, for a reader that predates this.
 - **`single`** (phase two, with `podcasts.track_count`): `show.single` is true
-  on a track count of exactly 1, false on more and on an unread count.
+  on a track count of exactly 1, false on more and on an unread count. Since
+  2026-12-20 (OB-app's request, so the radio's heart follows the site's single
+  rule) the same flag rides the `show` of every `/api/v1/episodes` row, of
+  `/api/v1/search?type=episodes&medium=`, and each `feeds[guid]` row of
+  `/api/v1/favorites/resolve` (false on a feed only Podcast Index names).
 
 **Singles (2026-12-19, phase two).** A single is a music feed of one track
 (`podcasts.track_count = 1`; NULL is unread, never a single), and it is a

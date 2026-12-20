@@ -10,7 +10,7 @@
  *   body   { feeds: [guid], items: [[feedGuid, itemGuid]], publishers: [guid] }
  *   200    { feeds: {guid: row}, items: {"feedGuid|itemGuid": row}, publishers: {guid: row} }
  *
- * A feed row is { title, image, artwork, medium, author, feed, href, indexed }
+ * A feed row is { title, image, artwork, medium, author, feed, single, href, indexed }
  * (`feed`, the feed URL, since 2026-11-07, for the OPML export). ⚠️ `author`
  * IS CONTRACT: OnlyBoosts Radio names an album's artist, and a song's through
  * its feed row, off it (OB-app, 2026-12-14); tell the app before it changes
@@ -73,7 +73,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
 
   if (feedSet.length) {
     const { results } = await env.DB.prepare(
-      `SELECT podcast_guid, title, image, artwork, medium, author, feed_url
+      `SELECT podcast_guid, title, image, artwork, medium, author, feed_url, track_count
        FROM podcasts WHERE podcast_guid IN (SELECT value FROM json_each(?))`,
     ).bind(JSON.stringify(feedSet)).all();
     for (const r of results ?? []) {
@@ -168,6 +168,10 @@ function feedRow(r, indexed) {
     medium: r.medium || null,
     author: r.author || null,
     feed: r.feed_url || null,
+    // A one-track release (OB-app's request, 2026-12-20): the index's track
+    // count of exactly 1. A feed only Podcast Index names is never one, as
+    // on its /show page, where a single's heart needs the index's rows.
+    single: indexed && r.track_count === 1,
     // Every named show has a page here, boosted (D1's) or not (Podcast
     // Index's), at the same address.
     href: title ? `/show/${encodeURIComponent(r.podcast_guid)}` : null,

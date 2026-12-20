@@ -158,6 +158,10 @@ function episodeRecord(r) {
       medium: r.p_medium || "podcast", author: r.p_author,
       // The show's RSS <language>; null means its feed declares none, NOT English.
       language: r.p_language || null,
+      // A one-track release (OB-app's request, 2026-12-20: the radio's heart
+      // follows the site's single rule, docs/favorites.md): true only on a
+      // track count of exactly 1; an unread count (NULL) is false.
+      single: r.p_tracks === 1,
     },
     boosts: r.boost_count,
     sats: r.total_sats,
@@ -285,7 +289,7 @@ export async function globalEpisodes(env, p) {
            e.boost_count, e.total_sats, e.booster_count, e.latest_ts,
            pc.title AS p_title, pc.image AS p_image, pc.artwork AS p_artwork,
            pc.feed_url AS p_feed, pc.medium AS p_medium, pc.author AS p_author,
-           pc.language AS p_language`;
+           pc.language AS p_language, pc.track_count AS p_tracks`;
   const whereSql = where.length ? "WHERE " + where.join(" AND ") : "";
 
   let sql;
@@ -493,7 +497,7 @@ async function aggEpisodes(env, p, followsIn) {
            g.latest_ts                         AS latest_ts,
            pc.title AS p_title, pc.image AS p_image, pc.artwork AS p_artwork,
            pc.feed_url AS p_feed, pc.medium AS p_medium, pc.author AS p_author,
-           pc.language AS p_language
+           pc.language AS p_language, pc.track_count AS p_tracks
     FROM (${G}
     ) g
     LEFT JOIN episodes e  ON e.item_guid    = g.item_guid
