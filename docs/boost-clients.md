@@ -301,6 +301,19 @@ sats, tier `app`). The three clusters it already keeps do not move: every
 note in them was relayed from v4vmusic-com, which publishes no note of its
 own, so a bot note carrying the episode stays the keeper, and libre's does.
 
+### Boost Me Buddy's Site Account Publishes For Signed-Out Boosters
+
+Registered 2026-12-20 on Reed's instruction ("the Boost Me Buddy bot should be
+treated like the other bots"). `0f496812…39e8` (npub1payk…) is the **eleventh**
+entry in `PUBLISHER_PUBKEYS`, with slug `boostmebuddy`, and belongs in the
+site's `PUBLISHERS` and `RANK_PUBLISHERS`. It is the BoostMeBitch site account's
+arrangement on Chad's newer app: per boostmebuddy.com/llms.txt it signs the boost
+note of a person who is signed out or boosts anonymously, for a 1% stamp paid
+to the site. Its notes already carry the `boostmebuddy` client tag, so the
+registration moves `client_src` only (3 notes, 2026-09-11 to 2026-11-21). Not
+in `RELAY_PUBLISHERS`: it publishes the boost itself, never a copy of another
+app's note.
+
 ### Chad's Relay Bots Name The Payer: `["sender", npub]` (2026-11-08)
 
 *Contributed by Chad (ChadFarrow), in answer to Reed's request of 2026-10-30.*
