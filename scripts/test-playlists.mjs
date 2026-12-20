@@ -698,6 +698,28 @@ await check('changed (OB-back\'s playlists.changed_at, 2026-12-20): on the direc
   assert.equal(one.playlist.changed, 1797700000, 'the playlist record carries it too')
 })
 
+await check('non_music (OB-back\'s playlists.non_music, 2026-12-20): on the directory and the record when D1 has it; null, with changed kept, when it does not', async () => {
+  const db0 = makeDb()
+  try { db0.exec('ALTER TABLE playlists ADD COLUMN changed_at INTEGER') } catch (e) { if (!/duplicate column/.test(e.message)) throw e }
+  db0.prepare('UPDATE playlists SET changed_at = ? WHERE playlist_guid = ?').run(1797700000, 'pl-long')
+  const dir0 = await getJson(listApi.onRequestGet, makeEnv(db0), '/api/v1/playlists?limit=100')
+  const long0 = dir0.playlists.find((p) => p.guid === 'pl-long')
+  assert.equal(long0.non_music, null, 'no column: null')
+  assert.equal(long0.changed, 1797700000, 'no column: changed still reads (one step down, not two)')
+  const db = makeDb()
+  try { db.exec('ALTER TABLE playlists ADD COLUMN changed_at INTEGER') } catch (e) { if (!/duplicate column/.test(e.message)) throw e }
+  db.exec('ALTER TABLE playlists ADD COLUMN non_music INTEGER')
+  db.prepare('UPDATE playlists SET non_music = ? WHERE playlist_guid = ?').run(2, 'pl-long')
+  db.prepare('UPDATE playlists SET non_music = 0 WHERE playlist_guid = ?').run('pl-big')
+  const env = makeEnv(db)
+  const dir = await getJson(listApi.onRequestGet, env, '/api/v1/playlists?limit=100')
+  assert.equal(dir.playlists.find((p) => p.guid === 'pl-long').non_music, 2)
+  assert.equal(dir.playlists.find((p) => p.guid === 'pl-big').non_music, 0, 'zero is a count, not a missing value')
+  assert.equal(dir.playlists.find((p) => p.guid === 'pl-short').non_music, null, 'a NULL count reads null')
+  const one = await getJson(oneApi.onRequestGet, env, '/api/v1/playlists/pl-long', { guid: 'pl-long' })
+  assert.equal(one.playlist.non_music, 2, 'the playlist record carries it too')
+})
+
 await check('sections: a heading wherever the label changes, carried across a page boundary, never repeated', async () => {
   const env = makeEnv(makeDb())
   const a = await shared.playlistSongs(env, 'pl-big')

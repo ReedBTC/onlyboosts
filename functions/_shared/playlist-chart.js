@@ -66,6 +66,13 @@ const ROWS_SQL = `
    column falls back to ROWS_SQL, so `changed` reads null and nothing else
    changes until the column lands. */
 const ROWS_SQL_CHANGED = ROWS_SQL.replace("p.language, p.source_feed", "p.language, p.source_feed, p.changed_at");
+/* ROWS_SQL_CHANGED plus OB-back's `non_music` (2026-12-20, for OnlyBoosts
+   Radio, which plays music only): how many of the playlist's songs declare a
+   medium that is not music, counted by the collector over the same rows as
+   `song_count` with the same derivation each song record carries, so
+   `songs - non_music` is what the app keeps. Asked first; a D1 without the
+   column falls back a step and `non_music` reads null. */
+const ROWS_SQL_NON_MUSIC = ROWS_SQL_CHANGED.replace("p.changed_at", "p.changed_at, p.non_music");
 
 const WINDOW_SQL = `
   SELECT playlist_guid AS guid, total_sats AS sats, boost_count AS boosts,
@@ -139,7 +146,7 @@ export async function heldByPodcastIndex(env) {
 /** `{ rows }` of the playlists, the channel facts null on an older D1. */
 async function playlistRows(env) {
   const noColumn = (err) => /no such column/i.test(String(err?.message || err));
-  for (const sql of [ROWS_SQL_CHANGED, ROWS_SQL]) {
+  for (const sql of [ROWS_SQL_NON_MUSIC, ROWS_SQL_CHANGED, ROWS_SQL]) {
     try {
       const r = await env.DB.prepare(sql).all();
       return { rows: r.results || [], rows_read: Number(r.meta?.rows_read) || 0 };
@@ -160,6 +167,8 @@ function record(p, f, sources) {
   r.source_feed = typeof p.source_feed === "string" && /^https?:\/\//i.test(p.source_feed) ? p.source_feed : null;
   // When the content last changed (epoch seconds), null before OB-back's column.
   r.changed = Number(p.changed_at) > 0 ? Number(p.changed_at) : null;
+  // Songs declaring a medium other than music, null before OB-back's column.
+  r.non_music = p.non_music != null && Number.isInteger(Number(p.non_music)) && Number(p.non_music) >= 0 ? Number(p.non_music) : null;
   return r;
 }
 
