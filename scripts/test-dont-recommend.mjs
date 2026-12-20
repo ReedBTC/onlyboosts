@@ -12,11 +12,14 @@
  *   2. The read decrypts only a changed event, and keeps the copy in hand on
  *      every answer that cannot say (untrusted, none, older, unopenable).
  *   3. The gate opens this member's own event under this `d` and nothing else.
- *   4. The rails lose what the list names, and nothing else.
+ *   4. The rails lose what the list names, and nothing else; the songs rail
+ *      (2026-12-19) loses a named song, an album's songs and an artist's.
  *   5. The endpoint leaves the excluded shows, albums and artists out in SQL,
  *      the rails still fill, and a request without `exclude` runs exactly the
  *      SQL, and answers exactly the bytes, of the endpoint before this change
- *      (635a2b39, read out of git).
+ *      (635a2b39, read out of git), the `songs` statements and field aside.
+ *      A list naming only songs runs the album side as if there were none.
+ *      The songs themselves are scripts/test-songs-recommend.mjs.
  */
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -147,13 +150,20 @@ await check('the plaintext must be a tag array: anything else is unreadable, nev
   assert.deepEqual(D.parseDontRecommend('[]').keys, [])
 })
 
-await check('excludeBody: shows, albums and artists, lowercased, capped; songs stay in the browser', () => {
+await check('excludeBody: shows, albums and artists, lowercased, capped; songs as {feed, item} pairs (2026-12-19)', () => {
   const list = D.parseDontRecommend(M.encodePlaintext(TAGS))
-  assert.deepEqual(D.excludeBody(list), { feeds: ['album-2'], publishers: ['pub-1'] })
-  assert.equal(D.excludeBody(D.listOf(['podcast:item:guid:i @ f'])), null, 'songs only: nothing to send, the request unchanged')
+  const body = D.excludeBody(list)
+  assert.deepEqual({ feeds: body.feeds, publishers: body.publishers }, { feeds: ['album-2'], publishers: ['pub-1'] })
+  assert.deepEqual(body.items.slice().sort((a, b) => a.feed.localeCompare(b.feed)), [
+    { feed: 'album-1', item: 'item-1' }, { feed: 'album-3', item: 'https://x.test/ep?id=4' },
+  ], 'the song is its item under its album, never the item guid alone; the escaped ? read back')
+  assert.deepEqual(D.excludeBody(D.listOf(['podcast:item:guid:i @ f'])), { feeds: [], publishers: [], items: [{ feed: 'f', item: 'i' }] }, 'songs only: the songs go')
+  assert.ok(!('items' in D.excludeBody(D.listOf(['podcast:guid:x']))), 'no song: no items key, the request as before')
   assert.equal(D.excludeBody(null), null)
   const many = D.listOf(Array.from({ length: 600 }, (_, i) => 'podcast:guid:g' + i))
   assert.equal(D.excludeBody(many).feeds.length, D.EXCLUDE_MAX)
+  const songs = D.listOf(Array.from({ length: 600 }, (_, i) => `podcast:item:guid:i${i} @ f`))
+  assert.equal(D.excludeBody(songs).items.length, D.EXCLUDE_MAX)
 })
 
 // ---------------------------------------------------------------------------
@@ -312,8 +322,28 @@ await check('each rail loses what the list names and nothing else; an emptied Be
   assert.deepEqual(out.music.map((r) => r.guid), ['album-1', 'album-4'], 'album-1 holds a disliked song and stays')
   assert.deepEqual(out.because.map((b) => [b.seed.guid, b.rows.map((r) => r.guid)]), [['album-2', ['album-9']]])
   assert.equal(out.seeds, 4); assert.deepEqual(out.sides, answer.sides)
+  assert.ok(!('songs' in out), 'an answer with no songs gains none')
   assert.equal(D.filterRecommendations(answer, null), answer, 'no list: the answer untouched')
   assert.equal(D.filterRecommendations(answer, D.listOf([])), answer)
+})
+
+await check('the songs rail (2026-12-19): a named song goes, an album\'s songs go, an artist\'s songs go, nothing else', () => {
+  const list = D.parseDontRecommend(M.encodePlaintext(TAGS))
+  const song = (guid, show, publisher = null) => ({ guid, title: guid, show: { guid: show, title: show, publisher } })
+  const answer = {
+    seeds: 1, sides: { podcast: 0, music: 1 }, podcasts: [], music: [], because: [],
+    songs: [
+      song('ITEM-1', 'album-1'),            // named: out (any case)
+      song('item-2', 'album-1'),            // its album-mate stays: a song never takes its album
+      song('item-1', 'album-9'),            // the same item guid under another album stays
+      song('item-5', 'ALBUM-2'),            // an album named whole: out
+      song('item-6', 'album-7', 'pub-1'),   // its artist named: out
+      song('item-7', 'album-7', 'pub-2'),
+      song('https://x.test/ep?id=4', 'album-3'),
+    ],
+  }
+  const out = D.filterRecommendations(answer, list)
+  assert.deepEqual(out.songs.map((r) => `${r.show.guid}/${r.guid}`), ['album-1/item-2', 'album-9/item-1', 'album-7/item-7'])
 })
 
 await check('only the recommendation rails read it: the homepage and the owner\'s /booster, nothing else', () => {
@@ -374,15 +404,24 @@ const post = async (handler, body, log = ran) => {
   return { status: r.status, text: await r.text() }
 }
 
-await check('without exclude, the SQL, the bindings and the answer\'s bytes are the endpoint\'s before this change', async () => {
+/* The songs (2026-12-19) are a field and statements of their own, each
+   opening with `/* songs *\/`; everything else is held to the base. */
+const notSongs = (log) => log.filter(([sql]) => !sql.trimStart().startsWith('/* songs */'))
+const withoutSongs = (text) => { const j = JSON.parse(text); assert.ok(Array.isArray(j.songs) && Array.isArray(j.because_songs), 'songs and because_songs are always arrays'); delete j.songs; delete j.because_songs; return JSON.stringify(j) }
+const norm = (log) => notSongs(log).map(([s, x]) => [s, x.map((v) => (typeof v === 'number' && v > 1e9 ? 'ts' : v))])
+
+await check('without exclude, the SQL, the bindings and the answer\'s bytes are the endpoint\'s before this change, the songs aside', async () => {
   for (const body of [{ pubkey: ME, limit: 2 }, { pubkey: ME, favorites: ['album-1'], limit: 10 }, { favorites: ['show-1'] },
-    { pubkey: ME, exclude: {} }, { pubkey: ME, exclude: { feeds: [], publishers: [42, '', 'x y'] } }, { pubkey: ME, exclude: ['show-a'] }]) {
+    { pubkey: ME, exclude: {} }, { pubkey: ME, exclude: { feeds: [], publishers: [42, '', 'x y'] } }, { pubkey: ME, exclude: ['show-a'] },
+    // A list naming only songs leaves the album and podcast side as it was.
+    { pubkey: ME, exclude: { items: [{ feed: 'album-a', item: 'x' }] } }]) {
     const a = []; const b = []
     const now = await post(recommendNow, body, a)
     const base = await post(recommendBase, { ...body, exclude: undefined }, b)
     assert.equal(now.status, 200)
-    assert.equal(now.text, base.text, JSON.stringify(body))
-    assert.deepEqual(a.map(([s, x]) => [s, x.map((v) => (typeof v === 'number' && v > 1e9 ? 'ts' : v))]), b.map(([s, x]) => [s, x.map((v) => (typeof v === 'number' && v > 1e9 ? 'ts' : v))]), 'the same statements, the same bindings')
+    assert.equal(withoutSongs(now.text), base.text, JSON.stringify(body))
+    assert.deepEqual(norm(a), norm(b), 'the same statements, the same bindings')
+    assert.ok(a.length > notSongs(a).length, 'and the songs were asked for')
   }
 })
 
@@ -406,7 +445,9 @@ await check('exclude is cleaned: lowercased, deduped, capped at 500 a kind, bad 
   assert.equal(excludeOf({}), null)
   assert.equal(excludeOf({ exclude: null }), null)
   assert.equal(excludeOf({ exclude: { feeds: [1, null, '', '<x>'] } }), null)
-  assert.deepEqual(excludeOf({ exclude: { feeds: ['A', 'a', 'B'] } }), { feeds: '["a","b"]', publishers: '[]' })
+  assert.deepEqual(excludeOf({ exclude: { feeds: ['A', 'a', 'B'] } }), { feeds: '["a","b"]', publishers: '[]', items: '[]', hasFeeds: true, hasPublishers: false })
+  assert.deepEqual(JSON.parse(excludeOf({ exclude: { items: [{ feed: 'F', item: 'I' }, { feed: 'f', item: 'i' }, { item: 'lone' }, 'x', ['f', 'i'], { feed: 'a b', item: 'c' }] } }).items), [['f', 'i']],
+    'a song is a {feed, item} pair, lowercased, deduped; an item alone, a bare string or a malformed guid dropped')
   const big = excludeOf({ exclude: { feeds: Array.from({ length: 700 }, (_, i) => 'g' + i), publishers: Array.from({ length: 700 }, (_, i) => 'p' + i) } })
   assert.equal(JSON.parse(big.feeds).length, 500); assert.equal(JSON.parse(big.publishers).length, 500)
 })

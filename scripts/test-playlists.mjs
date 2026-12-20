@@ -771,7 +771,7 @@ await check('/playlists is a 301 to /music/playlists, the query carried', async 
   assert.equal(r.headers.get('Location'), '/music/playlists?range=1m')
 })
 
-await check('/music/playlists: the Music charts\' fourth view, its panel active and its tab current, Artists Albums Playlists Songs', async () => {
+await check('/music/playlists: a Music charts view, its panel active and its tab current, in Reed\'s order: Songs Playlists Albums Artists (2026-12-19)', async () => {
   const r = await musicPage.onRequestGet({ ...ctx(makeEnv(makeDb()), '/music/playlists'), params: { path: ['playlists'] } })
   assert.equal(r.status, 200)
   const html = await r.text()
@@ -779,7 +779,7 @@ await check('/music/playlists: the Music charts\' fourth view, its panel active 
   assert.match(html, /<section class="feed-panel is-active" id="panel-playlists"/)
   assert.match(html, /href="\/music\/playlists" data-view="playlists" aria-current="page"/)
   const tabs = [...html.matchAll(/<a href="\/music\/(\w+)" data-view="\w+"/g)].map((m) => m[1])
-  assert.deepEqual(tabs.slice(0, 4), ['artists', 'albums', 'playlists', 'songs'])
+  assert.deepEqual(tabs.slice(0, 4), ['songs', 'playlists', 'albums', 'artists'])
   assert.match(html, /<title>Music Charts: Playlists/)
 })
 

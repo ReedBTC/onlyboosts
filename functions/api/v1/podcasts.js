@@ -27,6 +27,7 @@ import { json, preflight, clampLimit, toHexPubkey, ftsMatch, readLang, langWhere
 import { CREDITED } from "../../_shared/credited.js";
 
 import { headOf } from "../../_shared/head.js";
+import { NOT_A_SINGLE } from "../../_shared/singles.js";
 export async function onRequestOptions({ request }) { return preflight(request); }
 
 // `col` is the all-time column; `agg` the windowed expression and `alias` the
@@ -144,6 +145,8 @@ export function readParams(u) {
   const match = rawQ ? ftsMatch(rawQ, ["title", "author"]) : null;
   return {
     sortKey, range, medium, notMedium, lang, publisher,
+    // The Albums chart leaves singles out (NOT_A_SINGLE); an artist's own list keeps them.
+    singlesOff: medium === "music" && !publisher,
     q: match ? rawQ : null,
     match,
     // FTS5 does not index the guid (podcasts_fts is title + author), so a
@@ -239,6 +242,8 @@ export async function onRequestPost({ request, env }) {
  * show; this keeps it off them. One primary-key probe per group. */
 const NOT_A_PLAYLIST = "NOT EXISTS (SELECT 1 FROM playlists pl WHERE pl.playlist_guid = b.podcast_guid)";
 
+/* A single is not on the Albums chart: _shared/singles.js. */
+
 export async function globalPodcasts(env, p) {
   const s = SORTS[p.sortKey];
   const args = [];
@@ -258,6 +263,7 @@ export async function globalPodcasts(env, p) {
     if (p.notMedium) { where.push("COALESCE(pc.medium,'podcast') <> ?"); args.push(p.notMedium); }
     { const w = langWhere(p.lang, "pc.language", args); if (w) where.push(w); }
     if (p.publisher) { where.push("pc.publisher_guid = ?"); args.push(p.publisher); }
+    if (p.singlesOff) where.push(NOT_A_SINGLE("pc"));
     base = `
       SELECT b.podcast_guid                     AS guid,
              pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author,
@@ -287,6 +293,7 @@ export async function globalPodcasts(env, p) {
     if (p.notMedium) { where.push("COALESCE(pc.medium,'podcast') <> ?"); args.push(p.notMedium); }
     { const w = langWhere(p.lang, "pc.language", args); if (w) where.push(w); }
     if (p.publisher) { where.push("pc.publisher_guid = ?"); args.push(p.publisher); }
+    if (p.singlesOff) where.push(NOT_A_SINGLE("pc"));
     base = `
       SELECT w.podcast_guid                     AS guid,
              pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author,
@@ -315,6 +322,7 @@ export async function globalPodcasts(env, p) {
     // No COALESCE: a NULL language is its own state, reachable only as lang=unknown.
     { const w = langWhere(p.lang, "pc.language", args); if (w) where.push(w); }
     if (p.publisher) { where.push("pc.publisher_guid = ?"); args.push(p.publisher); }
+    if (p.singlesOff) where.push(NOT_A_SINGLE("pc"));
     base = `
       SELECT b.podcast_guid                     AS guid,
              pc.title, pc.image, pc.artwork, pc.feed_url, pc.medium, pc.author,
@@ -334,6 +342,7 @@ export async function globalPodcasts(env, p) {
     if (p.notMedium) { where.push("COALESCE(p.medium,'podcast') <> ?"); args.push(p.notMedium); }
     { const w = langWhere(p.lang, "p.language", args); if (w) where.push(w); }
     if (p.publisher) { where.push("p.publisher_guid = ?"); args.push(p.publisher); }
+    if (p.singlesOff) where.push(NOT_A_SINGLE("p"));
     base = `
       SELECT p.podcast_guid AS guid, p.title, p.image, p.artwork, p.feed_url,
              p.medium, p.author, p.language, p.boost_count, p.total_sats, p.booster_count,

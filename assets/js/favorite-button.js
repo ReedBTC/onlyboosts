@@ -57,13 +57,14 @@ const okGuid = (g) => typeof g === 'string' && g.trim() !== '' && !/[\s"'<>]/.te
  *   medium   the feed's declared medium, or null
  *   label    the title, for the tooltip and the accessible name
  *   extraClass  an additional class for the surface (the hero uses `btn`)
+ *   single   episode only: the item is a single's one song (singleKeys below)
  */
-export function favoriteButtonHtml({ kind, guid, itemGuid = null, medium = null, label = '', extraClass = '' }) {
+export function favoriteButtonHtml({ kind, guid, itemGuid = null, medium = null, label = '', extraClass = '', single = false }) {
   if (!okGuid(guid)) return ''
   if (kind === 'episode' && !okGuid(itemGuid)) return ''
   if (kind !== 'show' && kind !== 'episode' && kind !== 'artist') return ''
   const id = kind === 'artist' ? ARTIST_PREFIX + guid : FEED_PREFIX + guid
-  const item = kind === 'episode' ? ` data-fav-item="${esc(ITEM_PREFIX + itemGuid)}"` : ''
+  const item = kind === 'episode' ? ` data-fav-item="${esc(ITEM_PREFIX + itemGuid)}"${single ? ' data-fav-single' : ''}` : ''
   const med = typeof medium === 'string' && medium.trim() ? ` data-fav-medium="${esc(medium.trim())}"` : ''
   const cls = extraClass ? ` ${esc(extraClass)}` : ''
   const w = wordsFor(kind, medium)
@@ -140,6 +141,31 @@ export function changeFor(btn, on) {
   if (kind === 'artist') return { op, kind: 'artist', id: btn.dataset.favId, medium }
   if (kind === 'episode') return { op, kind: 'item', feedId: btn.dataset.favId, itemId: btn.dataset.favItem, medium }
   return null
+}
+
+/* ⚠️ A HEART ON A SINGLE SAVES THE SONG (Reed, 2026-12-19: "Should hearting a
+ * single save the song or the album? Song."). A single is a music feed of one
+ * track; its heart is the song's (`data-fav="episode"`) and carries
+ * `data-fav-single`. Before that day a single was hearted as its album, and a
+ * stored favorite is never rewritten, so BOTH keys count:
+ *   - it reads as filled when the list holds the song OR the album;
+ *   - a press that adds writes the song alone;
+ *   - a press that removes takes off exactly what the list holds of the two,
+ *     and nothing else.
+ * Without the attribute a button has one key, as it always had. */
+export function keysFor(btn) {
+  const own = keyFor(btn)
+  if (btn?.dataset?.fav === 'episode' && btn.hasAttribute?.('data-fav-single') && btn.dataset.favId) return [own, btn.dataset.favId]
+  return [own]
+}
+
+/** The changes one press asks for. `held` is the keys of keysFor(btn) the
+ *  list holds (empty: the press adds). A button with one key asks exactly
+ *  what changeFor asks. */
+export function changesFor(btn, held) {
+  if (!held?.length) { const c = changeFor(btn, false); return c ? [c] : [] }
+  const medium = btn.dataset.favMedium || null
+  return held.map((k) => (k === keyFor(btn) ? changeFor(btn, true) : { op: 'remove', kind: 'feed', id: k, medium }))
 }
 
 /** The key a button's favorite has in the member's list: the feed/artist id, or `item @ feedGuid`. */

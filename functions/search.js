@@ -104,10 +104,13 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
       group("members", "Members", members.length, members.map(memberRowHtml).join(""));
   }
   const groups = [
+    // The podcast side, then the music side in the Music Charts' order, songs
+    // first (Reed, 2026-12-19); a single is a song, so it is not an album here
+    // (the Albums group is the Albums chart's corpus, _shared/singles.js).
     group("shows", "Shows", shows.length, shows.map((r) => showRowHtml(showOf(r))).join("")),
-    group("albums", "Albums", albums.length, albums.map((r) => showRowHtml(showOf(r))).join("")),
     group("episodes", "Episodes", episodes.length, episodes.map(episodeRowHtml).join("")),
     group("songs", "Songs", songs.length, songs.map(episodeRowHtml).join("")),
+    group("albums", "Albums", albums.length, albums.map((r) => showRowHtml(showOf(r))).join("")),
     group("artists", "Artists", artists.length, artists.map(artistRowHtml).join("")),
     group("members", "Members", members.length, members.map(memberRowHtml).join("")),
   ];

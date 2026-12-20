@@ -12,7 +12,7 @@
  *    call, 2026-10-17: the carrot). A signed-in member gets their follows
  *    rail from the same POST the Shows · Follows feed makes, and the three
  *    recommendation shapes off one POST to /api/v1/recommend: Podcasts
- *    Recommended For You, Music Recommended For You, and up to five Because You Boosted X rails
+ *    Recommended For You, Songs Recommended For You, and up to five Because You Boosted X rails
  *    (one per most-boosted show; Reed's ask, 2026-10-18), cloned from the
  *    hidden prototype in index.html. Re-run on lb:session-change and on the
  *    storage event, like feeds.js.
@@ -29,19 +29,19 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v492'
-import { CARROT, carrotState, HOOKS } from '/assets/js/recommend-rails.js?v=ob-v492'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v492'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v492'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v492'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v492'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v492'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v492'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v492'
-import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v492'
-import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v492'
-import { playlistRailHtml } from '/assets/js/playlist-row.js?v=ob-v492'
-import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v492'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v496'
+import { CARROT, carrotState, HOOKS, capSongs, songTile, becauseRails, becauseSeedHref } from '/assets/js/recommend-rails.js?v=ob-v496'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v496'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v496'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v496'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v496'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v496'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v496'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v496'
+import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v496'
+import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v496'
+import { playlistRailHtml } from '/assets/js/playlist-row.js?v=ob-v496'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v496'
 
 const TILES = 10
 
@@ -223,11 +223,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v492')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v496')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v492')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v496')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -362,7 +362,7 @@ function patchHero(specs) {
    ships the four `hidden` and the carrot (`data-rail="personal"`) shown, so
    the no-script read is the signed-out state. Who sees what:
      signed out, nothing imported   the carrot alone
-     signed out, an imported list   Podcasts / Music Recommended, each side
+     signed out, an imported list   Podcasts / Songs Recommended, each side
                                     that has rows (the podcast side with a
                                     note when both are empty); no follows
      signed in, no seeds            the two Follows rails alone
@@ -486,16 +486,19 @@ function paintBecause(proto, entries) {
     sec.setAttribute('aria-labelledby', id)
     const h2 = sec.querySelector('h2')
     if (h2) h2.id = id
+    // A song rail (2026-12-19, Reed: the music Because rails are songs) names
+    // the song and links its page; recommend-rails.js#becauseRails says which.
+    const name = b.seed.title || (b.song ? 'this song' : 'this show')
     const a = sec.querySelector('[data-because-seed]')
-    if (a) { a.textContent = b.seed.title || 'this show'; a.href = `/show/${encodeURIComponent(b.seed.guid)}` }
+    if (a) { a.textContent = name; a.href = becauseSeedHref(b) }
     // "you boosted", "you follow" (a podcast on the favorites list) or "you
-    // favorited" (an album there): the seed's pool, off the endpoint's `why`.
+    // favorited" (music there): the seed's pool, off the endpoint's `why`.
     const verb = sec.querySelector('[data-because-verb]')
     if (verb) verb.textContent = `you ${becauseVerb(b.seed, b.why)}`
     const sub = sec.querySelector('[data-because-sub]')
-    if (sub) sub.textContent = `What the other boosters of ${b.seed.title || 'this show'} also boost`
+    if (sub) sub.textContent = `What the other boosters of ${name} also boost`
     const track = sec.querySelector('.rail-track')
-    if (track) track.innerHTML = railListHtml(b.rows.map(bare(b.seed.medium === 'music' ? albumTile : showTile)))
+    if (track) track.innerHTML = railListHtml(b.song ? capSongs(b.rows, { max: TILES }).map(bare(songTile)) : b.rows.map(bare(b.seed.medium === 'music' ? albumTile : showTile)))
     proto.before(sec)
     wireArt(sec)
   })
@@ -528,12 +531,24 @@ function headExtra(head, ...nodes) {
   for (const n of nodes) sub.appendChild(n)
 }
 
-/* Podcasts Recommended For You, Music Recommended For You and the Because rails, all off one
+/* Podcasts Recommended For You, Songs Recommended For You and the Because rails, all off one
    POST: the member's boosted shows are the seeds, and the feeds on their
    favorites list once favorites-ui.js has read it (2026-11-07; see
    onFavoritesRead below), and the endpoint sums the collector's similarity
    scores over them. A seed is never recommended, so following a show takes
-   it off the rails. /about#recommendations is the method in full. */
+   it off the rails. /about#recommendations is the method in full.
+
+   ⚠️ THE MUSIC RAIL IS SONGS (Reed, 2026-12-19: "Music Recommended For You
+   should become Songs Recommended For You ... replace the albums rail with a
+   songs rail"). Its id stays `rail-recommended-music`, the address the nav
+   links. The endpoint's `songs` are uncapped, since the app reads them too;
+   the rail takes at most two songs of one album and three of one artist
+   (Reed: "if you mean the homepage Rail, then yes, I agree with your
+   limitation"), so it asks for SONG_POOL and shows TILES. `favorites` here
+   is the list as the endpoint takes it (favorites-ui.js#recommendSeedsOf):
+   feeds favorited whole, then songs as {feed, item}. */
+const SONG_POOL = 40
+const seedKey = (favorites) => JSON.stringify(favorites || [])
 let lastRecommend = { sections: null, pubkey: null, feeds: '', favorites: [], dr: null, drKey: '' }
 /* A rail seeded by a list imported without an account says so, and opens the
    list (the panel's manage view) from its head. */
@@ -552,7 +567,7 @@ function importedNote(section) {
    answer here too. Signed out, or with no list, the request is unchanged. */
 async function paintRecommended(sections, pubkey, favorites = [], dr = null) {
   const drKey = listKey(dr)
-  lastRecommend = { sections, pubkey, feeds: favorites.join(','), favorites, dr, drKey }
+  lastRecommend = { sections, pubkey, feeds: seedKey(favorites), favorites, dr, drKey }
   const rec = sections.find((s) => s.dataset.rail === 'recommended')
   const music = sections.find((s) => s.dataset.rail === 'recommended-music')
   const because = sections.find((s) => s.dataset.rail === 'because')
@@ -560,22 +575,22 @@ async function paintRecommended(sections, pubkey, favorites = [], dr = null) {
   try {
     const answer = await getJson('/api/v1/recommend', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...(pubkey ? { pubkey } : {}), limit: TILES, ...(favorites.length ? { favorites } : {}), ...(exclude ? { exclude } : {}) }),
+      body: JSON.stringify({ ...(pubkey ? { pubkey } : {}), limit: TILES, songs_limit: SONG_POOL, ...(favorites.length ? { favorites } : {}), ...(exclude ? { exclude } : {}) }),
     })
     if (lastRecommend.pubkey !== pubkey || lastRecommend.sections !== sections || lastRecommend.drKey !== drKey) return
     const j = pubkey ? filterRecommendations(answer, dr) : answer
     const pods = j.podcasts?.length ? j.podcasts : null
-    const albums = j.music?.length ? j.music : null
+    const songs = Array.isArray(j.songs) && j.songs.length ? capSongs(j.songs, { max: TILES }) : null
     // No seeds, nothing to recommend from: the rails stay hidden (a signed-in
     // member with no boosts and no list sees the Follows rails and the carrot).
-    if (!j.seeds && !pods && !albums) { conceal(rec); conceal(music); paintBecause(because, []); setCarrot(sections, pubkey ? 'no-seeds' : 'signed-out'); return }
-    const sides = j.sides && typeof j.sides === 'object' ? j.sides : { podcast: pods ? 1 : 0, music: albums ? 1 : 0 }
+    if (!j.seeds && !pods && !songs) { conceal(rec); conceal(music); paintBecause(because, []); setCarrot(sections, pubkey ? 'no-seeds' : 'signed-out'); return }
+    const sides = j.sides && typeof j.sides === 'object' ? j.sides : { podcast: pods ? 1 : 0, music: songs ? 1 : 0 }
     const hasPod = sides.podcast > 0 || !!pods
-    const hasMusic = sides.music > 0 || !!albums
+    const hasMusic = sides.music > 0 || !!songs
     // A member whose list is empty (no follows, no favorites, nothing
     // imported) is asked for them even with boosts to seed from (Reed,
     // 2026-11-08: a boosted-once account saw only "no music yet").
-    setCarrot(sections, carrotState({ signedIn: !!pubkey, imported: true, sides: j.sides, pods: pods?.length || 0, albums: albums?.length || 0, listEmpty: !favorites.length }))
+    setCarrot(sections, carrotState({ signedIn: !!pubkey, imported: true, sides: j.sides, pods: pods?.length || 0, albums: songs?.length || 0, listEmpty: !favorites.length }))
     // An empty rail is a hook, not a shrug (Reed, the same day): no seed on
     // the side, it says what makes one; seeds but no overlap, it says the
     // overlap grows with use.
@@ -583,20 +598,20 @@ async function paintRecommended(sections, pubkey, favorites = [], dr = null) {
       if (pods) { unlock(rec, railListHtml(pods.map(bare(showTile)))); if (pubkey) linkFullList(rec, pubkey); else importedNote(rec) }
       else if (pubkey && !hasPod) lockedCardNote(rec, HOOKS.podcastsNone.title, HOOKS.podcastsNone.text, HOOKS.podcastsNone.actions)
       else if (pubkey) lockedCardNote(rec, HOOKS.podcastsThin.title, HOOKS.podcastsThin.text, HOOKS.podcastsThin.actions)
-      else if (!albums) {
+      else if (!songs) {
         lockedCardNote(rec, 'Nothing to recommend yet', 'Too few other members have boosted the podcasts you imported for the overlap to mean anything yet.')
         importedNote(rec)
       } else conceal(rec)
     }
     if (music) {
-      if (albums) { unlock(music, railListHtml(albums.map(bare(albumTile)))); if (pubkey) linkFullList(music, pubkey); else importedNote(music) }
+      if (songs) { unlock(music, railListHtml(songs.map(bare(songTile)))); if (pubkey) linkFullList(music, pubkey); else importedNote(music) }
       // An imported list rarely holds music, so an empty music side is no
       // rail for it; a member's own empty side is the hook.
       else if (pubkey && !hasMusic) lockedCardNote(music, HOOKS.musicNone.title, HOOKS.musicNone.text, HOOKS.musicNone.actions)
       else if (pubkey) lockedCardNote(music, HOOKS.musicThin.title, HOOKS.musicThin.text, HOOKS.musicThin.actions)
       else conceal(music)
     }
-    paintBecause(because, Array.isArray(j.because) ? j.because.filter((b) => b?.seed && b.rows?.length) : [])
+    paintBecause(because, becauseRails(j))
   } catch (e) {
     console.warn('[discover] recommend', e)
     setCarrot(sections, pubkey ? null : 'imported')
@@ -700,7 +715,7 @@ async function paintPersonal() {
     }
     const dr = await drRead
     if (my !== personalRun) return
-    paintRecommended(sections, res.pubkey, feeds, dr)
+    paintRecommended(sections, res.pubkey, api?.seeds?.() ?? feeds, dr)
     paintLatest(sections, feeds, { pubkey: res.pubkey })
   }
 }
@@ -717,8 +732,9 @@ function onFavoritesRead(e) {
   const mine = pubkey ? (d.trusted && d.pubkey === pubkey) : (d.local && !d.pubkey)
   if (!mine) return
   const feeds = Array.isArray(d.feeds) ? d.feeds : []
-  if (!feeds.length || feeds.join(',') === lastRecommend.feeds) return
-  paintRecommended(sections, pubkey, feeds, lastRecommend.dr)
+  const seeds = Array.isArray(d.seeds) ? d.seeds : feeds
+  if (!seeds.length || seedKey(seeds) === lastRecommend.feeds) return
+  paintRecommended(sections, pubkey, seeds, lastRecommend.dr)
   paintLatest(sections, feeds, { local: !pubkey, pubkey })
 }
 window.addEventListener('ob:favorites-read', onFavoritesRead)
@@ -737,7 +753,7 @@ window.addEventListener(DONT_RECOMMEND_EVENT, (e) => {
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v492') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v496') } catch {}
   return window.OBFavorites || null
 }
 

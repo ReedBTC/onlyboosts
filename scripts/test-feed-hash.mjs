@@ -197,17 +197,17 @@ console.log('\nThe path names the page and the view:')
 eq('/podcasts/shows', parsePath('/podcasts/shows'), { page: 'podcasts', view: 'shows' })
 eq('/podcasts/episodes', parsePath('/podcasts/episodes'), { page: 'podcasts', view: 'episodes' })
 eq('the bare /podcasts opens on Shows (Reed, 2026-09-03)', parsePath('/podcasts'), { page: 'podcasts', view: 'shows' })
-eq('the bare /music opens on Artists (2026-08-31)', parsePath('/music'), { page: 'music', view: 'artists' })
+eq('the bare /music opens on Songs (Reed, 2026-12-19; Artists from 2026-08-31)', parsePath('/music'), { page: 'music', view: 'songs' })
 eq('/music/songs', parsePath('/music/songs'), { page: 'music', view: 'songs' })
 eq('/boosts is the members feed', parsePath('/boosts'), { page: 'boosts', view: 'members' })
 eq('/members has no view', parsePath('/members'), { page: 'members', view: '' })
 eq('/charts is one page with no view (2026-11-22)', parsePath('/charts'), { page: 'charts', view: '' })
 eq('an old /charts/hpw has no view either (the server forwards it to /charts#hpw)', parsePath('/charts/hpw'), { page: 'charts', view: '' })
-eq('an unknown view is the page\'s first', parsePath('/music/videos'), { page: 'music', view: 'artists' })
+eq('an unknown view is the page\'s first', parsePath('/music/videos'), { page: 'music', view: 'songs' })
 eq('a trailing slash is nothing', parsePath('/podcasts/episodes/'), { page: 'podcasts', view: 'episodes' })
 eq('an unknown page is the default page', parsePath('/elsewhere'), { page: 'podcasts', view: 'shows' })
 eq('every page\'s first view is what its nav href opens', Object.fromEntries(Object.entries(PAGES).map(([k, v]) => [k, v.views[0] || ''])),
-  { podcasts: 'shows', music: 'artists', boosts: 'members', members: '', charts: '' })
+  { podcasts: 'shows', music: 'songs', boosts: 'members', members: '', charts: '' })
 eq('every feed type is a view of exactly one page', Object.values(FEEDS).map((f) => f.type).filter((t, i, a) => a.indexOf(t) === i).sort(),
   Object.values(PAGES).filter((p) => p.feed).flatMap((p) => p.views).sort())
 
@@ -277,9 +277,9 @@ eq('the range and sort ride the attributes too', [r.body.dataset.feedRange, r.bo
 eq('and the address is left as shared', r.url(), '/podcasts/shows?range=1m&sort=sats')
 r = boot('/music/albums')
 eq('a bare path means empty view attributes', [r.body.dataset.feedLang, r.body.dataset.feedRange, r.body.dataset.feedSort], ['', '', ''])
-eq('the bare /podcasts is Shows, the bare /music is Artists, /charts has no view',
+eq('the bare /podcasts is Shows, the bare /music is Songs, /charts has no view',
   [boot('/podcasts').body.dataset.activeFeed, boot('/music').body.dataset.activeFeed, boot('/charts').body.dataset.view],
-  ['shows-global', 'artists-global', ''])
+  ['shows-global', 'songs-global', ''])
 {
   const b = boot('/music/albums?lang=en')
   const act = b.events.find((e) => e.type === 'lb:feed-activate')

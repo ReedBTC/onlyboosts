@@ -1,8 +1,24 @@
 // POST /api/v1/recommend — RECOMMENDED FOR YOU, and BECAUSE YOU BOOSTED X.
 //
-//   body  { pubkey?: <hex|npub>, favorites?: [feedGuid], limit?: n,   (pubkey or favorites)
-//           exclude?: { feeds?: [feedGuid], publishers?: [publisherGuid] } }
-//   200   { seeds, sides: { podcast, music }, podcasts: [row], music: [row], because: [{ seed, rows, why }] }  (up to five)
+//   body  { pubkey?: <hex|npub>, favorites?: [feedGuid | {feed, item}], limit?: n,   (pubkey or favorites)
+//           songs_limit?: n (default and most 100),
+//           exclude?: { feeds?: [feedGuid], publishers?: [publisherGuid], items?: [{feed, item}] } }
+//   200   { seeds, sides: { podcast, music }, podcasts: [row], music: [row], because: [{ seed, rows, why }],  (up to five)
+//           songs: [song], because_songs: [{ seed: { guid, title, feed, album, medium }, rows: [song], why }] }
+//
+// `songs` (2026-12-19, Reed: songs first class) is Songs Recommended For You,
+// the homepage's music rail and OnlyBoosts Radio's For You; how it is built is
+// functions/_shared/song-recommend.js. A song row is /api/v1/episodes' shape
+// less the date and number: { guid, title, img, url, show: { guid, title,
+// img, art2, feed, medium, author, publisher }, sats, boosts, boosters,
+// because: { kind: 'favorite'|'boost', feed, item?, title } | null }. A
+// favorite `{feed, item}` seeds the songs and its feed seeds the album side,
+// as a favorited episode's feed always did; a bare feed guid favorited whole
+// takes its songs out of `songs`. `because_songs` (Reed, 2026-12-19: "Because
+// you boosted X Rails, that should be as songs") is up to five Because rails
+// seeded by a SONG, each capped as a rail is (2 an album, 3 an artist) and at
+// most `limit` long; the site shows them where `because` has a music rail,
+// which an older reader still finds there unchanged.
 //
 // `pubkey` is optional since 2026-11-07 (Reed's ask): a visitor with no
 // Nostr account can hand over the feeds of an imported OPML file alone and
@@ -46,6 +62,7 @@
 // its primary key. Cached 60s per body at the edge is pointless for a POST,
 // so it is not cached; it is one member's one request.
 import { json, preflight, toHexPubkey, clampLimit, PUBLISHERS } from "./_common.js";
+import { recommendSongs, SONGS_MAX } from "../../_shared/song-recommend.js";
 
 const MAX_FAVORITES = 500;
 const MAX_EXCLUDE = 500;
@@ -203,19 +220,24 @@ async function becauseOf(env, hex, seedsJson, boosted, favorites, limit, exclude
  *  the recommendations belong on it). `favorites` is empty there: the list
  *  is a Nostr event only the browser reads, and booster-page.js asks again
  *  with it. `hex` may be null for a favorites-only visitor (2026-11-07). */
-export async function recommendationsFor(env, hex, favorites = [], limit = 10, exclude = null) {
-  const empty = { seeds: 0, sides: { podcast: 0, music: 0 }, podcasts: [], music: [], because: [] };
+export async function recommendationsFor(env, hex, favorites = [], limit = 10, exclude = null, songs = null) {
+  const empty = { seeds: 0, sides: { podcast: 0, music: 0 }, podcasts: [], music: [], because: [], songs: [], because_songs: [] };
   if (hex && PUBLISHERS.includes(hex)) return empty;
   const { seeds, boosted } = await seedsOf(env, hex, favorites);
   if (!seeds.length) return empty;
   const seedsJson = JSON.stringify(seeds);
-  const [podcasts, music, because, sides] = await Promise.all([
-    recommendFor(env, seedsJson, false, limit, undefined, exclude),
-    recommendFor(env, seedsJson, true, limit, undefined, exclude),
-    becauseOf(env, hex, seedsJson, boosted, favorites, limit, exclude).catch((e) => { console.warn("[recommend] because", e?.message); return []; }),
+  // The album and podcast side see the feeds and artists alone: a request
+  // whose list names only songs runs the statements it ran before.
+  const showExclude = exclude && (exclude.hasFeeds || exclude.hasPublishers) ? exclude : null;
+  const [podcasts, music, because, sides, songRows] = await Promise.all([
+    recommendFor(env, seedsJson, false, limit, undefined, showExclude),
+    recommendFor(env, seedsJson, true, limit, undefined, showExclude),
+    becauseOf(env, hex, seedsJson, boosted, favorites, limit, showExclude).catch((e) => { console.warn("[recommend] because", e?.message); return []; }),
     sidesOf(env, seedsJson).catch((e) => { console.warn("[recommend] sides", e?.message); return { podcast: 0, music: 0 }; }),
+    recommendSongs(env, hex, { feeds: seeds, albumFavs: songs?.albumFavs ?? favorites, favItems: songs?.favItems ?? [] }, exclude, songs?.limit ?? SONGS_MAX, { becauseLimit: limit })
+      .catch((e) => { console.warn("[recommend] songs", e?.message); return { songs: [], because: [] }; }),
   ]);
-  return { seeds: seeds.length, sides, podcasts, music, because };
+  return { seeds: seeds.length, sides, podcasts, music, because, songs: songRows.songs, because_songs: songRows.because };
 }
 
 /** How many seeds sit on each side of the medium split (the index's rows
@@ -245,8 +267,59 @@ export function excludeOf(body) {
     : [];
   const feeds = clean(ex.feeds);
   const publishers = clean(ex.publishers);
-  if (!feeds.length && !publishers.length) return null;
-  return { feeds: JSON.stringify(feeds), publishers: JSON.stringify(publishers) };
+  // A song is its item UNDER its album (the app's rule), so a pair, never
+  // the item guid alone.
+  const seen = new Set();
+  const items = [];
+  for (const p of Array.isArray(ex.items) ? songPairs(ex.items) : []) {
+    const k = `${p.feed.toLowerCase()}\n${p.item.toLowerCase()}`;
+    if (seen.has(k) || items.length >= MAX_EXCLUDE) continue;
+    seen.add(k);
+    items.push([p.feed.toLowerCase(), p.item.toLowerCase()]);
+  }
+  if (!feeds.length && !publishers.length && !items.length) return null;
+  return {
+    feeds: JSON.stringify(feeds), publishers: JSON.stringify(publishers), items: JSON.stringify(items),
+    hasFeeds: feeds.length > 0, hasPublishers: publishers.length > 0,
+  };
+}
+
+/** `{feed, item}` entries, both guids well formed; anything else dropped. */
+function songPairs(list) {
+  return list.filter((p) => p && typeof p === "object" && !Array.isArray(p)
+    && typeof p.feed === "string" && GUID.test(p.feed) && typeof p.item === "string" && GUID.test(p.item))
+    .map((p) => ({ feed: p.feed, item: p.item }));
+}
+
+/** The body's favorites: feed guids favorited whole, and songs as {feed, item},
+ *  MAX_FAVORITES in all. The album side's seeds are both kinds' feeds, which
+ *  is what the site sent before it sent songs apart (feedGuidsOf). */
+export function favoritesOf(body) {
+  const raw = Array.isArray(body?.favorites) ? body.favorites : [];
+  const albumFavs = raw.filter((g) => typeof g === "string" && GUID.test(g)).slice(0, MAX_FAVORITES);
+  const favItems = songPairs(raw).slice(0, MAX_FAVORITES - albumFavs.length);
+  const feeds = [...albumFavs];
+  for (const s of favItems) if (!feeds.includes(s.feed)) feeds.push(s.feed);
+  return { feeds, albumFavs, favItems };
+}
+
+/* ROWS READ, PER REQUEST, IN A HEADER (2026-12-19, before the songs merge).
+ * D1 bills by rows read and this endpoint runs once per member per homepage
+ * view, so what one call costs is reported on every answer as
+ * `X-OB-Rows-Read`: D1's own `meta.rows_read`, summed over every statement
+ * that returns it (`.all()` and `.run()`). `.first()` returns no meta, so the
+ * one statement that uses it (the music-seed count in song-recommend.js, a
+ * key lookup per seed) is left out of the sum. A header, so the body's
+ * contract is untouched; nothing is stored. */
+function countingDb(db, tally) {
+  const wrap = (st) => ({
+    bind: (...a) => wrap(st.bind(...a)),
+    all: async () => { const r = await st.all(); tally.rows += Number(r?.meta?.rows_read) || 0; return r; },
+    run: async () => { const r = await st.run(); tally.rows += Number(r?.meta?.rows_read) || 0; return r; },
+    first: (...a) => st.first(...a),
+    raw: (...a) => st.raw(...a),
+  });
+  return { prepare: (sql) => wrap(db.prepare(sql)) };
 }
 
 export async function onRequestPost({ request, env }) {
@@ -256,10 +329,13 @@ export async function onRequestPost({ request, env }) {
   const hex = typeof body?.pubkey === "string" && body.pubkey ? toHexPubkey(body.pubkey) : null;
   if (typeof body?.pubkey === "string" && body.pubkey && !hex) return json(request, { error: "pubkey must be a hex pubkey or npub" }, { status: 400, cache: 0 });
   const limit = clampLimit(body?.limit, 10, 50);
-  const favorites = Array.isArray(body?.favorites)
-    ? body.favorites.filter((g) => typeof g === "string" && GUID.test(g)).slice(0, MAX_FAVORITES)
-    : [];
+  const { feeds: favorites, albumFavs, favItems } = favoritesOf(body);
   // A visitor with no key and no list has nothing to seed with.
   if (!hex && !favorites.length) return json(request, { error: "pubkey or favorites required" }, { status: 400, cache: 0 });
-  return json(request, await recommendationsFor(env, hex, favorites, limit, excludeOf(body)), { cache: 0 });
+  const songs = { albumFavs, favItems, limit: clampLimit(body?.songs_limit, SONGS_MAX, SONGS_MAX) };
+  const tally = { rows: 0 };
+  const counted = { ...env, DB: countingDb(env.DB, tally) };
+  const res = json(request, await recommendationsFor(counted, hex, favorites, limit, excludeOf(body), songs), { cache: 0 });
+  res.headers.set("X-OB-Rows-Read", String(tally.rows));
+  return res;
 }

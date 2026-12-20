@@ -689,7 +689,7 @@ always did. `git log -S renderShows -- functions/booster` has the removed code.
 **`#recommended` is the homepage's rails since 2026-11-07, and the OWNER'S
 VIEW ALONE since 2026-11-08** (rows in the drawer chrome from 2026-10-20 until
 the 7th; edge-rendered for every reader for a day): Recommended Podcasts,
-Recommended Music and one Because rail per seed, painted by `booster-page.js`
+Recommended Songs (Recommended Music, an albums rail, until 2026-12-19) and one Because rail per seed, painted by `booster-page.js`
 through the two-sided `recommend-rails.js` (tiles bare, the homepage's rule
 for the personal rails) inside `.bs-rails`, with `discover.css` linked for
 them, once the Favorites section has read the member's list and only when the

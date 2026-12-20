@@ -100,7 +100,7 @@ export async function onRequestGet(context) {
     // No episode_count: it is deliberately never displayed (see the stats
     // block below), and selecting it invites someone to put the tile back.
     `SELECT podcast_guid, title, image, artwork, feed_url, medium, author,
-            boost_count, total_sats, booster_count, latest_ts
+            boost_count, total_sats, booster_count, latest_ts, track_count
      FROM podcasts WHERE podcast_guid = ?`
   ).bind(guid).first();
 
@@ -294,6 +294,14 @@ export async function onRequestGet(context) {
 
   const boostRows = boosts.results || [];
   const names = await lookupMentionNames(env, boostRows.map((r) => r.message));
+  /* ⚠️ A SINGLE'S HERO HEART IS ITS SONG'S (Reed, 2026-12-19; favorite-button.js#keysFor).
+   * A single is a music feed of one track (track_count = 1, OB-back's count,
+   * NULL never a single), and its song is the one row `episodes` holds for
+   * it. Anything else (no row, or more rows than the count says) keeps the
+   * album's heart, as before. */
+  if (show.medium === "music" && show.track_count === 1 && (eps.results || []).length === 1) {
+    show.single_item = eps.results[0].item_guid;
+  }
 
   const html = renderShowPage({
     show,
@@ -550,7 +558,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -611,20 +619,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v492" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v496" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v492" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v496" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
@@ -703,7 +711,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
           <!-- ⚠️ ONE ENTRY PER PAGE. Each section is a page since 2026-10-21
                and its bare path opens on its first chart (PAGES in
                charts.html's controller): /podcasts on Shows (Reed, 2026-09-03),
-               /music on Artists (2026-08-31), /charts on the Podcasts boards.
+               /music on Songs (2026-12-19), /charts on the Podcasts boards.
                The Global vs Follows axis stays absent: it is a control on the page. -->
           <!-- The three sections are accordions on a phone (Rotten Tomatoes'
                app pattern, Reed's pick 2026-10-20): the row itself opens the
@@ -737,7 +745,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/music/playlists">Music Playlists</a>
-                <a href="/#rail-recommended-music">Music Recommended For You</a>
+                <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
@@ -757,9 +765,9 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
                 <span class="nav-explore-label">Full Charts</span>
                 <a href="/podcasts/shows">Top Podcasts</a>
                 <a href="/podcasts/episodes">Top Episodes</a>
-                <a href="/music/artists">Top Artists</a>
-                <a href="/music/albums">Top Albums</a>
                 <a href="/music/songs">Top Songs</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/artists">Top Artists</a>
                 <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -838,7 +846,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/music/playlists">Music Playlists</a>
-            <a href="/#rail-recommended-music">Music Recommended For You</a>
+            <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
@@ -898,9 +906,9 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
             <span class="nav-ribbon-group">Full Charts</span>
             <a href="/podcasts/shows">Top Podcasts</a>
             <a href="/podcasts/episodes">Top Episodes</a>
-            <a href="/music/artists">Top Artists</a>
-            <a href="/music/albums">Top Albums</a>
             <a href="/music/songs">Top Songs</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/artists">Top Artists</a>
             <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -1059,12 +1067,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v492" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v492" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v496" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v496" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v492"></script>
-<script src="/assets/js/sw-register.js?v=ob-v492" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v496"></script>
+<script src="/assets/js/sw-register.js?v=ob-v496" defer></script>
 </body>
 </html>`;
 }
@@ -1242,7 +1250,9 @@ function renderHeader(show, art, title, copy, art2, description, ranks, piOnly =
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="14" height="14"><path fill-rule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clip-rule="evenodd"/></svg>
             ${copy.boostBtn}
           </button>
-          ${favoriteButtonHtml({ kind: "show", guid: show.podcast_guid, medium: show.medium ?? null, label: title, extraClass: "btn" })}
+          ${show.single_item
+            ? favoriteButtonHtml({ kind: "episode", guid: show.podcast_guid, itemGuid: show.single_item, single: true, medium: show.medium ?? null, label: title, extraClass: "btn" })
+            : favoriteButtonHtml({ kind: "show", guid: show.podcast_guid, medium: show.medium ?? null, label: title, extraClass: "btn" })}
           ${isSafeUrl(show.feed_url)
             ? `<a class="btn btn-quiet" href="${htmlEscape(show.feed_url)}" target="_blank" rel="noopener">RSS feed</a>`
             : ""}

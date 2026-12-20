@@ -48,11 +48,11 @@ import { PAGE_HEADERS, withPageHeaders } from "./page-headers.js";
 const SITE = "https://onlyboosts.social";
 
 /* ⚠️ PINNED TO THE CONTROLLER'S PAGES AND TO THE NAV'S HREFS: the first view
- * of each page is what its bare path opens on (Shows, Artists, the Podcasts
- * boards), and a page's `feed` is the feed type its views name. */
+ * of each page is what its bare path opens on (Shows, Songs since Reed's
+ * 2026-12-19 order of Songs, Playlists, Albums, Artists), and a page's `feed` is the feed type its views name. */
 export const PAGES = {
   podcasts: { views: ["shows", "episodes"], feed: true },
-  music: { views: ["artists", "albums", "playlists", "songs"], feed: true },
+  music: { views: ["songs", "playlists", "albums", "artists"], feed: true },
   boosts: { views: ["members"], feed: true },
   members: { views: [], feed: false },
   charts: { views: [], feed: false },

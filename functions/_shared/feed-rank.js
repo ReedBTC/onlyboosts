@@ -177,6 +177,10 @@ function chartPopulationQuery(kind, music, cutoff = null) {
     const isEpisode = kind === "episode";
     // The medium partition, restated from the API: never `= 'podcast'`.
     const op = music ? "=" : "<>";
+    // The Albums chart's population leaves singles out, as the endpoint does
+    // (podcasts.js#NOT_A_SINGLE, Reed 2026-12-19); a single's song keeps its
+    // place on the Songs chart.
+    const albums = music && !isEpisode;
     if (cutoff) {
       /* Windowed: every figure is the window's own, recomputed over `boosts`
        * exactly as the endpoints' windowed GROUP BY recomputes it — the
@@ -194,7 +198,8 @@ function chartPopulationQuery(kind, music, cutoff = null) {
         LEFT JOIN podcasts pc ON pc.podcast_guid = b.podcast_guid
        WHERE b.${col} IS NOT NULL
          AND b.created_at >= ?
-         AND COALESCE(pc.medium,'podcast') ${op} 'music'
+         AND COALESCE(pc.medium,'podcast') ${op} 'music'${albums ? `
+         AND ${NOT_A_SINGLE("pc")}` : ""}
        GROUP BY b.${col}`;
     } else base = isEpisode
       ? `
@@ -211,7 +216,8 @@ function chartPopulationQuery(kind, music, cutoff = null) {
              COALESCE(p.boost_count,0)    AS m_boosts,
              COALESCE(p.booster_count,0)  AS m_breadth
         FROM podcasts p
-       WHERE COALESCE(p.medium,'podcast') ${op} 'music'`;
+       WHERE COALESCE(p.medium,'podcast') ${op} 'music'${albums ? `
+         AND ${NOT_A_SINGLE("p")}` : ""}`;
   }
   /* ⚠️ ONLY THE BASE ROWS COME BACK; THE RANKING IS DONE IN rankTable BELOW.
    * The SQL version of this ranking — three RANK() windows and four COUNT()
@@ -331,7 +337,9 @@ const WINDOW_DAYS = Object.fromEntries(CHART_WINDOWS);
 const CHART_TTL_SECS = 120;
 const CHART_KV_TTL_SECS = 3600;
 const CHART_LOCK_SECS = 60;
-const CHART_CACHE_VERSION = 1;
+// 2: the album population leaves singles out (2026-12-19); a table kept
+// under 1 would rank them.
+const CHART_CACHE_VERSION = 2;
 const TABLE_COLS = ["rank", "peers", "m_sats", "m_boosts", "m_breadth",
   "r_sats", "r_boosts", "r_breadth", "t_sats", "t_boosts", "t_breadth"];
 
@@ -512,6 +520,7 @@ export async function feedRanks(db, kind, row, cache = null) {
 // plain thousands for the counts. Both modules are two-sided and dependency-
 // light; the Functions already import them through _shared/detail-page.js.
 import { CREDITED, CREDITED_BY_TIME } from "./credited.js";
+import { NOT_A_SINGLE } from "./singles.js";
 import { compact } from "../../assets/js/supporter-wall.js";
 import { num } from "../../assets/js/boost-list.js";
 

@@ -186,7 +186,7 @@ await check('the controller wires it: restore on login, push on the theme toggle
   assert.equal((ui.match(/noteSettingsChange\('favoritesMode'\)/g) || []).length, 3, 'the first-favorite choice and the public-list-with-private-favorites choice (both in syncWithMode, behind the heart, the OPML import and a waiting press) and setMode each note a change, by name')
   assert.equal((ui.match(/noteSettingsChange\(\)/g) || []).length, 0, 'an unnamed change would claim every key')
   assert.match(ui, /async function syncWithMode\(change, base\) \{[\s\S]*?saveMode\(window\.localStorage, base\.pubkey, mode\)\s*noteSettingsChange\('favoritesMode'\)/, 'the question is asked in one place')
-  for (const caller of ['const r = await syncWithMode(change, base)', 'const r = await syncWithMode(changes, baseDeps(deps))']) assert.ok(ui.includes(caller), caller)
+  for (const caller of ['const r = await syncWithMode(changes.length === 1 ? changes[0] : changes, base)', 'const r = await syncWithMode(changes, baseDeps(deps))']) assert.ok(ui.includes(caller), caller)
   assert.match(src, /window\.addEventListener\('lb:session-change', \(\) => \{ restoreSettings\(\) \}\)/)
   assert.match(src, /closest\?\.\('\.nav-theme-toggle'\)\) noteSettingsChange\('theme'\)/)
   assert.match(src, /window\.addEventListener\(BOOST_AMOUNTS_EVENT, \(\) => noteSettingsChange\('boostAmounts', \{ immediate: true \}\)\)/)

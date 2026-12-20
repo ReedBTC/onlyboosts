@@ -2,8 +2,8 @@
 //
 // The Music tab of the old charts page as a page of its own: the three
 // tiers (publisher, album, song) as three charts, switched by the page
-// head's underlined tabs. The bare path opens on Artists (Reed's call of
-// 2026-08-31, the nav's Music href). The Albums chart is rendered at the
+// head's underlined tabs. The bare path opens on Songs (Reed, 2026-12-19:
+// Songs, Playlists, Albums, Artists; it opened Artists from 2026-08-31). The Albums chart is rendered at the
 // edge like Shows is; see _shared/charts-page.js.
 import { renderShellPage, resolveRoute, notFoundPage } from "../_shared/charts-page.js";
 import { headOf } from "../_shared/head.js";

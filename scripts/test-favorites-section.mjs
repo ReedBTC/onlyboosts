@@ -276,7 +276,7 @@ await check('the booster page ships the hidden shell with the frozen id, and imp
   assert.match(page, /import \{ initFavoritesSection \} from '\/assets\/js\/favorites-section\.js\?v=ob-v\d+'/)
   assert.match(page, /initFavoritesSection\(\{\s*pubkey: PK,\s*root: document\.querySelector\('\[data-booster-favorites\]'\),/)
   // Since 2026-11-07 the section hands the list to the recommendation rails.
-  assert.match(page, /onEntries: \(entries, \{ owner \} = \{\}\) => \{\n\s+const feeds = feedGuidsOf\(entries\)\n\s+repaintLatest\(feeds, !!owner\)[\s\S]*?repaintRecommended\(feeds, !!owner\)/)
+  assert.match(page, /onEntries: \(entries, \{ owner \} = \{\}\) => \{\n\s+const feeds = feedGuidsOf\(entries\)\n\s+repaintLatest\(feeds, !!owner\)[\s\S]*?repaintRecommended\(recommendSeedsOf\(entries\), !!owner\)/)
 })
 
 await check('[playlists] a musicL feed favorite lands in Favorite Music\'s Playlists group, spelled musicL, linked to /playlist; never under Following', () => {

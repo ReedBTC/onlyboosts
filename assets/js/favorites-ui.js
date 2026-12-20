@@ -41,21 +41,22 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v492'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v492'
-import { setFavoriteState, changeFor, keyFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v492'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v492'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v492'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v492'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v492'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v492'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v496'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v496'
+import { setFavoriteState, changeFor, changesFor, keyFor, keysFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v496'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v496'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v496'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v496'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v496'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v496'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v492'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v496'
 
 const state = {
   pubkey: null,
   keys: new Set(),     // what the member's list holds, as favorites-merge keys
-  feeds: [],           // the feed guids on it (feeds, and the feeds of item entries), for the recommendations
+  feeds: [],           // the feed guids on it (feeds, and the feeds of item entries), for Latest and the seeds' count
+  seeds: [],           // what /api/v1/recommend takes as favorites: feeds favorited whole, then songs as {feed, item}
   trusted: false,
   privateOpened: false,
   privateUnread: false, // the list has an encrypted half this read could not open
@@ -135,8 +136,7 @@ function paint(btn) {
    * "Saving…" for the whole wait, so the press looked ignored for twenty
    * seconds (Reed, 2026-11-08). setBusy(btn, false) repaints it at the end. */
   if (btn.classList.contains('is-busy')) return
-  const key = keyFor(btn)
-  setFavoriteState(btn, knownState(key))
+  setFavoriteState(btn, knownStateOf(btn))
 }
 
 /* What the list says about one key: true, false, or null for "cannot say".
@@ -144,9 +144,12 @@ function paint(btn) {
  * SITS UNOPENED: the page reads without the signer (no prompt on page
  * load), so a private favorite is invisible until the first click opens the
  * half. Painting it off is what made a favorited show look unfavorited. */
-function knownState(key) {
+/* One button's: any of its keys held (a single's song or its album,
+ * favorite-button.js#keysFor) is on. */
+function knownStateOf(btn) {
+  const keys = keysFor(btn)
   if (!state.trusted) return null
-  if (state.keys.has(key)) return true
+  if (keys.some((k) => state.keys.has(k))) return true
   return state.privateUnread ? null : false
 }
 
@@ -185,6 +188,30 @@ export function feedGuidsOf(entries) {
   return [...out]
 }
 
+/* What POST /api/v1/recommend takes as `favorites` (2026-12-19, songs first
+ * class): the feeds favorited whole as bare guids, then every item entry as
+ * `{feed, item}`, both bare. The endpoint seeds its album side with both
+ * kinds' feeds, exactly what feedGuidsOf sent before, and its songs with the
+ * items; a feed favorited whole takes that album's songs out of the songs
+ * rail, a favorited song only itself. */
+const ITEM_PREFIX = 'podcast:item:guid:'
+export function recommendSeedsOf(entries) {
+  const out = []
+  const seen = new Set()
+  for (const e of entries ?? []) {
+    if (e.kind !== 'podcast:guid') continue
+    const g = feedGuidOf(e.id)
+    if (g && !seen.has(g)) { seen.add(g); out.push(g) }
+  }
+  for (const e of entries ?? []) {
+    if (e.kind !== 'podcast:item:guid' || !e.feed || typeof e.id !== 'string' || !e.id.startsWith(ITEM_PREFIX)) continue
+    const item = e.id.slice(ITEM_PREFIX.length)
+    const k = e.feed + '\n' + item
+    if (item && !seen.has(k)) { seen.add(k); out.push({ feed: e.feed, item }) }
+  }
+  return out
+}
+
 /* ⚠️ THE LIST REACHES THE RECOMMENDATIONS THROUGH THIS EVENT (2026-11-07).
  * discover.js listens on window and asks /api/v1/recommend again with the
  * feeds, so a followed show leaves the rails and starts seeding them (the
@@ -193,7 +220,10 @@ export function feedGuidsOf(entries) {
 function announce() {
   try {
     window.dispatchEvent(new CustomEvent('ob:favorites-read', {
-      detail: { pubkey: state.pubkey, trusted: state.trusted, local: state.local, feeds: state.trusted || state.local ? state.feeds.slice() : [] },
+      detail: {
+        pubkey: state.pubkey, trusted: state.trusted, local: state.local, feeds: state.trusted || state.local ? state.feeds.slice() : [],
+        seeds: state.trusted || state.local ? state.seeds.slice() : [],
+      },
     }))
   } catch (err) { console.warn('[favorites] announce', err) }
 }
@@ -207,6 +237,7 @@ async function load({ withWidget = false } = {}) {
     state.keys = new Set(); state.trusted = false; state.privateOpened = false; state.privateUnread = false
     state.local = local.length > 0
     state.feeds = local.map((r) => r.guid)
+    state.seeds = state.feeds.slice()
     paintAll()
     announce()
     return
@@ -224,6 +255,7 @@ async function load({ withWidget = false } = {}) {
     if (r.trusted) {
       state.keys = keysOf(r.entries)
       state.feeds = feedGuidsOf(r.entries)
+      state.seeds = recommendSeedsOf(r.entries)
       // No private content on the list, nothing to open: a click need not
       // read the list again (a new member's every press did, 2026-11-08).
       state.privateOpened = r.parsedPrivate !== null || !r.read?.content
@@ -556,7 +588,8 @@ async function onClick(btn) {
      * held, the sync answered `unchanged`, nothing was signed, and the page
      * said nothing at all (Reed, 2026-10-29). */
     const key = keyFor(btn)
-    const known = knownState(key)
+    const keys = keysFor(btn)
+    const known = knownStateOf(btn)
     if (known === null) {
       showToast(state.trusted && state.privateUnread
         ? 'Your signer couldn’t open your private favorites list, so nothing was changed.'
@@ -567,18 +600,22 @@ async function onClick(btn) {
 
     const deps = await widgetDeps(window.LBLogin)
     const base = baseDeps(deps)
-    const change = changeFor(btn, wasOn)
-    const r = await syncWithMode(change, base)
+    // One key, one change, exactly as before; a single's heart removes
+    // whichever of its song and album the list holds (keysFor).
+    const held = wasOn ? keys.filter((k) => state.keys.has(k)) : []
+    const changes = keys.length > 1 ? changesFor(btn, held) : [changeFor(btn, wasOn)]
+    const r = await syncWithMode(changes.length === 1 ? changes[0] : changes, base)
     if (!r) return
 
     // The list lost most of itself since this browser last saw it: the heart
     // waits on the member's answer, and rides along with it.
-    if (offerFor(deps.pubkey, r, { pending: [change], force: true })) return
+    if (offerFor(deps.pubkey, r, { pending: changes, force: true })) return
 
     if (r.status === 'published' || r.status === 'unchanged') {
-      if (wasOn) state.keys.delete(key); else state.keys.add(key)
+      if (wasOn) for (const k of (held.length ? held : [key])) state.keys.delete(k)
+      else state.keys.add(key)
       state.trusted = true
-      for (const b of buttons()) if (keyFor(b) === key) paint(b)
+      for (const b of buttons()) if (keysFor(b).some((k) => keys.includes(k))) paint(b)
       // Every outcome says something: an `unchanged` answer is the list
       // already agreeing, which the reader is owed as much as a publish.
       // A podcast show is followed, everything else favorited (Reed, 2026-11-07).
@@ -711,7 +748,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v492')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v496')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({
@@ -1360,6 +1397,8 @@ function boot() {
       if (state.loading) await state.loading.catch(() => {})
       return state.trusted || state.local ? state.feeds.slice() : []
     },
+    /* The recommendations' seeds (recommendSeedsOf), as of the last read. */
+    seeds: () => (state.trusted || state.local ? state.seeds.slice() : []),
     /* OPML (2026-11-07): the import panel, the export, and the local list a
      * signed-out visitor imported. The panel module loads on first use. */
     importOpml: () => openOpml('import'),

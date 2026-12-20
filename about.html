@@ -9,7 +9,7 @@
        happens in lockstep. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -51,12 +51,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v492" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v496" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v492" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v496" />
 </head>
 <body>
 
@@ -135,7 +135,7 @@
           <!-- ⚠️ ONE ENTRY PER PAGE. Each section is a page since 2026-10-21
                and its bare path opens on its first chart (PAGES in
                charts.html's controller): /podcasts on Shows (Reed, 2026-09-03),
-               /music on Artists (2026-08-31), /charts on the Podcasts boards.
+               /music on Songs (2026-12-19), /charts on the Podcasts boards.
                The Global vs Follows axis stays absent: it is a control on the page. -->
           <!-- The three sections are accordions on a phone (Rotten Tomatoes'
                app pattern, Reed's pick 2026-10-20): the row itself opens the
@@ -169,7 +169,7 @@
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/music/playlists">Music Playlists</a>
-                <a href="/#rail-recommended-music">Music Recommended For You</a>
+                <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
@@ -189,9 +189,9 @@
                 <span class="nav-explore-label">Full Charts</span>
                 <a href="/podcasts/shows">Top Podcasts</a>
                 <a href="/podcasts/episodes">Top Episodes</a>
-                <a href="/music/artists">Top Artists</a>
-                <a href="/music/albums">Top Albums</a>
                 <a href="/music/songs">Top Songs</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/artists">Top Artists</a>
                 <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -270,7 +270,7 @@
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/music/playlists">Music Playlists</a>
-            <a href="/#rail-recommended-music">Music Recommended For You</a>
+            <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
@@ -330,9 +330,9 @@
             <span class="nav-ribbon-group">Full Charts</span>
             <a href="/podcasts/shows">Top Podcasts</a>
             <a href="/podcasts/episodes">Top Episodes</a>
-            <a href="/music/artists">Top Artists</a>
-            <a href="/music/albums">Top Albums</a>
             <a href="/music/songs">Top Songs</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/artists">Top Artists</a>
             <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -660,8 +660,47 @@
         <h3>Nostr Gang #40HPW Challenge</h3>
         <p>The week&rsquo;s ten members by hours of podcasts boosted, counted exactly as the Members tab counts them: the published duration of every episode the member boosted that week, each episode once. Like the three chart rails above it, the rail shows last week&rsquo;s final board until Tuesday at 8:00 a.m. US Eastern and the week in progress after that. A member past forty hours wears a gold badge. The rules dialog on the Members tab states the counting rules in full.</p>
 
-        <h3>Podcasts Recommended For You and Music Recommended For You</h3>
-        <p>These two rails are built from audience overlap, in six steps.</p>
+        <h3 id="for-you">Recommended For You</h3>
+        <p>Three kinds of rail are built for one member alone: Podcasts Recommended For You, Songs Recommended For You and the Because rails. All three start from the same seeds, the shows and songs you have boosted and the ones on your favorites list, and all three find their candidates the same way: through the other members who boosted those seeds. The figure follows two examples through the steps, one seeded by a boost and one by a favorite; the sections after it state each rule in full.</p>
+        <figure class="rfy" aria-labelledby="rfy-cap">
+          <div class="rfy-head" aria-hidden="true">
+            <span class="rfy-head-gap"></span>
+            <span class="rfy-lane"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>Seeded by a boost</span>
+            <span class="rfy-lane"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4h2c.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>Seeded by a favorite</span>
+          </div>
+          <ol class="rfy-steps">
+            <li class="rfy-step">
+              <div class="rfy-label"><span class="rfy-n">1</span><strong>Your seeds</strong><span>What you have boosted, and what is on your favorites list. Your browser reads the list and passes it along; nothing about you is stored.</span></div>
+              <div class="rfy-card">You boost an episode of <em>Podcast X</em>.</div>
+              <div class="rfy-card">You favorite <em>Song A</em>. No wallet is needed for this.</div>
+            </li>
+            <li class="rfy-step">
+              <div class="rfy-label"><span class="rfy-n">2</span><strong>Who else boosted them</strong><span>Every member&rsquo;s published boosts, compared once a day. Relay bots are left out.</span></div>
+              <div class="rfy-card">38 members have boosted <em>Podcast X</em>.</div>
+              <div class="rfy-card">14 members have boosted <em>Song A</em>.</div>
+            </li>
+            <li class="rfy-step">
+              <div class="rfy-label"><span class="rfy-n">3</span><strong>What else they boosted</strong><span>A candidate scores by how much its audience overlaps the seed&rsquo;s, added up across all of your seeds.</span></div>
+              <div class="rfy-card">11 of those 38 also boost <em>Podcast Y</em>.</div>
+              <div class="rfy-card">9 of those 14 also boosted <em>Song B</em>.</div>
+            </li>
+            <li class="rfy-step rfy-step--wide">
+              <div class="rfy-label"><span class="rfy-n">4</span><strong>What is left out</strong></div>
+              <div class="rfy-card">Anything you have already boosted, favorited or followed; anything on your Don&rsquo;t Recommend list; and anything that shares only one booster with a single seed, which is one person&rsquo;s taste rather than an audience&rsquo;s.</div>
+            </li>
+            <li class="rfy-step rfy-step--out">
+              <div class="rfy-label"><span class="rfy-n">5</span><strong>Your rails</strong></div>
+              <div class="rfy-card"><em>Podcast Y</em> on <a href="#podcasts-for-you">Podcasts Recommended For You</a>, and on &ldquo;Because you boosted <em>Podcast X</em>&rdquo;.</div>
+              <div class="rfy-card"><em>Song B</em> on <a href="#songs-for-you">Songs Recommended For You</a>, and on &ldquo;Because you favorited <em>Song A</em>&rdquo;.</div>
+            </li>
+          </ol>
+          <figcaption id="rfy-cap">Two seeds traced through the five steps. The names and figures are examples, not measurements.</figcaption>
+        </figure>
+        <p>Your favorites find recommendations for you whether or not you have ever boosted. The overlap in steps two and three, however, is measured on boosts alone: another member&rsquo;s favorites list does not count toward anyone&rsquo;s recommendations.</p>
+        <p>The Don&rsquo;t Recommend list is the one you keep in OnlyBoosts Radio, the Android app. It is encrypted to your own key, so only you can read it. Your browser opens it, keeps a copy of its entries on your device, and hands them to the request that builds your rails; our servers neither store them nor log them.</p>
+
+        <h3 id="podcasts-for-you">Podcasts Recommended For You</h3>
+        <p>This rail is built from audience overlap, in six steps; the same steps find the similar albums that Songs Recommended For You draws on.</p>
         <ol>
           <li><strong>Similar shows.</strong> Once a day the indexer takes every show with at least three distinct boosters and finds its twenty most similar shows. Similarity is the overlap between the two shows&rsquo; sets of boosters, measured as cosine similarity: the number of members who boosted both, divided by the square root of the product of the two booster counts. Two shows boosted by exactly the same people score 1; two shows with no booster in common score 0. Podcasts are compared with podcasts and albums with albums.</li>
           <li><strong>Relay bots are not boosters.</strong> <a href="#bots">Accounts that publish on behalf of other people</a> are left out of the booster sets. One such key relaying hundreds of boosts would otherwise read as a single person who boosts everything, and would manufacture overlap between every show it touched.</li>
@@ -670,15 +709,25 @@
           <li><strong>Two lists.</strong> Podcasts and music are ranked separately. The overlap on the music side runs about three times the podcast side&rsquo;s, so one combined list would be all music.</li>
           <li><strong>Active podcasts only.</strong> A podcast whose newest episode is more than six months old is left off Podcasts Recommended For You. The date is the newest episode Podcast Index lists for the feed, boosted or not; a show with no date on record is kept. Albums are exempt, since a finished album does not go stale.</li>
         </ol>
-        <p>The result is computed from the index when the page loads and is not kept. Nothing about you is written anywhere; the only thing read is the set of boosts already published to Nostr under your key.</p>
+        <p>The result is computed from the index when the page loads and is not kept. Nothing about you is written anywhere; the only things read are the boosts already published to Nostr under your key and the favorites list your browser passes along.</p>
 
-        <h3>Because You Boosted, Because You Follow</h3>
+        <h3 id="songs-for-you">Songs Recommended For You</h3>
+        <p>The music rail recommends songs rather than albums, since most of the music boosted on Nostr is released one song at a time. It draws on three sources, in order, each filling what the one before it left.</p>
+        <ol>
+          <li><strong>Similar songs.</strong> Once a day the indexer takes every song with at least three distinct boosters and finds its twenty most similar songs, by the same cosine measure of booster overlap used for shows. A boost sent while a song played inside a podcast episode counts as a boost of that song. Your seeds are the songs you have boosted and the songs on your favorites list, and the same floor applies: a candidate ranks only if it is reached from two of your seeds or shares two boosters with one of them.</li>
+          <li><strong>Songs from similar albums.</strong> The albums most similar to the music you boost and favorite, found by the six steps above, contribute their boosted songs: the most boosted song of each album first, then the second of each, and so on.</li>
+          <li><strong>The most boosted songs.</strong> Whatever room is left is filled with the songs that have the most distinct boosters in the index.</li>
+        </ol>
+        <p>A song you have boosted or favorited is never recommended, and neither is any song on an album you have favorited whole. The rail shows ten songs, at most two from one album and three from one artist, so that one large album cannot fill it. As with the podcasts, nothing about you is stored.</p>
+
+        <h3 id="because">Because You Boosted, Because You Follow</h3>
         <p>One rail per show, for up to five of the shows you have boosted or follow. Each rail is that show&rsquo;s own similar-show list from step one, keeping only the neighbours that share two or more boosters with it, minus anything among your seeds. The heading says which kind of seed the show is: &ldquo;Because you boosted&rdquo; for a show you boosted, &ldquo;Because you follow&rdquo; for a podcast on your favorites list and &ldquo;Because you favorited&rdquo; for an album there. The five are the shows with the most to recommend: of your twelve most-boosted shows and the shows you follow that have such neighbours, the one with the largest list is shown first, then the largest of what remains, and so on. A show appears on the first rail that reaches it and on no other, so each later rail is counted after the earlier ones have taken their shows, and a rail that would hold fewer than four shows is not shown.</p>
+        <p>On the music side these rails are seeded by a song, not an album: &ldquo;Because you boosted&rdquo; followed by the song&rsquo;s title, or &ldquo;Because you favorited&rdquo; for a song on your favorites list. A song&rsquo;s rail lists the songs most similar to it that share two or more boosters with it, then the songs of the albums most similar to its album, the most boosted song of each album first. An album you boosted without naming a song seeds no such rail, since the heading would name a song you did not boost. Each music rail holds at most two songs from one album and three from one artist, is counted at that size when the rails are chosen, and takes the place a music rail held in the order above; songs you have boosted or favorited, and the songs of albums you have favorited, are left out as they are everywhere else.</p>
 
-        <h3>Latest From Podcasts You Follow</h3>
+        <h3 id="latest-from-follows">Latest From Podcasts You Follow</h3>
         <p>The newest episodes of the podcasts on your follows list, newest first, read from Podcast Index when the rail is drawn, since this index holds only episodes that have been boosted. A list imported from your podcast app without an account feeds it the same way. Up to forty of the podcasts you follow are asked about at a time, the ones with the newest episode first. The homepage shows the ten newest; your own member page shows twenty, and View more at the end of the row reads further back, to one hundred.</p>
 
-        <h3>Top Podcasts and Top Songs From Your Nostr Follows</h3>
+        <h3 id="nostr-follows-rails">Top Podcasts and Top Songs From Your Nostr Follows</h3>
         <p>The Shows chart and the Songs chart, each computed over the boosts published by the accounts on your Nostr follow list, which is the same Nostr Follows view the charts page offers on every ranked feed. Your own boosts count, since you are on your own list.</p>
 
         <h3>New and Noteworthy</h3>
@@ -690,8 +739,8 @@
         <h3>Podcasters Recommend</h3>
         <p>The shows most often listed on other shows&rsquo; podrolls, the <code>&lt;podcast:podroll&gt;</code> tag publishers write themselves and the one editorial signal in the index. The count is the number of distinct shows listing it. A listed show the index holds no page for is shown as a figure and not linked.</p>
 
-        <h3>What the Recommendations Cannot See</h3>
-        <p>Similarity is computed over indexed Nostr boosts only, so a show with many keysend listeners and few Nostr boosters has thin neighbours however popular it is. Your seeds are the boosts published under your key; boosts sent anonymously, privately or through an application that never publishes to Nostr contribute nothing. A new member with one or two boosts will usually see the empty state until the floor in step four is met, and a member whose boosts are all to shows nobody else has boosted will see it for longer.</p>
+        <h3 id="cannot-see">What the Recommendations Cannot See</h3>
+        <p>Similarity is computed over indexed Nostr boosts only, so a show with many keysend listeners and few Nostr boosters has thin neighbours however popular it is. Your seeds are the boosts published under your key and the entries on your favorites list; boosts sent anonymously, privately or through an application that never publishes to Nostr contribute nothing. Other members count through their boosts only, so a favorite on someone else&rsquo;s list recommends nothing to anyone. A new member with one or two seeds will usually see the empty state until the floor in step four is met, and a member whose seeds are all shows or songs nobody else has boosted will see it for longer.</p>
       </section>
 
       <section id="limits">
@@ -953,15 +1002,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v492"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v496"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v492" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v496" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v492" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v496" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v492" defer></script>
+<script src="/assets/js/nav.js?v=ob-v496" defer></script>
 
 </body>
 </html>

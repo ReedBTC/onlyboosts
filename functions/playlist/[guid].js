@@ -190,7 +190,7 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-XaOR/9GGB8WAjCYJISmIad1EQ+NB1XQReIz+1RFUj8Y=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -235,16 +235,16 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v492" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v496" />
   <!-- The album page's two boost sections bring their own sheets: the
        Nostr Community wall's, and the boost cards' (/show's pair). -->
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v492" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v492" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v496" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v496" />
 </head>
 <body data-playlist-guid="${htmlEscape(guid)}">
 
@@ -323,7 +323,7 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
           <!-- ⚠️ ONE ENTRY PER PAGE. Each section is a page since 2026-10-21
                and its bare path opens on its first chart (PAGES in
                charts.html's controller): /podcasts on Shows (Reed, 2026-09-03),
-               /music on Artists (2026-08-31), /charts on the Podcasts boards.
+               /music on Songs (2026-12-19), /charts on the Podcasts boards.
                The Global vs Follows axis stays absent: it is a control on the page. -->
           <!-- The three sections are accordions on a phone (Rotten Tomatoes'
                app pattern, Reed's pick 2026-10-20): the row itself opens the
@@ -357,7 +357,7 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
                 <a href="/music/playlists">Music Playlists</a>
-                <a href="/#rail-recommended-music">Music Recommended For You</a>
+                <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
                 <a href="/#rail-because">Because You Boosted</a>
               </div>
@@ -377,9 +377,9 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
                 <span class="nav-explore-label">Full Charts</span>
                 <a href="/podcasts/shows">Top Podcasts</a>
                 <a href="/podcasts/episodes">Top Episodes</a>
-                <a href="/music/artists">Top Artists</a>
-                <a href="/music/albums">Top Albums</a>
                 <a href="/music/songs">Top Songs</a>
+                <a href="/music/albums">Top Albums</a>
+                <a href="/music/artists">Top Artists</a>
                 <span class="nav-explore-label">Weekly Charts</span>
                 <a href="/charts#songs">Top Songs Weekly Chart</a>
                 <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -458,7 +458,7 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
             <a href="/music/playlists">Music Playlists</a>
-            <a href="/#rail-recommended-music">Music Recommended For You</a>
+            <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
             <a href="/#rail-because">Because You Boosted</a>
           </div>
@@ -518,9 +518,9 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
             <span class="nav-ribbon-group">Full Charts</span>
             <a href="/podcasts/shows">Top Podcasts</a>
             <a href="/podcasts/episodes">Top Episodes</a>
-            <a href="/music/artists">Top Artists</a>
-            <a href="/music/albums">Top Albums</a>
             <a href="/music/songs">Top Songs</a>
+            <a href="/music/albums">Top Albums</a>
+            <a href="/music/artists">Top Artists</a>
             <span class="nav-ribbon-group">Weekly Charts</span>
             <a href="/charts#songs">Top Songs Weekly Chart</a>
             <a href="/charts#podcasts">Top Podcasts Weekly Chart</a>
@@ -668,12 +668,12 @@ ${sections ? `
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v492" defer></script>
-<script src="/assets/js/playlist-page.js?v=ob-v492" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v496" defer></script>
+<script src="/assets/js/playlist-page.js?v=ob-v496" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v492"></script>
-<script src="/assets/js/sw-register.js?v=ob-v492" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v496"></script>
+<script src="/assets/js/sw-register.js?v=ob-v496" defer></script>
 </body>
 </html>`;
 }

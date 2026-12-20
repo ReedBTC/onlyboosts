@@ -23,6 +23,7 @@ import { json, preflight, BOOST_SELECT, boostRecord, clampLimit, ftsMatch } from
 import { headOf } from "../../_shared/head.js";
 import { searchAll } from "../../_shared/search-all.js";
 import { searchPodcastIndex, pubkeyQuery, MAX_Q } from "../../search.js";
+import { NOT_A_SINGLE } from "../../_shared/singles.js";
 export async function onRequestOptions({ request }) { return preflight(request); }
 
 // The medium partition's values, as /api/v1/episodes and /podcasts take them.
@@ -182,6 +183,10 @@ async function episodesOfMedium(env, q, medium, limit) {
 
 /* type=podcasts&medium= : the shows or albums of that medium, most sats
  * first, matched on title and author as type=podcasts is. */
+/* ⚠️ A SINGLE IS A SONG, NOT AN ALBUM, IN SEARCH TOO (Reed, 2026-12-19, songs
+ * first class): `medium=music` leaves out a feed of one track (_shared/singles.js),
+ * whose song type=episodes&medium=music already finds. A podcast or video
+ * search, and every answer without `medium`, are untouched. */
 async function podcastsOfMedium(env, q, medium, limit) {
   const matchPodcasts = ftsMatch(q, ["title", "author"]);
   if (!matchPodcasts) return { type: "podcasts", q, medium, count: 0, podcasts: [] };
@@ -189,7 +194,8 @@ async function podcastsOfMedium(env, q, medium, limit) {
     `SELECT p.podcast_guid, p.title, p.image, p.artwork, p.feed_url, p.medium, p.author, p.language,
             p.boost_count, p.total_sats, p.booster_count, p.episode_count, p.latest_ts
        FROM podcasts_fts f JOIN podcasts p ON p.podcast_guid = f.podcast_guid
-      WHERE podcasts_fts MATCH ? AND COALESCE(p.medium,'podcast') = ?
+      WHERE podcasts_fts MATCH ? AND COALESCE(p.medium,'podcast') = ?${medium === "music" ? `
+        AND ${NOT_A_SINGLE("p")}` : ""}
       ORDER BY p.total_sats DESC, p.podcast_guid
       LIMIT ?`
   ).bind(matchPodcasts, medium, limit).all();

@@ -824,7 +824,7 @@ async function call(handler, url, init) {
     assert.deepEqual(cold, bare)
     assert.equal(statements, 4)
     assert.equal(tables(kv).length, 4)
-    assert.ok(tables(kv).every((k) => k.startsWith('chart:v1:show:other:')), tables(kv).join(','))
+    assert.ok(tables(kv).every((k) => k.startsWith('chart:v2:show:other:')), tables(kv).join(','))
   })
   statements = 0
   const warm = await feedRanks(countingDb, 'show', showRow, { kv })
@@ -843,7 +843,7 @@ async function call(handler, url, init) {
   await feedRanks(countingDb, 'show', albumRow, { kv })
   check('⚠️ the other medium side is its own set of tables, not a lookup in the wrong one', () => {
     assert.equal(statements, 4)
-    assert.equal(tables(kv).filter((k) => k.startsWith('chart:v1:show:music:')).length, 4)
+    assert.equal(tables(kv).filter((k) => k.startsWith('chart:v2:show:music:')).length, 4)
   })
 
   stale(kv)
@@ -878,8 +878,8 @@ async function call(handler, url, init) {
   })
 
   const kv2 = makeKv()
-  kv2.store.set('chart:v1:show:other:all', '{"nope":true}')
-  kv2.store.set('chart:v1:show:other:1w', 'not json at all')
+  kv2.store.set('chart:v2:show:other:all', '{"nope":true}')
+  kv2.store.set('chart:v2:show:other:1w', 'not json at all')
   statements = 0
   const warn = console.warn
   console.warn = () => {}   // the malformed entry is logged on its way to the recompute

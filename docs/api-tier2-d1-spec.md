@@ -269,3 +269,55 @@ carries the member's Don't Recommend list (`docs/dont-recommend.md`). Up to
 500 of each are taken, lowercased, and left out in SQL before the `LIMIT`, so
 the rails still fill. It applies to both lists and the Because rows, and is
 never stored or logged. Without it the endpoint is unchanged byte for byte.
+
+**`songs` (2026-12-19, Reed: songs first class).** Additive; every other field
+is unchanged. Songs Recommended For You, read by the homepage, the owner's
+`/booster#recommended` and OnlyBoosts Radio's For You.
+
+- **Body.** `favorites` may also hold songs as `{feed, item}` (bare guids),
+  500 entries in all: a song seeds `songs` and its feed seeds the album side,
+  exactly as the site's feed list of a favorited episode always did; a bare
+  feed guid is a feed favorited whole, and takes that album's songs out of
+  `songs`. `songs_limit` (default and most 100). `exclude.items` takes songs
+  as `{feed, item}`, never an item guid alone, up to 500, lowercased. A body
+  whose `exclude` names only songs runs the album and podcast statements as
+  if it had none.
+- **Answer.** `songs: [song]`, always an array, up to `songs_limit`, **uncapped
+  per album and per artist** (Reed: the app takes them as they come; the
+  site's rails cap at 2 an album and 3 an artist). A song is `/api/v1/episodes`'
+  row less `date` and `num`: `{ guid, title, img, url, show: { guid, title, img,
+  art2, feed, medium, author, publisher }, sats, boosts, boosters, because }`,
+  no duration and no value block. `because` is `{ kind: 'favorite' | 'boost',
+  feed, item?, title }`, the seed that put the song there (`item` when the seed
+  was a song, absent when it was an album), or `null` for the popular fill.
+- **Sources** (`functions/_shared/song-recommend.js`): `song_similar`'s
+  neighbours of the seed songs, then songs of `show_similar`'s music
+  neighbours of the seed feeds (every album's best-sold song first), then the
+  most boosted songs. Seeds are the songs the member boosted (through
+  CREDITED, so a time-split credit names its song) and the favorited songs;
+  both, and every song of an album favorited whole, are left out. A member
+  with no music seed (no boosted song, no music feed among the seeds) gets
+  `songs: []`, so a podcast listener sees the rail's hook, not the most
+  boosted songs presented as theirs.
+  `song_similar` is OB-back's table, absent on D1 until its change reaches
+  main; until then the read answers nothing and the fill is the list.
+- **`because_songs`** (2026-12-19, Reed: the music Because rails are songs):
+  up to five `{ seed: { guid, title, feed, album, medium: 'music' }, why:
+  'boosted' | 'follow', rows: [song] }`, each seeded by a SONG the member
+  boosted or favorited (never an album boosted with no song), its rows the
+  seed's `song_similar` neighbours at two shared boosters and then its similar
+  albums' best songs, a song on one rail only, at most `limit` rows, **capped
+  as a rail is** (2 an album, 3 an artist: these are the site's rails, which
+  Reed's caps cover; the app reads `songs`). `because` is unchanged, album
+  rails included, for a reader that predates this.
+- **`single`** (phase two, with `podcasts.track_count`): `show.single` is true
+  on a track count of exactly 1, false on more and on an unread count.
+
+**Singles (2026-12-19, phase two).** A single is a music feed of one track
+(`podcasts.track_count = 1`; NULL is unread, never a single), and it is a
+song, not an album: `/api/v1/podcasts?medium=music` (the Albums chart, every
+sort and range, Follows and `since` included) and
+`/api/v1/search?type=podcasts&medium=music` leave it out, before the ranks
+are taken; `publisher=` (an artist's own list) keeps it, and nothing without
+`medium=music` changes. Its song is on `/api/v1/episodes?medium=music` and
+`type=episodes&medium=music` as before. `functions/_shared/singles.js`.
