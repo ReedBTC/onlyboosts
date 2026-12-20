@@ -465,7 +465,7 @@ export function boostRecord(r) {
  * anonymously there: BoostMeBitch's site account's role, one app over. Its
  * notes carry client `boostmebuddy`; 3 in the index on the day. The collector
  * registers it in clients.PUBLISHER_PUBKEYS (OB-back's bmb-buddy-bot); it is
- * not a relay publisher, so live-boosts.js's RELAY_PUBLISHER_KEYS leaves it out. */
+ * not a relay publisher, so the live boost lists' RELAY_PUBLISHER_KEYS leave it out. */
 export const PUBLISHERS = [
   "d35ae076512c29b01a5b33aa764ed4db44a9d0bbd96009705f48101f6cfe76a2", // lnaddress-music
   "c330881e28768381dd8bdfd274341dca0c5882c29b8642ea4bc82f7563264592", // Local Bitcoiners show account
