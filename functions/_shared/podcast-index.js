@@ -83,7 +83,7 @@ export async function piGet(path, headers, { timeoutMs = DEFAULT_TIMEOUT_MS, cac
 
 // Stream the body, bailing once cumulative bytes exceed the cap. The same shape
 // as readBounded() in functions/api/data/[[path]].js, which is the reference.
-async function readBounded(resp, ctrl, maxBytes) {
+export async function readBounded(resp, ctrl, maxBytes) {
   const reader = resp.body?.getReader?.();
   if (!reader) {
     const text = await resp.text();

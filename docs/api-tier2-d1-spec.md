@@ -137,6 +137,7 @@ GET  /api/v1/search?q=&type=boosts|podcasts|episodes|all|podcast-index&limit=
                                  name finds their songs; podcast-index is Podcast
                                  Index's feeds as JSON, music lane alone on music)
 GET  /api/v1/stats                 → totals (mirrors meta.json)
+GET  /api/v1/demu                  → Boost Me Bitch's DeMu feed guids, OnlyBoosts' copy (2026-12-21)
 ```
 
 - **`id=` is an exact event-id lookup**, and it is there for another
@@ -339,3 +340,36 @@ sort and range, Follows and `since` included) and
 are taken; `publisher=` (an artist's own list) keeps it, and nothing without
 `medium=music` changes. Its song is on `/api/v1/episodes?medium=music` and
 `type=episodes&medium=music` as before. `functions/_shared/singles.js`.
+
+## `GET /api/v1/demu` (2026-12-21)
+
+OnlyBoosts Radio's stations have a DeMu Only switch, and Reed's ruling on the
+stations plan (2026-12-21) is that DeMu is **Chad's list as Chad curates it**:
+Boost Me Bitch's `GET /api/demu`, which drops Wavlake, Fountain, Podhome and
+Epoch Radio by generator or host, plus albums Chad removes by hand. The rule
+changed twice in December 2026, so the site copies his answer rather than
+re-deriving the rule, and no phone ever calls his site.
+
+```
+200  { fetched_at, source, count, feeds: [feedGuid, …] }
+503  { error }   only before the first good copy exists; never cached
+```
+
+- **`feeds`** is every album's `podcastGuid` (Podcast Index's podcast:guid, the
+  index's `podcasts.podcast_guid`), lowercased, deduplicated and sorted. A
+  reader compares an album guid lowercased. Measured 2026-12-21: 544 albums,
+  every one with a guid; 205 of the 1,059 feeds on the all-time song chart are
+  on it, carrying 489 of its 1,562 songs.
+- **`fetched_at`** is when this copy was taken (unix seconds), so a reader can
+  see a stale copy; `source` is his endpoint.
+- **The copy** is one KV record (`demu:v1`, the chart cache's namespace) written
+  with no expiry. Past six hours old it is refreshed in the background while
+  the stale copy answers. **A failed, unanswered (`answered: false`), empty,
+  non-JSON, non-2xx or oversized answer never replaces it**: his
+  `answered: false` means "not loaded yet", never "no DeMu music". A lock key
+  bounds the attempts to one per half hour whatever happens, so his rate limit
+  (30) never sees a burst. Edge-cached ten minutes.
+- **No KV bound**: 503, never a fetch per request.
+- Cost: no D1 at all; one KV read per uncached request and about four calls a
+  day to his site. `test-demu.mjs` holds the rules.
+
