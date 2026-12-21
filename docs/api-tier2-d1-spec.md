@@ -127,6 +127,11 @@ GET  /api/v1/episodes?sort=recent|episode|count|boosts|sats&range=1w|1m|all
                      &medium=|not_medium=&podcast=&include=boosts&limit=&offset=
 POST /api/v1/episodes              body: { follows:[npub|hex,…] }  — same params, follows-scoped
 GET  /api/v1/podcasts?sort=recent|sats|boosts&cursor=&limit=
+                     (every row carries `publisher`, the publisher (artist)
+                      guid, null where the index has none; 2026-12-20, so
+                      the Android app leaves Don't Recommend's artists out of
+                      Discover's chart fill. Null is "no artist known", never
+                      a match.)
 GET  /api/v1/podcasts/{guid}       → podcast + its episodes (+ recent boosts)
 GET  /api/v1/boosters/{npub}       → profile + that booster's boosts
 GET  /api/v1/boosters/pubkeys      → every pubkey that has a /booster page, flat
