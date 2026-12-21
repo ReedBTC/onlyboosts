@@ -123,6 +123,13 @@ hex accepted anywhere a pubkey is taken.
 ```
 GET  /api/v1/boosts?id=&podcast=&item=&booster=&since=&until=&cursor=&limit=
 POST /api/v1/boosts/follows        body: { authors:[npub|hex,…], since?, cursor?, limit? }
+                     (a boost made while a song played on a show carries
+                      `credit` { role, pct, sats, other { guid, item, sats,
+                      title, show, author } }, naming the other side, as the
+                      detail pages' records do; 2026-12-21. Additive: the rows,
+                      their order and the cursor are unchanged, and an
+                      ordinary boost has no `credit`. /api/v1/boosters/{npub}
+                      carries it too.)
 GET  /api/v1/episodes?sort=recent|episode|count|boosts|sats&range=1w|1m|all
                      &medium=|not_medium=&podcast=&include=boosts&limit=&offset=
 POST /api/v1/episodes              body: { follows:[npub|hex,…] }  — same params, follows-scoped

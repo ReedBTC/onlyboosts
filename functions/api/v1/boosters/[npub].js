@@ -21,6 +21,7 @@ import { json, preflight, BOOST_SELECT, boostRecord, toHexPubkey,
 import { lookupMentionNames } from "../../../_shared/detail-page.js";
 
 import { headOf } from "../../../_shared/head.js";
+import { attachSplits } from "../../../_shared/credited.js";
 
 export async function onRequestOptions({ request }) { return preflight(request); }
 
@@ -88,6 +89,9 @@ export async function onRequestGet({ request, env, params }) {
      ORDER BY b.created_at DESC, b.event_id DESC LIMIT ?`
   ).bind(...args).all();
 
+  // A split boost names the other side (credited.js#attachSplits), as the
+  // page's first paint does.
+  await attachSplits(env.DB, results);
   const boosts = results.map(boostRecord);
   return json(request, {
     booster: booster(results[0]?.booster_npub),
@@ -137,6 +141,8 @@ export async function fetchBoosterCorpus(env, hex, { names: wantNames = false, c
   const rows = results || [];
   const truncated = rows.length > CORPUS_PAGE;
   const kept = truncated ? rows.slice(0, CORPUS_PAGE) : rows;
+  // The repaint's rows carry the split as the first paint's do.
+  await attachSplits(env.DB, kept);
   return {
     boosts: kept.map(boostRecord),
     truncated,

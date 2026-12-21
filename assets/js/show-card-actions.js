@@ -23,21 +23,21 @@
  * objects with different hooks, and merging them would put a switch inside the
  * seam.
  */
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v502'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v502'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v502'
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v502'
-import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v502'
-import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v502'
-import { getShowEpisodes, getShowEpisodesFollows } from '/assets/js/ob-live.js?v=ob-v502'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v502'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v504'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v504'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v504'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v504'
+import { wireArt2 } from '/assets/js/detail-page.js?v=ob-v504'
+import { episodeBoostLink } from '/assets/js/episode-link.js?v=ob-v504'
+import { getShowEpisodes, getShowEpisodesFollows } from '/assets/js/ob-live.js?v=ob-v504'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v504'
 // The row renderer, for a drawer that fills on open. THE SAME FUNCTION the card
 // module would have run inline, so a fetched row is byte-identical to one the
 // edge could have shipped. show-card.js is already in the graph on every surface
 // this module runs on, so a static import costs nothing.
 import {
   episodeRowsHtml, sortEpisodeRows, copyFor, num,
-} from '/assets/js/show-card.js?v=ob-v502'
+} from '/assets/js/show-card.js?v=ob-v504'
 
 const VALUE_API = '/api/value'   // Podcast Index value-block proxy (splits)
 const DRAWER_EPISODES = 50       // episodes listed per expanded show

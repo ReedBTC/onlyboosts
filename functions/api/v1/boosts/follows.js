@@ -3,6 +3,7 @@
 // Follow lists get large, so this is a POST (server does an indexed IN query —
 // the thing that's painful to do client-side). `sort` is recent|sats, the same
 // orders and cursors as GET /api/v1/boosts (BOOST_ORDERS).
+import { attachSplits } from "../../../_shared/credited.js";
 import { json, preflight, BOOST_SELECT, boostRecord, toHexPubkey,
          BOOST_ORDERS, boostOrder, encodeOrderCursor, orderCursorWhere,
          clampLimit } from "../_common.js";
@@ -132,6 +133,8 @@ export async function onRequestPost({ request, env }) {
     out = await runInterpolated(env, hexes, body, order, limit);
   }
 
+  // A split boost names the other side, as on /api/v1/boosts.
+  await attachSplits(env.DB, out.results);
   const boosts = out.results.map(boostRecord);
   return json(request, {
     // What the query actually filtered on. Equals the caller's deduped list

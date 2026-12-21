@@ -891,6 +891,19 @@ await ok('a cut that lands outside any link is still a plain cut', () => {
   assert.equal(sliceWholeUrls(`${GIF.url} and more`, GIF.url.length + 4), `${GIF.url} and`)
   assert.equal(sliceWholeUrls('hello', 0), '')
 })
+await ok('a mention the cut would land in is dropped whole, never cut mid-npub (2026-12-21)', () => {
+  const npub = 'npub1nmd7u4f5ewsjn6wp4zd9pc4jnadtmluanfhm2g0xryrdga7e7xxq0as4ck'
+  const msg = `thanks nostr:${npub} for the show`
+  for (let n = 'thanks '.length + 1; n < 'thanks '.length + 'nostr:'.length + npub.length; n++) {
+    assert.equal(sliceWholeUrls(msg, n), 'thanks', `cut at ${n}`)
+  }
+  const whole = 'thanks '.length + 'nostr:'.length + npub.length
+  assert.equal(sliceWholeUrls(msg, whole), `thanks nostr:${npub}`)
+  assert.equal(sliceWholeUrls(`nostr:nprofile1qqsabc and more`, 12), '')
+  // Through the LNURL comment, the one caller: a short commentAllowed.
+  const c = buildLnurlComment({ descriptorUrl: '', message: msg, commentAllowed: 40 })
+  assert.equal(c, 'thanks')
+})
 
 // The Coordinator's review after the Primal worm, 2026-12-10: the text this
 // key signs is cleaned of script-running schemes and invisible characters,

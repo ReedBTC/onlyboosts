@@ -26,6 +26,7 @@ import {
 import { markStubUser, isStubUser } from './lib/stubUser.js'
 import { getNDK, resetNDK, connectAndWait, signWithTimeout } from './lib/ndk.js'
 import * as wallet from './lib/wallet.js'
+import { rememberedWalletMessage } from './lib/walletMessages.js'
 import * as starter from './lib/starterWallet.js'
 import { bolt11PaymentHash, bolt11AmountMsats, confirmInvoiceSettled, RECIPIENT_LUD16, publishSignedEvent } from './lib/boostagram.js'
 import { checkSiteSignTemplate, isOwnListPlaintext, isOwnSettingsPlaintext, isOwnSettingsEvent, payLabel, plainEvent, publicUser } from './lib/siteApi.js'
@@ -351,29 +352,6 @@ async function ensureSignerVerified() {
     return false
   }
   return true
-}
-
-// A failed wallet unlock at a boost gate is ambiguous: "no wallet
-// configured" (route to the connect modal) vs "wallet configured but
-// the unlock stalled" — a remembered extension or saved NWC blob that
-// didn't answer in time. The second case used to fall into the first
-// branch, so a slow extension turned into a connect modal telling a
-// connected user they had no wallet. Surface a retryable error toast
-// instead; the user's next tap re-runs the unlock behind a fresh
-// gesture. Deliberately does NOT queue the action — there's no gate
-// completion coming to consume it, and a queued boost popping open
-// minutes later would be a surprise.
-function handleWalletGateFailure(retryAction) {
-  const status = wallet.getStatus()
-  if (status.remembered) {
-    const msg = status.rememberedKind === 'nwc'
-      ? 'Couldn\'t unlock your saved wallet connection — tap Boost to try again.'
-      : 'Your wallet extension didn\'t respond — check that it\'s unlocked, then tap Boost to try again.'
-    try { pushToast({ kind: 'error', message: msg }) } catch {}
-    return
-  }
-  setPendingAction(retryAction)
-  api.openWalletConnect()
 }
 
 // Tiny hook every internal component uses to track the shared user.
@@ -935,15 +913,13 @@ async function ensureWalletForPay(invoice) {
   if (isStubUser(currentUser)) throw new Error('Session still restoring — try again in a moment')
   await wallet.ensureReady(currentUser).catch(() => {})
   if (!wallet.isReady()) {
-    // Same ambiguity as handleWalletGateFailure: a remembered wallet
+    // Same ambiguity as requestWalletForBoost: a remembered wallet
     // whose unlock stalled is not "no wallet" — throw a retryable
     // error for the caller's UI instead of opening the connect modal
     // over a checkout that already has a wallet.
     const status = wallet.getStatus()
     if (status.remembered) {
-      const err = new Error(status.rememberedKind === 'nwc'
-        ? 'Couldn\'t unlock your saved wallet connection. Try again.'
-        : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then try again.')
+      const err = new Error(rememberedWalletMessage(status, 'try again'))
       err.code = 'WALLET_UNRESPONSIVE'
       throw err
     }
@@ -1448,7 +1424,7 @@ const api = {
    * modal: try the at-rest restore first, so a returning visitor with a saved
    * NWC blob or a remembered extension never sees the connect modal at all;
    * fall back to the connect modal for someone who genuinely has no wallet;
-   * and keep `handleWalletGateFailure`'s distinction between those two, since
+   * and keep the distinction between those two, since
    * a slow extension that is merely stalled must not be told it has no wallet.
    *
    * ⚠️ IT QUEUES NO PENDING ACTION, and that is the difference from the gate
@@ -1469,11 +1445,7 @@ const api = {
     }
     const status = wallet.getStatus()
     if (status.remembered) {
-      const msg = status.rememberedKind === 'nwc'
-        ? 'Couldn\'t unlock your saved wallet connection. Press Boost to try again.'
-        : status.rememberedKind === 'spark'
-          ? 'Your starter wallet didn\'t open. Check your connection, then press Boost again.'
-          : 'Your wallet extension didn\'t respond. Check that it\'s unlocked, then press Boost again.'
+      const msg = rememberedWalletMessage(status, 'press Boost again')
       try { pushToast({ kind: 'error', message: msg }) } catch {}
       return false
     }

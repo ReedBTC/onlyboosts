@@ -31,7 +31,7 @@
 // absolute `/assets/js/…` specifier cannot be bundled, so it is the one form a
 // two-sided module may not use. See the header of episode-card.js, and
 // scripts/stamp-assets.js, which stamps both shapes.
-import { coverChain } from './cover-art.js?v=ob-v502'
+import { coverChain } from './cover-art.js?v=ob-v504'
 
 /* ⚠️ THE FETCHING HALF OF THIS MODULE IS GONE, and this is what it was.
  *
@@ -82,6 +82,19 @@ function str(v) {
   return (typeof v === 'string' && v.trim()) ? v : null
 }
 
+/** A record's `credit` with nothing but its known fields, or null. */
+function creditOf(c) {
+  if (!c || typeof c !== 'object' || (c.role !== 'track' && c.role !== 'host')) return null
+  const o = c.other && typeof c.other === 'object' ? c.other : {}
+  return {
+    role: c.role, pct: num(c.pct), sats: num(c.sats),
+    other: {
+      guid: str(o.guid), item: str(o.item), sats: num(o.sats),
+      title: str(o.title), show: str(o.show), author: str(o.author),
+    },
+  }
+}
+
 export function normalizeBoosts(d, { keepOrder = false } = {}) {
   const arr = Array.isArray(d?.boosts) ? d.boosts : (Array.isArray(d) ? d : [])
   const out = []
@@ -130,6 +143,12 @@ export function normalizeBoosts(d, { keepOrder = false } = {}) {
         num: num(b?.episode?.num),
         url: str(b?.episode?.url),
       },
+      // The split of a boost made while a song played on a show (the API's
+      // `credit`, functions/_shared/credited.js#attachSplits), kept in the
+      // record's own shape for boost-list.js#splitLineHtml, which the Boosts
+      // feed card prints as the detail pages do ("Heard on …", 2026-12-21).
+      // Present only on a split boost.
+      ...(creditOf(b?.credit) ? { credit: creditOf(b.credit) } : {}),
     })
   }
   // latest.json already arrives newest-first, but the month archives and the

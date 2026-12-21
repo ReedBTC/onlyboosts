@@ -24,7 +24,13 @@ import { weeklyChart } from '../functions/_shared/week-charts.js'
 import { readParams, globalPodcasts } from '../functions/api/v1/podcasts.js'
 import { onRequestGet as podcastGet } from '../functions/api/v1/podcasts/[guid].js'
 import { onRequestGet as episodeGet } from '../functions/api/v1/episodes/[guid].js'
-import { rowsFromRecords, splitLineHtml } from '../assets/js/boost-list.js'
+import { rowsFromRecords, splitLineHtml, renderBoosts } from '../assets/js/boost-list.js'
+import { onRequestGet as boostsGet } from '../functions/api/v1/boosts.js'
+import { onRequestPost as followsPost } from '../functions/api/v1/boosts/follows.js'
+import { onRequestGet as boosterGet } from '../functions/api/v1/boosters/[npub].js'
+import { BOOST_SELECT } from '../functions/api/v1/_common.js'
+import { attachSplits, SPLIT_SIDES_SQL } from '../functions/_shared/credited.js'
+import { normalizeBoosts } from '../assets/js/ob-data.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const db = new DatabaseSync(':memory:')
@@ -151,6 +157,79 @@ const get = async (fn, path, guid) => (await fn({ request: new Request('https://
       'Heard on Host Episode (Host Show) · 900 to the song · 100 to the show'))
   await check('the episode-card drawer reads the record shape directly', () =>
     assert.equal(plain(splitLineHtml(s1)), plain(splitLineHtml(rowsFromRecords([s1])[0]))))
+}
+
+console.log('\nThe lists that read plain boosts name the other side (2026-12-21):')
+{
+  // The same handlers over a DB whose split read fails: what the lists were
+  // before this, row for row, and what a failed read must still answer.
+  const failing = { DB: { prepare: (sql) => sql === SPLIT_SIDES_SQL ? { bind: () => ({ all: async () => { throw new Error('no split read') } }) } : env.DB.prepare(sql), batch: env.DB.batch } }
+  const call = async (fn, url, e, extra = {}) => (await fn({ request: new Request(url, extra.init), env: e, params: extra.params || {}, waitUntil() {} })).json()
+  const strip = (body) => JSON.parse(JSON.stringify(body, (k, v) => k === 'credit' ? undefined : v))
+  const byId = (recs, p) => recs.find((b) => b.id.startsWith(p))
+  const FEED = 'https://onlyboosts.social/api/v1/boosts?limit=50'
+  const feed = await call(boostsGet, FEED, env)
+  const before = await call(boostsGet, FEED, failing)
+  await check('⚠️ /api/v1/boosts: the same rows, order and cursor, every other field unchanged; a failed split read answers the list without the line', () => {
+    assert.ok(feed.boosts.length >= 5)
+    assert.deepEqual(strip(feed), before)
+    assert.ok(before.boosts.every((b) => b.credit === undefined))
+  })
+  await check('the host-primary row names the song and its artist', () =>
+    assert.equal(plain(splitLineHtml(rowsFromRecords([byId(feed.boosts, 'b1')])[0])), 'During Song One by Song Artist · 900 to the song · 100 to the show'))
+  await check('⚠️ the song row names the episode and the show it was heard on, and links both', () => {
+    const html = splitLineHtml(rowsFromRecords([byId(feed.boosts, 'b2')])[0])
+    assert.equal(plain(html), 'Heard on Host Episode (Host Show)')
+    assert.match(html, /href="\/episode\/h1[^"]*">Host Episode<\/a>/)
+    assert.match(html, /\(<a class="ob-boost-split-link" href="\/show\/H">Host Show<\/a>\)/)
+  })
+  await check('both sides on one feed: the row\'s own side is the credit with its item', () =>
+    assert.equal(plain(splitLineHtml(rowsFromRecords([byId(feed.boosts, 'b5')])[0])), 'Heard on Twin B (Twin Album) · 400 to the song · 600 to the show'))
+  await check('an ordinary boost carries no credit', () => {
+    assert.equal(byId(feed.boosts, 'b3').credit, undefined)
+    assert.equal(byId(feed.boosts, 'b4').credit, undefined)
+  })
+  await check('a split whose credits do not name the row\'s item gets no line rather than a guess', async () => {
+    const rows = [{ event_id: 'b1'.padEnd(64, '0'), item_guid: 'elsewhere' }, { event_id: 'b2'.padEnd(64, '0'), item_guid: null }]
+    await attachSplits(env.DB, rows)
+    assert.ok(rows.every((r) => r.credit_role === undefined))
+  })
+
+  const init = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const fol = await call(followsPost, 'https://onlyboosts.social/api/v1/boosts/follows', env, { init: init({ authors: [X, Y] }) })
+  const folBefore = await call(followsPost, 'https://onlyboosts.social/api/v1/boosts/follows', failing, { init: init({ authors: [X, Y] }) })
+  await check('Follows: the same rows, with the line', () => {
+    assert.deepEqual(strip(fol), folBefore)
+    assert.equal(byId(fol.boosts, 'b2').credit.role, 'track')
+  })
+
+  const NPUB = 'npub1' + Y.slice(0, 10)
+  const mine = await call(boosterGet, `https://onlyboosts.social/api/v1/boosters/${Y}`, env, { params: { npub: Y } })
+  const corpus = (await call(boosterGet, `https://onlyboosts.social/api/v1/boosters/${Y}?corpus=1`, env, { params: { npub: Y } })).corpus
+  await check('a booster\'s boosts, paged and as the repaint\'s corpus, carry it too', () => {
+    assert.equal(byId(mine.boosts, 'b2')?.credit?.other?.show, 'Host Show', NPUB)
+    assert.equal(byId(corpus.boosts, 'b2')?.credit?.other?.show, 'Host Show')
+  })
+  await check('⚠️ the /booster first paint attaches the same columns its repaint reads, and renders the line', async () => {
+    const src = readFileSync(join(ROOT, 'functions/booster/[npub].js'), 'utf8')
+    assert.match(src, /attachSplits\(env\.DB, boostRows\)/)
+    const rows = db.prepare(`${BOOST_SELECT} WHERE b.booster_pubkey = ? ORDER BY b.created_at DESC`).all(Y)
+    await attachSplits(env.DB, rows)
+    const html = renderBoosts(rows, new Map(), { heading: 'Boosts', noun: 'boost' })
+    assert.match(plain(html), /Heard on Host Episode \(Host Show\)/)
+    // The repaint, off the corpus records, prints the same line.
+    assert.equal(plain(splitLineHtml(rowsFromRecords([byId(corpus.boosts, 'b2')])[0])), plain(splitLineHtml(rows.find((r) => r.event_id.startsWith('b2')))))
+  })
+
+  await check('⚠️ the Boosts feed card: normalizeBoosts keeps the credit, and the card prints the detail pages\' line', () => {
+    const rec = normalizeBoosts(feed).find((b) => b.id.startsWith('b2'))
+    assert.equal(plain(splitLineHtml(rec)), 'Heard on Host Episode (Host Show)')
+    assert.equal(normalizeBoosts(feed).find((b) => b.id.startsWith('b3')).credit, undefined)
+    assert.equal(normalizeBoosts({ boosts: [{ ...byId(feed.boosts, 'b2'), credit: { role: 'evil' } }] })[0].credit, undefined)
+    const card = readFileSync(join(ROOT, 'assets/js/boosts-feed.js'), 'utf8')
+    const fn = card.slice(card.indexOf('function renderBoostCard('), card.indexOf('function renderBoostCard(') + 6000)
+    assert.match(fn, /const split = splitLineHtml\(b\)/)
+  })
 }
 
 console.log('\nThe person side never reads the credits:')

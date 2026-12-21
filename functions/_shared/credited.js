@@ -4,7 +4,9 @@
  * window) is credited to BOTH: the song for its share, the host episode for
  * the rest. The collector writes those two credits to `boost_credits`, one row
  * per side, and leaves the `boosts` row itself untouched (so `/api/v1/boosts`,
- * and Local Bitcoiners' bot reading it, see exactly what they saw before).
+ * and Local Bitcoiners' bot reading it, see the same rows in the same order;
+ * since 2026-12-21 a split boost's row there also carries `credit`, naming the
+ * other side, which `attachSplits` at the foot of this file adds).
  * Reed's rule, 2026-11-23: the sats divide by the window's `remotePercentage`;
  * the boost and its booster count on both sides. An unknown percentage gives
  * the song the whole boost and the host 0 sats. The reasoning and the
@@ -82,3 +84,68 @@ export const CREDIT_ROW_JOINS = `
   LEFT JOIN boost_credits oc ON oc.event_id = b.event_id AND oc.role <> b.credit_role
   LEFT JOIN episodes oe ON oe.item_guid = oc.item_guid
   LEFT JOIN podcasts op ON op.podcast_guid = oc.podcast_guid`;
+
+/* The other side of a split boost, for a list that reads plain `boosts`: the
+ * Boosts feed (`/api/v1/boosts`, its Follows half) and a booster's boosts
+ * (`/booster`, `/api/v1/boosters/<npub>`). Reed, 2026-12-21: a boost sent
+ * while a song played on a show reached the Boosts feed naming the song and
+ * its artist and nothing of the show it was heard on.
+ *
+ * ⚠️ A SECOND QUERY, NEVER A JOIN ON THE LIST. `/api/v1/boosts` is load-bearing
+ * for Local Bitcoiners' publish decision (a dropped row there is a duplicate
+ * note there), so its row set, order and cursor are left exactly as they were:
+ * this reads `boost_credits` for the page's own event ids after the list is
+ * read, and only ever ADDS the columns `CREDIT_ROW_COLS` names (credit_role,
+ * credit_pct, credit_sats, other_*), which `boostRecord` publishes as
+ * `credit` and boost-list.js#splitLineHtml prints. `sats` stays what the
+ * booster sent. A failed read adds nothing and fails nothing.
+ *
+ * The row's own side is the credit whose `item_guid` is the row's: the
+ * `boosts` row can sit on either side (the host-primary case), and both sides
+ * can name one feed. A boost with any other shape (one credit, neither or
+ * both item guids matching) gets no line rather than a guessed one. And none
+ * of it counts anything: a person's figures still count each boost once, on
+ * `boosts` (the rule at the top of this file). */
+export const SPLIT_SIDES_SQL = `SELECT c.event_id, c.role, c.podcast_guid, c.item_guid, c.sats, c.pct,
+         e.title AS e_title, p.title AS p_title, p.author AS p_author
+    FROM boost_credits c
+    LEFT JOIN episodes e ON e.item_guid = c.item_guid
+    LEFT JOIN podcasts p ON p.podcast_guid = c.podcast_guid
+   WHERE c.event_id IN (SELECT value FROM json_each(?))`;
+
+export async function attachSplits(db, rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const ids = [...new Set(list.map((r) => r && r.event_id).filter((id) => typeof id === "string" && id))];
+  if (!ids.length || !db) return list;
+  let found;
+  try {
+    found = (await db.prepare(SPLIT_SIDES_SQL).bind(JSON.stringify(ids)).all()).results || [];
+  } catch (err) {
+    console.warn("[credited] split sides", err?.message || err);
+    return list;
+  }
+  const byEvent = new Map();
+  for (const c of found) {
+    if (!byEvent.has(c.event_id)) byEvent.set(c.event_id, []);
+    byEvent.get(c.event_id).push(c);
+  }
+  for (const r of list) {
+    const sides = r && byEvent.get(r.event_id);
+    if (!sides || sides.length !== 2 || r.item_guid == null) continue;
+    const mine = sides.filter((c) => c.item_guid === r.item_guid);
+    if (mine.length !== 1) continue;
+    const self = mine[0];
+    const other = sides.find((c) => c !== self);
+    if (!["track", "host"].includes(self.role) || !["track", "host"].includes(other.role)) continue;
+    r.credit_role = self.role;
+    r.credit_pct = self.pct ?? null;
+    r.credit_sats = self.sats ?? null;
+    r.other_sats = other.sats ?? null;
+    r.other_item = other.item_guid ?? null;
+    r.other_guid = other.podcast_guid ?? null;
+    r.other_title = other.e_title ?? null;
+    r.other_show = other.p_title ?? null;
+    r.other_author = other.p_author ?? null;
+  }
+  return list;
+}
