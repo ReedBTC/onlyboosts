@@ -51,6 +51,13 @@ let generation = 0
 // to, so the honest answer is a wallet that lasts one page. Never "fix"
 // this by writing the raw URI to storage.
 let activeSessionOnly = false
+// Why the last unlock of the saved connection failed, so the message names
+// what actually went wrong (onlyboosts#6, 2026-12-21: a wallet that did not
+// answer was reported as a connection that "couldn't unlock").
+// 'signer-timeout' (the signer never answered the decrypt), 'locked' (the
+// decrypt failed) or 'unreachable' (the connection opened and the wallet did
+// not answer getBalance); null after a success, a connect or a teardown.
+let lastFailure = null
 
 const listeners = new Set()
 function notify() {
@@ -85,7 +92,7 @@ export function getStatus() {
   }
   const blob = loadEncrypted()
   if (!blob) return { connected: false, hasStoredBlob: false }
-  return { connected: false, hasStoredBlob: true, ownerNpub: blob.ownerNpub }
+  return { connected: false, hasStoredBlob: true, ownerNpub: blob.ownerNpub, lastFailure }
 }
 
 /** Quick sync check used by the boost button to decide whether to
@@ -228,6 +235,7 @@ export async function connect(nwcUri, currentUser) {
   if (!currentUser?.pubkey) {
     closeActive()
     activeClient = client
+    lastFailure = null
     activeOwnerNpub = null
     activeWalletAlias = alias
     activeWalletMethods = methods
@@ -273,6 +281,7 @@ export async function connect(nwcUri, currentUser) {
 
   closeActive()
   activeClient = client
+  lastFailure = null
   activeOwnerNpub = ownerNpub
   activeWalletAlias = alias
   activeWalletMethods = methods
@@ -334,6 +343,7 @@ export async function ensureReady(currentUser) {
     console.info('[lb-nwc] ensureReady: decrypt ok')
   } catch (e) {
     console.warn('[lb-nwc] ensureReady: decrypt failed', scrubSecrets(String(e?.message || e)))
+    if (gen === generation) lastFailure = /timeout|didn't respond/i.test(String(e?.message || '')) ? 'signer-timeout' : 'locked'
     // Don't auto-clear the blob — the failure may be transient (signer
     // app momentarily backgrounded, relay blip). The modal surfaces a
     // generic error and shows a "Reset saved wallet" option if the
@@ -354,6 +364,7 @@ export async function ensureReady(currentUser) {
     console.info('[lb-nwc] ensureReady: getBalance ok')
   } catch (e) {
     console.warn('[lb-nwc] ensureReady: getBalance failed', scrubSecrets(String(e?.message || e)))
+    if (gen === generation) lastFailure = 'unreachable'
     try { client.close() } catch {}
     throw new Error('Saved wallet connection is no longer reachable. Reconnect to keep boosting.')
   }
@@ -364,6 +375,7 @@ export async function ensureReady(currentUser) {
     return false
   }
   activeClient = client
+  lastFailure = null
   activeOwnerNpub = currentNpub
   activeSessionOnly = false
   // Best-effort alias refresh.
@@ -398,6 +410,7 @@ export function disconnect() {
   activeWalletAlias = null
   activeWalletMethods = null
   activeSessionOnly = false
+  lastFailure = null
   if (!wasSessionOnly) clearEncrypted()
   notify()
 }
@@ -416,5 +429,6 @@ export function lockOnLogout() {
   activeWalletAlias = null
   activeWalletMethods = null
   activeSessionOnly = false
+  lastFailure = null
   notify()
 }

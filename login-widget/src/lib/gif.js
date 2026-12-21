@@ -99,13 +99,17 @@ export function gifImetaTag(gif, url) {
  * `buildLnurlComment` already refuses for the BoostBox descriptor. So a link
  * the cut would land in is dropped from its first character, with whatever
  * followed it.
+ *
+ * A mention is held to the same rule (2026-12-21): the message carries
+ * `nostr:npub1…` for a tagged person (docs/mentions.md), and a cut inside one
+ * names nobody. Any `nostr:` URI counts, so an nprofile is kept whole too.
  */
 export function sliceWholeUrls(text, max) {
   const s = String(text || '')
   const n = Math.floor(Number(max) || 0)
   if (n <= 0) return ''
   if (s.length <= n) return s
-  const re = /https?:\/\/\S+/g
+  const re = /(?:https?:\/\/|nostr:)\S+/g
   let m
   while ((m = re.exec(s)) && m.index < n) {
     if (m.index + m[0].length > n) return s.slice(0, m.index).trimEnd()

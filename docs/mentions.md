@@ -148,6 +148,14 @@ Two mentions in one boost message leave 162 bytes for words. That is the cost
 of the onion, not of this feature, and it is the same cost every other client
 pays.
 
+**A mention is never cut mid-npub in the LNURL comment** (2026-12-21). A
+Lightning address leg carries the message in its comment, cut to the
+recipient's `commentAllowed`, which can be shorter than the message. The cut
+(`gif.js#sliceWholeUrls`) already kept a link whole or dropped it; since that
+day a `nostr:` URI is held to the same rule, because a truncated npub names
+nobody. The note and the boostagram TLV always carry the whole message.
+`test-sign-boost.mjs` holds it.
+
 ## The Smiley
 
 Reed's ask, 2026-10-22, "an Easter egg for some people": `:)` or `:-)` typed

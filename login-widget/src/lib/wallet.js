@@ -193,6 +193,9 @@ function walletSnapshot() {
     rememberedKind: weblnRemembered ? 'webln' : (nwcRemembered ? 'nwc' : (starterRemembered ? 'spark' : 'webln')),
     hasStoredBlob: !!nwcSnap.hasStoredBlob,
     ownerNpub: nwcSnap.ownerNpub || null,
+    // Why the saved connection last failed to open (nwc.js#lastFailure), for
+    // walletMessages.js; null unless the remembered wallet is that connection.
+    nwcFailure: nwcRemembered && !weblnRemembered ? (nwcSnap.lastFailure || null) : null,
     sessionOnly: false,
   }
 }
