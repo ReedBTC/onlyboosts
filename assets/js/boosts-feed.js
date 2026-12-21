@@ -31,8 +31,8 @@
  * need only id + pubkey. The object handed to buildActionBar below is a
  * projection, not a verified event; don't pass it anywhere that assumes one.
  */
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v503'
-import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v503'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v504'
+import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.js?v=ob-v504'
 // ⚠️ wireNpubCopy WAS IMPORTED HERE and is not any more. The avatar and the name
 // were its only two callers on this feed, and both are now links to
 // /booster/<npub>. Unlike the Episodes drawer — where the per-boost ⋮ menu
@@ -40,24 +40,25 @@ import { buildActionBar, configureBoostActions } from '/assets/js/boost-actions.
 // from this feed means opening their page, which leads with the button.
 // Its own module rather than a third export from show-link.js; see the note at
 // the head of booster-link.js and the ob-v53 entry in CLAUDE.md.
-import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v503'
-import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v503'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v503'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v503'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v503'
-import { boosterLabel, normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v503'
-import { watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v503'
-import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v503'
-import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v503'
+import { boosterPageHref, markBoosterLink } from '/assets/js/booster-link.js?v=ob-v504'
+import { parseSegments, renderSegmentsInto, setCachedProfile } from '/assets/js/boosts-thread.js?v=ob-v504'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v504'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v504'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v504'
+import { boosterLabel, normalizeBoosts } from '/assets/js/ob-data.js?v=ob-v504'
+import { watchLiveBoosts, timeSlot, LIVE_LOOKBACK_SECS } from '/assets/js/live-boosts.js?v=ob-v504'
+import { clientLabel, hasClientLabel } from '/assets/js/client-label.js?v=ob-v504'
+import { followsBoostReader, globalBoostReader, orderedBoostReader } from '/assets/js/ob-live.js?v=ob-v504'
 import {
   rangeDays, rangeCutoff, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v503'
+} from '/assets/js/feed-controls.js?v=ob-v504'
 
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v503'
-import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v503'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v503'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v503'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v504'
+import { tidyBoostMessage } from '/assets/js/nostr-text.js?v=ob-v504'
+import { splitLineHtml } from '/assets/js/boost-list.js?v=ob-v504'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v504'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v504'
 
 const PAGE_SIZE = 30
 
@@ -309,6 +310,20 @@ function renderBoostCard(b) {
       : h('span', { class: 'ob-boost-show', text: b.podcast.title }))
   }
   if (bits.length) card.appendChild(h('div', { class: 'ob-boost-meta' }, bits))
+
+  // A boost made while a song played on a show names the other side, the
+  // detail pages' own line through the same function (boost-list.js), so the
+  // feed card and a /show or /booster row print it alike: "Heard on <episode>
+  // (<show>)" under a song, "During <song> by <artist>" under a show. Reed,
+  // 2026-12-21: a song boost here named nothing of the show it was heard on.
+  // The string is built and escaped there; a live card not yet confirmed has
+  // no `credit` and prints nothing until the index's row replaces it.
+  const split = splitLineHtml(b)
+  if (split) {
+    const tpl = document.createElement('template')
+    tpl.innerHTML = split
+    card.appendChild(tpl.content)
+  }
 
   // The quoted receipt, any other note reference and the app boilerplate
   // come off first (the same tidy renderMessage applies on every other card;

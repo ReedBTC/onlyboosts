@@ -1,4 +1,5 @@
 import { headOf } from "../../_shared/head.js";
+import { attachSplits } from "../../_shared/credited.js";
 // GET /api/v1/boosts — the boost feed, filterable + cursor-paginated (newest first).
 // Query params: id=<event id> podcast=<guid> item=<guid> booster=<npub|hex>
 //               since= until= cursor= limit=
@@ -84,6 +85,9 @@ export async function onRequestGet({ request, env }) {
   args.push(limit);
 
   const { results } = await env.DB.prepare(sql).bind(...args).all();
+  // A split boost names the other side (credited.js#attachSplits): read after
+  // the list, so the rows, their order and the cursor are exactly as before.
+  await attachSplits(env.DB, results);
   const boosts = results.map(boostRecord);
   return json(request, {
     count: boosts.length,

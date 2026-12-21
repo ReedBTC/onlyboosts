@@ -30,17 +30,17 @@
  */
 import {
   htmlEscape, isSafeUrl, truncate, renderMessage,
-} from './nostr-text.js?v=ob-v503';
-import { episodePageHref, showPageHref } from './show-link.js?v=ob-v503';
+} from './nostr-text.js?v=ob-v504';
+import { episodePageHref, showPageHref } from './show-link.js?v=ob-v504';
 /* ⚠️ THE REAL MODULE, NOT A FOURTH COPY OF THE RULE. booster-link.js has been
  * dependency-free since it was written, so esbuild inlines it here exactly as it
  * does nostr-text.js, and the boost rows link a booster by the same test every
  * feed surface uses rather than by a transcription of it. This is the collapse
  * that functions/_shared/detail-page.js#boosterPageUrl said was available; that
  * name is now an alias for this function rather than a second copy of it. */
-import { boosterPageHref } from './booster-link.js?v=ob-v503';
-import { httpsUrl } from './cover-art.js?v=ob-v503';
-import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v503';
+import { boosterPageHref } from './booster-link.js?v=ob-v504';
+import { httpsUrl } from './cover-art.js?v=ob-v504';
+import { clientLabel, hasClientLabel } from './client-label.js?v=ob-v504';
 
 // ── The formatters the row needs ─────────────────────────────────────────────
 //
@@ -435,9 +435,13 @@ export function splitLineHtml(r) {
     other = showHref ? `<a class="ob-boost-split-link" href="${htmlEscape(showHref)}">${t}</a>` : t;
   }
   // On the song's side the episode title alone is often just a number, so the
-  // show rides beside it when the title is what was linked.
-  const showAfter = onSong && title && r.other_show
-    ? ` (${htmlEscape(truncate(r.other_show, 60))})` : "";
+  // show rides beside it when the title is what was linked, and is a link to
+  // the show's own page (Reed, 2026-12-21: a song boost should link the show
+  // it was heard on).
+  const showName = onSong && title && r.other_show ? htmlEscape(truncate(r.other_show, 60)) : "";
+  const showAfter = showName
+    ? ` (${showHref ? `<a class="ob-boost-split-link" href="${htmlEscape(showHref)}">${showName}</a>` : showName})`
+    : "";
   // On the show's side the other half is the song, and a title alone does not
   // say whose song it is, so the artist follows it (the song feed's
   // <itunes:author>; Reed, 2026-12-07). Never on the song's side, where the

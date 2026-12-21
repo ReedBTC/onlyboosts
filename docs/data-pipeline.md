@@ -842,7 +842,18 @@ run: all 2,577 podcasts and 13,024 episodes, zero differences.
   `CREDIT_ROW_COLS` / `CREDIT_ROW_JOINS` select it, `creditRecord` publishes it
   as the record's `credit` field, and `boost-list.js#splitLineHtml` renders it on
   the detail pages and in the episode-card drawers. With `pct` NULL the line
-  names the other side and prints no division.
+  names the other side and prints no division. On the song's side the show's
+  name is a link to its page as well as the episode's title (2026-12-21).
+- **The lists about a person print the line too, and still count nothing**
+  (Reed, 2026-12-21: a song boost on the Boosts feed named nothing of the show
+  it was heard on). The Boosts feed (`/api/v1/boosts`, its Follows half) and
+  `/booster` (first paint and `/api/v1/boosters/<npub>`) stay on `boosts`;
+  `credited.js#attachSplits` then reads `boost_credits` for the page's own event
+  ids in a second query and adds the `CREDIT_ROW_COLS` columns, so the rows,
+  their order and the cursor are exactly as before (Local Bitcoiners reads that
+  list). The row's own side is the credit whose `item_guid` is the row's; any
+  other shape gets no line. A failed read adds nothing. The feed card prints
+  `splitLineHtml`, the same function as the detail pages.
 
 ## Not indexed: `podcast:person`
 

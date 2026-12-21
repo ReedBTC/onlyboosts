@@ -60,6 +60,7 @@ import { feedRanks, renderStatTiles, chartCacheOf } from "../_shared/feed-rank.j
 import { boostedShowRailsHtml, boostedEpisodeRailsHtml } from "../../assets/js/boosted-rails.js";
 
 import { headOf } from "../_shared/head.js";
+import { attachSplits } from "../_shared/credited.js";
 import { detailNotFound } from "../_shared/not-found.js";
 import { npubEncode } from "../../assets/js/mention-search.js";
 import { PAGE_HEADERS } from "../_shared/page-headers.js";
@@ -219,8 +220,12 @@ export async function onRequestGet(context) {
   // wants names for its text chips; the bio wants names AND pictures for its
   // face chips, and merging them would make every /show and /episode render
   // carry a `picture` column it has no use for.
-  const [names, bioProfiles, ranks] = await Promise.all([
+  const [names, , bioProfiles, ranks] = await Promise.all([
     lookupMentionNames(env, boostRows.map((r) => r.message)),
+    // A split boost names the other side ("Heard on …"), the same columns the
+    // repaint's /api/v1/boosters rows carry (credited.js#attachSplits). It
+    // fills boostRows in place and never throws.
+    attachSplits(env.DB, boostRows),
     // Skipped entirely when the bio has no mention in it, which is the common
     // case — mentionedPubkeys returns empty and the helper never queries.
     lookupMentionProfiles(env, [prof?.about || ""]),
@@ -428,25 +433,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v503" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v503" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v503" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v503" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v504" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v504" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v504" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v504" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v503" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v503" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v504" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v504" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v503" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v504" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v503" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v503" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v503" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v503" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v504" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v504" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v504" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v504" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v503" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v504" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -880,12 +885,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v503" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v503" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v504" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v504" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v503"></script>
-<script src="/assets/js/sw-register.js?v=ob-v503" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v504"></script>
+<script src="/assets/js/sw-register.js?v=ob-v504" defer></script>
 </body>
 </html>`;
 }
