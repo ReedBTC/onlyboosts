@@ -15,7 +15,8 @@
  *   - one search call (type=track, no medium, no include) and ONE batch call
  *   - the record is type=episodes&medium=music's, less the figures
  *   - the word rule cuts a description-only hit, and keeps the order
- *   - no https enclosure, a null track or a superseded one: dropped
+ *   - no https enclosure, a null track or a superseded one: dropped, and a
+ *     batch answer naming another feed than the pair asked for
  *   - "could not ask" is ok:false and no-store, never an empty answer and
  *     never cached; a failed BATCH is a failed search too
  *   - cached an hour per query, the exclusion list applied AFTER the cache
@@ -173,6 +174,18 @@ try {
     const body = JSON.parse(asked.find((a) => a.url.pathname === '/music/v1/track-batch').init.body)
     assert.deepEqual(body.tracks.map((p) => p.track_guid), ['t1', 't2', 't3', 't4', 't5', 't6', 't-excluded', 't8'],
       'the batch asks the kept hits once each, in order, and never the description-only hit')
+  })
+
+  // The Coordinator's review, 2026-12-22: the row's feed guid is what a Boost
+  // sends /api/value, so a batch answer naming another feed must not stand.
+  await check('⚠️ MONEY: a batch answer whose feed guid is not the pair asked for is dropped', async () => {
+    const was = TRACKS['t1|f1']
+    TRACKS['t1|f1'] = { track: track('t1', 'f-other') }
+    try {
+      fresh()
+      const j = await (await api(Q)).json()
+      assert.deepEqual(j.episodes.map((e) => `${e.guid}|${e.show.guid}`), ['t2|f2', 't8|f8'], 'a row named another feed')
+    } finally { TRACKS['t1|f1'] = was }
   })
 
   await check('an http image is not a src: the row falls back to nothing, never to http', async () => {

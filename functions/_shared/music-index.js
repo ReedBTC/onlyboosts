@@ -191,7 +191,11 @@ export async function searchMusicIndex(env, rawQ, { limit = 30, timeoutMs = 4000
         // A null track is a pair the index no longer holds; a superseded one
         // has moved to another guid, which is not this row's to follow.
         if (!r?.track || r.superseded_by) return;
+        // ⚠️ BOTH GUIDS MUST BE THE PAIR ASKED FOR: the row's feed guid is what
+        // a Boost sends /api/value, so a batch answer naming another feed
+        // would pay that feed's split (the Coordinator's review, 2026-12-22).
         if (r.track.track_guid && r.track.track_guid !== h.entity_id) return;
+        if (r.track.feed_guid && r.track.feed_guid !== h.feed_guid) return;
         const rec = recordOf(h, r.track);
         if (rec) rows.push(rec);
       });
