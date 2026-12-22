@@ -14,13 +14,13 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v504'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v504'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v504'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v504'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v504'
-import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v504'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v504'
+import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v507'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v507'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v507'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v507'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v507'
+import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v507'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v507'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document
@@ -59,7 +59,23 @@ main.addEventListener?.('click', (e) => {
   else onShowBoost(row, btn)
 })
 
-/* "Search Podcast Index", in place (Reed, 2026-12-11). The button is a link to
+/* A search loaded in place stays asked on the page's other links: All,
+ * Podcasts and Music, and the other deeper search's button. Their hrefs were
+ * rendered before it was asked, so without this a switch of view, or the
+ * other button's no-JavaScript fallback, dropped what the reader had loaded. */
+function keepAsked(param) {
+  for (const a of main.querySelectorAll?.('.search-in a[href], .search-pi-go[href]') || []) {
+    const u = new URL(a.getAttribute('href'), location.href)
+    if (u.searchParams.get(param) === '1') continue
+    u.searchParams.set(param, '1')
+    a.setAttribute('href', u.pathname + u.search + u.hash)
+  }
+}
+
+/* "Search Podcast Index", in place (Reed, 2026-12-11), and "Search Music
+ * Index" the same way (2026-12-22): the button names its own endpoint,
+ * parameter and busy line (`data-api`, `data-param`, `data-busy`), and a
+ * button without them is Podcast Index's. The button is a link to
  * `&pi=1`, and following it reloaded the page: up to the top, back down past
  * the results, and every drawer the reader had folded open again. So the
  * answer is asked of /api/search-pi, the same section the page renders, and
@@ -70,18 +86,21 @@ main.addEventListener?.('click', (e) => {
 main.addEventListener?.('click', async (e) => {
   const go = e.target.closest?.('.search-pi-go')
   if (!go || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-  const section = go.closest('#podcast-index')
+  const section = go.closest('.search-pi')
   if (!section) return
+  const param = go.dataset.param || 'pi'
   e.preventDefault()
   if (go.getAttribute('aria-busy') === 'true') return
   const target = new URL(go.href, location.href)
   const label = go.lastChild
   const was = label?.textContent
   go.setAttribute('aria-busy', 'true')
-  if (label) label.textContent = 'Searching Podcast Index…'
+  if (label) label.textContent = go.dataset.busy || 'Searching Podcast Index…'
   try {
-    const api = new URL('/api/search-pi', location.href)
-    for (const k of ['q', 'sort']) { const v = target.searchParams.get(k); if (v) api.searchParams.set(k, v) }
+    const api = new URL(go.dataset.api || '/api/search-pi', location.href)
+    // The view rides along (2026-12-22): Podcasts and Music are each their
+    // own section, never All's.
+    for (const k of ['q', 'sort', 'in']) { const v = target.searchParams.get(k); if (v) api.searchParams.set(k, v) }
     const resp = await fetch(api, { headers: { Accept: 'application/json' } })
     const data = resp.ok ? await resp.json() : null
     if (typeof data?.html !== 'string' || !data.html) throw new Error('no section')
@@ -92,9 +111,10 @@ main.addEventListener?.('click', async (e) => {
     section.replaceWith(fresh)
     wireRows(fresh)
     const here = new URL(location.href)
-    here.searchParams.set('pi', '1')
+    here.searchParams.set(param, '1')
     here.hash = ''
     history.replaceState(history.state, '', here)
+    keepAsked(param)
   } catch {
     location.assign(target.href)
   } finally {
@@ -111,9 +131,14 @@ const slot = main.querySelector?.('[data-search-sort]')
 if (slot) {
   const q = new URL(location.href).searchParams.get('q') || ''
   const current = searchSortOf(slot.getAttribute('data-search-sort'))
-  // A Podcast Index search the reader asked for stays asked across a re-sort.
-  const pi = new URL(location.href).searchParams.get('pi') === '1'
   slot.append(sortControl(SEARCH_SORTS, current, (key) => {
-    if (key !== current) location.assign(searchHref(q, key) + (pi ? '&pi=1' : ''))
+    if (key === current) return
+    // A Podcast Index or Music Index search the reader asked for stays asked
+    // across a re-sort, and so does All, Podcasts or Music. Read at the pick,
+    // not at load: a search loaded in place since then is in the address.
+    const here = new URL(location.href).searchParams
+    const view = here.get('in')
+    const asked = (here.get('pi') === '1' ? '&pi=1' : '') + (here.get('mi') === '1' ? '&mi=1' : '')
+    location.assign(searchHref(q, key, view) + asked)
   }, { title: 'Sort the results' }))
 }

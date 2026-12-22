@@ -142,16 +142,34 @@ GET  /api/v1/podcasts?sort=recent|sats|boosts&cursor=&limit=
 GET  /api/v1/podcasts/{guid}       → podcast + its episodes (+ recent boosts)
 GET  /api/v1/boosters/{npub}       → profile + that booster's boosts
 GET  /api/v1/boosters/pubkeys      → every pubkey that has a /booster page, flat
-GET  /api/v1/search?q=&type=boosts|podcasts|episodes|all|podcast-index&limit=
+GET  /api/v1/search?q=&type=boosts|podcasts|episodes|all|podcast-index|musicindex&limit=
                      &medium=   (episodes, podcasts, podcast-index only; the Android
                                  app's music search, 2026-12-18: songs carry url,
                                  show.feed, show.author, and on music an artist's
                                  name finds their songs; podcast-index is Podcast
-                                 Index's feeds as JSON, music lane alone on music)
+                                 Index's feeds as JSON, music lane alone on music;
+                                 musicindex is Music Index's songs, 2026-12-22)
 GET  /api/v1/stats                 → totals (mirrors meta.json)
 GET  /api/v1/demu                  → Boost Me Bitch's DeMu feed guids, OnlyBoosts' copy (2026-12-21)
 ```
 
+- **`type=musicindex` is Music Index's songs** (musicindex.org, Reed
+  2026-12-22): the songs nobody has boosted yet, which D1 and Podcast Index
+  cannot find by title. One search and one `track-batch` call (for the audio
+  URL) behind it, cached an hour per query and colo. Each row is the record
+  `type=episodes&medium=music` answers, so one parser reads both: `guid`,
+  `title`, `img`, `date`, `url`, and `show { guid, title, img, art2, feed,
+  medium, author, single }`, with **no figures**, `show.medium` always
+  `"music"`, `show.feed` and `show.single` null, plus `duration` (seconds) and
+  `publisher` (who the feed names, "Wavlake" or the artist's own label, which
+  tells copies of a song apart). Several rows can be one song in different
+  feeds; some are songs D1 holds, and the caller merges by item guid. A row
+  needs an https enclosure, every word of the query in its title, album or
+  artist, and no `excludes.json` entry. `ok: false` with `no-store` is "could
+  not ask", never an empty answer. **`show.feed` is null on purpose** (a
+  boost must read the feed Podcast Index names, `docs/money-paths.md`, A Song
+  Found Through Music Index Names No Feed). `limit` defaults to 30, at most
+  100; `medium` is not read.
 - **`id=` is an exact event-id lookup**, and it is there for another
   publisher rather than for a feed. Local Bitcoiners' bot publishes a boost note
   on the show's behalf only when the donor's app published none, and asks this

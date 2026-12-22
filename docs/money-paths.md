@@ -2071,6 +2071,22 @@ with real traffic in the state (four hard 404s in ~1,000 feeds that answered).
 `scripts/test-value.mjs` pins the order on the money path, `test-catalogue.mjs`
 on the drawer.
 
+### A Song Found Through Music Index Names No Feed
+
+*2026-12-22, Reed, with Hey Citizen's yes.* Music Index (musicindex.org) finds
+songs by title across the V4V music feeds, which neither D1 nor Podcast Index
+can (`functions/_shared/music-index.js`). **It is a search, never a payment
+source.** Nothing asks it for a value block (no `include=` of any kind), and a
+row it answers carries `show.feed: null`: `/api/value` resolves a passed feed
+URL before the guid (the section above), so a URL taken from a second index
+would choose which RSS the split is read from, the Stacker News Live failure
+in another form. A Boost on such a row sends the album's podcast guid alone,
+and `/api/value` resolves it through Podcast Index to the feed's own RSS:
+measured on 2026-12-22, 30 of 30 sampled songs (15 self-hosted, 15 Wavlake)
+found their split that way, 29 of them from the RSS. A feed Podcast Index does
+not hold (2 of 80 sampled, both Wavlake) gets "no value block", never a guess. `scripts/test-music-index.mjs` holds both,
+confirmed red on a value-block request and on a named feed URL.
+
 ### The Value Block Comes From The RSS, And Podcast Index Is The Fallback
 
 *2026-09-23, found by a listener's question about Jimmy V's collection.* From

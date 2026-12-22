@@ -38,8 +38,29 @@ export function endpointSort(group, sort) {
   return group === 'episodes' || group === 'songs' ? (EPISODE_KEYS[s] || s) : s
 }
 
-/** The results page's address for `q` under `sort`, the default elided. */
-export function searchHref(q, sort) {
+/* WHAT THE PAGE SEARCHES (Reed, 2026-12-22): All, Podcasts or Music, as the
+ * URL's `in=` (All, the default, elided, so the nav's "See all results" is
+ * the whole page it always was). Podcasts is the podcast side of the medium
+ * split (Shows, Episodes, and Podcast Index's feeds that are not music); Music
+ * is the music side (Songs, Albums, Artists, Podcast Index's albums and Music
+ * Index). Members belong to neither side and are listed under All. */
+export const SEARCH_VIEWS = [
+  ['all', 'All'],
+  ['podcasts', 'Podcasts'],
+  ['music', 'Music'],
+]
+export const DEFAULT_SEARCH_VIEW = 'all'
+
+/** An `in` value from a URL, or All when it names nothing offered. */
+export function searchViewOf(value) {
+  return SEARCH_VIEWS.some(([k]) => k === value) ? value : DEFAULT_SEARCH_VIEW
+}
+
+/** The results page's address for `q` under `sort` and `view`, the defaults
+ * elided. */
+export function searchHref(q, sort, view) {
   const s = searchSortOf(sort)
-  return '/search?q=' + encodeURIComponent(q) + (s === DEFAULT_SEARCH_SORT ? '' : '&sort=' + s)
+  const v = searchViewOf(view)
+  return '/search?q=' + encodeURIComponent(q) + (s === DEFAULT_SEARCH_SORT ? '' : '&sort=' + s) +
+    (v === DEFAULT_SEARCH_VIEW ? '' : '&in=' + v)
 }

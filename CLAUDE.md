@@ -122,9 +122,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Fifty-six test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Fifty-eight test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all fifty-six before a merge.
+all fifty-eight before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -330,6 +330,8 @@ The rules a change elsewhere would break:
   `isSyntheticGuid` / `realShowGuid` guard every site that hands a guid out.
 - **`/api/value` reads the show's own RSS first, Podcast Index as fallback**, and
   resolves the stored feed URL before the guid.
+- **⚠️ MUSIC INDEX IS A SEARCH, NEVER A PAYMENT SOURCE**: its rows carry `show.feed: null`
+  and nothing asks it for a value block (`docs/money-paths.md`, A Song Found Through Music Index Names No Feed).
 - **⚠️ A SONG IS BOOSTED FROM ITS OWN BUTTON ON `/episode`** (song rows, the player's
   now-playing line): `/api/value?at=&song=` checks the window against the feed, the
   song's block at its percentage and the show's at the rest (`combineTimeSplit`), the

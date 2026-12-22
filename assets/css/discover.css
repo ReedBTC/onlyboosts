@@ -250,6 +250,17 @@
    screen on a phone. Empty without JavaScript, and then it takes no room. */
 .search-sort { display: flex; justify-content: flex-end; margin: 0 0 0.75rem; }
 .search-sort:empty { display: none; }
+/* All, Podcasts, Music (Reed, 2026-12-22): the charts page's segments
+   (.pcast-range, feed-cards.css) as links, left of the sort on one row that
+   wraps on a phone. Words, not "1W", so a little wider and larger than the
+   range segments, and the row they sit on is the page's first control. */
+.search-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin: 0 0 0.75rem; }
+.search-bar .search-sort { margin: 0; }
+.search-in .pcast-range-btn { display: inline-block; padding: 0.5rem 0.75rem; font-size: 0.85rem; text-decoration: none; }
+/* The index a group came from, over its heading (2026-12-22): small capitals
+   in the drawer hint's sans, muted, so the heading stays the kind of thing. */
+.search-label { display: block; min-width: 0; }
+.search-src { display: block; font: 700 0.66rem/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.15rem; }
 .rail-head h2 small { font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-left: 0.4rem; }
 .rt-title {
   font-family: var(--font-sans);
@@ -653,3 +664,6 @@ a.rt:hover .rt-title { color: var(--brand-dd); }
   .hero-desc { -webkit-line-clamp: 3; font-size: 0.92rem; }
   .hero-arrow { display: none; }
 }
+/* Two deeper searches stacked (Music Index under Podcast Index, 2026-12-22):
+   the pair reads as one set of choices, not two sections. */
+.search-pi + .search-pi { margin-top: -1.5rem; }

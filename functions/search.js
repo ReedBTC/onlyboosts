@@ -17,6 +17,19 @@
 //   artists               the publishers endpoint's q= path
 //   members               /api/v1/members?q=
 //
+// ⚠️ ALL, PODCASTS OR MUSIC IS THE URL'S (`?in=`, Reed 2026-12-22; All, the
+// default, elided, so "See all results" in the nav is the page it always
+// was). Podcasts asks Shows and Episodes, Music asks Songs, Albums and Artists
+// (the medium split, `not_medium=music` and `medium=music`), and All asks both
+// and Members, who belong to neither side. The view reaches the two deeper
+// searches too: Podcasts asks Podcast Index's keyword lane alone and keeps its
+// feeds that are not music, Music keeps only its music, and Music Index is
+// never asked under Podcasts. A switch is a new page load, as a re-sort is.
+//
+// ⚠️ EVERY GROUP NAMES ITS SOURCE (Reed, 2026-12-22): three indexes answer on
+// this page, so a heading is "OnlyBoosts Index" over "Songs", and Podcast
+// Index's and Music Index's groups say theirs the same way.
+//
 // ⚠️ THE PAGE IS STILL search.html. This fetches the static shell through
 // env.ASSETS, fills the one marker pair, puts the query back into the nav's
 // field and the <title>, and serves it. noindex: a hit has its own address.
@@ -28,18 +41,20 @@
 // its endpoint's own name for it. The order is the chart's; the number is not
 // shown. Members keep their order.
 //
-// What it costs: five ranked queries (each the endpoint's own q= path, each
-// capped at EACH rows) and one member search, cached 60s. No query runs
-// nothing. Podcast Index is asked only on `&pi=1` (below).
+// What it costs: under All, five ranked queries (each the endpoint's own q=
+// path, each capped at EACH rows) and one member search; under Podcasts two,
+// under Music three; cached 60s. No query runs nothing. Podcast Index is asked
+// only on `&pi=1`, Music Index only on `&mi=1` (below).
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
 import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
 import { readParams as publisherParams, globalPublishers } from "./api/v1/publishers.js";
 import { onRequestGet as membersGet } from "./api/v1/members.js";
 import { showRowHtml, episodeRowHtml, artistRowHtml, memberRowHtml } from "../assets/js/result-row.js";
 import { headOf, assetGet } from "./_shared/head.js";
-import { searchSortOf, endpointSort, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
+import { searchSortOf, endpointSort, DEFAULT_SEARCH_SORT, SEARCH_VIEWS, searchViewOf, searchHref, DEFAULT_SEARCH_VIEW } from "../assets/js/search-sort.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
 import { piCreds, piHeaders, piGet, showFromPi, excludedGuids, piShowsByGuid } from "./_shared/podcast-index.js";
+import { searchMusicIndex } from "./_shared/music-index.js";
 
 export const EACH = 50;
 export const MAX_Q = 120;
@@ -52,12 +67,16 @@ function esc(s) {
 
 /* One group: a drawer, open, its summary the heading and the count. The
    show pages' drawer (.ep-drawer, show-page.css), so the caret, the Show/Hide
-   hint and the fold are the ones a reader has met on /show. */
-function group(id, label, count, rows) {
+   hint and the fold are the ones a reader has met on /show. The index it came
+   from sits over the heading in small capitals (Reed, 2026-12-22), on a line
+   of its own so "OnlyBoosts Index" does not push "Episodes" onto two lines on
+   a phone. */
+export const OB_INDEX = "OnlyBoosts Index";
+function group(id, label, count, rows, source = OB_INDEX) {
   if (!count) return "";
   return `<section class="search-group" id="${id}">
     <details class="ep-drawer cs-drawer search-drawer" open>
-      <summary>${esc(label)} <small class="search-count">${count}</small><span class="drawer-hint" aria-hidden="true"></span></summary>
+      <summary><span class="search-label"><span class="search-src">${esc(source)}</span> ${esc(label)} <small class="search-count">${count}</small></span><span class="drawer-hint" aria-hidden="true"></span></summary>
       <ul class="ep-list cs-list">${rows}</ul>
     </details>
   </section>`;
@@ -74,13 +93,30 @@ export function pubkeyQuery(q) {
   return NPUB.test(s) || HEX64.test(s) ? s : null;
 }
 
-/* The lead under the heading: how many, and in what order when it is not
-   the default. */
+/* The lead under the heading: how many of OUR hits, and in what order when
+   it is not the default. It names the index, because Podcast Index's and
+   Music Index's rows below are not in the count. */
 const ORDER = { sats: "most sats first", boosts: "most boosts first", boosters: "most boosters first", latest: "most recently boosted first" };
-function leadHtml(total, sort) {
-  if (!total) return "Nothing matched. Try fewer or different words; the search matches titles, artist names and member names.";
-  const n = `${total} result${total === 1 ? "" : "s"}`;
+const NONE = {
+  all: "Nothing in the OnlyBoosts Index matched. Try fewer or different words; the search matches titles, artist names and member names.",
+  podcasts: "No show or episode in the OnlyBoosts Index matched. Try fewer or different words.",
+  music: "No song, album or artist in the OnlyBoosts Index matched. Try fewer or different words.",
+};
+function leadHtml(total, sort, view) {
+  if (!total) return NONE[view] || NONE.all;
+  const n = `${total} result${total === 1 ? "" : "s"} in the ${OB_INDEX}`;
   return ORDER[sort] ? `${n}, ${ORDER[sort]}.` : `${n}.`;
+}
+
+/* All, Podcasts, Music: links, so a reader without search-page.js switches
+   too, in the charts page's segment style (.pcast-range). `asked` carries the
+   deeper searches the reader already asked for, so a switch keeps them. */
+function viewsHtml(q, sort, view, asked) {
+  const links = SEARCH_VIEWS.map(([k, label]) => {
+    const on = k === view;
+    return `<a class="pcast-range-btn${on ? " is-active" : ""}" href="${esc(searchHref(q, sort, k) + asked)}"${on ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
+  }).join("");
+  return `<nav class="pcast-range search-in" aria-label="Search in">${links}</nav>`;
 }
 
 /* /api/v1/podcasts' record → the row's show. */
@@ -92,8 +128,9 @@ const showOf = (r) => ({ guid: r.guid, title: r.title, img: r.img, art2: r.art2,
  * /api/v1/episodes?q=, `artists` from /api/v1/publishers?q=, `members` from
  * /api/v1/members?q=).
  */
-export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs = [], artists = [], members = [] }, { sort: askedSort } = {}) {
+export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs = [], artists = [], members = [] }, { sort: askedSort, view: askedView, asked = "" } = {}) {
   const sort = searchSortOf(askedSort);
+  const view = searchViewOf(askedView);
   const key = pubkeyQuery(q);
   if (key) {
     const short = key.length > 20 ? key.slice(0, 12) + "…" + key.slice(-6) : key;
@@ -116,8 +153,9 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
   ];
   const total = shows.length + albums.length + episodes.length + songs.length + artists.length + members.length;
   const head = `<h1>Results for <q>${esc(q)}</q></h1>
-    <p class="search-lead">${leadHtml(total, sort)}</p>` +
-    (total ? `<div class="search-sort" data-search-sort="${esc(sort)}"></div>` : "");
+    <div class="search-bar">${viewsHtml(q, sort, view, asked)}` +
+    (total ? `<div class="search-sort" data-search-sort="${esc(sort)}"></div>` : "") + `</div>
+    <p class="search-lead">${leadHtml(total, sort, view)}</p>`;
   return head + groups.join("");
 }
 
@@ -164,16 +202,21 @@ function publishersQ(env, q, sort) {
   return globalPublishers(env, p).then((r) => r.publishers || []);
 }
 
-export async function searchEverything(env, request, q, sort = DEFAULT_SEARCH_SORT) {
+// `view` asks one side of the medium split, or both and the members (All).
+export async function searchEverything(env, request, q, sort = DEFAULT_SEARCH_SORT, view = DEFAULT_SEARCH_VIEW) {
   const key = pubkeyQuery(q);
   if (key) return { shows: [], albums: [], episodes: [], songs: [], artists: [], members: await findMembers(env, request, key) };
+  const v = searchViewOf(view);
+  const pod = v !== "music";
+  const mus = v !== "podcasts";
+  const none = Promise.resolve([]);
   const [shows, albums, episodes, songs, artists, members] = await Promise.all([
-    quiet("shows", podcastsQ(env, q, "not_medium=music", sort)),
-    quiet("albums", podcastsQ(env, q, "medium=music", sort)),
-    quiet("episodes", episodesQ(env, q, "not_medium=music", sort)),
-    quiet("songs", episodesQ(env, q, "medium=music", sort)),
-    quiet("artists", publishersQ(env, q, sort)),
-    findMembers(env, request, q),
+    pod ? quiet("shows", podcastsQ(env, q, "not_medium=music", sort)) : none,
+    mus ? quiet("albums", podcastsQ(env, q, "medium=music", sort)) : none,
+    pod ? quiet("episodes", episodesQ(env, q, "not_medium=music", sort)) : none,
+    mus ? quiet("songs", episodesQ(env, q, "medium=music", sort)) : none,
+    mus ? quiet("artists", publishersQ(env, q, sort)) : none,
+    v === "all" ? findMembers(env, request, q) : none,
   ]);
   return { shows, albums, episodes, songs, artists, members };
 }
@@ -198,12 +241,18 @@ export async function searchEverything(env, request, q, sort = DEFAULT_SEARCH_SO
  * the pages behind them are noindex until boosted (functions/show/[guid].js).
  */
 const PI_EACH = 40;
+// Music Index's songs on this page (the API lane takes its own limit).
+export const MI_EACH = 40;
 const PI_MUSIC_EACH = 20;
 
 // `musicOnly` asks the music lane alone: the Android app's album search
 // (/api/v1/search?type=podcast-index&medium=music, Reed 2026-12-18). The
-// default, which this page and /api/search-pi use, asks both lanes as before.
-export async function searchPodcastIndex(env, q, { musicOnly = false } = {}) {
+// default asks both lanes as before. `side` is this page's view (2026-12-22):
+// "podcasts" asks byterm alone and keeps the feeds that are not music (byterm
+// answers albums too: 37 of "longy"'s 40 rows were music, measured on
+// production 2026-12-22); "music" asks both lanes and keeps only the music,
+// so a Music page lists every album All would.
+export async function searchPodcastIndex(env, q, { musicOnly = false, side = DEFAULT_SEARCH_VIEW } = {}) {
   const creds = piCreds(env);
   if (!creds) return { ok: false, rows: [] };
   const headers = await piHeaders(creds.key, creds.secret, "OnlyBoosts-Search/1.0");
@@ -211,7 +260,7 @@ export async function searchPodcastIndex(env, q, { musicOnly = false } = {}) {
   const enc = encodeURIComponent(q);
   const [term, music] = await Promise.all([
     musicOnly ? null : piGet(`/search/byterm?q=${enc}&max=${PI_EACH}`, headers, opts),
-    piGet(`/search/music/byterm?q=${enc}&max=${PI_MUSIC_EACH}`, headers, opts),
+    side === "podcasts" && !musicOnly ? null : piGet(`/search/music/byterm?q=${enc}&max=${PI_MUSIC_EACH}`, headers, opts),
   ]);
   if (!term && !music) return { ok: false, rows: [] };
   const rows = [];
@@ -224,8 +273,14 @@ export async function searchPodcastIndex(env, q, { musicOnly = false } = {}) {
       if (!g || seen.has(g)) continue;
       const row = showFromPi(f, g);
       if (!row) continue;
+      const medium = musicLane ? "music" : row.medium;
+      // The medium split, as everywhere: music is music, anything else (null
+      // included) is the podcast side. Checked before `seen`, so a feed byterm
+      // left unlabelled can still come in through the music lane.
+      if (side === "podcasts" && medium === "music") continue;
+      if (side === "music" && medium !== "music") continue;
       seen.add(g);
-      rows.push({ ...row, medium: musicLane ? "music" : row.medium });
+      rows.push({ ...row, medium });
     }
   };
   take(term?.feeds, false);
@@ -248,9 +303,11 @@ export async function searchPodcastIndex(env, q, { musicOnly = false } = {}) {
   return { ok: true, rows };
 }
 
-function piHref(q, sort) {
-  const s = searchSortOf(sort);
-  return `/search?q=${encodeURIComponent(q)}${s === DEFAULT_SEARCH_SORT ? "" : `&sort=${s}`}&pi=1#podcast-index`;
+// `also` keeps the other deeper search asked ("&mi=1" on the Podcast Index
+// link, "&pi=1" on Music Index's), so following one never drops the other;
+// `view` keeps All, Podcasts or Music.
+function piHref(q, sort, param = "pi", id = "podcast-index", also = "", view) {
+  return `${searchHref(q, sort, view)}${also}&${param}=1#${id}`;
 }
 
 /* The deeper search, offered as one button under our results (Reed,
@@ -261,8 +318,12 @@ function piHref(q, sort) {
    (the same function below), so the page does not reload and the drawers
    the reader folded stay folded. */
 const GLASS = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>`;
-const goButton = (q, sort, label) =>
-  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort))}">${GLASS}${esc(label)}</a>`;
+const goButton = (q, sort, label, also = "", view) =>
+  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort, "pi", "podcast-index", also, view))}">${GLASS}${esc(label)}</a>`;
+// The same button for Music Index: its own parameter, its own section, its
+// own endpoint and busy line, read by search-page.js off the button.
+const miButton = (q, sort, label, also = "", view) =>
+  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort, "mi", "music-index", also, view))}" data-api="/api/search-mi" data-param="mi" data-busy="Searching Music Index…">${GLASS}${esc(label)}</a>`;
 
 /* A Podcast Index row → the row's show. */
 const piShowOf = (r) => ({
@@ -270,23 +331,67 @@ const piShowOf = (r) => ({
   medium: r.medium, author: r.author, hasValue: r.has_value,
 });
 
-/** The section under the results: the button, or Podcast Index's answer. */
-export function podcastIndexHtml(q, pi, { asked = false, sort } = {}) {
+/** The section under the results: the button, or Podcast Index's answer.
+ * The answer is two groups, Shows and Albums, split by medium as ours are
+ * (Reed, 2026-12-22), in one section so the page swaps it in whole; each
+ * view shows its own side. */
+const PI_NONE = { all: "show or album", podcasts: "show", music: "album" };
+export function podcastIndexHtml(q, pi, { asked = false, sort, also = "", view: askedView } = {}) {
+  const view = searchViewOf(askedView);
   if (!asked) {
-    return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search Podcast Index")}</section>`;
+    return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search Podcast Index", also, view)}</section>`;
   }
   if (!pi?.ok) {
     return `<section class="search-pi" id="podcast-index">
     <p class="search-lead">Podcast Index didn’t answer just now.</p>
-    ${goButton(q, sort, "Try Podcast Index again")}
+    ${goButton(q, sort, "Try Podcast Index again", also, view)}
   </section>`;
   }
-  if (!pi.rows.length) {
+  const row = (r) => showRowHtml(piShowOf(r), { pi: true });
+  const shows = view === "music" ? [] : pi.rows.filter((r) => r.medium !== "music");
+  const albums = view === "podcasts" ? [] : pi.rows.filter((r) => r.medium === "music");
+  if (!shows.length && !albums.length) {
     return `<section class="search-pi" id="podcast-index">
-    <p class="search-lead">Podcast Index has no show or album named like <q>${esc(q)}</q> either.</p>
+    <p class="search-lead">Podcast Index has no ${PI_NONE[view]} named like <q>${esc(q)}</q> either.</p>
   </section>`;
   }
-  return group("podcast-index", "From Podcast Index", pi.rows.length, pi.rows.map((r) => showRowHtml(piShowOf(r), { pi: true })).join(""));
+  return `<section class="search-ext" id="podcast-index">` +
+    group("podcast-index-shows", "Shows", shows.length, shows.map(row).join(""), "Podcast Index") +
+    group("podcast-index-albums", "Albums", albums.length, albums.map(row).join(""), "Podcast Index") +
+    `</section>`;
+}
+
+/* Music Index's songs (musicindex.org, Reed 2026-12-22): the songs nobody has
+ * boosted yet, which neither our index nor Podcast Index can find by title
+ * (_shared/music-index.js). The same button, the same three answers and the
+ * same in-place load as Podcast Index above. A row is a song row that carries
+ * its album (`linkShow`), because its /episode page is Podcast Index's until
+ * the first boost, and that lookup needs the album's guid; nofollow, as the
+ * Podcast Index rows are. Its second line names the feed's publisher where
+ * that says something the first line does not, which is what tells the
+ * artist's own copy of a song from the Wavlake one. Not merged with the Songs
+ * group above: a song in both shows in both, as a show does with Podcast
+ * Index. */
+const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+export function musicIndexHtml(q, mi, { asked = false, sort, also = "", view } = {}) {
+  if (!asked) {
+    return `<section class="search-pi" id="music-index">${miButton(q, sort, "Search Music Index", also, view)}</section>`;
+  }
+  if (!mi?.ok) {
+    return `<section class="search-pi" id="music-index">
+    <p class="search-lead">Music Index didn’t answer just now.</p>
+    ${miButton(q, sort, "Try Music Index again", also, view)}
+  </section>`;
+  }
+  if (!mi.rows.length) {
+    return `<section class="search-pi" id="music-index">
+    <p class="search-lead">Music Index has no song named like <q>${esc(q)}</q> either.</p>
+  </section>`;
+  }
+  return group("music-index", "Songs", mi.rows.length, mi.rows.map((e) => {
+    const pub = e.publisher && !sameName(e.publisher, e.show?.author) && !sameName(e.publisher, e.show?.title) ? e.publisher : "";
+    return episodeRowHtml(e, { linkShow: true, nofollow: true, sub2: pub });
+  }).join(""), "Music Index");
 }
 
 export async function onRequestGet(context) {
@@ -303,18 +408,28 @@ export async function onRequestGet(context) {
   if (!shell.ok) return withPageHeaders(shell);
   let html = await shell.text();
 
+  const view = searchViewOf(url.searchParams.get("in"));
   const piAsked = url.searchParams.get("pi") === "1";
+  const miInUrl = url.searchParams.get("mi") === "1";
+  // ⚠️ MUSIC INDEX IS NEVER ASKED UNDER PODCASTS, whatever the URL carries:
+  // it holds music alone, so a Podcasts page has nothing to show from it.
+  const miAsked = miInUrl && view !== "podcasts";
   let piFailed = false;
   if (q.length >= 2) {
     try {
       // A pasted key is a member lookup; Podcast Index has nothing to add.
       const key = pubkeyQuery(q);
-      const [found, pi] = await Promise.all([
-        searchEverything(env, request, q, sort),
-        piAsked && !key ? searchPodcastIndex(env, q) : null,
+      const [found, pi, mi] = await Promise.all([
+        searchEverything(env, request, q, sort, view),
+        piAsked && !key ? searchPodcastIndex(env, q, { side: view }) : null,
+        miAsked && !key ? searchMusicIndex(env, q, { limit: MI_EACH, waitUntil: context.waitUntil }) : null,
       ]);
-      piFailed = piAsked && !key && !pi?.ok;
-      const block = resultsHtml(q, found, { sort }) + (key ? "" : podcastIndexHtml(q, pi, { asked: piAsked, sort }));
+      piFailed = (piAsked && !key && !pi?.ok) || (miAsked && !key && !mi?.ok);
+      // The deeper searches already asked, kept by the All/Podcasts/Music links.
+      const asked = (piAsked ? "&pi=1" : "") + (miInUrl ? "&mi=1" : "");
+      const block = resultsHtml(q, found, { sort, view, asked }) + (key ? "" :
+        podcastIndexHtml(q, pi, { asked: piAsked, sort, view, also: miInUrl ? "&mi=1" : "" }) +
+        (view === "podcasts" ? "" : musicIndexHtml(q, mi, { asked: miAsked, sort, view, also: piAsked ? "&pi=1" : "" })));
       const start = html.indexOf(OPEN);
       const end = html.indexOf(CLOSE);
       if (start !== -1 && end > start) html = html.slice(0, start) + block + html.slice(end + CLOSE.length);
@@ -333,8 +448,8 @@ export async function onRequestGet(context) {
 
   return new Response(html, {
     status: 200,
-    // A Podcast Index answer that did not come is not kept (the catalogue
-    // layer's third rule, _shared/podcast-index.js).
+    // A Podcast Index or Music Index answer that did not come is not kept
+    // (the catalogue layer's third rule, _shared/podcast-index.js).
     headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": piFailed ? "no-store" : q ? "public, max-age=60" : "public, max-age=300" },
   });
 }
