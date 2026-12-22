@@ -391,9 +391,10 @@ one button reads "Search Podcast Index" (a deeper search, presented as a
 primary action, never as an error note; Reed, 2026-12-11). It is a link to
 `&pi=1`, and with JavaScript the answer loads in place instead, from
 `/api/search-pi` (the same section the page renders), so nothing above it
-moves and folded drawers stay folded. The answer is a "From Podcast Index"
-drawer of the same rows our results use
-(`result-row.js`), with Follow, and Boost unless Podcast Index says the feed
+moves and folded drawers stay folded. The answer is drawers of the same rows
+our results use, "Podcast Index" over Shows and over Albums (split by medium
+since 2026-12-22, and only its own side under Podcasts or Music;
+`docs/site-structure.md`) (`result-row.js`), with Follow, and Boost unless Podcast Index says the feed
 has no value block: `/search/byterm` and `/search/music/byterm` side by side
 (the first has no medium parameter), shows and albums only, since Podcast
 Index has no keyword search for single episodes. Reed, 2026-12-11: the
@@ -405,8 +406,8 @@ Citizen's yes). Podcast Index's keyword search matches a feed's title, author
 and description, never a track's title, so a song nobody has boosted could not
 be found: "Trust in Life" was one song in D1 and five versions on Music Index.
 A second button under Podcast Index's, "Search Music Index", works the same
-way (`&mi=1`, `/api/search-mi`, in place) and answers a "From Music Index"
-drawer of song rows (`functions/search.js#musicIndexHtml`,
+way (`&mi=1`, `/api/search-mi`, in place; never under Podcasts) and answers
+a drawer of song rows headed "Music Index" over Songs (`functions/search.js#musicIndexHtml`,
 `_shared/music-index.js`). Each row links `/episode/<item>?show=<album>`,
 the Podcast Index page above until the first boost (77 of 80 sampled songs
 opened, 2026-12-22; a feed Podcast Index lacks still misses), nofollow,

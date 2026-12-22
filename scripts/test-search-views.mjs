@@ -282,6 +282,29 @@ await check('the view reaches /api/search-pi, and search-page.js sends it', asyn
   })
 })
 
+// The advisor's catch before the first report: the toggle's hrefs are drawn
+// before a search is loaded in place, so a switch of view dropped it.
+await check('a search loaded in place stays asked on the toggle and the other button, and a re-sort reads the address at the pick', () => {
+  const sp = read('assets/js/search-page.js')
+  const src = sp.slice(sp.indexOf('function keepAsked(param) {'), sp.indexOf('\n}\n', sp.indexOf('function keepAsked(param) {')) + 2)
+  assert.ok(src.startsWith('function keepAsked'), 'keepAsked is in search-page.js')
+  const links = [
+    { href: '/search?q=longy' }, { href: '/search?q=longy&in=music' }, { href: '/search?q=longy&in=podcasts&mi=1' },
+    { href: '/search?q=longy&mi=1#music-index' },
+  ].map((o) => ({ ...o, getAttribute() { return this.href }, setAttribute(_, v) { this.href = v } }))
+  const main = { querySelectorAll: (sel) => { assert.equal(sel, '.search-in a[href], .search-pi-go[href]'); return links } }
+  const keepAsked = new Function('main', 'location', `${src}; return keepAsked`)(main, { href: 'https://onlyboosts.social/search?q=longy' })
+  keepAsked('pi')
+  assert.deepEqual(links.map((a) => a.href), [
+    '/search?q=longy&pi=1', '/search?q=longy&in=music&pi=1', '/search?q=longy&in=podcasts&mi=1&pi=1', '/search?q=longy&mi=1&pi=1#music-index',
+  ])
+  keepAsked('pi')
+  assert.equal(links[0].href, '/search?q=longy&pi=1', 'asked once, never twice')
+  assert.ok(/history\.replaceState\(history\.state, '', here\)\s*keepAsked\(param\)/.test(sp), 'called after the in-place load')
+  const sortAt = sp.indexOf('slot.append(sortControl(')
+  assert.ok(sortAt > 0 && sp.indexOf("const asked = (here.get('pi')") > sortAt && sp.indexOf("const view = here.get('in')") > sortAt, 'the re-sort reads pi, mi and in when picked')
+})
+
 await check('searchPodcastIndex\'s default and the app\'s music lane are unchanged', async () => {
   await quiet(async () => {
     fresh()
