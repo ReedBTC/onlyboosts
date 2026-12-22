@@ -21,7 +21,9 @@
 // second index would choose which RSS a boost's split is read from (the
 // Stacker News Live case, docs/money-paths.md). A Boost on one of these rows
 // sends the podcast guid alone, which /api/value resolves through Podcast
-// Index to the feed's own RSS (77 of 80 sampled songs, 2026-12-22).
+// Index to the feed's own RSS: 30 of 30 sampled songs (15 self-hosted, 15
+// Wavlake) found their split that way, 29 from the RSS (2026-12-22). A feed
+// Podcast Index does not hold (2 of 80 sampled) gets "no value block".
 //
 // ⚠️ `medium` IS "music" BY MEASUREMENT. The /music/v1 namespace is the music
 // one (/podcast/v1 is its sibling), and 178 of 178 sampled feeds answered

@@ -330,6 +330,8 @@ The rules a change elsewhere would break:
   `isSyntheticGuid` / `realShowGuid` guard every site that hands a guid out.
 - **`/api/value` reads the show's own RSS first, Podcast Index as fallback**, and
   resolves the stored feed URL before the guid.
+- **⚠️ MUSIC INDEX IS A SEARCH, NEVER A PAYMENT SOURCE**: its rows carry `show.feed: null`
+  and nothing asks it for a value block (`docs/money-paths.md`, A Song Found Through Music Index Names No Feed).
 - **⚠️ A SONG IS BOOSTED FROM ITS OWN BUTTON ON `/episode`** (song rows, the player's
   now-playing line): `/api/value?at=&song=` checks the window against the feed, the
   song's block at its percentage and the show's at the rest (`combineTimeSplit`), the

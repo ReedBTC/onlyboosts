@@ -252,9 +252,11 @@ export async function searchPodcastIndex(env, q, { musicOnly = false } = {}) {
   return { ok: true, rows };
 }
 
-function piHref(q, sort, param = "pi", id = "podcast-index") {
+// `also` keeps the other deeper search asked ("&mi=1" on the Podcast Index
+// link, "&pi=1" on Music Index's), so following one never drops the other.
+function piHref(q, sort, param = "pi", id = "podcast-index", also = "") {
   const s = searchSortOf(sort);
-  return `/search?q=${encodeURIComponent(q)}${s === DEFAULT_SEARCH_SORT ? "" : `&sort=${s}`}&${param}=1#${id}`;
+  return `/search?q=${encodeURIComponent(q)}${s === DEFAULT_SEARCH_SORT ? "" : `&sort=${s}`}${also}&${param}=1#${id}`;
 }
 
 /* The deeper search, offered as one button under our results (Reed,
@@ -265,12 +267,12 @@ function piHref(q, sort, param = "pi", id = "podcast-index") {
    (the same function below), so the page does not reload and the drawers
    the reader folded stay folded. */
 const GLASS = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>`;
-const goButton = (q, sort, label) =>
-  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort))}">${GLASS}${esc(label)}</a>`;
+const goButton = (q, sort, label, also = "") =>
+  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort, "pi", "podcast-index", also))}">${GLASS}${esc(label)}</a>`;
 // The same button for Music Index: its own parameter, its own section, its
 // own endpoint and busy line, read by search-page.js off the button.
-const miButton = (q, sort, label) =>
-  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort, "mi", "music-index"))}" data-api="/api/search-mi" data-param="mi" data-busy="Searching Music Index…">${GLASS}${esc(label)}</a>`;
+const miButton = (q, sort, label, also = "") =>
+  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort, "mi", "music-index", also))}" data-api="/api/search-mi" data-param="mi" data-busy="Searching Music Index…">${GLASS}${esc(label)}</a>`;
 
 /* A Podcast Index row → the row's show. */
 const piShowOf = (r) => ({
@@ -279,14 +281,14 @@ const piShowOf = (r) => ({
 });
 
 /** The section under the results: the button, or Podcast Index's answer. */
-export function podcastIndexHtml(q, pi, { asked = false, sort } = {}) {
+export function podcastIndexHtml(q, pi, { asked = false, sort, also = "" } = {}) {
   if (!asked) {
-    return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search Podcast Index")}</section>`;
+    return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search Podcast Index", also)}</section>`;
   }
   if (!pi?.ok) {
     return `<section class="search-pi" id="podcast-index">
     <p class="search-lead">Podcast Index didn’t answer just now.</p>
-    ${goButton(q, sort, "Try Podcast Index again")}
+    ${goButton(q, sort, "Try Podcast Index again", also)}
   </section>`;
   }
   if (!pi.rows.length) {
@@ -309,14 +311,14 @@ export function podcastIndexHtml(q, pi, { asked = false, sort } = {}) {
  * group above: a song in both shows in both, as a show does with Podcast
  * Index. */
 const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
-export function musicIndexHtml(q, mi, { asked = false, sort } = {}) {
+export function musicIndexHtml(q, mi, { asked = false, sort, also = "" } = {}) {
   if (!asked) {
-    return `<section class="search-pi" id="music-index">${miButton(q, sort, "Search Music Index")}</section>`;
+    return `<section class="search-pi" id="music-index">${miButton(q, sort, "Search Music Index", also)}</section>`;
   }
   if (!mi?.ok) {
     return `<section class="search-pi" id="music-index">
     <p class="search-lead">Music Index didn’t answer just now.</p>
-    ${miButton(q, sort, "Try Music Index again")}
+    ${miButton(q, sort, "Try Music Index again", also)}
   </section>`;
   }
   if (!mi.rows.length) {
@@ -358,7 +360,8 @@ export async function onRequestGet(context) {
       ]);
       piFailed = (piAsked && !key && !pi?.ok) || (miAsked && !key && !mi?.ok);
       const block = resultsHtml(q, found, { sort }) + (key ? "" :
-        podcastIndexHtml(q, pi, { asked: piAsked, sort }) + musicIndexHtml(q, mi, { asked: miAsked, sort }));
+        podcastIndexHtml(q, pi, { asked: piAsked, sort, also: miAsked ? "&mi=1" : "" }) +
+        musicIndexHtml(q, mi, { asked: miAsked, sort, also: piAsked ? "&pi=1" : "" }));
       const start = html.indexOf(OPEN);
       const end = html.indexOf(CLOSE);
       if (start !== -1 && end > start) html = html.slice(0, start) + block + html.slice(end + CLOSE.length);

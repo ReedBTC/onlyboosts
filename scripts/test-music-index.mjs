@@ -283,6 +283,12 @@ try {
     assert.ok(!/sats|boosters/i.test(section.slice(0, section.indexOf('</section>'))), 'a figure on a song nobody boosted')
   })
 
+  await check('each deeper search\'s link keeps the other one asked', async () => {
+    fresh()
+    const html = await (await searchGet({ request: new Request('https://ob.invalid/search?q=trust%20in%20life&pi=1'), env, waitUntil: () => {} })).text()
+    assert.ok(html.includes('href="/search?q=trust%20in%20life&amp;pi=1&amp;mi=1#music-index"'), 'the Music Index link drops &pi=1')
+  })
+
   await check('a failure is the retry line and no-store; a no-match says so; a pasted key renders no section', async () => {
     fresh('batch-down')
     const r = await searchGet({ request: new Request('https://ob.invalid/search?q=trust%20in%20life&mi=1'), env, waitUntil: () => {} })
