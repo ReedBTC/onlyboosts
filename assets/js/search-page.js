@@ -14,13 +14,13 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v505'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v505'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v505'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v505'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v505'
-import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v505'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v505'
+import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v506'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v506'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v506'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v506'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v506'
+import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v506'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v506'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document
@@ -85,7 +85,9 @@ main.addEventListener?.('click', async (e) => {
   if (label) label.textContent = go.dataset.busy || 'Searching Podcast Index…'
   try {
     const api = new URL(go.dataset.api || '/api/search-pi', location.href)
-    for (const k of ['q', 'sort']) { const v = target.searchParams.get(k); if (v) api.searchParams.set(k, v) }
+    // The view rides along (2026-12-22): Podcasts and Music are each their
+    // own section, never All's.
+    for (const k of ['q', 'sort', 'in']) { const v = target.searchParams.get(k); if (v) api.searchParams.set(k, v) }
     const resp = await fetch(api, { headers: { Accept: 'application/json' } })
     const data = resp.ok ? await resp.json() : null
     if (typeof data?.html !== 'string' || !data.html) throw new Error('no section')
@@ -116,10 +118,11 @@ if (slot) {
   const q = new URL(location.href).searchParams.get('q') || ''
   const current = searchSortOf(slot.getAttribute('data-search-sort'))
   // A Podcast Index or Music Index search the reader asked for stays asked
-  // across a re-sort.
+  // across a re-sort, and so does All, Podcasts or Music.
   const here = new URL(location.href).searchParams
+  const view = here.get('in')
   const asked = (here.get('pi') === '1' ? '&pi=1' : '') + (here.get('mi') === '1' ? '&mi=1' : '')
   slot.append(sortControl(SEARCH_SORTS, current, (key) => {
-    if (key !== current) location.assign(searchHref(q, key) + asked)
+    if (key !== current) location.assign(searchHref(q, key, view) + asked)
   }, { title: 'Sort the results' }))
 }

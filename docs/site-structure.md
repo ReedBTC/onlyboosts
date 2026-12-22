@@ -401,8 +401,21 @@ was picked from is in the session memory; direction A won, with the sans.
   `/api/search-pi` (a link to `&pi=1` without JavaScript; Reed, 2026-12-11:
   the reload scrolled away and reopened the drawers he had folded). Under it,
   **"Search Music Index"** (2026-12-22): the songs nobody has boosted yet,
-  from musicindex.org, the same way (`&mi=1`, `/api/search-mi`, a "From Music
-  Index" drawer of song rows; `docs/detail-pages.md`). `noindex`. Enter in the nav field goes there (Reed's call: a typed
+  from musicindex.org, the same way (`&mi=1`, `/api/search-mi`, a drawer of
+  song rows; `docs/detail-pages.md`). **All, Podcasts or Music (`?in=`, Reed
+  2026-12-22)**: links at the top, left of the sort; All is the default and
+  elided, so "See all results" in the nav and Enter open the page they always
+  did. Podcasts asks Shows and Episodes (`not_medium=music`), Music asks
+  Songs, Albums and Artists (`medium=music`), All asks both and Members, who
+  belong to neither side. The view reaches the deeper searches: Podcasts asks
+  Podcast Index's byterm lane alone and drops its music (byterm answers albums
+  too: 37 of "longy"'s 40 rows, measured 2026-12-22), Music keeps only the
+  music of both lanes, All splits Podcast Index's answer into Shows and
+  Albums; **Music Index is never asked under Podcasts**, on the page or through
+  `/api/search-mi`. **Every group names its index** in small capitals over
+  its heading: "OnlyBoosts Index" over Songs, "Podcast Index" over Albums,
+  "Music Index" over Songs, and the lead counts ours by that name.
+  `test-search-views.mjs`. `noindex`. Enter in the nav field goes there (Reed's call: a typed
   query deserves every hit, not the first); an arrow-key pick still goes to
   its row. `_shared/search-all.js` is the typeahead's alone now.
 - **The foot of the page is ONE STRIP INTO THE BOOST FEED** (`.rail-cta`,
@@ -1237,7 +1250,7 @@ would. Never remove an entry** — those links are in the wild.
 | `functions/_shared/charts-page.js` | **the five chart pages' shell renderer** (2026-10-21): routes `charts.html` to a page and view, renders Shows and Albums at the edge; it was the charts page's opening feed, and `functions/index.js` before the front door moved |
 | `rail-tile.js` + `discover.js` | **the** rail tile, facts and verbs, shared by the edge and the browser; the personal rails (Because ×5) and the SSR fallback |
 | `hero.js` | **the** featured carousel's slide, two-sided: the first place of each generic rail, rendered by `functions/index.js` from the rails' own rows; `discover.js` rotates it and wires its Boost to the cards' handlers |
-| `functions/search.js` + `search-page.js` + `result-row.js` | the results page: rows in open drawers (no rank, no figures), through the ranked endpoints' `q=` paths in process, and the opt-in Podcast Index search |
+| `functions/search.js` + `search-page.js` + `result-row.js` | the results page: All, Podcasts or Music (`?in=`), rows in open drawers each naming its index (no rank, no figures), through the ranked endpoints' `q=` paths in process, and the opt-in Podcast Index and Music Index searches |
 | `nav-search.js` + `/api/v1/search?type=all` | the nav bar's grouped typeahead: shows, episodes, artists and members |
 | `nav-ribbons.js` | the bar's three section ribbons (2026-10-20): hover and close rules, the top-five lists fetched on first open, the featured #1 |
 | `functions/{show,episode,booster,artist}/…` | the four edge-rendered detail pages |

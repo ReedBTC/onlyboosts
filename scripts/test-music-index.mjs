@@ -272,7 +272,7 @@ try {
     assert.equal(r.headers.get('Cache-Control'), 'public, max-age=60')
     const html = await r.text()
     const section = html.slice(html.indexOf('id="music-index"'))
-    assert.ok(section.includes('From Music Index <small class="search-count">3</small>'))
+    assert.ok(section.includes('<span class="search-src">Music Index</span> Songs <small class="search-count">3</small>'))
     const links = [...section.matchAll(/<a class="cs-link" href="([^"]+)" rel="nofollow">/g)].map((m) => m[1])
     assert.deepEqual(links, ['/episode/t1?show=f1', '/episode/t2?show=f2', '/episode/t8?show=f8'])
     assert.ok(/data-guid="t1" data-show-guid="f1" data-title=/.test(section) && !section.includes('data-feed-url'), 'a Boost sends the album guid alone, never a feed URL')

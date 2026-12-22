@@ -323,7 +323,7 @@ console.log('\nThe search page:')
     assert.ok(h.includes(`href="/booster/${NPUB}"`) && h.includes('cs-art cs-art--round'), 'a member row is round and links the member')
   })
   check('an empty answer says so', () => {
-    assert.match(resultsHtml('zzz', {}), /Nothing matched/)
+    assert.match(resultsHtml('zzz', {}), /Nothing in the OnlyBoosts Index matched/)
     assert.ok(!resultsHtml('zzz', {}).includes('data-search-sort'), 'no sort over nothing')
   })
 
@@ -349,9 +349,9 @@ console.log('\nThe search page:')
       artists: [{ guid: 'p1', title: 'Artist', boosts: 2, sats: 100, boosters: 2, albums: 1, rank: 4 }],
     }
     const chart = resultsHtml('bit', data)
-    assert.ok(chart.includes('data-search-sort="chart"') && chart.includes('<p class="search-lead">3 results.</p>'))
+    assert.ok(chart.includes('data-search-sort="chart"') && chart.includes('<p class="search-lead">3 results in the OnlyBoosts Index.</p>'))
     const sats = resultsHtml('bit', data, { sort: 'sats' })
-    assert.ok(sats.includes('data-search-sort="sats"') && sats.includes('3 results, most sats first.'))
+    assert.ok(sats.includes('data-search-sort="sats"') && sats.includes('3 results in the OnlyBoosts Index, most sats first.'))
     const latest = resultsHtml('bit', data, { sort: 'latest' })
     assert.ok(latest.includes('most recently boosted first'))
     for (const h of [chart, sats, latest]) assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(h), 'no rank under any sort')
@@ -453,8 +453,11 @@ console.log('\nThe search page:')
       assert.equal(r.headers.get('Cache-Control'), 'public, max-age=60')
       const section = html.slice(html.indexOf('id="podcast-index"'))
       const links = [...section.matchAll(/<a class="cs-link" href="([^"]+)" rel="nofollow">[\s\S]*?<span class="cs-title">([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])
-      assert.deepEqual(links, [['/show/g-1', 'Bitcoin &lt;Show&gt;'], ['/show/g-2', 'Bitcoin Album'], ['/show/g-4', 'Bitcoin Talk'], ['/show/g-5', 'Bitcoin Radio'], ['/show/g-3', 'Bitcoin Songs']],
-        'byterm first, the music lane after, no guid-less or dead feed, no duplicate, titles escaped')
+      // Split by medium since 2026-12-22, as ours are: Shows (byterm's feeds
+      // that are not music, an unlabelled one included), then Albums
+      // (byterm's music, then the music lane's).
+      assert.deepEqual(links, [['/show/g-1', 'Bitcoin &lt;Show&gt;'], ['/show/g-4', 'Bitcoin Talk'], ['/show/g-5', 'Bitcoin Radio'], ['/show/g-2', 'Bitcoin Album'], ['/show/g-3', 'Bitcoin Songs']],
+        'Shows then Albums, byterm before the music lane in each, no guid-less or dead feed, no duplicate, titles escaped')
       assert.ok(/Bitcoin Album<\/span><span class="cs-meta">Album<\/span>/.test(section), 'a music-lane row is an Album')
       assert.ok(/data-fav="show" data-fav-id="podcast:guid:g-1"/.test(section) && /data-rr data-guid="g-1"/.test(section), 'Follow and Boost on a Podcast Index row')
       assert.ok(section.includes('<details class="ep-drawer cs-drawer search-drawer" open>'), 'the same drawer as our groups')
@@ -479,7 +482,7 @@ console.log('\nThe search page:')
       const apiOk = await piApi({ request: new Request('https://ob.invalid/api/search-pi?q=bitcoin'), env })
       assert.equal(apiOk.headers.get('Cache-Control'), 'public, max-age=60')
       const okHtml = (await apiOk.json()).html
-      assert.ok(okHtml.startsWith('<section class="search-group" id="podcast-index">') && okHtml.includes('href="/show/g-1" rel="nofollow"'), 'the same section the page renders')
+      assert.ok(okHtml.startsWith('<section class="search-ext" id="podcast-index"><section class="search-group" id="podcast-index-shows">') && okHtml.includes('href="/show/g-1" rel="nofollow"'), 'the same section the page renders')
       assert.equal((await (await piApi({ request: new Request('https://ob.invalid/api/search-pi?q=b'), env })).json()).html, '', 'a one-letter query asks nothing')
       const sp = read('assets/js/search-page.js')
       assert.ok(sp.includes("new URL(go.dataset.api || '/api/search-pi', location.href)") && sp.includes('section.replaceWith(fresh)') && /history\.replaceState\(/.test(sp) && sp.includes("closest?.('.search-pi-go')"),
@@ -502,7 +505,7 @@ console.log('\nThe search page:')
     assert.match(src, /from '\/assets\/js\/search-sort\.js\?v=/)
     assert.match(src, /slot\.append\(sortControl\(SEARCH_SORTS, current,/, 'mounted in the Function\'s slot')
     assert.match(src, /querySelector\?\.\('\[data-search-sort\]'\)/)
-    assert.match(src, /location\.assign\(searchHref\(q, key\) \+ asked\)/, 'a re-sort keeps an asked Podcast Index or Music Index search')
+    assert.match(src, /location\.assign\(searchHref\(q, key, view\) \+ asked\)/, 'a re-sort keeps an asked Podcast Index or Music Index search, and the view')
     assert.ok(src.includes("(here.get('pi') === '1' ? '&pi=1' : '')"), 'the Podcast Index search among them')
     assert.ok(read('assets/css/discover.css').includes('.search-sort {'))
   })
