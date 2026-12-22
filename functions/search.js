@@ -30,7 +30,8 @@
 //
 // What it costs: five ranked queries (each the endpoint's own q= path, each
 // capped at EACH rows) and one member search, cached 60s. No query runs
-// nothing. Podcast Index is asked only on `&pi=1` (below).
+// nothing. Podcast Index is asked only on `&pi=1`, Music Index only on
+// `&mi=1` (below).
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
 import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
 import { readParams as publisherParams, globalPublishers } from "./api/v1/publishers.js";
@@ -40,6 +41,7 @@ import { headOf, assetGet } from "./_shared/head.js";
 import { searchSortOf, endpointSort, DEFAULT_SEARCH_SORT } from "../assets/js/search-sort.js";
 import { PAGE_HEADERS, withPageHeaders } from "./_shared/page-headers.js";
 import { piCreds, piHeaders, piGet, showFromPi, excludedGuids, piShowsByGuid } from "./_shared/podcast-index.js";
+import { searchMusicIndex } from "./_shared/music-index.js";
 
 export const EACH = 50;
 export const MAX_Q = 120;
@@ -198,6 +200,8 @@ export async function searchEverything(env, request, q, sort = DEFAULT_SEARCH_SO
  * the pages behind them are noindex until boosted (functions/show/[guid].js).
  */
 const PI_EACH = 40;
+// Music Index's songs on this page (the API lane takes its own limit).
+export const MI_EACH = 40;
 const PI_MUSIC_EACH = 20;
 
 // `musicOnly` asks the music lane alone: the Android app's album search
@@ -248,9 +252,9 @@ export async function searchPodcastIndex(env, q, { musicOnly = false } = {}) {
   return { ok: true, rows };
 }
 
-function piHref(q, sort) {
+function piHref(q, sort, param = "pi", id = "podcast-index") {
   const s = searchSortOf(sort);
-  return `/search?q=${encodeURIComponent(q)}${s === DEFAULT_SEARCH_SORT ? "" : `&sort=${s}`}&pi=1#podcast-index`;
+  return `/search?q=${encodeURIComponent(q)}${s === DEFAULT_SEARCH_SORT ? "" : `&sort=${s}`}&${param}=1#${id}`;
 }
 
 /* The deeper search, offered as one button under our results (Reed,
@@ -263,6 +267,10 @@ function piHref(q, sort) {
 const GLASS = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>`;
 const goButton = (q, sort, label) =>
   `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort))}">${GLASS}${esc(label)}</a>`;
+// The same button for Music Index: its own parameter, its own section, its
+// own endpoint and busy line, read by search-page.js off the button.
+const miButton = (q, sort, label) =>
+  `<a class="btn btn-boost search-pi-go" rel="nofollow" href="${esc(piHref(q, sort, "mi", "music-index"))}" data-api="/api/search-mi" data-param="mi" data-busy="Searching Music Index…">${GLASS}${esc(label)}</a>`;
 
 /* A Podcast Index row → the row's show. */
 const piShowOf = (r) => ({
@@ -289,6 +297,39 @@ export function podcastIndexHtml(q, pi, { asked = false, sort } = {}) {
   return group("podcast-index", "From Podcast Index", pi.rows.length, pi.rows.map((r) => showRowHtml(piShowOf(r), { pi: true })).join(""));
 }
 
+/* Music Index's songs (musicindex.org, Reed 2026-12-22): the songs nobody has
+ * boosted yet, which neither our index nor Podcast Index can find by title
+ * (_shared/music-index.js). The same button, the same three answers and the
+ * same in-place load as Podcast Index above. A row is a song row that carries
+ * its album (`linkShow`), because its /episode page is Podcast Index's until
+ * the first boost, and that lookup needs the album's guid; nofollow, as the
+ * Podcast Index rows are. Its second line names the feed's publisher where
+ * that says something the first line does not, which is what tells the
+ * artist's own copy of a song from the Wavlake one. Not merged with the Songs
+ * group above: a song in both shows in both, as a show does with Podcast
+ * Index. */
+const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+export function musicIndexHtml(q, mi, { asked = false, sort } = {}) {
+  if (!asked) {
+    return `<section class="search-pi" id="music-index">${miButton(q, sort, "Search Music Index")}</section>`;
+  }
+  if (!mi?.ok) {
+    return `<section class="search-pi" id="music-index">
+    <p class="search-lead">Music Index didn’t answer just now.</p>
+    ${miButton(q, sort, "Try Music Index again")}
+  </section>`;
+  }
+  if (!mi.rows.length) {
+    return `<section class="search-pi" id="music-index">
+    <p class="search-lead">Music Index has no song named like <q>${esc(q)}</q> either.</p>
+  </section>`;
+  }
+  return group("music-index", "From Music Index", mi.rows.length, mi.rows.map((e) => {
+    const pub = e.publisher && !sameName(e.publisher, e.show?.author) && !sameName(e.publisher, e.show?.title) ? e.publisher : "";
+    return episodeRowHtml(e, { linkShow: true, nofollow: true, sub2: pub });
+  }).join(""));
+}
+
 export async function onRequestGet(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -304,17 +345,20 @@ export async function onRequestGet(context) {
   let html = await shell.text();
 
   const piAsked = url.searchParams.get("pi") === "1";
+  const miAsked = url.searchParams.get("mi") === "1";
   let piFailed = false;
   if (q.length >= 2) {
     try {
       // A pasted key is a member lookup; Podcast Index has nothing to add.
       const key = pubkeyQuery(q);
-      const [found, pi] = await Promise.all([
+      const [found, pi, mi] = await Promise.all([
         searchEverything(env, request, q, sort),
         piAsked && !key ? searchPodcastIndex(env, q) : null,
+        miAsked && !key ? searchMusicIndex(env, q, { limit: MI_EACH, waitUntil: context.waitUntil }) : null,
       ]);
-      piFailed = piAsked && !key && !pi?.ok;
-      const block = resultsHtml(q, found, { sort }) + (key ? "" : podcastIndexHtml(q, pi, { asked: piAsked, sort }));
+      piFailed = (piAsked && !key && !pi?.ok) || (miAsked && !key && !mi?.ok);
+      const block = resultsHtml(q, found, { sort }) + (key ? "" :
+        podcastIndexHtml(q, pi, { asked: piAsked, sort }) + musicIndexHtml(q, mi, { asked: miAsked, sort }));
       const start = html.indexOf(OPEN);
       const end = html.indexOf(CLOSE);
       if (start !== -1 && end > start) html = html.slice(0, start) + block + html.slice(end + CLOSE.length);
@@ -333,8 +377,8 @@ export async function onRequestGet(context) {
 
   return new Response(html, {
     status: 200,
-    // A Podcast Index answer that did not come is not kept (the catalogue
-    // layer's third rule, _shared/podcast-index.js).
+    // A Podcast Index or Music Index answer that did not come is not kept
+    // (the catalogue layer's third rule, _shared/podcast-index.js).
     headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": piFailed ? "no-store" : q ? "public, max-age=60" : "public, max-age=300" },
   });
 }

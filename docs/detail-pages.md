@@ -400,6 +400,24 @@ Index has no keyword search for single episodes. Reed, 2026-12-11: the
 fallback, never the default, because Podcast Index's keyword search is weaker
 than ours.
 
+**Songs come from Music Index** (musicindex.org, Reed 2026-12-22, with Hey
+Citizen's yes). Podcast Index's keyword search matches a feed's title, author
+and description, never a track's title, so a song nobody has boosted could not
+be found: "Trust in Life" was one song in D1 and five versions on Music Index.
+A second button under Podcast Index's, "Search Music Index", works the same
+way (`&mi=1`, `/api/search-mi`, in place) and answers a "From Music Index"
+drawer of song rows (`functions/search.js#musicIndexHtml`,
+`_shared/music-index.js`). Each row links `/episode/<item>?show=<album>`,
+the Podcast Index page above until the first boost (77 of 80 sampled songs
+opened, 2026-12-22; a feed Podcast Index lacks still misses), nofollow,
+with no figures, and a second line naming the feed's publisher where it says
+something the first does not, which tells the artist's own copy of a song
+from the Wavlake one. A song in both our Songs and Music Index shows in both,
+as a show does with Podcast Index. Only rows with every word of the query in
+the title, album or artist are kept: Music Index also matches descriptions,
+after the title and artist hits, and that tail was a Bible reading for "trust
+in life".
+
 **Not yet:** `/artist` for a publisher nobody has boosted;
 `/discover/podroll`'s unindexed targets are still unlinked. (A boosted
 album's drawer lists every track since 2026-12-12, as a Podcast Index album

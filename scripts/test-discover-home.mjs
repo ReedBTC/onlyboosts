@@ -482,7 +482,7 @@ console.log('\nThe search page:')
       assert.ok(okHtml.startsWith('<section class="search-group" id="podcast-index">') && okHtml.includes('href="/show/g-1" rel="nofollow"'), 'the same section the page renders')
       assert.equal((await (await piApi({ request: new Request('https://ob.invalid/api/search-pi?q=b'), env })).json()).html, '', 'a one-letter query asks nothing')
       const sp = read('assets/js/search-page.js')
-      assert.ok(sp.includes("new URL('/api/search-pi', location.href)") && sp.includes('section.replaceWith(fresh)') && /history\.replaceState\(/.test(sp) && sp.includes("closest?.('.search-pi-go')"),
+      assert.ok(sp.includes("new URL(go.dataset.api || '/api/search-pi', location.href)") && sp.includes('section.replaceWith(fresh)') && /history\.replaceState\(/.test(sp) && sp.includes("closest?.('.search-pi-go')"),
         'search-page.js loads the section in place rather than following the link')
       asked.length = 0
       const npub = 'npub1nmd7u4f5ewsjn6wp4zd9pc4jnadtmluanfhm2g0xryrdga7e7xxq0as4ck'
@@ -502,7 +502,8 @@ console.log('\nThe search page:')
     assert.match(src, /from '\/assets\/js\/search-sort\.js\?v=/)
     assert.match(src, /slot\.append\(sortControl\(SEARCH_SORTS, current,/, 'mounted in the Function\'s slot')
     assert.match(src, /querySelector\?\.\('\[data-search-sort\]'\)/)
-    assert.match(src, /location\.assign\(searchHref\(q, key\) \+ \(pi \? '&pi=1' : ''\)\)/, 'a re-sort keeps an asked Podcast Index search')
+    assert.match(src, /location\.assign\(searchHref\(q, key\) \+ asked\)/, 'a re-sort keeps an asked Podcast Index or Music Index search')
+    assert.ok(src.includes("(here.get('pi') === '1' ? '&pi=1' : '')"), 'the Podcast Index search among them')
     assert.ok(read('assets/css/discover.css').includes('.search-sort {'))
   })
   check('a show or artist card\'s drawer rows are styled in feed-cards.css, which every page painting those cards loads', () => {

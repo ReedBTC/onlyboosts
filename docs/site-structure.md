@@ -399,7 +399,10 @@ was picked from is in the session memory; direction A won, with the sans.
   search, never the default; docs/detail-pages.md, Pages From Podcast Index),
   whose answer is the same rows in a drawer of its own, loaded in place from
   `/api/search-pi` (a link to `&pi=1` without JavaScript; Reed, 2026-12-11:
-  the reload scrolled away and reopened the drawers he had folded). `noindex`. Enter in the nav field goes there (Reed's call: a typed
+  the reload scrolled away and reopened the drawers he had folded). Under it,
+  **"Search Music Index"** (2026-12-22): the songs nobody has boosted yet,
+  from musicindex.org, the same way (`&mi=1`, `/api/search-mi`, a "From Music
+  Index" drawer of song rows; `docs/detail-pages.md`). `noindex`. Enter in the nav field goes there (Reed's call: a typed
   query deserves every hit, not the first); an arrow-key pick still goes to
   its row. `_shared/search-all.js` is the typeahead's alone now.
 - **The foot of the page is ONE STRIP INTO THE BOOST FEED** (`.rail-cta`,

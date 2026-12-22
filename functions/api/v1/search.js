@@ -18,22 +18,26 @@ import { json, preflight, BOOST_SELECT, boostRecord, clampLimit, ftsMatch } from
 //   type=podcast-index      Podcast Index's feeds as JSON, the same
 //                           searchPodcastIndex the /search page uses;
 //                           medium=music asks its music lane alone
+//   type=musicindex         Music Index's songs (musicindex.org, 2026-12-22):
+//                           the songs nobody has boosted yet, in the
+//                           type=episodes&medium=music record, no figures
 // All three are FTS-first or Podcast Index calls: they read the matching rows,
 // never the whole ranked table the /api/v1/episodes?q= leaderboard path reads.
 import { headOf } from "../../_shared/head.js";
 import { searchAll } from "../../_shared/search-all.js";
 import { searchPodcastIndex, pubkeyQuery, MAX_Q } from "../../search.js";
 import { NOT_A_SINGLE } from "../../_shared/singles.js";
+import { searchMusicIndex } from "../../_shared/music-index.js";
 export async function onRequestOptions({ request }) { return preflight(request); }
 
 // The medium partition's values, as /api/v1/episodes and /podcasts take them.
 const MEDIA = new Set(["podcast", "music", "video"]);
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
   const u = new URL(request.url);
   const q = (u.searchParams.get("q") || "").trim();
   if (q.length < 2) return json(request, { error: "q must be >= 2 chars" }, { status: 400 });
-  const TYPES = new Set(["boosts", "podcasts", "episodes", "all", "podcast-index"]);
+  const TYPES = new Set(["boosts", "podcasts", "episodes", "all", "podcast-index", "musicindex"]);
   const asked = u.searchParams.get("type");
   const type = TYPES.has(asked) ? asked : "boosts";
   const limit = clampLimit(u.searchParams.get("limit"), 30, 100);
@@ -46,6 +50,7 @@ export async function onRequestGet({ request, env }) {
     if (medium && !MEDIA.has(medium)) return badMedium();
     return podcastIndexJson(request, env, q, medium);
   }
+  if (type === "musicindex") return musicIndexJson(request, env, q, limit, waitUntil);
   if (medium && (type === "episodes" || type === "podcasts")) {
     if (!MEDIA.has(medium)) return badMedium();
     return type === "episodes"
@@ -242,6 +247,32 @@ async function podcastIndexJson(request, env, rawQ, medium) {
   };
   const res = json(request, body, { cache: 60 });
   if (!pi.ok) res.headers.set("Cache-Control", "no-store");
+  return res;
+}
+
+/* type=musicindex : Music Index's songs as JSON (Reed, 2026-12-22), through
+ * the same searchMusicIndex the /search page's section uses, so the exclusion
+ * list, the word rule and the audio check are the same. Each row is the
+ * record type=episodes&medium=music answers, so one parser reads both, with
+ * no figures and two fields only this lane has: `duration` (seconds) and
+ * `publisher` (who the feed names, which tells one copy of a song from
+ * another). `show.feed` is null and `show.single` null: see the module's
+ * header for why a second index never names the feed a boost reads.
+ *
+ * Several rows can be one song: the artist's own feed, the Wavlake copy, a
+ * single. Their feed guids differ, so none is a duplicate of another; some are
+ * songs D1 also holds, and the caller merges by item guid.
+ *
+ * A failure answers ok:false and is never kept; `medium` is not read here
+ * (every row is music). Cached an hour per query and colo, so it is for a
+ * search the listener sends, not for every pause in their typing. */
+async function musicIndexJson(request, env, rawQ, limit, waitUntil) {
+  const q = rawQ.slice(0, MAX_Q);
+  const empty = { type: "musicindex", q, ok: true, count: 0, episodes: [] };
+  if (pubkeyQuery(q)) return json(request, empty, { cache: 300 });
+  const mi = await searchMusicIndex(env, q, { limit, waitUntil });
+  const res = json(request, { ...empty, ok: mi.ok, count: mi.rows.length, episodes: mi.rows }, { cache: 60 });
+  if (!mi.ok) res.headers.set("Cache-Control", "no-store");
   return res;
 }
 

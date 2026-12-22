@@ -653,3 +653,6 @@ a.rt:hover .rt-title { color: var(--brand-dd); }
   .hero-desc { -webkit-line-clamp: 3; font-size: 0.92rem; }
   .hero-arrow { display: none; }
 }
+/* Two deeper searches stacked (Music Index under Podcast Index, 2026-12-22):
+   the pair reads as one set of choices, not two sections. */
+.search-pi + .search-pi { margin-top: -1.5rem; }
