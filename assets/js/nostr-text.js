@@ -411,7 +411,7 @@ const APP_BANNERS = new Set([
   "https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png", // OnlyBoosts, a donation, before 2026-12-05
   "https://i.nostr.build/a6G5FkkfTlSyfJ7z.png",       // Local Bitcoiners' bot
 ]);
-const LISTEN_LINK_RE = new RegExp("^https?://(?:www\\.)?(?:" + [
+const LISTEN_LINK_RE = new RegExp("^(?:https?://)?(?:www\\.)?(?:" + [
   "podcastindex\\.org/podcast/",
   "fountain\\.fm/(?:show|episode|track|album|artist)/",
   "boostmebuddy\\.com/\\?podcast=",
@@ -424,7 +424,10 @@ const LISTEN_LINK_RE = new RegExp("^https?://(?:www\\.)?(?:" + [
   "onlyboosts\\.social/(?:episode|show)/",
 ].join("|") + ")", "i");
 // A line that is nothing but a URL, with at most a symbol or emoji before it.
-const LINK_LINE_RE = /^[^\p{L}\p{N}\s]*\s*(https?:\/\/\S+)\s*$/u;
+// Boost Me Bitch and BoostMeBuddy write theirs with no scheme
+// (`www.boostmebuddy.com/?podcast=…`), which nothing turns into a link, so
+// a `www.` line counts too (2026-12-23).
+const LINK_LINE_RE = /^[^\p{L}\p{N}\s]*\s*((?:https?:\/\/|www\.)\S+)\s*$/u;
 const FIND_IT_RE = /^\s*\S*\s*Find it on\b/i;
 
 function isBoilerplateImage(url) {
@@ -434,7 +437,7 @@ function isBoilerplateImage(url) {
 
 export function stripBoilerplate(text) {
   const src = String(text == null ? "" : text);
-  if (!/https?:\/\//i.test(src)) return src;
+  if (!/https?:\/\/|www\./i.test(src)) return src;
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
   const keep = [];
   let changed = false;
@@ -458,7 +461,9 @@ export function stripBoilerplate(text) {
  * renderer calls this, the Boosts page's cards included, so a message reads
  * the same on every surface. */
 export function tidyBoostMessage(text) {
-  return stripBoilerplate(stripNoteRefs(stripOwnTemplate(text)));
+  // Note references go before the app templates are read, so a template's
+  // trailing lines are found under a receipt reference (the relay bot's).
+  return stripBoilerplate(stripAppTemplate(stripNoteRefs(stripOwnTemplate(text))));
 }
 
 /* ⚠️ THIS SITE'S OWN BOOST NOTE IS READ DOWN TO THE BOOSTER'S WORDS, SINCE
@@ -488,12 +493,17 @@ export function tidyBoostMessage(text) {
  * one. A text that is not this template, to the line, comes back as it was:
  * the header must match whole and the show line must follow it. The note
  * itself is untouched; this is only how a message looks here. */
-const OWN_HEADER_RE = /^⚡Just boosted [\d,]+ sats 📱 via (?:onlyboosts\.social|localbitcoiners\.com|OnlyBoosts Radio)\s*$/;
+// Any app in the via line (2026-12-23): OnlyBoosts' boost bot writes the
+// same template for a boost sent from another app, naming that app
+// ("via Castamatic", "via Pod Monster"), and "⚡Boosted via <app>" when it
+// has no figure to print (bots/boostbot, note_text). The structure below
+// still has to hold, to the line.
+const OWN_HEADER_RE = /^⚡(?:Just boosted [\d,]+ sats(?: 📱 via \S.*?)?|Boosted(?: via \S.*?)?)\s*$/;
 const OWN_SPLITS_RE = /^⚠️ \d+ of \d+ splits paid\s*$/;
 
 export function stripOwnTemplate(text) {
   const src = String(text == null ? "" : text);
-  if (!src.includes("Just boosted")) return src;
+  if (!src.includes("Just boosted") && !src.includes("⚡Boosted")) return src;
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
   const h = lines.findIndex((l) => OWN_HEADER_RE.test(l));
   if (h < 0) return src;
@@ -514,6 +524,124 @@ export function stripOwnTemplate(text) {
   }
   const after = lines.slice(e + 1).filter((l) => !l.startsWith("🎵 "));
   return [...lines.slice(0, h), ...body, ...after].join("\n").trim();
+}
+
+/* ⚠️ OTHER APPS' NOTE TEMPLATES ARE READ DOWN TO THE MESSAGE TOO (Reed,
+ * 2026-12-23: boosts should be "mostly just the message and not so much of
+ * that metadata"). Each family is recognised by its own first line, and only
+ * then are its other lines taken away, so a message that merely says
+ * "boosted 21 sats to" is left alone. The families, as measured on 1,000
+ * recent boosts that day:
+ *
+ *   "⚡ Boost ⚡" first: Boost Me Bitch, BoostMeBuddy, Castamatic's boost
+ *   bot, v4vmusic.com, Boostr, candr.space.
+ *     ⚡ Boost ⚡
+ *     <message>
+ *     <name> boosted 210 sats to <episode> from <show> via BoostMeBuddy
+ *       or <name> boosted 77 sats → <show>, then 📻 <episode>
+ *     🎧 Find it on …, www.boostmebuddy.com/?podcast=…, a site link
+ *     nostr:npub1… lines (the podcasters, tagged), or 👥 nostr:npub1… …
+ *   Local Bitcoiners' and You Are The Algorithm's sites:
+ *     Just boosted ⚡ 420 sats to nostr:npub1… for Ep. 15
+ *     "<episode title>"
+ *     🎵 <song>                        (when a song was playing)
+ *     <message>
+ *     https://localbitcoiners.com
+ *   The libre relay bot:
+ *     ⚡ 1333 sats from <name> via <app>
+ *     🎵 <show>, 🎧 <episode>, 🎶 <song>
+ *     💬 <message>
+ *     #V4V
+ *     https://v4vmusic.com
+ *   Local Bitcoiners' and You Are The Algorithm's boost bots:
+ *     ⚡ New boost on Local Bitcoiners!
+ *     💰 101 sats 📱 via <app>
+ *     👤 <who>                         (kept: it names the booster)
+ *     💬 <message>
+ *     🎙️ <episode>
+ *     🔗 https://localbitcoiners.com/ep041
+ *     #LocalBitcoiners
+ *   StableKraft: ⚡ 21 sats • "<song>" by <artist>, an npub, an album link.
+ *   Bullish Boosts: ⚡ Boosted 500 sats to "<episode>" — <show>.
+ *   Chad and Reeds' Helipad bot, one line:
+ *     ⚡ [<show>] [<episode>] <name> boosted 100 sats saying "<message>" via <app>
+ *
+ * What goes is what the card already says (the figure, the app, the show,
+ * the episode, the song, who boosted) or what no reader can use (a link that
+ * does not render, the podcasters' npubs). A line after the summary that is
+ * none of those stays. The note itself is untouched; this is only how a
+ * message looks here. */
+const BOOST_CARD_RE = /^⚡\s*Boost\s*⚡$/;
+const SUMMARY_RE = /^(?:.*\S )?boosted [\d,]+ sats (?:to .+ via \S.*|→ .+)$/i;
+const CARD_TAIL_RE = /^(?:📻|🎧|👥)\s/u;
+const MENTIONS_ONLY_RE = /^(?:👥\s*)?(?:nostr:npub1[02-9ac-hj-np-z]+[\s,]*)+$/;
+const ALONE_LINK_RE = /^(?:https?:\/\/|www\.)\S+$/i;
+const SITE_ORIGIN_RE = /^https?:\/\/[^\/\s]+\/?$/i;
+const SITE_HEAD_RE = /^Just boosted ⚡ [\d,]+ sats to .+$/;
+const QUOTED_RE = /^["“].*["”]$/;
+const RELAY_HEAD_RE = /^⚡ [\d,]+ sats from .+ via .+$/;
+const RELAY_TAIL_RE = /^(?:🎵|🎧|🎶)\s/u;
+const KRAFT_HEAD_RE = /^⚡ [\d,]+ sats • .+$/;
+const BOT_HEAD_RE = /^⚡ New boost on .+!$/;
+const BOT_DROP_RE = /^(?:💰|🎙️|🔗)\s/u;
+const BULLISH_HEAD_RE = /^⚡ Boosted [\d,]+ sats to .+$/;
+const HELIPAD_LINE_RE = /^⚡ \[[^\]]*\] \[[^\]]*\] .+ boosted [\d,]+ sats(?: saying "([\s\S]*)")? via [^"]+$/;
+
+function dropTail(lines, drop) {
+  const out = lines.slice();
+  while (out.length && (!out[out.length - 1].trim() || drop(out[out.length - 1].trim()))) out.pop();
+  return out;
+}
+
+export function stripAppTemplate(text) {
+  const src = String(text == null ? "" : text);
+  if (!src.includes("⚡")) return src;
+  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  // The family's first line: the first that is neither blank nor a link (a
+  // banner image may sit above it; the link strip takes that later).
+  const h = lines.findIndex((l) => l.trim() && !ALONE_LINK_RE.test(l.trim()));
+  if (h < 0) return src;
+  const head = lines[h].trim();
+  const before = lines.slice(0, h);
+  const rest = lines.slice(h + 1);
+  let body = null;
+  if (BOOST_CARD_RE.test(head)) {
+    let sum = -1;
+    for (let i = rest.length - 1; i >= 0; i--) if (SUMMARY_RE.test(rest[i].trim())) { sum = i; break; }
+    if (sum < 0) body = rest;
+    else {
+      const tail = rest.slice(sum + 1).filter((l) => {
+        const t = l.trim();
+        return t && !CARD_TAIL_RE.test(t) && !MENTIONS_ONLY_RE.test(t) && !ALONE_LINK_RE.test(t);
+      });
+      body = [...rest.slice(0, sum), ...tail];
+    }
+  } else if (SITE_HEAD_RE.test(head)) {
+    const t = rest.findIndex((l) => l.trim());
+    let r = t >= 0 && QUOTED_RE.test(rest[t].trim()) ? rest.slice(t + 1) : rest;
+    let i = 0;
+    while (i < r.length && (!r[i].trim() || /^🎵\s/u.test(r[i].trim()))) i++;
+    r = r.slice(i);
+    body = dropTail(r, (l) => SITE_ORIGIN_RE.test(l));
+  } else if (RELAY_HEAD_RE.test(head)) {
+    let i = 0;
+    while (i < rest.length && (!rest[i].trim() || RELAY_TAIL_RE.test(rest[i].trim()))) i++;
+    body = dropTail(rest.slice(i), (l) => SITE_ORIGIN_RE.test(l) || l === "#V4V")
+      .map((l) => l.replace(/^💬\s?/u, ""));
+  } else if (BOT_HEAD_RE.test(head)) {
+    body = dropTail(rest.filter((l) => !BOT_DROP_RE.test(l.trim())), (l) => /^#[\p{L}\p{N}_]+$/u.test(l))
+      .map((l) => l.replace(/^💬\s?/u, ""));
+  } else if (KRAFT_HEAD_RE.test(head)) {
+    body = dropTail(rest, (l) => MENTIONS_ONLY_RE.test(l) || ALONE_LINK_RE.test(l));
+  } else if (BULLISH_HEAD_RE.test(head)) {
+    body = rest;
+  } else {
+    const m = HELIPAD_LINE_RE.exec(lines.slice(h).join("\n").trim());
+    if (!m) return src;
+    body = m[1] ? [m[1]] : [];
+    return [...before, ...body].join("\n").trim();
+  }
+  return [...before, ...body].join("\n").replace(/\n[ \t]*(?:\n[ \t]*){2,}/g, "\n\n").trim();
 }
 
 /* What a link reads as: the host (no scheme, no `www.`) and as much of the
