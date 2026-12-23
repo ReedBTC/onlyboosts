@@ -645,6 +645,7 @@ function ExternalBoostHost() {
         user={user || null}
         onRequestSignIn={(opts) => api.requestLogin(opts)}
         onRequestWallet={() => api.requestWalletForBoost()}
+        onConnectWallet={() => api.openWalletConnect()}
         onClose={() => setExternalBoostState(null)}
         episode={state.episode}
         recipientsBundle={state.recipientsBundle}
@@ -1432,9 +1433,17 @@ const api = {
    * watching `wallet.onChange`, and it resumes itself when a wallet lands.
    * Queueing as well would run the boost twice.
    *
+   * ⚠️ A REMEMBERED WALLET THAT DID NOT OPEN IS THE CALLER'S TO SAY
+   * (onlyboosts#6, 2026-12-23). This used to push a toast and stop, and the
+   * toast was gone in nine seconds with no way on but asking the same silent
+   * wallet again. The boost modal now keeps the reason above its Boost button
+   * with "Connect a different wallet" beside it (ExternalBoostModal.jsx,
+   * `walletStalled`), so nothing is said here.
+   *
    * @returns {Promise<boolean>} true if a wallet is ready NOW. False means
-   *   either the connect modal is open or a retry toast was shown; the caller
-   *   waits on its own wallet subscription rather than on this promise.
+   *   either the connect modal is open or a remembered wallet did not open
+   *   (wallet.getStatus().remembered); the caller says which, and waits on its
+   *   own wallet subscription rather than on this promise.
    */
   async requestWalletForBoost() {
     if (wallet.isReady()) return true
@@ -1443,12 +1452,7 @@ const api = {
     } catch (e) {
       console.warn('[lb] wallet ensureReady failed', e?.message || e)
     }
-    const status = wallet.getStatus()
-    if (status.remembered) {
-      const msg = rememberedWalletMessage(status, 'press Boost again')
-      try { pushToast({ kind: 'error', message: msg }) } catch {}
-      return false
-    }
+    if (wallet.getStatus().remembered) return false
     api.openWalletConnect()
     return false
   },

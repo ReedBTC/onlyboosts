@@ -58,6 +58,9 @@ let activeSessionOnly = false
 // decrypt failed) or 'unreachable' (the connection opened and the wallet did
 // not answer getBalance); null after a success, a connect or a teardown.
 let lastFailure = null
+// How long a wallet has to answer getBalance, at a first connect and at every
+// later unlock of the saved connection alike (see ensureReady).
+export const WALLET_ANSWER_MS = 12000
 
 const listeners = new Set()
 function notify() {
@@ -188,7 +191,7 @@ async function probe(nwcUri) {
   try {
     await withTimeout(
       client.getBalance(),
-      12000,
+      WALLET_ANSWER_MS,
       'Wallet didn\'t respond within 12 seconds. Is your wallet online?',
     )
   } catch (e) {
@@ -358,9 +361,13 @@ export async function ensureReady(currentUser) {
   const client = new NWCClient({ nostrWalletConnectUrl: nwcUri })
   // Verify the connection is still alive — wallet may have revoked the
   // budget, the relay may have rotated, etc. Cheap getBalance round-trip.
+  // ⚠️ THE SAME WAIT AS A FIRST CONNECT (`probe`, WALLET_ANSWER_MS). It was
+  // 8 s here and 12 s there, so a phone wallet woken from the background
+  // (onlyboosts#6: three 8 s misses in a minute) could be accepted
+  // at connect and refused at every later unlock.
   console.info('[lb-nwc] ensureReady: probing getBalance…')
   try {
-    await withTimeout(client.getBalance(), 8000, 'wallet-unreachable')
+    await withTimeout(client.getBalance(), WALLET_ANSWER_MS, 'wallet-unreachable')
     console.info('[lb-nwc] ensureReady: getBalance ok')
   } catch (e) {
     console.warn('[lb-nwc] ensureReady: getBalance failed', scrubSecrets(String(e?.message || e)))

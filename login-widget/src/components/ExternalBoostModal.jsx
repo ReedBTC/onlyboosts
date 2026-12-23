@@ -64,6 +64,7 @@ import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
 import { createMentionMap, insertMention, mentionedPubkeys, emoticonAt } from '../../../assets/js/mention-search.js'
 import ReportLink from './ReportLink.jsx'
+import { rememberedWalletMessage } from '../lib/walletMessages.js'
 
 // ⚠️ WHAT A BOOST IS "FROM" WHEN NOBODY TYPED ANYTHING. It fills the
 // boostagram's `sender_name` only — the field a podcaster's Helipad prints —
@@ -515,7 +516,7 @@ function LegRow({ recipient, leg, onRepay, onCheck, checking, locked, onQr, qrBu
   )
 }
 
-export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onRequestWallet, episode, recipientsBundle, donation = false }) {
+export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onRequestWallet, onConnectWallet, episode, recipientsBundle, donation = false }) {
   const { visible, requestClose } = useModalTransition(onClose)
   const cancelledRef = useRef(false)
   useEffect(() => () => { cancelledRef.current = true }, [])
@@ -1357,9 +1358,22 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
    */
   const payStartedRef = useRef(false)
   const [awaitingWallet, setAwaitingWallet] = useState(false)
+  /* ⚠️ A SAVED WALLET THAT DID NOT ANSWER IS NOT A DEAD END (onlyboosts#6,
+   * reported 2026-12-21, fixed 2026-12-23). A listener's saved connection (a
+   * phone wallet) opened and the wallet behind it never answered; the only way
+   * on was Boost again, which asked the same wallet again, so they boosted the
+   * episode from another app three minutes later. A press that finds no wallet opens the
+   * connect modal; a press that finds a remembered one that stays silent
+   * used to say so in a toast and stop. Now the reason stays here, above the
+   * Boost button, with "Connect a different wallet" beside it. A wallet
+   * connected from there lands through the resume effect below, the same as
+   * any other, so this adds no second way into `startPay`. The sentence is
+   * still walletMessages.js's. */
+  const [walletStalled, setWalletStalled] = useState('')
 
   async function handleBoost() {
     setError('')
+    setWalletStalled('')
     const sats = parseInt(amount, 10)
     if (!Number.isFinite(sats) || sats < MIN_SATS) { setError(`Minimum boost is ${MIN_SATS} sats.`); return }
     if (sats > MAX_SATS) { setError(`Max ${MAX_SATS.toLocaleString()} sats per boost.`); return }
@@ -1374,7 +1388,12 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
       // deliberately not the resume signal: a second path into `startPay`
       // would be a second way to pay twice.
       setAwaitingWallet(true)
-      try { await onRequestWallet?.() } catch {}
+      let ready = false
+      try { ready = await onRequestWallet?.() } catch {}
+      if (!ready && !wallet.isReady()) {
+        const status = wallet.getStatus()
+        if (status.remembered) setWalletStalled(rememberedWalletMessage(status, 'press Boost again'))
+      }
       return
     }
     startPay(sats)
@@ -2213,6 +2232,21 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
 
                 {error && <p className="text-xs text-[var(--danger,#b3261e)]">{error}<ReportLink message={error} where="Boost" /></p>}
 
+                {walletStalled && !walletStatus.connected && (
+                  <div className="flex flex-col items-start gap-1.5">
+                    <p className="text-xs text-[var(--danger,#b3261e)]">{walletStalled}<ReportLink message={walletStalled} where="Boost" /></p>
+                    {/* Said, because it is what happens: `awaitingWallet` is still
+                        set, so a wallet connected from here pays through the
+                        resume effect with no second press. */}
+                    <p className="text-xs text-[var(--muted,#5a7488)]">
+                      <button type="button" onClick={() => onConnectWallet?.()}
+                        className="font-medium text-[var(--brand-dd,#0a6fa8)] underline underline-offset-2 hover:text-[var(--brand-ddd,#095e90)]">
+                        Connect a different wallet
+                      </button>{' '}and this boost sends itself.
+                    </p>
+                  </div>
+                )}
+
                 <button onClick={handleBoost} disabled={voiceBusy || voiceUploading}
                   className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[var(--brand-dd,#0a6fa8)] hover:bg-[var(--brand-ddd,#095e90)] disabled:opacity-60 disabled:cursor-not-allowed text-sm font-medium text-white transition-colors">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clipRule="evenodd"/></svg>
@@ -2236,7 +2270,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                     the identity dot showing green — was being told they had
                     none. They are one press from paying, so the honest thing is
                     to say nothing at all. */}
-                {!walletStatus.connected && (awaitingWallet || !walletStatus.remembered) && (
+                {!walletStatus.connected && !walletStalled && (awaitingWallet || !walletStatus.remembered) && (
                   <p className="text-[10px] text-[var(--muted,#5a7488)] leading-snug text-center">
                     {awaitingWallet
                       ? 'Waiting for a wallet. Connect one and this boost sends itself.'

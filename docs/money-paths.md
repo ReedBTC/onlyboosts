@@ -1383,6 +1383,22 @@ with the identity dot showing green that they had no wallet. They are one press
 from paying, so the line is withheld for `remembered` entirely. **Any new copy
 about wallet state has to test both.**
 
+**⚠️ A REMEMBERED WALLET THAT STAYS SILENT IS NOT A DEAD END** (2026-12-23,
+onlyboosts#6). A listener's saved connection (a phone wallet) opened, and the
+wallet behind it never answered; the gate said so in a toast and stopped, and
+pressing Boost again asked the same wallet again, so they boosted the episode
+from another app. Now `requestWalletForBoost` says nothing for a remembered wallet and
+returns false, and the modal keeps the reason (`walletMessages.js`) above its
+Boost button with **Connect a different wallet** ("and this boost sends
+itself"), which opens the connect modal over it. A wallet connected there lands
+through the same `wallet.onChange` resume, so there is still one way into
+`startPay`. Whatever is chosen there replaces the silent wallet: a pasted
+connection or the extension already cleared the saved one, and choosing the
+starter wallet now does too (`wallet.forgetRemembered`); left saved, it would be
+asked first, and waited on, at every later boost. The unlock also waits as long for getBalance as a first connect
+does (`WALLET_ANSWER_MS`, 12 s; it was 8), so a wallet accepted at connect is not
+refused at every later unlock. `scripts/test-wallet-messages.mjs` holds both.
+
 ### The Site Signs For A Booster Who Has No Key
 
 `functions/api/sign-boost.js`. A visitor who boosted without a Nostr account has

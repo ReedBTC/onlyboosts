@@ -146,7 +146,9 @@ check('every site module imports bug-link.js stamped and absolute; the widget re
   assert.ok(read('login-widget/src/components/ReportLink.jsx').includes("from '../../../assets/js/bug-link.js'"))
 })
 check('every widget error line on the login, sign-up, wallet and boost screens carries it', () => {
-  const want = { LoginScreen: 1, OnboardingModal: 2, WalletConnectModal: 1, StarterWalletPanel: 4, ExternalBoostModal: 2, ToastHost: 1, ModalErrorBoundary: 1 }
+  // ExternalBoostModal: 3 since 2026-12-23, its remembered wallet that did not
+  // answer (the toast that used to say it carried the link; the modal line does now).
+  const want = { LoginScreen: 1, OnboardingModal: 2, WalletConnectModal: 1, StarterWalletPanel: 4, ExternalBoostModal: 3, ToastHost: 1, ModalErrorBoundary: 1 }
   for (const [f, n] of Object.entries(want)) {
     const src = read(`login-widget/src/components/${f}.jsx`)
     assert.equal((src.match(/<ReportLink\b/g) || []).length, n, f)
