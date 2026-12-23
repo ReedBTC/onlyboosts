@@ -626,3 +626,20 @@ a.ob-ep-title:hover { color: var(--accent-d); text-decoration: underline; }
 /* The copy toast (.pcast-toast) moved to theme.css on 2026-11-29: /show,
    /artist and / do not load this file, and there the toast sat unstyled at
    the foot of the page (Coordinator's check). */
+
+/* ── The Ranks line (2026-12-23) ──
+   A card's three chart places, for the range picked, under its figures:
+   rail-tile.js#chartRanksHtml. The homepage tiles print the same triplet
+   (discover.css, .rt-trip); these are the same rules scoped to the line, at
+   the figures' size, since the chart pages do not load discover.css. Plain:
+   no figure is pressable here. */
+.ob-chart-ranks { position: relative; font-variant-numeric: tabular-nums; }
+.ob-chart-ranks .rt-trip { display: inline-flex; align-items: center; white-space: nowrap; font-weight: 600; }
+.ob-chart-ranks .rt-fig { display: inline-flex; align-items: center; gap: 0.15em; }
+.ob-chart-ranks .rt-ico { flex: none; width: 0.95em; height: 0.95em; opacity: 0.8; }
+.ob-chart-ranks .rt-hash { opacity: 0.6; font-weight: 500; font-size: 0.86em; }
+.ob-chart-ranks .rt-slash { opacity: 0.4; margin: 0 0.35em; font-weight: 400; }
+.ob-chart-ranks .rt-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

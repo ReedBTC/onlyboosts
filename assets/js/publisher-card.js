@@ -40,6 +40,7 @@ import { favoriteButtonHtml } from './favorite-button.js?v=ob-v510'
 import { coverChain } from './cover-art.js?v=ob-v510'
 import { htmlEscape } from './nostr-text.js?v=ob-v510'
 import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v510'
+import { chartOf, chartRanksHtml } from './rail-tile.js?v=ob-v510'
 // Re-exported: artists-feed.js reads the formatting helpers through this
 // module the way shows-feed.js reads them through show-card.js. ⚠️ An import
 // is NOT a re-export — this line shipped missing once, and the unresolved
@@ -124,6 +125,8 @@ export function toCard(p) {
     rank: Number.isFinite(p.rank) ? p.rank : null,
     // The chart sort's corpus-true tie flag, riding beside its rank.
     tied: p.tied === true,
+    // The chart sort's three places, for the Ranks line (rail-tile.js).
+    chart: chartOf(p),
   }
 }
 
@@ -188,7 +191,7 @@ export function publisherCardHtml(p, { rank = null, copy = COPY } = {}) {
     : `<div class="pcast-rank" aria-hidden="true">${esc(String(rank))}</div>`
 
   const head = `<div class="pcast-card-head">${rankEl}${media}` +
-    `<div class="pcast-card-body">${titleEl}${stats}${latestEl}</div></div>`
+    `<div class="pcast-card-body">${titleEl}${stats}${chartRanksHtml(p)}${latestEl}</div></div>`
 
   /* Every listed artist gets the drawer: the endpoint only lists publishers
    * with at least one indexed show, so there is always something behind the

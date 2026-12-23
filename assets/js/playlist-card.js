@@ -30,6 +30,7 @@ import { coverChain } from './cover-art.js?v=ob-v510'
 import { htmlEscape } from './nostr-text.js?v=ob-v510'
 import { favoriteButtonHtml } from './favorite-button.js?v=ob-v510'
 import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v510'
+import { chartOf, chartRanksHtml } from './rail-tile.js?v=ob-v510'
 // Re-exported: playlists-feed.js reads the formatting helpers through this
 // module, the arrangement artists-feed.js has with publisher-card.js. ⚠️ An
 // import is not a re-export; this line missing is a link-time error that
@@ -100,6 +101,8 @@ export function toCard(p) {
     latest: num(p.latest),
     rank: Number.isFinite(p.rank) ? p.rank : null,
     tied: p.tied === true,
+    // The chart sort's three places, for the Ranks line (rail-tile.js).
+    chart: chartOf(p),
   }
 }
 
@@ -166,7 +169,7 @@ export function playlistCardHtml(p, { rank = null, copy = COPY } = {}) {
   const rankEl = rank == null ? '' : `<div class="pcast-rank" aria-hidden="true">${esc(String(rank))}</div>`
 
   const head = `<div class="pcast-card-head">${rankEl}${media}` +
-    `<div class="pcast-card-body">${titleEl}${stats}${latestEl}${noteEl}</div></div>`
+    `<div class="pcast-card-body">${titleEl}${stats}${chartRanksHtml(p)}${latestEl}${noteEl}</div></div>`
 
   /* The drawer, only when a song was boosted (all time lists the playlists
      with none too, at zero, and a drawer there would spend a fetch to say

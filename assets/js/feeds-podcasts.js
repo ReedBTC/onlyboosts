@@ -67,6 +67,7 @@ import {
   episodeRankValue,
 } from '/assets/js/episode-card.js?v=ob-v510'
 import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v510'
+import { chartOf } from '/assets/js/rail-tile.js?v=ob-v510'
 import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v510'
 import {
   wireEpisodeCards, hydrateCardProfiles, prewarmBoosting,
@@ -232,6 +233,9 @@ async function loadEpisodePage({ medium, sort, range, lang, offset, follows, q =
     // The chart sort ranks EVERY row server-side and its tie flag is
     // corpus-true, so it rides here rather than being re-derived from a slice.
     if (r.tied != null) it._tied = !!r.tied
+    // Its three places (sats, boosts, boosters), for the card's Ranks line.
+    const chart = chartOf(r)
+    if (chart) it.chart = chart
     items.push(it)
   }
   // Booster identities ride along in every record, so the cards paint with real

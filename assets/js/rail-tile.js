@@ -106,7 +106,7 @@ function mediumBadge(medium) {
 }
 
 const FIGURE_WORD = { sats: 'sats', boosts: 'boosts', boosters: 'boosters' }
-export function rankTripletHtml(r) {
+export function rankTripletHtml(r, { plain = false } = {}) {
   const t = tripletOf(r)
   if (!t) return null
   /* "#6 / #2 / #3", each behind its icon: without the number sign the
@@ -116,8 +116,31 @@ export function rankTripletHtml(r) {
   const ks = ['sats', 'boosts', 'boosters']
   const digits = ks.reduce((n, k) => n + String(t[k]).length, 0)
   return `<span class="rt-trip rt-d${Math.min(Math.max(digits, 3), 9)}">` + ks.map((k) =>
-    `<span class="rt-fig" role="button" tabindex="0" aria-haspopup="dialog" data-fig="${k}" data-place="${esc(t[k])}" title="#${esc(t[k])} in ${FIGURE_WORD[k]}">${FIGURE_ICONS[k]}<span class="rt-sr">Rank in ${FIGURE_WORD[k]}: </span><span class="rt-hash">#</span>${esc(t[k])}</span>`
+    `<span class="rt-fig"${plain ? '' : ` role="button" tabindex="0" aria-haspopup="dialog" data-fig="${k}" data-place="${esc(t[k])}"`} title="#${esc(t[k])} in ${FIGURE_WORD[k]}">${FIGURE_ICONS[k]}<span class="rt-sr">Rank in ${FIGURE_WORD[k]}: </span><span class="rt-hash">#</span>${esc(t[k])}</span>`
   ).join('<span class="rt-slash" aria-hidden="true">/</span>') + '</span>'
+}
+
+/**
+ * The chart pages' ranks line (Reed, 2026-12-23: "number 1 in sats, number 2
+ * in boosts, number 5 in boosters", which the homepage tiles already say).
+ * The same triplet for the range the reader picked, PLAIN: those pages wire no
+ * explainer, so no figure is a button (one present and inert is worse than
+ * none); each keeps its title. Empty unless the row carries the chart's three
+ * places, which only the Chart sort computes. A fact, so both sides render it
+ * from here; the four list cards (shows and albums, episodes and songs,
+ * artists, playlists) print it under their figures.
+ */
+export function chartRanksHtml(r) {
+  const trip = rankTripletHtml(r, { plain: true })
+  return trip ? `<div class="pcast-meta ob-chart-ranks"><span class="ob-stats-label">Ranks:</span>${trip}</div>` : ''
+}
+
+/** A record's chart places as a card keeps them, or null. */
+export function chartOf(p) {
+  const c = p && p.chart
+  return c && [c.sats, c.boosts, c.boosters].every((n) => Number.isFinite(n) && n > 0)
+    ? { sats: c.sats, boosts: c.boosts, boosters: c.boosters }
+    : null
 }
 
 /**

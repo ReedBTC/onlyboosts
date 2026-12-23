@@ -50,6 +50,7 @@ import { coverChain, httpsUrl } from './cover-art.js?v=ob-v510'
 import { htmlEscape, isSafeUrl, renderMessage } from './nostr-text.js?v=ob-v510'
 import { chartRanks, competitionRanks } from './rank.js?v=ob-v510'
 import { splitLineHtml } from './boost-list.js?v=ob-v510'
+import { chartRanksHtml } from './rail-tile.js?v=ob-v510'
 
 const esc = htmlEscape
 
@@ -745,6 +746,10 @@ export function episodeCardHtml(item, {
   const statsRow = (figures || !compact)
     ? `<div class="pcast-meta pcast-nstats">${figures}${compact ? '' : fav + pill}</div>`
     : ''
+  // The chart's three places, when the Episodes or Songs page fetched by Chart
+  // rank (feeds-podcasts.js sets `chart` off the record); with the figures, so
+  // never where they are off.
+  const ranksRow = showStats && item.chart ? chartRanksHtml(item) : ''
 
   /* The right rail: the boost pill, vertically centred against the whole card
    * head rather than sitting at the end of the last line of the body.
@@ -756,7 +761,7 @@ export function episodeCardHtml(item, {
    * child; see feed-cards.css. */
   const rail = compact ? `<div class="pcast-card-rail">${fav}${pill}</div>` : ''
 
-  const body = `<div class="pcast-card-body">${showEl}${titleEl}${descP}${linksRow}${statsRow}</div>`
+  const body = `<div class="pcast-card-body">${showEl}${titleEl}${descP}${linksRow}${statsRow}${ranksRow}</div>`
 
   // Media column: episode art with the air date tucked directly beneath it —
   // keeps the date off the body's right edge so the ⋮ menu can hug the corner

@@ -501,6 +501,22 @@ on six isolated mutations (the chain flipped, the live week counted on the
 content and member sides, the medium filter dropped, the per-week partition
 removed, and the member boards' publisher exclusion dropped).
 
+#### The Ranks Line On A Card
+
+*Reed, 2026-12-23:* on the full charts, show "number 1 in sats, number 2 in
+boosts, number 5 in boosters" for the time period picked, as the homepage
+tiles already do. Under the Chart sort every list card (shows and albums,
+episodes and songs, artists, playlists) prints a **Ranks:** line under its
+figures: the three places the endpoint computed for the range (`chart` on
+the record), in the site's one order, sats, boosts, boosters, each behind its
+icon (`rail-tile.js#chartRanksHtml`). It says why a card sits where it does:
+Local Bitcoiners topped the month's podcasts from #6 in sats, #2 in boosts and
+#1 in boosters. Any other sort computes no places, so the line is absent
+there, and the episode card prints it only with its figures (never on
+`/booster`). The figures are not buttons here: the homepage's explainer is
+wired only on the homepage, and a pressable figure that does nothing is
+worse than a plain one. `scripts/test-chart-ranks.mjs` holds it.
+
 ### The Language Filter
 
 `assets/js/feed-lang.js`, mounted as a third control on **all four ranked feeds**
