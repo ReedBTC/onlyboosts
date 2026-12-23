@@ -24,6 +24,7 @@ import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v510'
 import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v510'
 import { mountShare } from '/assets/js/hpw-share.js?v=ob-v510'
 import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v510'
+import { lastAnswer, keepAnswer } from '/assets/js/last-answer.js?v=ob-v510'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -137,6 +138,18 @@ export async function renderChartsBlock(root, kind) {
     }
   }
 
+  /* ⚠️ THE LAST ANSWER FIRST (Reed, 2026-12-23: "load the cached version
+   * and then lazy load any updates"; last-answer.js). The board this browser
+   * opened on last time, if under a day old, paints at once; the fresh one
+   * below replaces it. Painted only: the picker and the share button are
+   * wired on the fresh paint, which follows within a second. */
+  const KEPT = `charts:${kind}`
+  const kept = lastAnswer(KEPT)
+  if (kept && Array.isArray(kept.rows)) {
+    host.innerHTML = weekBoardHtml(kept.week_start || null, kept.rows, kept.is_current !== false,
+      kept.is_current !== false ? COPY.emptyLive : COPY.emptyPast)
+  }
+
   try {
     /* The first read carries the history too, even when last week is the
      * one shown: it is the fallback if that read fails, and with the
@@ -156,6 +169,7 @@ export async function renderChartsBlock(root, kind) {
     }
     shown = week.week_start || live
     const cur = week.is_current !== false
+    keepAnswer(KEPT, week)
     host.innerHTML = weekBoardHtml(shown, week.rows || [], cur, cur ? COPY.emptyLive : COPY.emptyPast)
     wireWeekPicker(root, {
       go: (ws, { jump } = {}) => showWeek(ws, { scroll: !!jump }),
@@ -165,6 +179,9 @@ export async function renderChartsBlock(root, kind) {
     root.dataset.chartsState = 'done'
   } catch (err) {
     console.warn(`[charts:${kind}] boards failed`, err)
+    // The kept board stays rather than giving way to an error; the next
+    // approach retries (state left unset below).
+    if (kept && Array.isArray(kept.rows)) { root.dataset.chartsState = ''; return }
     host.innerHTML = '<p class="cb-empty">The charts are unavailable right now.' +
       reportButtonHtml(`The ${kind} charts did not load: ${err?.message || err}`, 'Weekly charts') + '</p>'
     // Not 'done': approaching the feed again retries.

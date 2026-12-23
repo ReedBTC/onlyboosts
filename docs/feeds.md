@@ -447,6 +447,20 @@ kind, shown by CSS for that kind's two scopes and hydrated by
 two entry points the members boards use): the #40HPW pair's grid holding the
 week's Top 10, **with the week picker in its title**, beside Weeks at #1.
 
+- **⚠️ THE LAST ANSWER PAINTS FIRST** (Reed, 2026-12-23: the Charts page
+  was slow to load; "load the cached version and then lazy load any
+  updates"). Each board on `/charts` (the weekly Songs, Podcasts and Artists
+  charts, and the #40HPW boards) keeps the answer it opened on in this
+  browser (`assets/js/last-answer.js`, `localStorage` under `ob-last:`). On
+  the next visit, if that copy is under a day old, it paints at once and the
+  fresh answer replaces it through the same line as before; the picker and
+  the share button are wired on the fresh paint. A failed refresh leaves the
+  kept board up and the retry open. A first visit is unchanged. Measured that
+  day: the page's HTML answers in about 0.3 s, and each board's endpoint in
+  0.15 to 0.7 s, mostly edge-cache misses (`/api/v1/members/hours?range=all`
+  never hit); the wait was the boards, after the page. The copy is
+  per-viewer and best-effort: blocked storage paints as before.
+  `scripts/test-last-answer.mjs` holds it.
 - **The data is `GET /api/v1/charts/<kind>?week=` and
   `GET /api/v1/charts/<kind>/weeks-at-1`** (`functions/api/v1/charts/`), the
   page's own `week-charts.js` queries behind JSON, in the hours endpoint's

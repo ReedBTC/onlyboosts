@@ -63,6 +63,7 @@ import { memberOnesBoardHtml } from '/assets/js/chart-board.js?v=ob-v510'
 /* The share control: Post to Nostr, Copy link, Share image. A verb, mounted
  * onto each board after it is painted; the same module /hpw/<week> uses. */
 import { mountShare } from '/assets/js/hpw-share.js?v=ob-v510'
+import { lastAnswer, keepAnswer } from '/assets/js/last-answer.js?v=ob-v510'
 
 const esc = htmlEscape
 /* The weekly board's link button: the section's address on /charts, the
@@ -533,7 +534,22 @@ function wireRules() {
 export async function renderMembersBoards(root) {
   if (!root || root.dataset.hpwState === 'done' || root.dataset.hpwState === 'loading') return
   root.dataset.hpwState = 'loading'
-  root.innerHTML = '<p class="hpw-empty">Loading the boards…</p>'
+  /* ⚠️ THE LAST ANSWER FIRST (Reed, 2026-12-23; last-answer.js): the boards
+     this browser opened on last time, if under a day old, paint at once in
+     place of "Loading", and the fresh ones below replace them. Painted only:
+     the picker, the flip and the share button are wired on the fresh paint. */
+  const kept = lastAnswer('hpw:boards')
+  if (kept && kept.week && kept.all) {
+    goalHours = kept.week.goal_hours || kept.all.goal_hours || 40
+    proofData = kept.all
+    onesRows = kept.ones ?? null
+    root.innerHTML =
+      weeklyBoardHtml(kept.week.week_start || null, kept.week.members || [], kept.week.is_current !== false, COPY.emptyLive) +
+      `<div class="hpw-stack" data-hpw-stack></div>`
+    paintStack(root)
+  } else {
+    root.innerHTML = '<p class="hpw-empty">Loading the boards…</p>'
+  }
   // Before the fetch, so the rules open even if the boards never arrive.
   wireRules()
   /* ⚠️ ALSO BEFORE THE FETCH, and for the same reason. The lookup (in the
@@ -557,6 +573,7 @@ export async function renderMembersBoards(root) {
         .then((d) => (Array.isArray(d?.rows) ? d.rows : []))
         .catch((err) => { console.warn('[hpw] weeks-at-1 failed', err); return null }),
     ])
+    keepAnswer('hpw:boards', { week, all, ones })
     const goal = week.goal_hours || all.goal_hours || 40
     goalHours = goal
     proofData = all
@@ -596,6 +613,9 @@ export async function renderMembersBoards(root) {
     root.dataset.hpwState = 'done'
   } catch (err) {
     console.warn('[hpw] boards failed', err)
+    // The kept boards stay rather than giving way to an error; approaching
+    // the page again retries.
+    if (kept && kept.week && kept.all) { root.dataset.hpwState = ''; return }
     root.innerHTML = '<p class="hpw-empty">The boards are unavailable right now.' +
       reportButtonHtml(`The #40HPW boards did not load: ${err?.message || err}`, '#40HPW boards') + '</p>'
     // Not 'done': approaching the page again retries.
