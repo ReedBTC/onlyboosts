@@ -371,7 +371,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-XjkXs5jOQJaSuH1NeYwyownS+O8b9+5ZY0fdcPDVl+E=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-0N+ktSxMf5YL0mcjPDWNYAZM5Z66bJSQsmSfYEjcgVs=' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -433,25 +433,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v510" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v510" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v510" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v510" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v511" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v510" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v510" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v511" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v510" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v511" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v510" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v510" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v510" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v510" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v511" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v510" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v511" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -494,20 +494,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
      ⚠️ A RIBBON'S LIST SLOT IS data-ribbon-list="<key>" AND THE KEYS ARE
      nav-ribbons.js's SOURCES. The Discover links are static. -->
 <!-- Theme boot. Runs before the nav (the first visible element) is parsed,
-     so a returning dark-mode visitor never sees a light flash. The choice is
-     per-browser (localStorage key ob-theme); absence means light, which is what
-     every visitor saw before the toggle existed. The toggle itself is wired
-     in nav.js; this only replays the stored choice.
+     so a dark page never flashes light. A choice is per-browser
+     (localStorage key ob-theme, 'dark' or 'light'); with none, the page
+     follows the device's own setting (prefers-color-scheme), since
+     2026-12-23: Reed watched a newcomer's very first click be the theme
+     toggle. The control is the account menu's Theme row (Device, Light,
+     Dark); nav.js owns everything after this (window.OBTheme, the device
+     listener, cross-tab sync).
      ⚠️ No backticks or dollar-brace in this file — sync-partials.js injects
      it into the edge Functions inside a template literal and exits nonzero
      if either appears. -->
 <script>
 (function () {
-  try {
-    if (localStorage.getItem('ob-theme') === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    }
-  } catch (e) { /* storage blocked — the light default stands */ }
+  var t = null;
+  try { t = localStorage.getItem('ob-theme'); } catch (e) { /* storage blocked: the device decides */ }
+  var device = false;
+  try { device = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) {}
+  if (t === 'dark' || (t !== 'light' && device)) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
 })();
 </script>
 <header id="top-nav">
@@ -755,17 +760,10 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
     </form>
     <!-- About, where Donate sat until 2026-11-26 (Reed's call: the button
          moved to /about#support and a small link to that page took its
-         place). It sits before the theme toggle, so the toggle is beside the
-         account control (Reed, the same day). The overlay and the footer
-         carry About as well. -->
+         place). The overlay and the footer carry About as well. The theme
+         toggle that sat between it and the account control moved into the
+         account menu on 2026-12-23 (Theme: Device, Light, Dark). -->
     <a class="nav-about" href="/about">About</a>
-    <!-- Dark-mode toggle. Shows the theme you would SWITCH TO (moon in
-         light, sun in dark); nav.js owns the click, the storage write and
-         the aria-label, and keeps other open tabs in step via the storage event. -->
-    <button type="button" class="nav-theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode">
-      <span class="ntt-moon" aria-hidden="true">🌙</span>
-      <span class="ntt-sun" aria-hidden="true">☀️</span>
-    </button>
     <div id="lb-identity-slot" aria-label="Account">
       <!-- Static placeholder swapped out by IdentityWidget once the
            bundle loads. Picks shimmer vs sign-in based on whether a
@@ -885,12 +883,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v510" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v510" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v511" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v511" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v510"></script>
-<script src="/assets/js/sw-register.js?v=ob-v510" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v511"></script>
+<script src="/assets/js/sw-register.js?v=ob-v511" defer></script>
 </body>
 </html>`;
 }
