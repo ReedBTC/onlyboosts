@@ -497,11 +497,26 @@ export function disconnect(currentUser, { forced = false } = {}) {
     retireStarterFor(currentUser?.pubkey)
     return
   }
-  // Defensive cleanup for orphaned at-rest state — but only state that
-  // belongs to THIS user. An NWC blob saved under a different npub (shared
-  // browser, other account) is inert without that user's signer; wiping it
-  // here would silently delete their saved wallet. It gets cleared on that
-  // account's own next ensureReady/disconnect instead.
+  forgetRemembered(currentUser)
+}
+
+/**
+ * Forget this user's remembered wallet that is not open: the NWC connection
+ * saved in this browser and the extension's remembered flag. Never the
+ * starter wallet, whose retiring signs and is a press's alone.
+ *
+ * Defensive cleanup for orphaned at-rest state — but only state that
+ * belongs to THIS user. An NWC blob saved under a different npub (shared
+ * browser, other account) is inert without that user's signer; wiping it
+ * here would silently delete their saved wallet. It gets cleared on that
+ * account's own next ensureReady/disconnect instead.
+ *
+ * Also what choosing the starter wallet calls when a remembered wallet did
+ * not open (onlyboosts#6, 2026-12-23: the boost modal's "Connect a different
+ * wallet"). Left saved, it is asked first by ensureReady, and waited on for
+ * WALLET_ANSWER_MS, at every later boost before the starter wallet pays.
+ */
+export function forgetRemembered(currentUser) {
   const nwcSnap = nwc.getStatus()
   if (nwcSnap.hasStoredBlob && currentUser?.npub && nwcSnap.ownerNpub === currentUser.npub) {
     nwc.disconnect()

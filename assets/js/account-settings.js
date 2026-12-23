@@ -54,10 +54,10 @@
  * settings on this device only, silently. Reads happen on login, which is
  * also when the widget is guaranteed to be here.
  */
-import { readNewestEvent, readWriteRelays, relaySet } from '/assets/js/favorites-read.js?v=ob-v507'
-import { publishEvent, widgetDeps, loadMode, saveMode, isNip44Payload, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v507'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v507'
-import { cleanBoostAmounts, sameAmounts, boostAmountsKey, BOOST_AMOUNTS_EVENT } from '/assets/js/boost-amounts.js?v=ob-v507'
+import { readNewestEvent, readWriteRelays, relaySet } from '/assets/js/favorites-read.js?v=ob-v510'
+import { publishEvent, widgetDeps, loadMode, saveMode, isNip44Payload, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v510'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v510'
+import { cleanBoostAmounts, sameAmounts, boostAmountsKey, BOOST_AMOUNTS_EVENT } from '/assets/js/boost-amounts.js?v=ob-v510'
 
 export const SETTINGS_KIND = 30078
 export const SETTINGS_D_TAG = 'onlyboosts:settings'
