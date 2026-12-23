@@ -733,3 +733,42 @@ a.msg-media img {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
+
+/* ── Boost Details (2026-12-23, assets/js/boost-details.js) ──
+   A native <dialog> from a boost's ⋮ menu, on any page with boosts, which is
+   why its rules live here. One ground, hairlines, one accent. */
+.ob-details {
+  width: min(34rem, calc(100vw - 32px));
+  max-height: min(85vh, 46rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  font-family: var(--font-sans);
+}
+.ob-details[open] { display: flex; flex-direction: column; }
+.ob-details::backdrop { background: rgba(0, 0, 0, 0.45); }
+.ob-details-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); }
+.ob-details-head h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.ob-details-close { appearance: none; background: none; border: 0; color: var(--muted); font: inherit; font-size: 1rem; cursor: pointer; padding: 0.25rem; }
+.ob-details-body { padding: 0.75rem 1rem; overflow: auto; min-height: 0; flex: 1 1 auto; }
+.ob-details-list { margin: 0; display: grid; gap: 0.6rem; }
+.ob-details-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; }
+.ob-details-row dt { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+.ob-details-row dd { margin: 0; font-size: 0.9rem; overflow-wrap: anywhere; min-width: 0; }
+.ob-details-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; overflow-wrap: anywhere; }
+.ob-details-sub { color: var(--muted); font-size: 0.8rem; }
+.ob-details-note { color: var(--muted); margin: 0.25rem 0 0.6rem; }
+.ob-details a { color: var(--brand-dd); font-weight: 600; }
+:root[data-theme="dark"] .ob-details a { color: var(--brand-d); }
+.ob-details-raw { margin-top: 0.85rem; }
+.ob-details-raw summary { cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+.ob-details-raw pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; background: var(--cream-d); padding: 0.6rem; border-radius: 8px; margin: 0.5rem 0 0; }
+.ob-details-foot { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; padding: 0.75rem 1rem; border-top: 1px solid var(--border); }
+.ob-details-btn { appearance: none; border: 1px solid var(--border); background: none; color: var(--text); border-radius: 8px; padding: 0.4rem 0.75rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.ob-details-btn:hover { background: var(--cream-d); }
+@media (max-width: 480px) {
+  .ob-details-row { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+}

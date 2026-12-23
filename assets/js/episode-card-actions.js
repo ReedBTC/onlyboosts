@@ -487,6 +487,15 @@ function wireBoostMenu(row) {
     menu.appendChild(b)
   }
   if (eventId) {
+    // Boost Details (2026-12-23), the same window the boost cards' ⋮ opens.
+    const d = el('button', { class: 'pcast-more-item', type: 'button' }, 'Boost details')
+    d.addEventListener('click', () => {
+      closeMenu({ btn, menu })
+      import('/assets/js/boost-details.js?v=ob-v510')
+        .then((m) => m.openBoostDetails(eventId, { pubkey, ts: Number(row.dataset.ts) || 0 }))
+        .catch((err) => console.warn('[boost-details] failed to load', err))
+    })
+    menu.appendChild(d)
     const b = el('button', { class: 'pcast-more-item', type: 'button' }, 'Copy nevent')
     b.addEventListener('click', () => { closeMenu({ btn, menu }); copyNevent(eventId, pubkey) })
     menu.appendChild(b)

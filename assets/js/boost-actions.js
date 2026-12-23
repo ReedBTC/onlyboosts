@@ -241,6 +241,22 @@ function buildMoreMenu(ev) {
   menu.className = 'note-more-menu'
   menu.hidden = true
 
+  /* Boost Details (Reed, 2026-12-23: the note's technical details, Helipad's
+   * Boost Info as the model): the time, the amount and where it came from,
+   * the app, the guids, the note as written. boost-details.js, loaded on the
+   * press. */
+  const detailsItem = document.createElement('button')
+  detailsItem.type = 'button'
+  detailsItem.className = 'note-more-item'
+  detailsItem.textContent = 'Boost details'
+  detailsItem.addEventListener('click', () => {
+    closeMenu()
+    import('/assets/js/boost-details.js?v=ob-v510')
+      .then((m) => m.openBoostDetails(ev.id, { pubkey: ev.pubkey, ts: ev.created_at }))
+      .catch((err) => { console.warn('[boost-details] failed to load', err); showToast('Boost details could not open', true) })
+  })
+  menu.appendChild(detailsItem)
+
   const copyItem = document.createElement('button')
   copyItem.type = 'button'
   copyItem.className = 'note-more-item'
