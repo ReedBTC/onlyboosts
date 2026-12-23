@@ -264,7 +264,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v511" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v512" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -302,8 +302,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v511" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v512" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -379,16 +379,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v512" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v512" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -403,8 +403,9 @@ ${og ? `
 
      THE BAR, SINCE 2026-10-17 (Reed's pick, direction A of the discovery
      homepage mockups): logo and wordmark, the sections, the site search in
-     the middle, then an About link, the theme toggle and the account control
-     (Donate moved to /about#support on 2026-11-26, Reed's call). On a
+     the middle, then an About link and the account control (Donate moved to
+     /about#support on 2026-11-26, Reed's call; the theme toggle moved into
+     the account menu on 2026-12-23). On a
      phone the links fold into the hamburger's overlay (the Explore menu,
      which is also the site map the footer mirrors) and the search drops to
      its own full-width row under the bar.
@@ -437,7 +438,7 @@ ${og ? `
      follows the device's own setting (prefers-color-scheme), since
      2026-12-23: Reed watched a newcomer's very first click be the theme
      toggle. The control is the account menu's Theme row (Device, Light,
-     Dark); nav.js owns everything after this (window.OBTheme, the device
+     Dark), for a member or a visitor with a wallet; nav.js owns everything after this (window.OBTheme, the device
      listener, cross-tab sync).
      ⚠️ No backticks or dollar-brace in this file — sync-partials.js injects
      it into the edge Functions inside a template literal and exits nonzero
@@ -784,10 +785,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v511" defer></script>
+<script src="/assets/js/nav.js?v=ob-v512" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v511"></script>
-<script src="/assets/js/sw-register.js?v=ob-v511" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v512"></script>
+<script src="/assets/js/sw-register.js?v=ob-v512" defer></script>
 </body>
 </html>`;
 }

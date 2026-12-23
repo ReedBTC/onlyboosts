@@ -13,8 +13,11 @@ change elsewhere would break; this file is the design record.
 (`prefers-color-scheme`), live.** That default is Reed's, 2026-12-23: he watched
 a newcomer's very first click on the site be the light/dark toggle. The same
 day the moon/sun button left the nav bar; the control is the account menu's
-**Theme** row (Device, Light, Dark), which every visitor can open, signed in or
-not. `nav.js` owns everything after first paint through `window.OBTheme`
+**Theme** row (Device, Light, Dark). That menu opens for a member, or a visitor
+with a wallet connected; **a visitor who is neither sees only Log in, so gets
+the device's setting with no control** (a stored choice from before still
+holds). A saved settings copy that names a theme replaces Device on a device
+at login; choosing Device and pushing removes the theme from the copy. `nav.js` owns everything after first paint through `window.OBTheme`
 (`choice()`, `set(choice)`): the storage write (Device removes the key), the
 device listener (it moves the page only while nothing is chosen), and
 cross-tab sync via the `storage` event. `set` fires `ob:theme-change`, the one

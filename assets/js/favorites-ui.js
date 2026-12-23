@@ -41,16 +41,16 @@
  * after which the list is re-read with NIP-44 and the hearts fill. That is a
  * known cost of not loading 1MB to draw an outline.
  */
-import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v511'
-import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v511'
-import { setFavoriteState, changeFor, changesFor, keyFor, keysFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v511'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v511'
-import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v511'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v511'
-import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v511'
-import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v511'
+import { fetchFavorites, syncFavorites, widgetDeps, saveMode, loadMode, saveCopy, loadCopy, backupFile, restoreFavorites, putBackPlan, compareLists } from '/assets/js/favorites-sync.js?v=ob-v512'
+import { statedVisibility, feedGuidOf } from '/assets/js/favorites-merge.js?v=ob-v512'
+import { setFavoriteState, changeFor, changesFor, keyFor, keysFor, isFollow, WORD_BUSY, WORD_WAIT } from '/assets/js/favorite-button.js?v=ob-v512'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v512'
+import { buildOpml, opmlFilename } from '/assets/js/opml.js?v=ob-v512'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v512'
+import { coverChain, withThumb, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v512'
+import { initAccountSettings, noteSettingsChange } from '/assets/js/account-settings.js?v=ob-v512'
 
-const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v511'
+const WIDGET_SRC = '/assets/widgets/login-widget.js?v=ob-v512'
 
 const state = {
   pubkey: null,
@@ -748,7 +748,7 @@ function signerMayAsk() {
 /** The import / manage panel, loaded on first use (opml-import.js). */
 async function openOpml(view) {
   try {
-    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v511')
+    const { openOpmlPanel } = await import('/assets/js/opml-import.js?v=ob-v512')
     if (!state.everRead) await reload()
     const pubkey = getSessionPubkey()
     openOpmlPanel({

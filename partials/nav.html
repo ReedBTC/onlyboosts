@@ -7,8 +7,9 @@
 
      THE BAR, SINCE 2026-10-17 (Reed's pick, direction A of the discovery
      homepage mockups): logo and wordmark, the sections, the site search in
-     the middle, then an About link, the theme toggle and the account control
-     (Donate moved to /about#support on 2026-11-26, Reed's call). On a
+     the middle, then an About link and the account control (Donate moved to
+     /about#support on 2026-11-26, Reed's call; the theme toggle moved into
+     the account menu on 2026-12-23). On a
      phone the links fold into the hamburger's overlay (the Explore menu,
      which is also the site map the footer mirrors) and the search drops to
      its own full-width row under the bar.
@@ -41,7 +42,7 @@
      follows the device's own setting (prefers-color-scheme), since
      2026-12-23: Reed watched a newcomer's very first click be the theme
      toggle. The control is the account menu's Theme row (Device, Light,
-     Dark); nav.js owns everything after this (window.OBTheme, the device
+     Dark), for a member or a visitor with a wallet; nav.js owns everything after this (window.OBTheme, the device
      listener, cross-tab sync).
      ⚠️ No backticks or dollar-brace in this file — sync-partials.js injects
      it into the edge Functions inside a template literal and exits nonzero

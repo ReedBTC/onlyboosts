@@ -379,7 +379,7 @@ keeps them in a NIP-78 event, kind 30078, `d` = `onlyboosts:settings`,
 content NIP-44 encrypted to the member's own key: `{ theme, favoritesMode,
 boostAmounts, updatedAt }`, plus whatever another client keeps there. The same pattern BoostMeBitch uses for its own preferences
 (`lib/nostr/settings-backup.ts`, `d` = `boostmebitch:settings`). Pushed,
-debounced, when the theme toggle is pressed or the favorites mode chosen,
+debounced, when a theme is chosen in the account menu (`ob:theme-change`) or the favorites mode chosen,
 signed in with a NIP-44 signer; pulled on login and applied only when the
 relay copy's `updatedAt` is later than this device's own last change, the
 theme through the nav's own toggle. The favorites mode on the event is the

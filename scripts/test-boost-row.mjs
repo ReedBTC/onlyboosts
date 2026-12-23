@@ -530,6 +530,8 @@ check('other apps\' templates read down to the message (2026-12-23, real notes)'
     // Local Bitcoiners' site and You Are The Algorithm's
     ['Just boosted ⚡ 420 sats to ' + NPUB + ' for Ep. 15\n\n"Privacy is Sovereignty | Ep. 015"\n\nBoost episode 15 every week with us! #freesamourai!\n\nhttps://localbitcoiners.com', 'Boost episode 15 every week with us! #freesamourai!'],
     ['Just boosted ⚡ 100 sats to ' + NPUB + ' for Ep. 40\n\n"ATL BitLab | Ep. 040"\n🎵 Bitcoin Money\n\nhttps://gifs.nostr.build/defa65a0.gif\n\nhttps://localbitcoiners.com', 'https://gifs.nostr.build/defa65a0.gif'],
+    // its donation note has no title line, so a message wholly in quotes stays
+    ['Just boosted ⚡ 21 sats to ' + NPUB + '\n\n"Keep it up!"\n\nhttps://localbitcoiners.com', '"Keep it up!"'],
     // their boost bots: the 👤 line names the booster and stays
     ['https://i.nostr.build/a6G5FkkfTlSyfJ7z.png\n⚡ New boost on Local Bitcoiners!\n💰 506 sats 📱 via OnlyBoosts\n👤 Odie the GWJW\n💬 I\'m doing my part! 🫡\n🎙️ Privacy is Sovereignty | Ep. 015\n🔗 https://localbitcoiners.com/ep015\n\n#LocalBitcoiners', '👤 Odie the GWJW\nI\'m doing my part! 🫡'],
     // the libre relay bot, under its receipt reference

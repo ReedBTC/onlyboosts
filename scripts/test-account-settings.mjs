@@ -313,6 +313,23 @@ await check('amounts changed here win them, and travel to another device', async
   assert.deepEqual(BA.loadBoostAmounts(pk, phone), [21, 210, 2100])
 })
 
+await check('choosing Device after Dark pushes no theme, and the bring-down leaves the page to the device (2026-12-23)', async () => {
+  // The copy on the relays says Dark, from an earlier choice; this device then
+  // picks Device in the account menu: ob-theme removed, the theme marked changed.
+  const w = world(); const store = makeStore(); const d = doc()
+  const before = await sealed({ theme: 'dark', boostAmounts: [500], updatedAt: 900 }, 900)
+  w.relays['wss://a'].hold(before); w.relays['wss://b'].hold(before)
+  A.markChanged(store, pk, () => 990_000, 'theme')
+  assert.equal(store.getItem('ob-theme'), null, 'Device stores nothing')
+  const r = await A.pushSettings(deps(w, store, { doc: d }))
+  assert.equal(r?.landed, true)
+  const out = await openPublished(w)
+  assert.equal('theme' in out, false, 'the pushed copy names no theme')
+  assert.deepEqual(out.boostAmounts, [500], 'and keeps what it did not change')
+  assert.equal(d.documentElement.getAttribute('data-theme'), null, 'the bring-down did not paint the old Dark')
+  assert.equal(store.getItem('ob-theme'), null, 'nor store it as a choice')
+})
+
 await check('a push never writes blind: a read that cannot say, or a newest copy this signer cannot open, publishes nothing', async () => {
   const store = makeStore(); store.setItem('ob-theme', 'dark'); A.markChanged(store, pk, () => 1, 'theme')
   // Relays that never answer.

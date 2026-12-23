@@ -15,8 +15,9 @@
  *     members-board.js (the #40HPW boards), by text scan: the kept copy is
  *     painted BEFORE the first fetch, the fresh answer is kept on success
  *     and painted through the same line as before, the wiring (picker,
- *     share) waits for the fresh paint, and a failed refresh leaves the kept
- *     board up rather than an error, with the retry left open.
+ *     share) waits for the fresh paint; a kept copy that will not paint is
+ *     dropped inside its own guard rather than ending the load; and a failed
+ *     refresh leaves the kept board up, saying it is from the last visit.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -75,13 +76,13 @@ test('the kept board paints before the first fetch; the fresh one is kept, then 
   const paintKept = CB.indexOf('const kept = lastAnswer(KEPT)')
   const firstFetch = CB.indexOf('let week = await getJson(`${API}/${kind}?history=1`)')
   assert.ok(paintKept > 0 && firstFetch > paintKept, 'kept read before the first fetch')
-  assert.match(CB.slice(paintKept, firstFetch), /if \(kept && Array\.isArray\(kept\.rows\)\) \{\s*host\.innerHTML = weekBoardHtml\(/)
+  assert.match(CB.slice(paintKept, firstFetch), /if \(kept && Array\.isArray\(kept\.rows\)\) \{\s*try \{\s*host\.innerHTML = weekBoardHtml\([\s\S]*keptShown = true\s*\} catch \(err\) \{[\s\S]*host\.innerHTML = '<p class="cb-empty">Loading the charts…<\/p>'/, 'a copy that will not paint is dropped, inside its own guard')
   assert.match(CB, /keepAnswer\(KEPT, week\)\s*host\.innerHTML = weekBoardHtml\(shown, week\.rows \|\| \[\], cur,/)
   const keep = CB.indexOf('keepAnswer(KEPT, week)')
   assert.ok(CB.indexOf('wireWeekPicker(root, {') > keep, 'the picker is wired on the fresh paint')
 })
-test('a failed refresh leaves the kept board up and the retry open', () => {
-  assert.match(CB, /if \(kept && Array\.isArray\(kept\.rows\)\) \{ root\.dataset\.chartsState = ''; return \}\s*host\.innerHTML = '<p class="cb-empty">The charts are unavailable right now\.'/)
+test('a failed refresh leaves the kept board up, saying it is from the last visit', () => {
+  assert.match(CB, /if \(keptShown\) \{\s*host\.insertAdjacentHTML\('beforeend', '<p class="cb-empty">This is the chart from your last visit; it could not be refreshed just now\.'[\s\S]*?root\.dataset\.chartsState = ''\s*return\s*\}\s*host\.innerHTML = '<p class="cb-empty">The charts are unavailable right now\.'/)
 })
 
 console.log('\nthe #40HPW boards (members-board.js)')
@@ -92,7 +93,7 @@ test('imports it stamped; the kept boards paint in place of "Loading", before th
   const kept = fn.indexOf("const kept = lastAnswer('hpw:boards')")
   const fetchAt = fn.indexOf('await Promise.all([')
   assert.ok(kept > 0 && fetchAt > kept)
-  assert.match(fn.slice(kept, fetchAt), /if \(kept && kept\.week && kept\.all\) \{[\s\S]*paintStack\(root\)\s*\} else \{\s*root\.innerHTML = '<p class="hpw-empty">Loading the boards…<\/p>'/)
+  assert.match(fn.slice(kept, fetchAt), /if \(kept && kept\.week && kept\.all\) \{\s*try \{[\s\S]*paintStack\(root\)\s*keptShown = true\s*\} catch \(err\) \{[\s\S]*\}\s*\}\s*if \(!keptShown\) root\.innerHTML = '<p class="hpw-empty">Loading the boards…<\/p>'/, 'guarded, and Loading when nothing painted')
 })
 test('the fresh answer is kept, and the picker and share are wired only after it', () => {
   const keep = fn.indexOf("keepAnswer('hpw:boards', { week, all, ones })")
@@ -100,8 +101,8 @@ test('the fresh answer is kept, and the picker and share are wired only after it
   assert.ok(fn.indexOf('wireWeekPicker(root, {') > keep && fn.indexOf('mountShare(weekEl') > keep)
   assert.equal((fn.match(/wireWeekPicker\(/g) || []).length, 1, 'wired once')
 })
-test('a failed refresh leaves the kept boards up and the retry open', () => {
-  assert.match(fn, /if \(kept && kept\.week && kept\.all\) \{ root\.dataset\.hpwState = ''; return \}\s*root\.innerHTML = '<p class="hpw-empty">The boards are unavailable right now\.'/)
+test('a failed refresh leaves the kept boards up, saying they are from the last visit', () => {
+  assert.match(fn, /if \(keptShown\) \{\s*root\.insertAdjacentHTML\('beforeend', '<p class="hpw-empty">These are the boards from your last visit; they could not be refreshed just now\.'[\s\S]*?root\.dataset\.hpwState = ''\s*return\s*\}\s*root\.innerHTML = '<p class="hpw-empty">The boards are unavailable right now\.'/)
 })
 
 console.log(`\n${passed} passed`)

@@ -111,14 +111,14 @@
   </script>
 
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v512" />
   <!-- The boost rows at the foot are the detail pages' rows and wear their
        sheets: the card, the thread chrome and the reaction bar. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v512" />
   <!-- theme.css last among the shared sheets: the palette, the fonts, and
        the base body/a/img rules every shared stylesheet reads off :root. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v512" />
 </head>
 <body>
 
@@ -132,8 +132,9 @@
 
      THE BAR, SINCE 2026-10-17 (Reed's pick, direction A of the discovery
      homepage mockups): logo and wordmark, the sections, the site search in
-     the middle, then an About link, the theme toggle and the account control
-     (Donate moved to /about#support on 2026-11-26, Reed's call). On a
+     the middle, then an About link and the account control (Donate moved to
+     /about#support on 2026-11-26, Reed's call; the theme toggle moved into
+     the account menu on 2026-12-23). On a
      phone the links fold into the hamburger's overlay (the Explore menu,
      which is also the site map the footer mirrors) and the search drops to
      its own full-width row under the bar.
@@ -166,7 +167,7 @@
      follows the device's own setting (prefers-color-scheme), since
      2026-12-23: Reed watched a newcomer's very first click be the theme
      toggle. The control is the account menu's Theme row (Device, Light,
-     Dark); nav.js owns everything after this (window.OBTheme, the device
+     Dark), for a member or a visitor with a wallet; nav.js owns everything after this (window.OBTheme, the device
      listener, cross-tab sync).
      ⚠️ No backticks or dollar-brace in this file — sync-partials.js injects
      it into the edge Functions inside a template literal and exits nonzero
@@ -928,12 +929,12 @@
 <!-- FOOTER:END -->
 
 <!-- Lazy widget bootstrap (Donate + identity slot) -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v511"></script>
-<script src="/assets/js/sw-register.js?v=ob-v511" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v511" defer></script>
-<script src="/assets/js/nav.js?v=ob-v511" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v512"></script>
+<script src="/assets/js/sw-register.js?v=ob-v512" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v512" defer></script>
+<script src="/assets/js/nav.js?v=ob-v512" defer></script>
 <!-- The verbs: artwork fallback, the rails the edge could not fill, and the
      personal rails for a signed-in member. -->
-<script type="module" src="/assets/js/discover.js?v=ob-v511"></script>
+<script type="module" src="/assets/js/discover.js?v=ob-v512"></script>
 </body>
 </html>

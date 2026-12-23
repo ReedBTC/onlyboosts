@@ -426,7 +426,9 @@ export default function IdentityDropdown({
         </div>
       )}
 
-      {/* Settings. The theme for everyone; the favorites list's mode for a
+      {/* Settings. The theme for everyone who can open this menu (a member,
+          or a visitor with a wallet connected; a visitor who is neither sees
+          only Log in and gets the device's setting); the favorites list's mode for a
           signed-in member. Both are rows in this menu rather than a settings
           page (Reed, 2026-09-06). The theme (Device, Light, Dark since
           2026-12-23, when the nav's own button went) goes through

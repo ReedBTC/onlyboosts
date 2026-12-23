@@ -18,13 +18,13 @@
  * One instance per kind; the two blocks (shows, artists) are separate roots
  * with separate state, which is why this is a factory and not module state.
  */
-import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v511'
-import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v511'
-import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v511'
-import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v511'
-import { mountShare } from '/assets/js/hpw-share.js?v=ob-v511'
-import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v511'
-import { lastAnswer, keepAnswer } from '/assets/js/last-answer.js?v=ob-v511'
+import { boardHtml, weekRowHtml, weekSpan, weekLabel, COPY } from '/assets/js/chart-board.js?v=ob-v512'
+import { weekDateString, prevWeek } from '/assets/js/pacific-week.js?v=ob-v512'
+import { weekRailMode } from '/assets/js/rail-tile.js?v=ob-v512'
+import { pickerHtml, wireWeekPicker, steppedWeek } from '/assets/js/week-picker.js?v=ob-v512'
+import { mountShare } from '/assets/js/hpw-share.js?v=ob-v512'
+import { reportButtonHtml } from '/assets/js/bug-link.js?v=ob-v512'
+import { lastAnswer, keepAnswer } from '/assets/js/last-answer.js?v=ob-v512'
 
 const API = '/api/v1/charts'
 const ROWS = 10
@@ -145,9 +145,19 @@ export async function renderChartsBlock(root, kind) {
    * wired on the fresh paint, which follows within a second. */
   const KEPT = `charts:${kind}`
   const kept = lastAnswer(KEPT)
+  // ⚠️ A COPY THAT WILL NOT PAINT IS DROPPED, NOT FATAL: outside this guard a
+  // throw would end the function before the fetch, and the bad copy would
+  // never be replaced.
+  let keptShown = false
   if (kept && Array.isArray(kept.rows)) {
-    host.innerHTML = weekBoardHtml(kept.week_start || null, kept.rows, kept.is_current !== false,
-      kept.is_current !== false ? COPY.emptyLive : COPY.emptyPast)
+    try {
+      host.innerHTML = weekBoardHtml(kept.week_start || null, kept.rows, kept.is_current !== false,
+        kept.is_current !== false ? COPY.emptyLive : COPY.emptyPast)
+      keptShown = true
+    } catch (err) {
+      console.warn(`[charts:${kind}] kept board would not paint`, err)
+      host.innerHTML = '<p class="cb-empty">Loading the charts…</p>'
+    }
   }
 
   try {
@@ -179,9 +189,14 @@ export async function renderChartsBlock(root, kind) {
     root.dataset.chartsState = 'done'
   } catch (err) {
     console.warn(`[charts:${kind}] boards failed`, err)
-    // The kept board stays rather than giving way to an error; the next
-    // approach retries (state left unset below).
-    if (kept && Array.isArray(kept.rows)) { root.dataset.chartsState = ''; return }
+    // The kept board stays rather than giving way to an error, and says what
+    // it is: nothing on /charts asks again, so the next visit is the retry.
+    if (keptShown) {
+      host.insertAdjacentHTML('beforeend', '<p class="cb-empty">This is the chart from your last visit; it could not be refreshed just now.' +
+        reportButtonHtml(`The ${kind} charts did not refresh: ${err?.message || err}`, 'Weekly charts') + '</p>')
+      root.dataset.chartsState = ''
+      return
+    }
     host.innerHTML = '<p class="cb-empty">The charts are unavailable right now.' +
       reportButtonHtml(`The ${kind} charts did not load: ${err?.message || err}`, 'Weekly charts') + '</p>'
     // Not 'done': approaching the feed again retries.

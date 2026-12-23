@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v511";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v512";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -617,8 +617,13 @@ export function stripAppTemplate(text) {
       body = [...rest.slice(0, sum), ...tail];
     }
   } else if (SITE_HEAD_RE.test(head)) {
+    /* The quoted title is written only for an episode boost, whose header
+     * ends "for Ep. N" (Local Bitcoiners' boostagram.js, `if (title)`); the
+     * donation note has none, so there a quoted first line is the donor's
+     * message and stays. */
     const t = rest.findIndex((l) => l.trim());
-    let r = t >= 0 && QUOTED_RE.test(rest[t].trim()) ? rest.slice(t + 1) : rest;
+    const titled = / for Ep\. \S+$/.test(head);
+    let r = titled && t >= 0 && QUOTED_RE.test(rest[t].trim()) ? rest.slice(t + 1) : rest;
     let i = 0;
     while (i < r.length && (!r[i].trim() || /^🎵\s/u.test(r[i].trim()))) i++;
     r = r.slice(i);

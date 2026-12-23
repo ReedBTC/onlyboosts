@@ -433,25 +433,25 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v512" />
   <!-- The hero, the drawers and the boost list are the show page's, so this
        page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v512" />
   <!-- The episode card, for the #episodes rollup: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v512" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar, both reached through that same card. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v511" />
-  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v512" />
+  <link rel="stylesheet" href="/assets/css/booster-page.css?v=ob-v512" />
   <!-- The recommendation rails are the homepage's (rail-tile.js); this is their stylesheet. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v511" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v512" />
 </head>
 <body data-booster-pk="${htmlEscape(hex)}"${npub ? ` data-booster-npub="${htmlEscape(npub)}"` : ""}>
 
@@ -465,8 +465,9 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 
      THE BAR, SINCE 2026-10-17 (Reed's pick, direction A of the discovery
      homepage mockups): logo and wordmark, the sections, the site search in
-     the middle, then an About link, the theme toggle and the account control
-     (Donate moved to /about#support on 2026-11-26, Reed's call). On a
+     the middle, then an About link and the account control (Donate moved to
+     /about#support on 2026-11-26, Reed's call; the theme toggle moved into
+     the account menu on 2026-12-23). On a
      phone the links fold into the hamburger's overlay (the Explore menu,
      which is also the site map the footer mirrors) and the search drops to
      its own full-width row under the bar.
@@ -499,7 +500,7 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
      follows the device's own setting (prefers-color-scheme), since
      2026-12-23: Reed watched a newcomer's very first click be the theme
      toggle. The control is the account menu's Theme row (Device, Light,
-     Dark); nav.js owns everything after this (window.OBTheme, the device
+     Dark), for a member or a visitor with a wallet; nav.js owns everything after this (window.OBTheme, the device
      listener, cross-tab sync).
      ⚠️ No backticks or dollar-brace in this file — sync-partials.js injects
      it into the edge Functions inside a template literal and exits nonzero
@@ -883,12 +884,12 @@ function renderBoosterPage({ hex, npub, prof, totals, boosts, names, bioProfiles
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v511" defer></script>
-<script src="/assets/js/booster-page.js?v=ob-v511" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v512" defer></script>
+<script src="/assets/js/booster-page.js?v=ob-v512" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v511"></script>
-<script src="/assets/js/sw-register.js?v=ob-v511" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v512"></script>
+<script src="/assets/js/sw-register.js?v=ob-v512" defer></script>
 </body>
 </html>`;
 }

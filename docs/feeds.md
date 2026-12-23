@@ -454,12 +454,15 @@ week's Top 10, **with the week picker in its title**, beside Weeks at #1.
   browser (`assets/js/last-answer.js`, `localStorage` under `ob-last:`). On
   the next visit, if that copy is under a day old, it paints at once and the
   fresh answer replaces it through the same line as before; the picker and
-  the share button are wired on the fresh paint. A failed refresh leaves the
-  kept board up and the retry open. A first visit is unchanged. Measured that
-  day: the page's HTML answers in about 0.3 s, and each board's endpoint in
-  0.15 to 0.7 s, mostly edge-cache misses (`/api/v1/members/hours?range=all`
-  never hit); the wait was the boards, after the page. The copy is
-  per-viewer and best-effort: blocked storage paints as before.
+  the share button are wired on the fresh paint. A copy that will not paint
+  is dropped inside its own guard; a failed refresh leaves the kept board up
+  with a line saying it is from the last visit (nothing on `/charts` asks
+  again, so the next visit is the retry). A first visit is unchanged, and the
+  kept copy still waits for the board modules to load. Measured from the
+  server that day, not from a phone: the page's HTML in about 0.3 s, each
+  board's endpoint in 0.15 to 0.7 s, mostly edge-cache misses
+  (`/api/v1/members/hours?range=all` never hit). The copy is per-viewer and
+  best-effort: blocked storage paints as before.
   `scripts/test-last-answer.mjs` holds it.
 - **The data is `GET /api/v1/charts/<kind>?week=` and
   `GET /api/v1/charts/<kind>/weeks-at-1`** (`functions/api/v1/charts/`), the
