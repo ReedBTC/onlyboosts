@@ -738,6 +738,10 @@ a.msg-media img {
    A native <dialog> from a boost's ⋮ menu, on any page with boosts, which is
    why its rules live here. One ground, hairlines, one accent. */
 .ob-details {
+  /* ⚠️ margin: auto IS WHAT CENTRES A MODAL <dialog>; the reset at the top of
+     this file zeroes every margin, which pinned the window to the top left on
+     desktop (Reed, 2026-12-23). */
+  margin: auto;
   width: min(34rem, calc(100vw - 32px));
   max-height: min(85vh, 46rem);
   padding: 0;

@@ -123,6 +123,11 @@ test('styled in theme.css (every page), the links overridden in dark', () => {
   const css = read('assets/css/theme.css')
   assert.match(css, /\.ob-details \{[\s\S]*background: var\(--surface/)
   assert.match(css, /\.ob-details::backdrop/)
+  // The global reset zeroes every margin; without its own margin: auto the
+  // modal sits at the top left of a desktop screen (Reed, 2026-12-23).
+  assert.match(css, /\*, \*::before, \*::after \{[^}]*margin: 0/, 'the reset this guards against is still there')
+  const rule = css.slice(css.indexOf('.ob-details {'), css.indexOf('}', css.indexOf('.ob-details {')))
+  assert.match(rule.replace(/\/\*[\s\S]*?\*\//g, ''), /\n\s*margin: auto;/, 'the dialog centres itself')
   assert.match(css, /:root\[data-theme="dark"\] \.ob-details a \{ color: var\(--brand-d\); \}/)
 })
 
