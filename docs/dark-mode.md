@@ -8,12 +8,20 @@ live there. What stayed in `CLAUDE.md` is the handful of rules a
 change elsewhere would break; this file is the design record.
 
 **`data-theme="dark"` on `<html>`, set before first paint by the boot script in
-`partials/nav.html` and toggled by the moon/sun button beside it; the choice is
-per-browser in `localStorage` under `ob-theme`.** Absence of the attribute — and
-any stored value other than `dark` — is the light theme, which is exactly what
-every visitor saw before the toggle existed. `nav.js` owns the click, the
-storage write, the button's label, and cross-tab sync via the `storage` event;
-the boot script only replays the stored choice. Riding the nav partial is what
+`partials/nav.html`. A choice is per-browser in `localStorage` under `ob-theme`
+(`dark` or `light`); with no choice the page follows the device's own setting
+(`prefers-color-scheme`), live.** That default is Reed's, 2026-12-23: he watched
+a newcomer's very first click on the site be the light/dark toggle. The same
+day the moon/sun button left the nav bar; the control is the account menu's
+**Theme** row (Device, Light, Dark), which every visitor can open, signed in or
+not. `nav.js` owns everything after first paint through `window.OBTheme`
+(`choice()`, `set(choice)`): the storage write (Device removes the key), the
+device listener (it moves the page only while nothing is chosen), and
+cross-tab sync via the `storage` event. `set` fires `ob:theme-change`, the one
+way `account-settings.js` learns a member changed the setting; a copy arriving
+from the relays is applied directly, never through `set`, so it is never pushed
+back. Device stores nothing, so a push then carries no theme and each device
+keeps its own. `scripts/test-theme.mjs` runs both scripts as shipped. Riding the nav partial is what
 puts both on every page, the edge-rendered ones included, from one source —
 which is also why **neither may contain a backtick or `${`** (sync-partials
 exits nonzero if one appears; it bit once, in a comment).

@@ -199,12 +199,12 @@ check('the controller is loaded on every page by nav.js, lazily, and nowhere els
 check('the account menu: the pill links to the member\'s page, the rows press the nav toggle and the site controller', () => {
   const jsx = readFileSync(path.join(root, 'login-widget/src/components/IdentityDropdown.jsx'), 'utf8')
   assert.match(jsx, /href=\{npub \? `\/booster\/\$\{encodeURIComponent\(npub\)\}` : undefined\}/)
-  assert.match(jsx, /document\.querySelector\('\.nav-theme-toggle'\)/, 'dark mode goes through nav.js\'s own button')
+  assert.match(jsx, /window\.OBTheme\.set\(choice\)/, 'the theme goes through nav.js (window.OBTheme)')
   assert.match(jsx, /window\.OBFavorites/, 'the favorites row goes through the site controller')
   assert.match(jsx, /api\.setMode\(mode\)/)
   assert.doesNotMatch(jsx, /\[var\(--[a-z-]+\)\]\/\d/, 'no opacity modifier on a var() colour (emits nothing)')
   const bundle = readFileSync(path.join(root, 'assets/widgets/login-widget.js'), 'utf8')
-  assert.ok(bundle.includes('OBFavorites') && bundle.includes('nav-theme-toggle'), 'the built bundle carries the rows')
+  assert.ok(bundle.includes('OBFavorites') && bundle.includes('OBTheme'), 'the built bundle carries the rows')
 })
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')

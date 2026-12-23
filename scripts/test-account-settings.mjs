@@ -118,17 +118,18 @@ await check('newest wins; a tie keeps the device\'s own; nothing remote applies 
   assert.equal(A.remoteWins({ updatedAt: 0 }, null), false)
 })
 
-await check('applySettings presses the nav toggle only when the theme differs, and stores the favorites choice', () => {
+await check('applySettings sets the theme only when it differs, directly (no event that would push it back), and stores the favorites choice', () => {
   const d = doc(); const store = makeStore()
   const c1 = A.applySettings({ theme: 'dark', favoritesMode: 'private', updatedAt: 7 }, { store, pubkey: pk, doc: d })
   assert.deepEqual(c1, { theme: 'dark', favoritesMode: 'private' })
-  assert.equal(d.toggle.clicks, 1)
+  assert.equal(d.toggle.clicks, 0, 'no button is pressed (the nav button is gone since 2026-12-23)')
   assert.equal(d.documentElement.getAttribute('data-theme'), 'dark')
+  assert.equal(store.getItem('ob-theme'), 'dark', 'a copy\'s theme is a choice on this device')
   assert.equal(store.getItem('ob-fav-mode:' + pk), 'private')
   assert.equal(store.getItem('ob-settings-ts:' + pk), '7')
   const c2 = A.applySettings({ theme: 'dark', favoritesMode: 'private', updatedAt: 8 }, { store, pubkey: pk, doc: d })
-  assert.deepEqual(c2, {}, 'already there: no press, no write')
-  assert.equal(d.toggle.clicks, 1)
+  assert.deepEqual(c2, {}, 'already there: no write')
+  assert.equal(d.toggle.clicks, 0)
 })
 
 await check('push: an encrypted kind-30078 under d=onlyboosts:settings lands on the relays, signed by the member', async () => {
@@ -188,7 +189,8 @@ await check('the controller wires it: restore on login, push on the theme toggle
   assert.match(ui, /async function syncWithMode\(change, base\) \{[\s\S]*?saveMode\(window\.localStorage, base\.pubkey, mode\)\s*noteSettingsChange\('favoritesMode'\)/, 'the question is asked in one place')
   for (const caller of ['const r = await syncWithMode(changes.length === 1 ? changes[0] : changes, base)', 'const r = await syncWithMode(changes, baseDeps(deps))']) assert.ok(ui.includes(caller), caller)
   assert.match(src, /window\.addEventListener\('lb:session-change', \(\) => \{ restoreSettings\(\) \}\)/)
-  assert.match(src, /closest\?\.\('\.nav-theme-toggle'\)\) noteSettingsChange\('theme'\)/)
+  assert.match(src, /document\.addEventListener\('ob:theme-change', \(\) => noteSettingsChange\('theme'\)\)/, 'a choice in the menu is noted through nav.js\'s event')
+  assert.doesNotMatch(src, /OBTheme\.set\(/, 'applying a copy never goes through OBTheme.set, whose event would push it back')
   assert.match(src, /window\.addEventListener\(BOOST_AMOUNTS_EVENT, \(\) => noteSettingsChange\('boostAmounts', \{ immediate: true \}\)\)/)
   assert.doesNotMatch(src.split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n'), /nip04/i)
 })
