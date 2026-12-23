@@ -236,6 +236,8 @@ export async function connect(nwcUri, currentUser) {
   // never reaches storage. The user is told as much in the connect modal
   // — a wallet that silently vanished on reload would read as a bug.
   if (!currentUser?.pubkey) {
+    // A connect supersedes any unlock still waiting on a wallet (see below).
+    generation++
     closeActive()
     activeClient = client
     lastFailure = null
@@ -282,6 +284,13 @@ export async function connect(nwcUri, currentUser) {
   const ownerNpub = currentUser.npub || nip19.npubEncode(currentUser.pubkey)
   saveEncrypted({ ciphertext, ownerNpub })
 
+  // ⚠️ A CONNECT SUPERSEDES ANY UNLOCK STILL WAITING ON A WALLET (the
+  // Coordinator's check of wallet-fallback, 2026-12-23). An unlock of the
+  // saved connection can wait WALLET_ANSWER_MS on a slow wallet; a member who
+  // pressed "Connect a different wallet" meanwhile must not have the old one
+  // answer late and replace the new. The unlock checks `generation` before it
+  // keeps its client, the same guard a sign-out uses.
+  generation++
   closeActive()
   activeClient = client
   lastFailure = null

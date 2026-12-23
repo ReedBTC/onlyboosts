@@ -133,11 +133,14 @@ export default function WalletConnectModal({ user, localAccount = false, onClose
     setStarterBusy(true)
     try {
       // One wallet pays: going back to the starter wallet lets go of the
-      // other one first, open or only remembered (a saved wallet that did not
-      // answer would otherwise be asked, and waited on, before every boost).
-      if (wallet.getStatus().connected) wallet.disconnect(user)
-      else wallet.forgetRemembered(user)
+      // other one, open or only remembered (a saved wallet that did not answer
+      // would otherwise be asked, and waited on, before every boost). A
+      // remembered one is forgotten only once the starter wallet is open, so a
+      // failed activate leaves it (the Coordinator's check, 2026-12-23).
+      const wasConnected = wallet.getStatus().connected
+      if (wasConnected) wallet.disconnect(user)
       await starter.activate(user.pubkey)
+      if (!wasConnected) wallet.forgetRemembered(user)
       onConnected?.()
       requestClose()
     } catch (e) {

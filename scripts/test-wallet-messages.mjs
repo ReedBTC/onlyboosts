@@ -56,6 +56,7 @@ writeFileSync(join(dir, 'ndk.js'), `export function getNDK() { return { signer: 
 writeFileSync(join(dir, 'utils.js'), `
 export function withTimeout(p, ms, label = 'timeout') {
   ;(globalThis.__waits ||= []).push({ ms, label })
+  if (globalThis.__noTimeout) return Promise.resolve(p)
   let t
   const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error(label)), 20) })
   return Promise.race([p, timeout]).finally(() => clearTimeout(t))
@@ -234,7 +235,7 @@ await test('the state is declared above every read of it (no linter here)', () =
 await test('choosing the starter wallet over a remembered one that did not open forgets it', () => {
   const C = readFileSync(join(ROOT, 'login-widget/src/components/WalletConnectModal.jsx'), 'utf8')
   const fn = body(C, 'async function chooseStarter()')
-  assert.match(fn, /if \(wallet\.getStatus\(\)\.connected\) wallet\.disconnect\(user\)\s*else wallet\.forgetRemembered\(user\)\s*await starter\.activate\(user\.pubkey\)/)
+  assert.match(fn, /const wasConnected = wallet\.getStatus\(\)\.connected\s*if \(wasConnected\) wallet\.disconnect\(user\)\s*await starter\.activate\(user\.pubkey\)\s*if \(!wasConnected\) wallet\.forgetRemembered\(user\)/, 'forgotten only after the starter wallet opened')
   const W = readFileSync(join(LIB, 'wallet.js'), 'utf8')
   const forget = body(W, 'export function forgetRemembered(currentUser)')
   assert.doesNotMatch(forget, /starter\.|retire/, 'never the starter wallet: retiring signs')
@@ -243,6 +244,31 @@ await test('choosing the starter wallet over a remembered one that did not open 
   // (body() would stop at disconnect's destructured options, so read up to forgetRemembered.)
   const disc = W.slice(W.indexOf('export function disconnect(currentUser'), W.indexOf('export function forgetRemembered'))
   assert.match(disc, /retireStarterFor\(currentUser\?\.pubkey\)\s*return\s*\}\s*forgetRemembered\(currentUser\)\s*\}/, 'disconnect keeps its cleanup, after the starter branch, through it')
+})
+
+await test('a connect supersedes an unlock still waiting: the late answer does not replace the new wallet', async () => {
+  reset()
+  let answerLate
+  const calls = []
+  globalThis.__balance = () => {
+    calls.push(calls.length)
+    // The unlock's wallet answers only when told; the new wallet at once.
+    return calls.length === 1 ? new Promise((r) => { answerLate = () => r({ balance: 1 }) }) : Promise.resolve({ balance: 2 })
+  }
+  // No 20 ms timeout for this one: the slow wallet does answer, just late.
+  const realTimeout = globalThis.__noTimeout
+  globalThis.__noTimeout = true
+  const unlock = nwc.ensureReady(USER)
+  await new Promise((r) => setTimeout(r, 1))
+  await nwc.connect(URI, USER)
+  const connected = globalThis.__clients[globalThis.__clients.length - 1]
+  answerLate()
+  assert.equal(await unlock, false, 'the late unlock keeps nothing')
+  assert.equal(globalThis.__clients[0].closed, true, 'and closes its client')
+  assert.equal(connected.closed, false, 'the wallet connected meanwhile stays')
+  assert.equal(nwc.getStatus().connected, true)
+  globalThis.__noTimeout = realTimeout
+  nwc.lockOnLogout()
 })
 
 console.log('\nnwc.js: a saved connection gets as long to answer as a new one')
