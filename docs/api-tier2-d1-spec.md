@@ -151,6 +151,7 @@ GET  /api/v1/search?q=&type=boosts|podcasts|episodes|all|podcast-index|musicinde
                                  musicindex is Music Index's songs, 2026-12-22)
 GET  /api/v1/stats                 → totals (mirrors meta.json)
 GET  /api/v1/demu                  → Boost Me Bitch's DeMu feed guids, OnlyBoosts' copy (2026-12-21)
+GET  /api/v1/discover/new-music    → New and Noteworthy Music, the homepage rail's rows as podcasts records (2026-12-24)
 ```
 
 - **`type=musicindex` is Music Index's songs** (musicindex.org, Reed
@@ -370,6 +371,33 @@ sort and range, Follows and `since` included) and
 are taken; `publisher=` (an artist's own list) keeps it, and nothing without
 `medium=music` changes. Its song is on `/api/v1/episodes?medium=music` and
 `type=episodes&medium=music` as before. `functions/_shared/singles.js`.
+
+## `GET /api/v1/discover/new-music` (2026-12-24)
+
+New and Noteworthy Music for OnlyBoosts Radio's Discover tab (Reed asked for
+the rail there, relayed by OB-app). **The rows are the homepage rail's and
+`/discover/new-music`'s**, `newShowsRows(env, limit, "music")` in
+`functions/index.js`, so the app and the site cannot disagree on what is new:
+a music feed whose first boost ever landed in the last 90 days, with two or
+more boosters and a title, ordered by boosters, then sats, then the newest
+debut. Music counts debuts only, never comebacks.
+
+```
+200  { count, window_days: 90, podcasts: [record, …] }
+```
+
+- **The record is `/api/v1/podcasts`'s, field for field and under the same
+  key** (`showRecord`'s keys: guid, title, img, art2, feed, medium, author,
+  publisher, language, boosts, sats, boosters, episodes, latest), so one
+  parser reads both, plus **`first_boost_ts`** (the debut, unix seconds) and
+  **`single`**, true where `track_count = 1` (NULL is never a single). A
+  single is a song, not an album: the homepage lists it like any debut, and
+  the flag lets a reader treat it as one. `test-new-music-api.mjs` reads
+  `showRecord`'s keys out of `podcasts.js`, so the two cannot drift.
+- **`limit`** defaults to and stops at 100, what `/discover/new-music` lists.
+  Usually 10 to 30 rows answer.
+- **Cost**: one query on `podcasts`, no boost rows read; edge-cached 600 s.
+  Excluded shows never reach D1, so `excludes.json` holds here as everywhere.
 
 ## `GET /api/v1/demu` (2026-12-21)
 
