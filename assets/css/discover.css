@@ -383,6 +383,10 @@ a.rt:hover .rt-title { color: var(--brand-dd); }
    count sits after the heading in the summary. */
 .search-drawer > summary .search-count { font-family: var(--font-sans); font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-left: 0.4rem; }
 .cs-art--round { border-radius: 50%; }
+/* /discover/most-favorited is a list of song rows (2026-12-24), the whole
+   list on the page like every /discover list, so not the show pages' drawer
+   box that caps a long list and scrolls inside it. */
+.ep-list.discover-rows { max-height: none; overflow: visible; }
 /* The deeper search: one button under the results, a primary action rather
    than a note (Reed, 2026-12-11). */
 .search-pi { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; margin: 0.5rem 0 2.25rem; }

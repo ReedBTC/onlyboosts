@@ -497,6 +497,11 @@ indexed Nostr boost; nothing about a visitor is stored.
   booster in the window, relay-bot publisher keys not counted; a podcast
   with no episode in 183 days is out. Ordered by boosters, then sats, in the
   window. Music is debuts only.
+- **Most Favorited Songs** (2026-12-24): songs on the public half of PC 2.0
+  favorites lists (kind 10333, the collector's `favorites` table, refreshed
+  about hourly), counting only lists whose author has an indexed boost, a song
+  on two or more such lists; ordered by lists, then boosters, then sats. Songs
+  the index holds only. `/discover/most-favorited` is the whole list, to 100.
 - **Podcast Movers**: this week's Shows chart against last week's to 100 places;
   climbers by places climbed, then debuts in chart order.
 - **Podcasters Recommend**: podroll targets by the number of distinct listing

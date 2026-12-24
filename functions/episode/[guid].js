@@ -451,22 +451,22 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v519" />
   <!-- The hero, the community wall and the boost list are the show page's, so
        this page links its stylesheet and adds only the deltas. -->
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v519" />
   <!-- The episode card, for the community-episodes section: the same chrome
        feeds-podcasts.js paints on the homepage. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v519" />
   <!-- The boost thread inside a card's drawer, and its reply / like / repost /
        zap bar. Only this page's community section needs them; /show does not. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/episode-page.css?v=ob-v519" />
 </head>
 <body data-episode-guid="${htmlEscape(ep.item_guid)}"${ep.podcast_guid ? ` data-show-guid="${htmlEscape(ep.podcast_guid)}"` : ""}${piOnly ? " data-pi-only" : ""}>
 
@@ -585,6 +585,7 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/discover/most-favorited">Most Favorited Songs</a>
                 <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -686,6 +687,7 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/discover/most-favorited">Most Favorited Songs</a>
             <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -904,12 +906,12 @@ ${piOnly ? `  <!-- ⚠️ NOINDEX UNTIL ITS FIRST BOOST, as on a Podcast Index s
 
 <script type="application/json" id="episode-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v517" defer></script>
-<script src="/assets/js/episode-page.js?v=ob-v517" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v519" defer></script>
+<script src="/assets/js/episode-page.js?v=ob-v519" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v517"></script>
-<script src="/assets/js/sw-register.js?v=ob-v517" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v519"></script>
+<script src="/assets/js/sw-register.js?v=ob-v519" defer></script>
 </body>
 </html>`;
 }

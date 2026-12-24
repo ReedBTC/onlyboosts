@@ -111,14 +111,14 @@
   </script>
 
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v519" />
   <!-- The boost rows at the foot are the detail pages' rows and wear their
        sheets: the card, the thread chrome and the reaction bar. -->
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v519" />
   <!-- theme.css last among the shared sheets: the palette, the fonts, and
        the base body/a/img rules every shared stylesheet reads off :root. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v519" />
 </head>
 <body>
 
@@ -237,6 +237,7 @@
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/discover/most-favorited">Most Favorited Songs</a>
                 <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -338,6 +339,7 @@
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/discover/most-favorited">Most Favorited Songs</a>
             <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -733,6 +735,19 @@
     <div class="rail-track"><!--OB:RAIL:new-music--><p class="rail-placeholder">Loading the debuts…</p><!--/OB:RAIL:new-music--></div>
   </section>
 
+  <!-- MOST FAVORITED SONGS (Reed, 2026-12-24): the songs on the most members'
+       favorites lists, members who have boosted only, two lists at least.
+       Placed after New and Noteworthy Music, with the other music discovery
+       rails; Reed confirmed the spot the same day. The heading links the
+       whole list, /discover/most-favorited, to 100 songs. -->
+  <section class="rail" data-rail="most-favorited" aria-labelledby="rail-most-favorited">
+    <div class="rail-head">
+      <h2 id="rail-most-favorited"><a href="/discover/most-favorited">Most Favorited Songs</a></h2>
+      <span class="rail-more rail-more--note">Favorited by two or more boosters</span>
+    </div>
+    <div class="rail-track"><!--OB:RAIL:most-favorited--><p class="rail-placeholder">Loading the favorites…</p><!--/OB:RAIL:most-favorited--></div>
+  </section>
+
 
   <section class="rail" data-rail="movers" aria-labelledby="rail-movers">
     <div class="rail-head">
@@ -942,12 +957,12 @@
 <!-- FOOTER:END -->
 
 <!-- Lazy widget bootstrap (Donate + identity slot) -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v517"></script>
-<script src="/assets/js/sw-register.js?v=ob-v517" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v517" defer></script>
-<script src="/assets/js/nav.js?v=ob-v517" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v519"></script>
+<script src="/assets/js/sw-register.js?v=ob-v519" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v519" defer></script>
+<script src="/assets/js/nav.js?v=ob-v519" defer></script>
 <!-- The verbs: artwork fallback, the rails the edge could not fill, and the
      personal rails for a signed-in member. -->
-<script type="module" src="/assets/js/discover.js?v=ob-v517"></script>
+<script type="module" src="/assets/js/discover.js?v=ob-v519"></script>
 </body>
 </html>

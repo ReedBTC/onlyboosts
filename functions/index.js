@@ -59,7 +59,8 @@ import { weekBoard } from "./api/v1/charts/[[path]].js";
 import { weeklyChart } from "./_shared/week-charts.js";
 import { pacificWeekStart, prevWeek, weekDateString } from "../assets/js/pacific-week.js";
 import { readParams as podcastParams, globalPodcasts } from "./api/v1/podcasts.js";
-import { readParams as episodeParams, globalEpisodes } from "./api/v1/episodes.js";
+import { readParams as episodeParams, globalEpisodes, episodeRecord } from "./api/v1/episodes.js";
+import { mostFavoritedRows } from "./_shared/most-favorited.js";
 import { hoursBoard } from "./api/v1/members/hours.js";
 import { railListHtml, tileHtml, showTile, albumTile, episodeTile, langRailHtml, weekRailHtml, weekRailMode, WEEK_RAILS, hpwRailHtml } from "../assets/js/rail-tile.js";
 import { languageName } from "../assets/js/lang-name.js";
@@ -359,6 +360,15 @@ export const RAILS = {
      3 of them with three boosters; 21 in 90 days with two). */
   "new-shows": (env) => newRail(env, "new-shows", "podcast"),
   "new-music": (env) => newRail(env, "new-music", "music"),
+  /* MOST FAVORITED SONGS (Reed, 2026-12-24): the songs on the most members'
+     PC 2.0 favorites lists, counting only members who have boosted, two
+     lists at least (functions/_shared/most-favorited.js has the rule). No
+     line under a tile and no hero slide, as New and Noteworthy. */
+  "most-favorited": async (env) => {
+    const rows = (await mostFavoritedRows(env, TILES)).map(episodeRecord);
+    return rail(railListHtml(rows.map((r, i) => episodeTile(r, i, "🎵")),
+      { empty: "No song is on two members' favorites lists yet." }), null);
+  },
   /* DISCOVER PLAYLISTS (Reed, 2026-12-18; docs/playlists.md): the playlists
      we list in the Playlists chart's own order, Chart rank over all time, the
      Music charts' opening view (round two, 2026-12-19: "treat each playlist

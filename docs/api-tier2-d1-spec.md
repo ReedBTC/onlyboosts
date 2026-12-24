@@ -152,6 +152,7 @@ GET  /api/v1/search?q=&type=boosts|podcasts|episodes|all|podcast-index|musicinde
 GET  /api/v1/stats                 → totals (mirrors meta.json)
 GET  /api/v1/demu                  → Boost Me Bitch's DeMu feed guids, OnlyBoosts' copy (2026-12-21)
 GET  /api/v1/discover/new-music    → New and Noteworthy Music, the homepage rail's rows as podcasts records (2026-12-24)
+GET  /api/v1/discover/most-favorited → Most Favorited Songs, the homepage rail's rows as episodes records plus `favorites` (2026-12-24)
 ```
 
 - **`type=musicindex` is Music Index's songs** (musicindex.org, Reed
@@ -398,6 +399,26 @@ debut. Music counts debuts only, never comebacks.
   Usually 10 to 30 rows answer.
 - **Cost**: one query on `podcasts`, no boost rows read; edge-cached 600 s.
   Excluded shows never reach D1, so `excludes.json` holds here as everywhere.
+
+## `GET /api/v1/discover/most-favorited` (2026-12-24)
+
+Most Favorited Songs, the homepage rail's rows (`docs/favorites.md`, Most
+Favorited Songs, has the rule: public entries of the collector's `favorites`
+table, members who have boosted only, two lists at least, music the index
+holds).
+
+```
+200  { count, min_favorites: 2, episodes: [record, …] }
+```
+
+- **The record is `/api/v1/episodes`'s** (`episodeRecord`, exported from
+  `episodes.js` for this) under the same key, plus **`favorites`**: how many
+  boosters' lists carry the song.
+- **`limit`** defaults to 100 and stops there, the whole list, as
+  `/discover/most-favorited` shows it (Reed, 2026-12-24: the deeper songs
+  belong in the app's list too). Edge-cached 600 s; the lists
+  are refreshed about hourly. About 1,600 `favorites` rows read per call, with
+  index probes into `boosts`, `episodes` and `podcasts`.
 
 ## `GET /api/v1/demu` (2026-12-21)
 

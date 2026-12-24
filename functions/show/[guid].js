@@ -619,20 +619,20 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v519" />
   <!-- The boost note card and its reaction bar. Added when the boost list at
        the foot of this page became the same .note-card the homepage Boosts
        feed paints; this page linked neither before, which is why show-page.css
        restates .nostr-mention. That restatement is now redundant rather than
        load-bearing, and is left in place rather than removed in the same pass. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v519" />
 </head>
 <body data-show-guid="${htmlEscape(show.podcast_guid)}"${piOnly ? " data-pi-only" : ""}>
 
@@ -751,6 +751,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/discover/most-favorited">Most Favorited Songs</a>
                 <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -852,6 +853,7 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/discover/most-favorited">Most Favorited Songs</a>
             <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -1079,12 +1081,12 @@ function renderShowPage({ show, episodes, supporters, boosts, community, podroll
 
 <script type="application/json" id="show-boost-payload">${jsonForScript(boostPayload)}</script>
 
-<script src="/assets/js/nav.js?v=ob-v517" defer></script>
-<script src="/assets/js/show-page.js?v=ob-v517" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v519" defer></script>
+<script src="/assets/js/show-page.js?v=ob-v519" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v517"></script>
-<script src="/assets/js/sw-register.js?v=ob-v517" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v519"></script>
+<script src="/assets/js/sw-register.js?v=ob-v519" defer></script>
 </body>
 </html>`;
 }

@@ -235,16 +235,16 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v519" />
   <!-- The album page's two boost sections bring their own sheets: the
        Nostr Community wall's, and the boost cards' (/show's pair). -->
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v517" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v517" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v519" />
 </head>
 <body data-playlist-guid="${htmlEscape(guid)}">
 
@@ -363,6 +363,7 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/discover/most-favorited">Most Favorited Songs</a>
                 <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -464,6 +465,7 @@ function renderPlaylistPage({ one, row, page, maker, sections, names, source }) 
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/discover/most-favorited">Most Favorited Songs</a>
             <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -680,12 +682,12 @@ ${sections ? `
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v517" defer></script>
-<script src="/assets/js/playlist-page.js?v=ob-v517" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v519" defer></script>
+<script src="/assets/js/playlist-page.js?v=ob-v519" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v517"></script>
-<script src="/assets/js/sw-register.js?v=ob-v517" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v519"></script>
+<script src="/assets/js/sw-register.js?v=ob-v519" defer></script>
 </body>
 </html>`;
 }

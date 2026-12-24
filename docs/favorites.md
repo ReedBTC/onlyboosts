@@ -601,6 +601,43 @@ the bytes an export writes (`buildOpml`).
   `onlyboosts-podcasts-<date>.opml`. A feed the index has no address for is
   counted and left out.
 
+## Most Favorited Songs
+
+**A homepage rail and `GET /api/v1/discover/most-favorited`** (Reed's idea,
+raised by OnlyBoosts Radio; built 2026-12-24): the songs on the most members'
+favorites lists. The rule is `functions/_shared/most-favorited.js`; the rail
+and the endpoint read the same rows.
+
+- **The lists are the collector's `favorites` table** (OB-back, 2026-12-24):
+  each author's newest kind 10333 from the six publish relays, its **public
+  entries only**. The private half is encrypted to its owner and never read,
+  so a private favorite never counts and never shows. Excluded boosters, shows
+  and episodes are left out on the way in; an aliased feed is written as the
+  show it became. A feed favorite (item `''`) is not a song.
+- **Only members who have boosted count** (Reed, 2026-12-24: "Only count people
+  who have boosted"). A favorite costs nothing, so a pile of fresh keys could
+  push a song; a boost costs sats. The same rule dropped an account that had
+  never boosted and carried a near-copy of another member's 250-entry list.
+- **Two boosters' lists at least** (`FAVORITES_MIN`), so the rail is never one
+  person's taste. Measured 2026-12-24: 44 public lists on the relays, 33 with
+  public entries, 24 by boosters; 47 songs reached two, the top song four.
+- **Songs the index holds, music only**: a tile needs a title, and 45 of the
+  48 qualifying songs were in `episodes` that day. Ordered by favorites, then
+  the song's boosters, then its sats. The figure is a count of people, not of
+  entries: one person who lists a song in both the feed and the older
+  feed-less form counts once.
+- The endpoint answers `/api/v1/episodes`'s record plus `favorites`, edge-cached
+  ten minutes; the collector refreshes the lists about hourly. A D1 without the
+  table answers an empty rail rather than failing the homepage's cache.
+- **The whole list is `/discover/most-favorited`** (Reed, 2026-12-24: "it might
+  be cool to have a see all page"), to 100 songs, and the endpoint answers the
+  same 100 by default, so the app's list holds the deeper songs too. It is the
+  one `/discover` page of rows rather than show cards: a song list on this site
+  is the playlist page's and `/search`'s row (`result-row.js#episodeRowHtml`),
+  each saying "Favorited by N boosters". The rail heading, both of the nav's
+  Music lists, the sitemap, the `/discover` index and `/about#recommendations`
+  name it.
+
 ## What Is Next
 
 1. ~~The relay reader~~ built 2026-09-08.

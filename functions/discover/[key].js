@@ -17,12 +17,24 @@
 //   /discover/new-shows   first boost within 90 days, two boosters, all of them
 //   /discover/movers      this week's climbers then debuts, to 100 places
 //   /discover/podroll     podroll targets by how many shows list them, 100
+//   /discover/most-favorited  songs on two or more boosters' favorites lists, 100
 //
 // An unindexed podroll target has no page and no figures; its card carries
 // no link and says so in its line. Cached 5 minutes, like the homepage.
+//
+// MOST FAVORITED SONGS IS A LIST OF SONG ROWS, NOT CARDS (2026-12-24, Reed:
+// "it might be cool to have a see all page"). The cards here are show cards,
+// and a song list on this site is the playlist page's and /search's row
+// (result-row.js#episodeRowHtml), whose Favorite and Boost the shell's own
+// search-page.js already wires. The line under each row is the count the
+// list is ordered by. The rows are the rail's fetcher (mostFavoritedRows)
+// through /api/v1/episodes' record, as on the homepage.
 import { newShowsRows, moversRows, podrollRows, whyNew, onN } from "../index.js";
+import { mostFavoritedRows } from "../_shared/most-favorited.js";
+import { episodeRecord } from "../api/v1/episodes.js";
 import { cardsFromPodcasts } from "../_shared/show-cards.js";
 import { COPY as SHOW_COPY, renderShowCards } from "../../assets/js/show-card.js";
+import { episodeRowHtml } from "../../assets/js/result-row.js";
 import { rankLabel } from "../../assets/js/rank.js";
 import { headOf, assetGet } from "../_shared/head.js";
 import { PAGE_HEADERS, withPageHeaders } from "../_shared/page-headers.js";
@@ -94,15 +106,31 @@ export const PAGES = {
       noteOf: (s, i) => onN(rows[i]) + (Number(rows[i].linked) ? "" : " · not boosted on Nostr yet"),
     }),
   },
+  "most-favorited": {
+    title: "Most Favorited Songs",
+    og: "The songs on the most boosters' favorites lists, the PC 2.0 list podcast apps publish to Nostr.",
+    lead: "The songs on the most favorites lists, the list OnlyBoosts and other podcast apps publish to Nostr, counting only the lists of members who have boosted and only songs on two or more of them, by how many lists hold them and then by boosters and sats.",
+    rows: (env) => mostFavoritedRows(env, 100),
+    html: (rows) => rows.map((r) => {
+      const n = Number(r.favorites) || 0;
+      return episodeRowHtml(episodeRecord(r), { sub2: `Favorited by ${n} booster${n === 1 ? "" : "s"}` });
+    }).join(""),
+  },
 };
 
 export function listHtml(key, data) {
   const page = PAGES[key];
-  const { records, rankOf, noteOf } = page.cards(data);
-  const cards = cardsFromPodcasts(records);
-  const body = cards.length
-    ? `<div class="pcast-list">${renderShowCards(cards, { copy: SHOW_COPY.other, rankOf, noteOf })}</div>`
-    : `<p class="search-lead">Nothing here yet.</p>`;
+  let body;
+  if (page.html) {
+    const rows = page.html(data);
+    body = rows ? `<ul class="ep-list cs-list discover-rows">${rows}</ul>` : `<p class="search-lead">Nothing here yet.</p>`;
+  } else {
+    const { records, rankOf, noteOf } = page.cards(data);
+    const cards = cardsFromPodcasts(records);
+    body = cards.length
+      ? `<div class="pcast-list">${renderShowCards(cards, { copy: SHOW_COPY.other, rankOf, noteOf })}</div>`
+      : `<p class="search-lead">Nothing here yet.</p>`;
+  }
   return `<h1>${esc(page.title)}</h1>
     <p class="search-lead">${esc(page.lead)} <a href="/about#recommendations">How every list on the homepage is built.</a></p>
     <section class="rail search-group" id="list" aria-label="${esc(page.title)}">${body}</section>`;

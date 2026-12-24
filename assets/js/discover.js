@@ -29,19 +29,19 @@
  *    sats this week") instead of following the tile's link. One note at a
  *    time; a click elsewhere, Escape or a scroll closes it.
  */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v517'
-import { CARROT, carrotState, HOOKS, capSongs, songTile, becauseRails, becauseSeedHref } from '/assets/js/recommend-rails.js?v=ob-v517'
-import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v517'
-import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v517'
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v517'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v517'
-import { npubEncode } from '/assets/js/mention-search.js?v=ob-v517'
-import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v517'
-import { languageName } from '/assets/js/lang-name.js?v=ob-v517'
-import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v517'
-import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v517'
-import { playlistRailHtml } from '/assets/js/playlist-row.js?v=ob-v517'
-import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v517'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, memberTile, langRailHtml, bare, WEEK_RAILS, weekRailMode, weekRailHtml, hpwRailHtml } from '/assets/js/rail-tile.js?v=ob-v519'
+import { CARROT, carrotState, HOOKS, capSongs, songTile, becauseRails, becauseSeedHref } from '/assets/js/recommend-rails.js?v=ob-v519'
+import { heroHtml, slideHtml, showSlide, episodeSlide, memberSlide, weekSlide, EYEBROWS } from '/assets/js/hero.js?v=ob-v519'
+import { coverChain, wireCoverFallback } from '/assets/js/cover-art.js?v=ob-v519'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v519'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v519'
+import { npubEncode } from '/assets/js/mention-search.js?v=ob-v519'
+import { becauseVerb } from '/assets/js/recommend-rails.js?v=ob-v519'
+import { languageName } from '/assets/js/lang-name.js?v=ob-v519'
+import { pacificWeekStart, prevWeek, weekDateString } from '/assets/js/pacific-week.js?v=ob-v519'
+import { reportButtonHtml, retryButtonHtml } from '/assets/js/bug-link.js?v=ob-v519'
+import { playlistRailHtml } from '/assets/js/playlist-row.js?v=ob-v519'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v519'
 
 const TILES = 10
 
@@ -68,6 +68,9 @@ const SOURCES = {
   'albums-month':  { url: `/api/v1/podcasts?medium=music&sort=chart&range=1m&limit=${TILES}`, rows: (j) => j.podcasts, tile: albumTile, slide: (r) => showSlide('albums-month', r, { medium: 'music' }) },
   'episodes-year': { url: `/api/v1/episodes?not_medium=music&sort=chart&range=1y&limit=${TILES}`, rows: (j) => j.episodes, tile: (r, i) => episodeTile(r, i, '🎙'), slide: (r) => episodeSlide('episodes-year', r) },
   'songs-year':    { url: `/api/v1/episodes?medium=music&sort=chart&range=1y&limit=${TILES}`, rows: (j) => j.episodes, tile: (r, i) => episodeTile(r, i, '🎵'), slide: (r) => episodeSlide('songs-year', r) },
+  /* Most Favorited Songs (2026-12-24): the edge's rows, the edge's tile; no
+     hero slide, as at the edge. */
+  'most-favorited': { url: `/api/v1/discover/most-favorited?limit=${TILES}`, rows: (j) => j.episodes, tile: (r, i) => episodeTile(r, i, '🎵'), slide: () => null },
 }
 /* The head's three slots (2026-11-29), the edge's rule rebuilt here when a
    slot kept its placeholder: last week's final board until Tuesday 08:00
@@ -223,11 +226,11 @@ function wireHeroBoost(hero) {
     try {
       const kind = slide.dataset.kind
       if (kind === 'episode' || kind === 'song') {
-        const m = await import('/assets/js/episode-card-actions.js?v=ob-v517')
+        const m = await import('/assets/js/episode-card-actions.js?v=ob-v519')
         btn.disabled = false
         await m.onBoostClick(slide, btn)
       } else {
-        const m = await import('/assets/js/show-card-actions.js?v=ob-v517')
+        const m = await import('/assets/js/show-card-actions.js?v=ob-v519')
         btn.disabled = false
         await m.onShowBoost(slide, btn)
       }
@@ -753,7 +756,7 @@ window.addEventListener(DONT_RECOMMEND_EVENT, (e) => {
    early click or an early paint never finds window.OBFavorites missing. The
    same module URL, so the same instance. */
 async function favoritesApi() {
-  try { await import('/assets/js/favorites-ui.js?v=ob-v517') } catch {}
+  try { await import('/assets/js/favorites-ui.js?v=ob-v519') } catch {}
   return window.OBFavorites || null
 }
 

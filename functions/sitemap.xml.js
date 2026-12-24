@@ -76,11 +76,12 @@ const STATIC_URLS = [
   { loc: "/members", changefreq: "daily", priority: "0.7" },
   { loc: "/charts", changefreq: "daily", priority: "0.8" },
   { loc: "/charts/2026", changefreq: "daily", priority: "0.7" },
-  // The three discovery lists (2026-10-20): the homepage's rails in full.
+  // The discovery lists (2026-10-20, most-favorited 2026-12-24): the homepage's rails in full.
   { loc: "/discover/new-shows", changefreq: "daily", priority: "0.7" },
   { loc: "/discover/new-music", changefreq: "daily", priority: "0.7" },
   { loc: "/discover/movers", changefreq: "daily", priority: "0.7" },
   { loc: "/discover/podroll", changefreq: "weekly", priority: "0.6" },
+  { loc: "/discover/most-favorited", changefreq: "daily", priority: "0.6" },
 ];
 
 export async function onRequest({ env }) {
