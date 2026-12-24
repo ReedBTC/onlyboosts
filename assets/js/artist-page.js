@@ -10,17 +10,17 @@
  * here, so the page carries the shared boost-section machinery, the note
  * verbs, and the Primal backfill like its three siblings.
  */
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v516'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v517'
 // The drawers' chart standing, the same function the Function ordered them by.
-import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v516'
+import { chartRanks, rankLabel } from '/assets/js/rank.js?v=ob-v517'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v516'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v516'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v516'
-import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v516'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v516'
+} from '/assets/js/detail-page.js?v=ob-v517'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v517'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v517'
+import { initBoostSection } from '/assets/js/boost-section.js?v=ob-v517'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v517'
 
 const GUID = document.body.dataset.artistGuid || ''
 
