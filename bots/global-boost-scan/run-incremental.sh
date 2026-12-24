@@ -27,6 +27,7 @@ echo "=== $(date -u +%FT%TZ) OnlyBoosts incremental cycle ==="
 "$PY" "$BOT" monitor || echo "[warn] boost monitor failed; next tick retries"  # report burner-key boosts (monitor.py); hides nothing; after enrich so a new show has its title
 "$PY" "$BOT" durations            # derive durations for boosted episodes with none (#40HPW evenness; capped per tick)
 "$PY" "$BOT" playlists --new-only || echo "[warn] new-playlist check failed; next tick retries"  # a playlist just made on Boost Me Buddy: fetched, stored and pushed to D1 within a tick (playlists.py); one small OPML read when nothing is new
+"$PY" "$BOT" favorites || echo "[warn] favorites failed; next tick retries"  # everyone's public kind 10333 into D1 `favorites` (favorites.py): the relay read is hourly, the push a local hash check on a quiet tick
 # ── publish: export → push → cards → push, ONLY WHEN THE INDEX CHANGED ────────
 # `publish-due` digests every published column of every published table and
 # compares it with what the last full export recorded (and with what the last

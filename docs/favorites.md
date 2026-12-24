@@ -601,6 +601,19 @@ the bytes an export writes (`buildOpml`).
   `onlyboosts-podcasts-<date>.opml`. A feed the index has no address for is
   counted and left out.
 
+## Everyone's Public Lists In D1
+
+Since 2026-12-24 the collector reads every author's kind 10333 from the six
+`PUBLISH_RELAYS`, about hourly, and keeps the public `i` tags of each author's
+newest list in D1 `favorites` (pubkey, feed_guid, item_guid, list_created_at).
+It is the data behind the "Most Favorited" rails; who counts is the site's
+query (Reed, 2026-12-24: only people who have boosted). The private half is
+never read. A relay that fails to answer removes nothing; only a newer list
+replaces an author's rows. Exclusions and guid aliases are applied on the way
+to D1. The rules and the parse are in the docstring of
+`bots/global-boost-scan/favorites.py`; `FAVORITES_RELAYS` there and
+`PUBLISH_RELAYS` in `assets/js/favorites-sync.js` change together.
+
 ## What Is Next
 
 1. ~~The relay reader~~ built 2026-09-08.
