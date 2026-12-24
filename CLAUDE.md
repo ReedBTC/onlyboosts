@@ -317,7 +317,8 @@ The rules a change elsewhere would break:
   The note carries `nostr:npub1…` mentions, never the label; the bot route
   carries no `p` tag and the oracle refuses one (`docs/mentions.md`).
 - **⚠️ A VOICE MESSAGE IS OFFERED ONLY ON A SHOW IN `VOICE_SHOWS`** (its
-  podcaster asked; Local Bitcoiners and Chad and Reeds Podcast, Reed's rule), never
+  podcaster asked; Local Bitcoiners, Chad and Reeds Podcast and, for its end-of-year
+  show, the OnlyBoosts Social Hour, Reed's rule), never
   on a song boost or a donation. The clip's link is the message's last line,
   counted in the 300 bytes from the moment it is attached, uploaded in
   `startPay` before any payment; every audio link on every card plays
