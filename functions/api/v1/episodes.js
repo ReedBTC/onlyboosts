@@ -140,7 +140,7 @@ async function attachBoosts(env, episodes, followsIn, cutoff = null) {
   }
 }
 
-function episodeRecord(r) {
+export function episodeRecord(r) {
   return {
     guid: r.item_guid,
     title: r.title,

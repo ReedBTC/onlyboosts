@@ -122,9 +122,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Sixty-three test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Sixty-four test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all sixty-three before a merge.
+all sixty-four before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -419,6 +419,9 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   from the collector's `podcast_aliases` on a miss only (`_shared/podcast-alias.js`).
 - **The `/episode` player is `player.js`**: it docks while playing, never follows across pages, and a
   song's heart rides a song row, never a chapter (`docs/detail-pages.md`).
+- **Most Favorited Songs counts public favorites from members who have boosted,
+  two lists at least** (Reed, 2026-12-24; `functions/_shared/most-favorited.js`,
+  `docs/favorites.md`); a private favorite is never read.
 - **The heart ships `hidden`** and is revealed for a signed-in member only. A
   podcast show is Followed; everything else is Favorited. The favorites merge is
   the spec's reference implementation, vendored from main, never a PR branch.

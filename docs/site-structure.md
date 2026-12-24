@@ -160,6 +160,12 @@ was picked from is in the session memory; direction A won, with the sans.
   above the personal rails (Reed: "I want people who aren't logged in to be
   able to see the playlists"); it sat after New and Noteworthy Music from
   2026-12-18. The first four rails still need no login. `docs/playlists.md`.
+- **MOST FAVORITED SONGS SITS AFTER NEW AND NOTEWORTHY MUSIC (2026-12-24)**,
+  my placement for Reed to judge: the songs on the most members' PC 2.0
+  favorites lists, members who have boosted only, two lists at least
+  (`docs/favorites.md`, Most Favorited Songs). Song tiles with the album under
+  the title, no hero slide, and a plain heading: there is no full list behind
+  it yet, since `/discover/<key>` renders show cards only.
 - **THE HEAD FROM 2026-11-23 TO 2026-11-29 (Reed's order)**: Top Podcasts of the Last
   Week (`shows-week`, trailing 7 days, no longer the Pacific week) and Top
   Songs of the Last Week (`songs-week`, moved up from the foot), both
