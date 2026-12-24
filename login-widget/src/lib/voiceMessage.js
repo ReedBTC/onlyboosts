@@ -50,6 +50,11 @@ export const VOICE_SHOWS = new Set([
   '56fbb1aa-da79-5e4b-bebc-3b934ab8914c',
   // Chad and Reeds Podcast, Reed's show with ChadF (Reed, 2026-12-17).
   '7c6f7875-2b73-491e-b32c-e2c8d6e91d53',
+  // The OnlyBoosts Social Hour, back on for its three-hour end-of-year show
+  // (Reed, 2026-12-24: announced on Chad and Reeds Podcast so listeners can
+  // send one in before it airs). Most weeks he wants it off, and he may take
+  // it out again after this week.
+  'de0bcde8-964b-4d71-9280-85d0ca2682c8',
 ])
 
 /** Whether this boost's form shows the recorder. */

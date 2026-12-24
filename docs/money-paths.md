@@ -1972,7 +1972,10 @@ Rev Hodl, whose own site already takes voice boosts (Reed, 2026-12-07); it is
 unannounced, as a test of whether anyone notices or uses it. The second is
 Chad and Reeds Podcast, Reed's show with ChadF (Reed, 2026-12-17). The OnlyBoosts
 Social Hour was the first entry and came out a day later at Reed's word,
-because the show has no time on air for three-minute recordings. `voiceAllowed` also refuses a song boost, whose splits pay an
+because the show has no time on air for three-minute recordings; it went back
+in on 2026-12-24 for its three-hour end-of-year show, which Reed announced on
+Chad and Reeds Podcast so listeners could send one in before it aired. He may
+take it out again after that week. `voiceAllowed` also refuses a song boost, whose splits pay an
 artist who was not asked, and a donation.
 
 **Every boost card plays an audio link, whoever sent it.** That half is not
