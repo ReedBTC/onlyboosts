@@ -86,11 +86,16 @@
     choice: function () { return storedTheme() || 'device' },
     set: function (choice) {
       if (choice !== 'dark' && choice !== 'light') choice = 'device'
+      // Pressing the choice already made changes nothing, so it fires
+      // nothing: for a member the event queues a signed push of an identical
+      // copy (the Coordinator's review, 2026-12-24).
+      var before = storedTheme() || 'device'
       try {
         if (choice === 'device') localStorage.removeItem(THEME_KEY)
         else localStorage.setItem(THEME_KEY, choice)
       } catch (err) {}
       applyThemeChoice(choice)
+      if (choice === before) return
       try { document.dispatchEvent(new CustomEvent('ob:theme-change', { detail: { choice: choice } })) } catch (err) {}
     }
   }
@@ -113,7 +118,7 @@
   // press through OBTheme.set, and keeps the current choice marked whoever
   // changes it: this line or the menu (ob:theme-change), another tab (the
   // storage handler above), or a member's saved settings arriving
-  // (account-settings.js paints the attribute directly, hence the observer).
+  // (account-settings.js applySettings, which fires ob:theme-applied).
   function markFooterTheme() {
     if (!document.querySelectorAll) return
     var now = window.OBTheme.choice()
@@ -131,9 +136,7 @@
     markFooterTheme()
     footerTheme.hidden = false
     document.addEventListener('ob:theme-change', markFooterTheme)
-    try {
-      new MutationObserver(markFooterTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    } catch (err) {}
+    document.addEventListener('ob:theme-applied', markFooterTheme)
   }
 
   // ── The Nostr Follows links (Reed, 2026-12-10) ─────────────────────

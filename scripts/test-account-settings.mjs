@@ -95,7 +95,8 @@ const deps = (w, store, extra = {}) => ({ pubkey: pk, sign, encrypt, decrypt, st
 const doc = () => {
   const html = { attrs: {}, getAttribute(k) { return this.attrs[k] ?? null }, setAttribute(k, v) { this.attrs[k] = v }, removeAttribute(k) { delete this.attrs[k] } }
   const toggle = { clicks: 0, click() { this.clicks++; if (html.attrs['data-theme'] === 'dark') delete html.attrs['data-theme']; else html.attrs['data-theme'] = 'dark' } }
-  return { documentElement: html, querySelector: (sel) => (sel === '.nav-theme-toggle' ? toggle : null), toggle }
+  const events = []
+  return { documentElement: html, querySelector: (sel) => (sel === '.nav-theme-toggle' ? toggle : null), toggle, events, dispatchEvent: (e) => { events.push(e); return true } }
 }
 
 await check('the plaintext carries only known fields with valid values, both ways', () => {
@@ -130,6 +131,20 @@ await check('applySettings sets the theme only when it differs, directly (no eve
   const c2 = A.applySettings({ theme: 'dark', favoritesMode: 'private', updatedAt: 8 }, { store, pubkey: pk, doc: d })
   assert.deepEqual(c2, {}, 'already there: no write')
   assert.equal(d.toggle.clicks, 0)
+  assert.deepEqual(d.events.map((e) => e.type), ['ob:theme-applied'], 'one ob:theme-applied for the footer, never ob:theme-change')
+})
+
+await check('a device on Device that is already dark takes the account\'s Dark as its choice (the Coordinator, 2026-12-24)', () => {
+  const d = doc(); const store = makeStore()
+  d.documentElement.setAttribute('data-theme', 'dark') // the device's own dark, nothing stored
+  assert.equal(store.getItem('ob-theme'), null)
+  const c = A.applySettings({ theme: 'dark', updatedAt: 7 }, { store, pubkey: pk, doc: d })
+  assert.deepEqual(c, { theme: 'dark' })
+  assert.equal(store.getItem('ob-theme'), 'dark', 'stored, so sunrise does not turn it light')
+  const light = makeStore()
+  const c2 = A.applySettings({ theme: 'light', updatedAt: 7 }, { store: light, pubkey: pk, doc: doc() })
+  assert.deepEqual(c2, { theme: 'light' }, 'a light device on Device takes Light too')
+  assert.equal(light.getItem('ob-theme'), 'light')
 })
 
 await check('push: an encrypted kind-30078 under d=onlyboosts:settings lands on the relays, signed by the member', async () => {

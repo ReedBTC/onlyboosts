@@ -21,7 +21,11 @@ if somebody really wants to find it"); it matters most to a visitor whose
 stored choice predates the change, since the old button wrote `light` and
 `dark` both. It ships `hidden`, `nav.js` reveals it, and the current choice is
 marked by `aria-pressed`, kept in step with the menu, other tabs and a saved
-settings copy arriving. A saved settings copy that names a theme replaces Device on a device
+settings copy arriving (`applySettings` fires `ob:theme-applied`, which only
+marks; `ob:theme-change` would push the copy back). A saved copy's theme is
+compared with the STORED choice, never the colour on screen, so a device on
+Device that already shows the copy's colour still takes it as its choice;
+pressing the choice already made fires nothing. A saved settings copy that names a theme replaces Device on a device
 at login; choosing Device and pushing removes the theme from the copy. `nav.js` owns everything after first paint through `window.OBTheme`
 (`choice()`, `set(choice)`): the storage write (Device removes the key), the
 device listener (it moves the page only while nothing is chosen), and

@@ -174,24 +174,30 @@ export function mergeSettings(remoteText, local, dirty, nowS) {
 /* ------------------------------------------------------------------------ */
 /* Applying                                                                  */
 
-function currentTheme(doc) {
-  return doc.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
+/* The CHOICE stored on this device, not the colour on screen: a device on
+ * Device can already be showing the copy's colour while nothing is chosen, and
+ * comparing colours left it on Device, turning light at sunrise though the
+ * account says Dark (the Coordinator's review, 2026-12-24). */
+function storedTheme(store) {
+  try { const t = store?.getItem?.('ob-theme'); return isTheme(t) ? t : null } catch { return null }
 }
 
 /**
- * Apply a copy to this device: the theme (only when it differs), the
- * favorites choice and the boost amounts into the store. Returns what changed.
- * The theme is set directly, never through window.OBTheme.set: that fires
- * ob:theme-change, which notes a change of this device's and would push the
- * copy straight back (a login never signs).
+ * Apply a copy to this device: the theme (only when it differs from the
+ * stored choice), the favorites choice and the boost amounts into the store.
+ * Returns what changed. The theme is set directly, never through
+ * window.OBTheme.set: that fires ob:theme-change, which notes a change of this
+ * device's and would push the copy straight back (a login never signs). It
+ * fires ob:theme-applied instead, which only marks the footer's Theme line.
  */
 export function applySettings(remote, { store, pubkey, doc = document }) {
   const changed = {}
-  if (remote.theme && remote.theme !== currentTheme(doc)) {
+  if (remote.theme && remote.theme !== storedTheme(store)) {
     if (remote.theme === 'dark') doc.documentElement.setAttribute('data-theme', 'dark')
     else doc.documentElement.removeAttribute('data-theme')
     try { store?.setItem?.('ob-theme', remote.theme) } catch {}
     changed.theme = remote.theme
+    try { doc.dispatchEvent?.(new CustomEvent('ob:theme-applied', { detail: { choice: remote.theme } })) } catch {}
   }
   if (remote.favoritesMode && remote.favoritesMode !== loadMode(store, pubkey)) {
     saveMode(store, pubkey, remote.favoritesMode)

@@ -40,7 +40,6 @@ function test(label, fn) {
 /* ---- a small browser: <html>'s attributes, localStorage, matchMedia, events */
 function browser({ stored = null, deviceDark = false, storageThrows = false, noMatchMedia = false, footer = false } = {}) {
   const attrs = {}
-  const observers = []
   const docListeners = {}
   const winListeners = {}
   const mq = { matches: deviceDark, listeners: [], addEventListener(t, f) { if (t === 'change') this.listeners.push(f) } }
@@ -54,10 +53,8 @@ function browser({ stored = null, deviceDark = false, storageThrows = false, noM
   const document = {
     documentElement: {
       getAttribute: (k) => (k in attrs ? attrs[k] : null),
-      setAttribute: (k, v) => { attrs[k] = String(v); for (const o of observers) o.cb([{ attributeName: k }]) },
-      /* As the DOM does: setAttribute records a mutation even at the same
-         value; removing an attribute that is not there records none. */
-      removeAttribute: (k) => { if (!(k in attrs)) return; delete attrs[k]; for (const o of observers) o.cb([{ attributeName: k }]) },
+      setAttribute: (k, v) => { attrs[k] = String(v) },
+      removeAttribute: (k) => { delete attrs[k] },
     },
     addEventListener: (t, f) => { (docListeners[t] ||= []).push(f) },
     dispatchEvent: (e) => { events.push(e); for (const f of docListeners[e.type] || []) f(e); return true },
@@ -76,17 +73,13 @@ function browser({ stored = null, deviceDark = false, storageThrows = false, noM
     document.querySelector = (sel) => (sel === '[data-footer-theme]' ? foot : null)
     document.querySelectorAll = (sel) => (sel === '[data-footer-theme] [data-theme-choice]' ? foot.buttons : [])
   }
-  class MutationObserver {
-    constructor(cb) { this.cb = cb }
-    observe(el, opts) { assert.equal(el, document.documentElement); assert.deepEqual([...opts.attributeFilter], ['data-theme']); observers.push(this) }
-  }
   const window = {
     localStorage,
     addEventListener: (t, f) => { (winListeners[t] ||= []).push(f) },
   }
   if (!noMatchMedia) window.matchMedia = (q) => { assert.equal(q, '(prefers-color-scheme: dark)'); return mq }
   class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail } }
-  const ctx = { window, document, localStorage, CustomEvent, MutationObserver }
+  const ctx = { window, document, localStorage, CustomEvent }
   window.document = document
   return {
     ctx, store, events, foot,
@@ -237,7 +230,7 @@ test('a press chooses through OBTheme: stored, painted, marked, and the event fi
   assert.equal(b.store.has('ob-theme'), false)
   assert.equal(b.pressed(), 'device')
 })
-test('the mark follows the menu, another tab, and a saved copy painted straight onto the page', () => {
+test('the mark follows the menu, another tab, and a saved copy arriving', () => {
   const b = navTheme({ footer: true, deviceDark: false })
   /* A light device choosing Light, here and in another tab: the page does
      not change colour, so no attribute moves and only the event and the
@@ -252,11 +245,24 @@ test('the mark follows the menu, another tab, and a saved copy painted straight 
   assert.equal(b.pressed(), 'dark', 'another tab (storage)')
   b.otherTab(null)
   assert.equal(b.pressed(), 'device')
-  /* account-settings.js applySettings: writes ob-theme, then the attribute,
-     never through OBTheme.set (so nothing is pushed back). */
+  /* account-settings.js applySettings: writes ob-theme and paints, never
+     through OBTheme.set (so nothing is pushed back), then fires
+     ob:theme-applied. On a dark device on Device, nothing on screen moves. */
+  b.otherTab(null); b.setDevice(true)
   b.store.set('ob-theme', 'dark')
   b.ctx.document.documentElement.setAttribute('data-theme', 'dark')
-  assert.equal(b.pressed(), 'dark', 'a saved settings copy (the attribute observer)')
+  b.ctx.document.dispatchEvent({ type: 'ob:theme-applied', detail: { choice: 'dark' } })
+  assert.equal(b.pressed(), 'dark', 'a saved settings copy (ob:theme-applied)')
+})
+test('pressing the choice already made fires nothing (a member would push an identical copy)', () => {
+  const b = navTheme({ footer: true, deviceDark: false })
+  b.press('device')
+  b.ctx.window.OBTheme.set('device')
+  assert.equal(b.events.length, 0, 'Device again: nothing')
+  b.press('dark'); b.press('dark'); b.ctx.window.OBTheme.set('dark')
+  assert.equal(b.events.length, 1, 'Dark once, then nothing')
+  assert.equal(b.dark(), true)
+  assert.equal(b.pressed(), 'dark')
 })
 test('its CSS restates hidden, since the line is display: flex', () => {
   const css = read('assets/css/footer.css')
