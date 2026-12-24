@@ -7,6 +7,10 @@
 // under the same key, so a reader parses both with one parser; plus
 // `favorites`, how many boosters' lists carry the song.
 //
+// The whole list by default, to 100 songs, the same as /discover/most-favorited
+// and /api/v1/discover/new-music (Reed, 2026-12-24: the deeper songs belong in
+// the app's list too, not only the ten on the rail).
+//
 // Edge-cached ten minutes; the collector refreshes the lists about hourly.
 import { json, preflight, clampLimit } from "../_common.js";
 import { headOf } from "../../../_shared/head.js";
@@ -14,7 +18,7 @@ import { episodeRecord } from "../episodes.js";
 import { mostFavoritedRows, FAVORITES_MIN } from "../../../_shared/most-favorited.js";
 
 export const MAX_ROWS = 100;
-export const DEFAULT_ROWS = 50;
+export const DEFAULT_ROWS = 100;
 export const CACHE_SECS = 600;
 
 export const favoritedRecord = (r) => ({ ...episodeRecord(r), favorites: Number(r.favorites) || 0 });

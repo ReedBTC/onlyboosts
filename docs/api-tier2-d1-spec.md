@@ -414,7 +414,9 @@ holds).
 - **The record is `/api/v1/episodes`'s** (`episodeRecord`, exported from
   `episodes.js` for this) under the same key, plus **`favorites`**: how many
   boosters' lists carry the song.
-- **`limit`** defaults to 50 and stops at 100. Edge-cached 600 s; the lists
+- **`limit`** defaults to 100 and stops there, the whole list, as
+  `/discover/most-favorited` shows it (Reed, 2026-12-24: the deeper songs
+  belong in the app's list too). Edge-cached 600 s; the lists
   are refreshed about hourly. About 1,600 `favorites` rows read per call, with
   index probes into `boosts`, `episodes` and `podcasts`.
 

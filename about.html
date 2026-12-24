@@ -51,12 +51,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v518" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v518" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v519" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v518" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v518" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v519" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v519" />
 </head>
 <body>
 
@@ -175,6 +175,7 @@
                 <a href="/music/songs?range=1y">Top Songs This Year</a>
                 <a href="/charts#artists">Top Artists Weekly Chart</a>
                 <a href="/discover/new-music">New and Noteworthy</a>
+                <a href="/discover/most-favorited">Most Favorited Songs</a>
                 <a href="/music/playlists">Music Playlists</a>
                 <a href="/#rail-recommended-music">Songs Recommended For You</a>
                 <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -276,6 +277,7 @@
             <a class="nav-full" href="/music">See the Full Music Charts <span aria-hidden="true">→</span></a>
             <a href="/charts#artists">Top Artists Weekly Chart</a>
             <a href="/discover/new-music">New and Noteworthy</a>
+            <a href="/discover/most-favorited">Most Favorited Songs</a>
             <a href="/music/playlists">Music Playlists</a>
             <a href="/#rail-recommended-music">Songs Recommended For You</a>
             <a href="/#rail-follows-songs">Top Songs From Your Nostr Follows</a>
@@ -733,6 +735,9 @@
         <h3>New and Noteworthy</h3>
         <p>Two rails, one for podcasts and one for music. Each lists the shows or albums whose first indexed boost landed within the last 90 days and that have at least two distinct boosters. The podcast rail also lists comebacks: podcasts boosted within the last 90 days after six months or more with no indexed boost, where one booster is enough, since the show already has a history. The boost accounts that relay other listeners&rsquo; payments do not count as boosters, and a podcast with no new episode in six months is left out, as it is from the recommendations. Both rails are ordered by boosters and then sats within those 90 days. An all-time chart cannot show a debut or a comeback; these rails exist for that reason.</p>
 
+        <h3>Most Favorited Songs</h3>
+        <p>The songs on the most members&rsquo; favorites lists, the list OnlyBoosts and other podcast apps publish to Nostr when a listener favorites a song. Only the public part of a list is read; its private entries are encrypted to their owner and never counted. A list counts only if its owner has at least one indexed boost, since a favorite costs nothing and a boost costs sats, and a song needs two such lists to appear, so the rail is never one member&rsquo;s list. Songs are ordered by the number of lists holding them, then by boosters and then sats, and the lists are read again about every hour. A song the index holds no record of is left out.</p>
+
         <h3>Podcast Movers</h3>
         <p>This week&rsquo;s Shows chart against last week&rsquo;s, read to 100 places. Climbers come first, by places climbed, and this week&rsquo;s debuts follow in chart order. The line under each tile states the climb and last week&rsquo;s place.</p>
 
@@ -740,7 +745,7 @@
         <p>The shows most often listed on other shows&rsquo; podrolls, the <code>&lt;podcast:podroll&gt;</code> tag publishers write themselves and the one editorial signal in the index. The count is the number of distinct shows listing it. A listed show the index holds no page for is shown as a figure and not linked.</p>
 
         <h3 id="cannot-see">What the Recommendations Cannot See</h3>
-        <p>Similarity is computed over indexed Nostr boosts only, so a show with many keysend listeners and few Nostr boosters has thin neighbours however popular it is. Your seeds are the boosts published under your key and the entries on your favorites list; boosts sent anonymously, privately or through an application that never publishes to Nostr contribute nothing. Other members count through their boosts only, so a favorite on someone else&rsquo;s list recommends nothing to anyone. A new member with one or two seeds will usually see the empty state until the floor in step four is met, and a member whose seeds are all shows or songs nobody else has boosted will see it for longer.</p>
+        <p>Similarity is computed over indexed Nostr boosts only, so a show with many keysend listeners and few Nostr boosters has thin neighbours however popular it is. Your seeds are the boosts published under your key and the entries on your favorites list; boosts sent anonymously, privately or through an application that never publishes to Nostr contribute nothing. Other members count through their boosts only, so a favorite on someone else&rsquo;s list recommends nothing to you; it counts only toward Most Favorited Songs, above. A new member with one or two seeds will usually see the empty state until the floor in step four is met, and a member whose seeds are all shows or songs nobody else has boosted will see it for longer.</p>
       </section>
 
       <section id="limits">
@@ -1014,15 +1019,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v518"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v519"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v518" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v519" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v518" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v519" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v518" defer></script>
+<script src="/assets/js/nav.js?v=ob-v519" defer></script>
 
 </body>
 </html>

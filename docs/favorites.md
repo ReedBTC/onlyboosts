@@ -629,6 +629,14 @@ and the endpoint read the same rows.
 - The endpoint answers `/api/v1/episodes`'s record plus `favorites`, edge-cached
   ten minutes; the collector refreshes the lists about hourly. A D1 without the
   table answers an empty rail rather than failing the homepage's cache.
+- **The whole list is `/discover/most-favorited`** (Reed, 2026-12-24: "it might
+  be cool to have a see all page"), to 100 songs, and the endpoint answers the
+  same 100 by default, so the app's list holds the deeper songs too. It is the
+  one `/discover` page of rows rather than show cards: a song list on this site
+  is the playlist page's and `/search`'s row (`result-row.js#episodeRowHtml`),
+  each saying "Favorited by N boosters". The rail heading, both of the nav's
+  Music lists, the sitemap, the `/discover` index and `/about#recommendations`
+  name it.
 
 ## What Is Next
 

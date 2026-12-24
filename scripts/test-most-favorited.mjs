@@ -17,11 +17,15 @@
  *     feed counts toward its song, an entry naming another feed does not;
  *   - ordered by favorites, then the song's boosters, then its sats;
  *   - the endpoint answers /api/v1/episodes's record (episodeRecord) plus
- *     `favorites`, under `episodes`; limit 50 by default, 100 at most;
+ *     `favorites`, under `episodes`; limit 100 by default and at most;
  *     edge-cached ten minutes; HEAD and OPTIONS;
  *   - the homepage rail paints the same songs in the same order, and a D1
  *     with no favorites table answers an empty rail rather than failing the
- *     page (a failed rail keeps the homepage out of its cache).
+ *     page (a failed rail keeps the homepage out of its cache);
+ *   - /discover/most-favorited lists them all as song rows (result-row.js),
+ *     same order, each saying how many boosters' lists hold it, the rows'
+ *     Boost carrying the song and its show; the heading, the nav and the
+ *     sitemap link it.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -116,12 +120,12 @@ await check('/api/v1/episodes\'s record, plus favorites, under episodes', async 
   assert.equal(j.episodes.find((r) => r.guid === 'single-s').show.single, true)
   assert.deepEqual(Object.keys(a), [...Object.keys(episodeRecord(rows[0])), 'favorites'])
 })
-await check('limit 50 by default, 100 at most; edge-cached ten minutes; HEAD and OPTIONS', async () => {
-  assert.deepEqual([DEFAULT_ROWS, MAX_ROWS, CACHE_SECS], [50, 100, 600])
+await check('limit 100 by default and at most; edge-cached ten minutes; HEAD and OPTIONS', async () => {
+  assert.deepEqual([DEFAULT_ROWS, MAX_ROWS, CACHE_SECS], [100, 100, 600])
   const seen = []
   const spy = { DB: { prepare: () => ({ bind: (...a) => { seen.push(a); return { all: async () => ({ results: [] }) } } }) } }
   for (const qs of ['', '?limit=500', '?limit=3']) await call(qs, spy)
-  assert.deepEqual(seen, [[2, 50], [2, 100], [2, 3]])
+  assert.deepEqual(seen, [[2, 100], [2, 100], [2, 3]])
   assert.deepEqual((await (await call('?limit=2')).json()).episodes.map((r) => r.guid), ['song-a', 'song-d'])
   const r = await call()
   assert.equal(r.headers.get('Cache-Control'), 'public, max-age=600')
@@ -148,12 +152,44 @@ await check('no favorites table yet: an empty rail and an empty answer, never a 
   const broken = { DB: { prepare: () => ({ bind: () => ({ all: async () => { throw new Error('D1_ERROR: no such column: e.nope') } }) }) } }
   await assert.rejects(() => RAILS['most-favorited'](broken), /no such column/, 'any other error still fails')
 })
-await check('the homepage places it after New and Noteworthy Music, the browser can fill it, and the heading names it', async () => {
+await check('the homepage places it after New and Noteworthy Music, the browser can fill it, and the heading links the whole list', async () => {
   const index = readFileSync(join(ROOT, 'index.html'), 'utf8')
   assert.ok(index.indexOf('data-rail="most-favorited"') > index.indexOf('data-rail="new-music"'))
-  assert.match(index, /<h2 id="rail-most-favorited">Most Favorited Songs<\/h2>/)
+  assert.match(index, /<h2 id="rail-most-favorited"><a href="\/discover\/most-favorited">Most Favorited Songs<\/a><\/h2>/)
   assert.match(index, /<!--OB:RAIL:most-favorited--><p class="rail-placeholder">[^<]*<\/p><!--\/OB:RAIL:most-favorited-->/)
   assert.match(readFileSync(join(ROOT, 'assets/js/discover.js'), 'utf8'), /'most-favorited': \{ url: `\/api\/v1\/discover\/most-favorited\?limit=\$\{TILES\}`, rows: \(j\) => j\.episodes/)
+})
+
+console.log('\nthe whole list, /discover/most-favorited')
+await check('every song as a row, in the rail\'s order, each saying how many boosters\' lists hold it', async () => {
+  const { onRequestGet: discoverGet, PAGES } = await import('../functions/discover/[key].js')
+  const shell = readFileSync(join(ROOT, 'discover.html'), 'utf8')
+  const ASSETS = { fetch: async () => new Response(shell, { status: 200, headers: { 'Content-Type': 'text/html' } }) }
+  const get = (e) => discoverGet({ request: new Request('https://ob.invalid/discover/most-favorited'), env: { ...e, ASSETS }, params: { key: 'most-favorited' } })
+  const seen = []
+  const spy = { DB: { prepare: () => ({ bind: (...a) => { seen.push(a); return { all: async () => ({ results: [] }) } } }) } }
+  const empty = await (await get(spy)).text()
+  assert.deepEqual(seen, [[2, 100]], 'the page asks for 100')
+  assert.match(empty, /Nothing here yet\./)
+  const r = await get(env); const h = await r.text()
+  assert.equal(r.status, 200)
+  assert.ok(h.includes('<title>Most Favorited Songs — OnlyBoosts</title>') && h.includes('/discover/most-favorited" />'))
+  assert.ok(!h.includes('<!--OB:DISCOVER-->') && !h.includes('pcast-list'), 'rows, not show cards')
+  assert.match(h, /<ul class="ep-list cs-list discover-rows">/)
+  const order = [...h.matchAll(/<li class="cs-row"[^>]*>.*?href="\/episode\/([^"?/]+)/gs)].map((m) => decodeURIComponent(m[1]))
+  assert.deepEqual(order, ['song-a', 'song-d', 'song-b', 'single-s'])
+  assert.equal((h.match(/<li class="cs-row"/g) || []).length, 4)
+  assert.ok(h.includes('Favorited by 4 boosters') && (h.match(/Favorited by 2 boosters/g) || []).length === 3)
+  assert.match(h, /data-rr-boost="episode"/)
+  assert.ok(h.includes(`data-show-guid="${ALBUM}"`) && h.includes('data-guid="song-a"'), 'the Boost carries the song and its album')
+  assert.ok(PAGES['most-favorited'].html, 'a row page')
+})
+await check('the nav, the sitemap, /discover and /about name it', async () => {
+  const nav = readFileSync(join(ROOT, 'partials/nav.html'), 'utf8')
+  assert.equal((nav.match(/<a href="\/discover\/most-favorited">Most Favorited Songs<\/a>/g) || []).length, 2, 'the menu and the Music ribbon')
+  assert.match(readFileSync(join(ROOT, 'functions/sitemap.xml.js'), 'utf8'), /loc: "\/discover\/most-favorited"/)
+  assert.match(readFileSync(join(ROOT, 'discover.html'), 'utf8'), /<a href="\/discover\/most-favorited">Most Favorited Songs<\/a>/)
+  assert.match(readFileSync(join(ROOT, 'about.html'), 'utf8'), /<h3>Most Favorited Songs<\/h3>/)
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

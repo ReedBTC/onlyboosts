@@ -23,7 +23,7 @@ elsewhere would break and points here for the reasoning.
 | `/booster/<npub>` | one person, edge-rendered. **The address is the npub**: a hex pubkey in its place 301s to the npub form (Reed's call, 2026-11-08; the homepage's full-list link had emitted hex) |
 | `/artist/<guid>` | one artist (publisher), edge-rendered — see the detail pages section |
 | `/search?q=` | the site search's results page, edge-rendered, `noindex` (2026-10-17) |
-| `/discover/<key>` | **the whole list behind a discovery rail** (2026-10-20, Reed's ask: ten tiles lived nowhere else): `new-shows`, `new-music`, `movers`, `podroll`, each a list of the charts page's show cards with one extra line saying why the card is there, rendered by `functions/discover/[key].js` from the same row fetchers `functions/index.js` exports for the rails (`newShowsRows`, `moversRows`, `podrollRows`), in the `discover.html` shell. In the sitemap. The rail headings and the ribbons' Discover columns link them |
+| `/discover/<key>` | **the whole list behind a discovery rail** (2026-10-20, Reed's ask: ten tiles lived nowhere else): `new-shows`, `new-music`, `movers`, `podroll`, each a list of the charts page's show cards with one extra line saying why the card is there, and `most-favorited` (2026-12-24), a list of song rows (`result-row.js`) each saying how many boosters' lists hold it, rendered by `functions/discover/[key].js` from the same row fetchers `functions/index.js` exports for the rails (`newShowsRows`, `moversRows`, `podrollRows`; `mostFavoritedRows` from `_shared/most-favorited.js`), in the `discover.html` shell. In the sitemap. The rail headings and the ribbons' Discover columns link them |
 | `/about` | the project's own explanation of what the data is and isn't |
 | `/stats` | a coming-soon placeholder: nav + header + soon-card, `noindex`, out of the sitemap. `/boosters` was the second one and was **deleted** on 2026-08-23 — see the Stats row of the site map |
 | `/404.html` | see the ⚠️ under LB conventions |
@@ -161,11 +161,11 @@ was picked from is in the session memory; direction A won, with the sans.
   able to see the playlists"); it sat after New and Noteworthy Music from
   2026-12-18. The first four rails still need no login. `docs/playlists.md`.
 - **MOST FAVORITED SONGS SITS AFTER NEW AND NOTEWORTHY MUSIC (2026-12-24)**,
-  my placement for Reed to judge: the songs on the most members' PC 2.0
-  favorites lists, members who have boosted only, two lists at least
-  (`docs/favorites.md`, Most Favorited Songs). Song tiles with the album under
-  the title, no hero slide, and a plain heading: there is no full list behind
-  it yet, since `/discover/<key>` renders show cards only.
+  my placement, which Reed confirmed the same day: the songs on the most
+  members' PC 2.0 favorites lists, members who have boosted only, two lists at
+  least (`docs/favorites.md`, Most Favorited Songs). Song tiles with the album
+  under the title and no hero slide; the heading links the whole list,
+  `/discover/most-favorited`, song rows rather than show cards.
 - **THE HEAD FROM 2026-11-23 TO 2026-11-29 (Reed's order)**: Top Podcasts of the Last
   Week (`shows-week`, trailing 7 days, no longer the Pacific week) and Top
   Songs of the Last Week (`songs-week`, moved up from the foot), both
