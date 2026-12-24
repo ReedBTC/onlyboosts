@@ -45,32 +45,33 @@
  * Entry point: renderPodcasts({ panel, list }) — lazy-imported by feeds.js
  * the first time the feed is opened.
  */
-import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v515'
-import { toEpisodeShape, normalizeBoosts, episodeApiToBoosts } from '/assets/js/ob-data.js?v=ob-v515'
+import { resolveFollows } from '/assets/js/follow-set.js?v=ob-v516'
+import { toEpisodeShape, normalizeBoosts, episodeApiToBoosts } from '/assets/js/ob-data.js?v=ob-v516'
 import {
   getEpisodePage, searchEpisodes, SEARCH_HITS, SEARCH_MIN_CHARS,
-} from '/assets/js/ob-live.js?v=ob-v515'
-import { showToast } from '/assets/js/copy-npub.js?v=ob-v515'
+} from '/assets/js/ob-live.js?v=ob-v516'
+import { showToast } from '/assets/js/copy-npub.js?v=ob-v516'
 import {
   rangeDays, rangeControl, sortControl, mountFeedControls,
   RANGE_OPTIONS,
-} from '/assets/js/feed-controls.js?v=ob-v515'
+} from '/assets/js/feed-controls.js?v=ob-v516'
 // Its own module, not two more exports of feed-controls.js — see the ⚠️ note
 // at the top of that file for the four-hour window that shape opens.
-import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v515'
+import { mountFeedNote, resetFeedNote, viewNote, CHART_INFO } from '/assets/js/feed-note.js?v=ob-v516'
 import {
   LANG_ALL, languageOptions, langControl, langNote, langNoMatchText, langLabelFor,
-} from '/assets/js/feed-lang.js?v=ob-v515'
+} from '/assets/js/feed-lang.js?v=ob-v516'
 // The card, and the card's verbs. One definition each, shared with the edge.
 import {
   COPY, HOME_CARD_PARTS, buildEpisodes, renderEpisodeCards, RANKED_SORTS, SORT_OPTIONS,
   episodeRankValue,
-} from '/assets/js/episode-card.js?v=ob-v515'
-import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v515'
-import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v515'
+} from '/assets/js/episode-card.js?v=ob-v516'
+import { competitionRanks, rankLabel, markSliceTies } from '/assets/js/rank.js?v=ob-v516'
+import { chartOf } from '/assets/js/rail-tile.js?v=ob-v516'
+import { reportButton, retryButton } from '/assets/js/bug-link.js?v=ob-v516'
 import {
   wireEpisodeCards, hydrateCardProfiles, prewarmBoosting,
-} from '/assets/js/episode-card-actions.js?v=ob-v515'
+} from '/assets/js/episode-card-actions.js?v=ob-v516'
 
 const INITIAL_CARDS = 30       // episodes rendered per "load more" batch
 
@@ -232,6 +233,9 @@ async function loadEpisodePage({ medium, sort, range, lang, offset, follows, q =
     // The chart sort ranks EVERY row server-side and its tie flag is
     // corpus-true, so it rides here rather than being re-derived from a slice.
     if (r.tied != null) it._tied = !!r.tied
+    // Its three places (sats, boosts, boosters), for the card's Ranks line.
+    const chart = chartOf(r)
+    if (chart) it.chart = chart
     items.push(it)
   }
   // Booster identities ride along in every record, so the cards paint with real

@@ -501,12 +501,64 @@ check('our own note template reads down to the message, the GIF and the From lin
   const radioMsg = radio.replace('\n\n🎙️', '\n💬 "great track"\n\n🎙️')
   assert.equal(tidyBoostMessage(radioMsg), 'great track')
   assert.equal(tidyBoostMessage(radioMsg + '\n🎵 signal - shy kids\nhttps://onlyboosts.social/episode/2572fc08-f5cd-4eff-8846-5b6f38c71e0d'), 'great track')
+  // the boost bot's note for a boost sent from another app names that app
+  // (2026-12-23), and its no-figure header
+  assert.equal(tidyBoostMessage('⚡Just boosted 420 sats 📱 via Pod Monster\n👤 From Adam\n💬 "Praise be to Chad 🙌"\n🎙️ The OnlyBoosts Social Hour • Ep. 003'), '👤 From Adam\nPraise be to Chad 🙌')
+  assert.equal(tidyBoostMessage('⚡Boosted via Fountain\n💬 "hi"\n\n🎙️ Show • Ep'), 'hi')
   // not our template, to the line: left exactly as it was
   for (const other of [
-    'Just boosted ⚡ 420 sats to someone for Ep. 15\n\n"hi"',
     '⚡Just boosted 5 sats 📱 via onlyboosts.social\n💬 "no show line"',
-    '⚡Just boosted 5 sats 📱 via fountain.fm\n💬 "x"\n\n🎙️ Show',
+    '⚡Just boosted five sats 📱 via fountain.fm\n💬 "x"\n\n🎙️ Show',
   ]) assert.equal(tidyBoostMessage(other), other)
+})
+
+check('other apps\' templates read down to the message (2026-12-23, real notes)', () => {
+  const NPUB = 'nostr:npub177fz5zkm87jdmf0we2nz7mm7uc2e7l64uzqrv6rvdrsg8qkrg7yqx0aaq7'
+  const NEV = 'nostr:nevent1qvzqqqpxqupzpuz3e6m8cqwktekkz68ehdxhvg3vg3gws46heyunrtftcvtvhswtqythwumn8ghj7un9d3shjtnxda6kuarpd9hzuendqyxhwumn8ghj7mn0wvhxcmmvqy8hwumn8ghj7mn0wd68ytnddaksqgr93knn0nu8ylp2manyy2xvm2gna8nrqzwlcp4g0q9rzn20fwnxjqp2wx0z'
+  const cases = [
+    // BoostMeBuddy: header, summary, a scheme-less link, the podcasters tagged
+    ['⚡ Boost ⚡\n\nHaha. Very fun song\n\nPermanerd 🌱 💻 boosted 210 sats to It\'s Christmastime Again! LIVE on Homegrown Hits by Lavish from 017. Poverty Buttons of Chad and Reeds Podcast via BoostMeBuddy\n\nwww.boostmebuddy.com/?podcast=7c6f7875-2b73-491e-b32c-e2c8d6e91d53&episode=7140a3ca-8d28-43f3-8255-016e1e8e2a85\n\n' + NPUB + '\n' + NPUB, 'Haha. Very fun song'],
+    // Boost Me Bitch, a mention inside the message kept
+    ['⚡ Boost ⚡\n\nRespect for ' + NPUB + ' . Essential #40hpw\n\nrev boosted 420 sats to 137. Mining the Dip from POD256 via BoostMeBitch\n\nwww.boostmebitch.com/?podcast=c0be02f5-0e88-59a3-84cb-b76041a83264&episode=da88a51c', 'Respect for ' + NPUB + ' . Essential #40hpw'],
+    // a GIF stays, the share card goes
+    ['⚡ Boost ⚡\n\nhttps://gifs.nostr.build/36620fc6.gif\n\nChadF and 33 others boosted 100 sats to Pour Over by The Doerfels from I hate christmas music via BoostMeBuddy\n\n🎧 Heard on I hate christmas music by ' + NPUB + '\n\nwww.boostmebuddy.com/?playlist=15d51822\n\nhttps://www.boostmebuddy.com/api/og/boost.png?art=x', 'https://gifs.nostr.build/36620fc6.gif'],
+    // v4vmusic.com: the auto-boost line is the message, kept
+    ['⚡ Boost ⚡\n\nAuto boost from Sir TJ for "Y Tú" by Middle Season sent from v4vmusic.com\n\nSir TJ boosted 77 sats → EP Reflexiones\n📻 Y Tú\n🎧 Find it on V4V Music\nhttps://v4vmusic.com', 'Auto boost from Sir TJ for "Y Tú" by Middle Season sent from v4vmusic.com'],
+    // Boostr: the 👥 line
+    ['⚡ Boost ⚡\n\nKeep on Doerfeling.\n\nMike boosted 7777 sats → Into The Doerfel-Verse\n📻 DV livestream EP84\n\n👥 ' + NPUB, 'Keep on Doerfeling.'],
+    ['⚡ Boost ⚡\n\nBoosted 100 sats → YATA - You Are The Algorithm\n📻 Episode 23\n\n👥 ' + NPUB + ' ' + NPUB, ''],
+    // Local Bitcoiners' site and You Are The Algorithm's
+    ['Just boosted ⚡ 420 sats to ' + NPUB + ' for Ep. 15\n\n"Privacy is Sovereignty | Ep. 015"\n\nBoost episode 15 every week with us! #freesamourai!\n\nhttps://localbitcoiners.com', 'Boost episode 15 every week with us! #freesamourai!'],
+    ['Just boosted ⚡ 100 sats to ' + NPUB + ' for Ep. 40\n\n"ATL BitLab | Ep. 040"\n🎵 Bitcoin Money\n\nhttps://gifs.nostr.build/defa65a0.gif\n\nhttps://localbitcoiners.com', 'https://gifs.nostr.build/defa65a0.gif'],
+    // its donation note has no title line, so a message wholly in quotes stays
+    ['Just boosted ⚡ 21 sats to ' + NPUB + '\n\n"Keep it up!"\n\nhttps://localbitcoiners.com', '"Keep it up!"'],
+    // their boost bots: the 👤 line names the booster and stays
+    ['https://i.nostr.build/a6G5FkkfTlSyfJ7z.png\n⚡ New boost on Local Bitcoiners!\n💰 506 sats 📱 via OnlyBoosts\n👤 Odie the GWJW\n💬 I\'m doing my part! 🫡\n🎙️ Privacy is Sovereignty | Ep. 015\n🔗 https://localbitcoiners.com/ep015\n\n#LocalBitcoiners', '👤 Odie the GWJW\nI\'m doing my part! 🫡'],
+    // the libre relay bot, under its receipt reference
+    ['⚡ 1333 sats from HeyCitizen++ via Rainbrook\n\n🎵 167th Edition\n\n💬 Going to the airport!\n\n#V4V\nhttps://v4vmusic.com\n\n' + NEV, 'Going to the airport!'],
+    ['⚡ 4000 sats from Salty Crayon via PodcastGuru\n🎵 Year 1\n🎧 Small World\n🎶 Denver\n💬 Congratulations!\n#V4V\nhttps://v4vmusic.com', 'Congratulations!'],
+    // StableKraft, Bullish Boosts, Chad and Reeds' Helipad bot
+    ['⚡ 21 sats • "Flood Gates" by Justin Lantrip\n\n' + NPUB + '\n\nhttps://stablekraft.app/album/7b6bc244', ''],
+    ['⚡ Boosted 500 sats to "#24 Beautiful Community" — YATA\n"Happy 50th Perma!"', '"Happy 50th Perma!"'],
+    ['⚡ [Chad and Reeds Podcast] [016. vibing it into the site] ChadF boosted 100 sats saying "Test" via Helipad', 'Test'],
+    ['⚡ [Chad and Reeds Podcast] [016. vibing it into the site] ChadF boosted 333 sats via Castamatic', ''],
+  ]
+  for (const [raw, want] of cases) assert.equal(tidyBoostMessage(raw), want, raw.slice(0, 60))
+  // A message that only SAYS it, with no family's first line, is left alone.
+  for (const plain of [
+    'I boosted 100 sats to my favourite show via Fountain and loved it',
+    'Just boosted ⚡ the show, great stuff',
+    'Fun pod\nhttps://smallgroupscoop.com/newsletter/issue-8/',
+  ]) assert.equal(tidyBoostMessage(plain), plain)
+  // The header alone, or with words and no summary, loses only itself.
+  assert.equal(tidyBoostMessage('⚡ Boost ⚡'), '')
+  assert.equal(tidyBoostMessage('⚡ Boost ⚡\n\nGreat show'), 'Great show')
+  // A line after a summary that is none of the template's own stays, even
+  // one that talks about boosting (only a whole summary line is the summary).
+  assert.equal(tidyBoostMessage('⚡ Boost ⚡\nhi\nX boosted 5 sats to Ep from Show via App\nP.S. more words'), 'hi\nP.S. more words')
+  assert.equal(tidyBoostMessage('⚡ Boost ⚡\nX boosted 5 sats to Ep from Show via App\nP.S. I boosted 10 sats last week'), 'P.S. I boosted 10 sats last week')
+  // A scheme-less listen link alone on its line goes in any message.
+  assert.equal(tidyBoostMessage('Great ep\nwww.boostmebitch.com/?podcast=c0be02f5&episode=1'), 'Great ep')
 })
 
 check('a repost looks up its note on the relays that hold boost notes', () => {

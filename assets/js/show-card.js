@@ -45,10 +45,11 @@
  * All three are now en-US in UTC, which is what episode-card.js and
  * functions/_shared/detail-page.js already do. The site has one date format.
  */
-import { showPageHref, episodePageHref } from './show-link.js?v=ob-v515'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v515'
-import { coverChain } from './cover-art.js?v=ob-v515'
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v515'
+import { showPageHref, episodePageHref } from './show-link.js?v=ob-v516'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v516'
+import { coverChain } from './cover-art.js?v=ob-v516'
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v516'
+import { chartOf, chartRanksHtml } from './rail-tile.js?v=ob-v516'
 
 const esc = htmlEscape
 
@@ -253,6 +254,8 @@ export function toCard(p) {
     rank: Number.isFinite(p.rank) ? p.rank : null,
     // The chart sort's corpus-true tie flag, riding beside its rank.
     tied: p.tied === true,
+    // The chart sort's three places (sats, boosts, boosters), for the Ranks line.
+    chart: chartOf(p),
   }
 }
 
@@ -357,7 +360,7 @@ export function showCardHtml(s, { rank = null, copy = COPY.other, note = null } 
   const noteEl = note ? `<div class="pcast-note">${esc(note)}</div>` : ''
 
   const head = `<div class="pcast-card-head">${rankEl}${media}` +
-    `<div class="pcast-card-body">${titleEl}${guidEl}${stats}${latestEl}${noteEl}</div></div>`
+    `<div class="pcast-card-body">${titleEl}${guidEl}${stats}${chartRanksHtml(s)}${latestEl}${noteEl}</div></div>`
 
   /* No drawer when there's nothing to put in it. A show can legitimately have
    * boosts and no episodes: the index reports 0 for shows whose boosts never

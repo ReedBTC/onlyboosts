@@ -45,19 +45,21 @@
  * used where the list itself cannot say; it never flips a list by itself
  * (the spec lets only a userChose cycle do that; see favorites-ui.js#setMode).
  *
- * ⚠️ THE THEME IS APPLIED BY PRESSING THE NAV'S OWN TOGGLE, so nav.js keeps
- * ownership of the attribute, the storage write, the labels and the
- * cross-tab sync — the same way the account menu's row does it.
+ * ⚠️ A COPY'S THEME IS SET DIRECTLY, NEVER THROUGH window.OBTheme.set
+ * (2026-12-23, when the nav button went and the device became the default):
+ * OBTheme.set fires ob:theme-change, which is how a member's own choice in
+ * the account menu is noted, and a copy applied through it would push itself
+ * back. A device with no choice stores nothing, so it pushes no theme.
  *
  * Writes are debounced and need the widget (the signer signs, NIP-44
  * encrypts); a signer without NIP-44, or a signed-out visitor, keeps the
  * settings on this device only, silently. Reads happen on login, which is
  * also when the widget is guaranteed to be here.
  */
-import { readNewestEvent, readWriteRelays, relaySet } from '/assets/js/favorites-read.js?v=ob-v515'
-import { publishEvent, widgetDeps, loadMode, saveMode, isNip44Payload, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v515'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v515'
-import { cleanBoostAmounts, sameAmounts, boostAmountsKey, BOOST_AMOUNTS_EVENT } from '/assets/js/boost-amounts.js?v=ob-v515'
+import { readNewestEvent, readWriteRelays, relaySet } from '/assets/js/favorites-read.js?v=ob-v516'
+import { publishEvent, widgetDeps, loadMode, saveMode, isNip44Payload, PUBLISH_RELAYS } from '/assets/js/favorites-sync.js?v=ob-v516'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v516'
+import { cleanBoostAmounts, sameAmounts, boostAmountsKey, BOOST_AMOUNTS_EVENT } from '/assets/js/boost-amounts.js?v=ob-v516'
 
 export const SETTINGS_KIND = 30078
 export const SETTINGS_D_TAG = 'onlyboosts:settings'
@@ -172,26 +174,30 @@ export function mergeSettings(remoteText, local, dirty, nowS) {
 /* ------------------------------------------------------------------------ */
 /* Applying                                                                  */
 
-function currentTheme(doc) {
-  return doc.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
+/* The CHOICE stored on this device, not the colour on screen: a device on
+ * Device can already be showing the copy's colour while nothing is chosen, and
+ * comparing colours left it on Device, turning light at sunrise though the
+ * account says Dark (the Coordinator's review, 2026-12-24). */
+function storedTheme(store) {
+  try { const t = store?.getItem?.('ob-theme'); return isTheme(t) ? t : null } catch { return null }
 }
 
 /**
- * Apply a copy to this device: the theme through the nav's own toggle
- * (pressed only when it differs), the favorites choice and the boost amounts
- * into the store. Returns what changed.
+ * Apply a copy to this device: the theme (only when it differs from the
+ * stored choice), the favorites choice and the boost amounts into the store.
+ * Returns what changed. The theme is set directly, never through
+ * window.OBTheme.set: that fires ob:theme-change, which notes a change of this
+ * device's and would push the copy straight back (a login never signs). It
+ * fires ob:theme-applied instead, which only marks the footer's Theme line.
  */
 export function applySettings(remote, { store, pubkey, doc = document }) {
   const changed = {}
-  if (remote.theme && remote.theme !== currentTheme(doc)) {
-    const btn = doc.querySelector('.nav-theme-toggle')
-    if (btn) btn.click()
-    else {
-      if (remote.theme === 'dark') doc.documentElement.setAttribute('data-theme', 'dark')
-      else doc.documentElement.removeAttribute('data-theme')
-      try { store?.setItem?.('ob-theme', remote.theme) } catch {}
-    }
+  if (remote.theme && remote.theme !== storedTheme(store)) {
+    if (remote.theme === 'dark') doc.documentElement.setAttribute('data-theme', 'dark')
+    else doc.documentElement.removeAttribute('data-theme')
+    try { store?.setItem?.('ob-theme', remote.theme) } catch {}
     changed.theme = remote.theme
+    try { doc.dispatchEvent?.(new CustomEvent('ob:theme-applied', { detail: { choice: remote.theme } })) } catch {}
   }
   if (remote.favoritesMode && remote.favoritesMode !== loadMode(store, pubkey)) {
     saveMode(store, pubkey, remote.favoritesMode)
@@ -395,12 +401,10 @@ export async function restoreSettings() {
 
 export function initAccountSettings() {
   if (typeof document === 'undefined') return
-  // The theme changes through nav.js's toggle; our listener runs after its,
-  // so it sees the new value. Registered on the document, not the button,
-  // because nav.js's is too and the button set can change.
-  document.addEventListener('click', (e) => {
-    if (e.target?.closest?.('.nav-theme-toggle')) noteSettingsChange('theme')
-  })
+  // The theme changes through window.OBTheme.set (nav.js), which fires this
+  // after the new choice is stored. Device (no choice) is stored as nothing,
+  // so a push then carries no theme and the other devices keep their own.
+  document.addEventListener('ob:theme-change', () => noteSettingsChange('theme'))
   // The boost window's Edit (the widget writes this device's copy first).
   window.addEventListener(BOOST_AMOUNTS_EVENT, () => noteSettingsChange('boostAmounts', { immediate: true }))
   window.addEventListener('lb:session-change', () => { restoreSettings() })

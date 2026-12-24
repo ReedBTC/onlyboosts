@@ -6,7 +6,7 @@
   'use strict'
   // The recent site log a bug report carries (bug-capture.js, 2026-11-29),
   // first, so it sees as much of the page's life as it can.
-  try { import('/assets/js/bug-capture.js?v=ob-v515').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/bug-capture.js?v=ob-v516').catch(function () {}) } catch (e) {}
   document.addEventListener('click', function (e) {
     var open = document.querySelectorAll('details.nav-more[open]')
     for (var i = 0; i < open.length; i++) {
@@ -57,46 +57,87 @@
     }
   }, true)
 
-  // ── Dark-mode toggle ─────────────────────────────────────────────────
-  // The boot script in the nav partial replays the stored choice before
-  // first paint; this owns everything after — the click, the storage
-  // write, the button's label, and cross-tab sync. Absence of the
-  // attribute (and any stored value other than 'dark') is the light theme.
-  function themeIsDark() {
-    return document.documentElement.getAttribute('data-theme') === 'dark'
+  // ── Theme ──────────────────────────────────────────────────────────
+  // The boot script in the nav partial sets it before first paint; this
+  // owns everything after. A stored 'dark' or 'light' is a choice; nothing
+  // stored follows the device (prefers-color-scheme), and keeps following it
+  // live (Reed, 2026-12-23: a newcomer's first click was the toggle). The
+  // control is the account menu's Theme row (IdentityDropdown.jsx), which
+  // goes through window.OBTheme; the nav button is gone since that day.
+  // A choice made here fires ob:theme-change on the document, which is how
+  // account-settings.js learns a setting changed; nothing else fires it, so a
+  // copy arriving from the relays (applySettings) never pushes one back.
+  var THEME_KEY = 'ob-theme'
+  var deviceDark = null
+  try { deviceDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null } catch (err) {}
+  function storedTheme() {
+    try {
+      var t = localStorage.getItem(THEME_KEY)
+      return t === 'dark' || t === 'light' ? t : null
+    } catch (err) { return null }
   }
-  function labelThemeToggles() {
-    var dark = themeIsDark()
-    var label = dark ? 'Switch to light mode' : 'Switch to dark mode'
-    var btns = document.querySelectorAll('.nav-theme-toggle')
-    for (var i = 0; i < btns.length; i++) {
-      btns[i].setAttribute('aria-label', label)
-      btns[i].setAttribute('title', label)
-    }
-  }
-  function applyTheme(dark) {
+  function applyThemeChoice(choice) {
+    var dark = choice === 'dark' || (choice !== 'light' && !!(deviceDark && deviceDark.matches))
     if (dark) document.documentElement.setAttribute('data-theme', 'dark')
     else document.documentElement.removeAttribute('data-theme')
-    labelThemeToggles()
   }
-  document.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest && e.target.closest('.nav-theme-toggle')
-    if (!b) return
-    var dark = !themeIsDark()
-    applyTheme(dark)
-    // 'light' is stored explicitly rather than removed, so a pressed
-    // choice stays distinguishable from never having pressed at all.
-    try { localStorage.setItem('ob-theme', dark ? 'dark' : 'light') } catch (err) {}
-  })
-  // Another tab flipping the theme flips this one too — same pattern the
-  // feed controller uses for lb_nostr_session.
+  window.OBTheme = {
+    /** 'device', 'light' or 'dark': what the Theme row shows as chosen. */
+    choice: function () { return storedTheme() || 'device' },
+    set: function (choice) {
+      if (choice !== 'dark' && choice !== 'light') choice = 'device'
+      // Pressing the choice already made changes nothing, so it fires
+      // nothing: for a member the event queues a signed push of an identical
+      // copy (the Coordinator's review, 2026-12-24).
+      var before = storedTheme() || 'device'
+      try {
+        if (choice === 'device') localStorage.removeItem(THEME_KEY)
+        else localStorage.setItem(THEME_KEY, choice)
+      } catch (err) {}
+      applyThemeChoice(choice)
+      if (choice === before) return
+      try { document.dispatchEvent(new CustomEvent('ob:theme-change', { detail: { choice: choice } })) } catch (err) {}
+    }
+  }
+  // The device changing (a phone going dark at sunset) moves the page only
+  // while nothing is chosen.
+  if (deviceDark) {
+    var onDeviceTheme = function () { if (!storedTheme()) applyThemeChoice('device') }
+    if (deviceDark.addEventListener) deviceDark.addEventListener('change', onDeviceTheme)
+    else if (deviceDark.addListener) deviceDark.addListener(onDeviceTheme)
+  }
+  // Another tab choosing flips this one too; same pattern the feed
+  // controller uses for lb_nostr_session.
   window.addEventListener('storage', function (e) {
-    if (e.key !== 'ob-theme') return
-    applyTheme(e.newValue === 'dark')
+    if (e.key !== THEME_KEY) return
+    applyThemeChoice(e.newValue === 'dark' || e.newValue === 'light' ? e.newValue : 'device')
+    markFooterTheme()
   })
-  // The markup ships the light-mode label; correct it when the boot
-  // script already set dark before this module ran.
-  labelThemeToggles()
+  // The footer's Theme line (Reed, 2026-12-23): the control a visitor
+  // without the account menu has. It ships hidden; this reveals it, sends a
+  // press through OBTheme.set, and keeps the current choice marked whoever
+  // changes it: this line or the menu (ob:theme-change), another tab (the
+  // storage handler above), or a member's saved settings arriving
+  // (account-settings.js applySettings, which fires ob:theme-applied).
+  function markFooterTheme() {
+    if (!document.querySelectorAll) return
+    var now = window.OBTheme.choice()
+    var btns = document.querySelectorAll('[data-footer-theme] [data-theme-choice]')
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-pressed', btns[i].getAttribute('data-theme-choice') === now ? 'true' : 'false')
+    }
+  }
+  var footerTheme = document.querySelector ? document.querySelector('[data-footer-theme]') : null
+  if (footerTheme) {
+    footerTheme.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest('[data-theme-choice]')
+      if (b) window.OBTheme.set(b.getAttribute('data-theme-choice'))
+    })
+    markFooterTheme()
+    footerTheme.hidden = false
+    document.addEventListener('ob:theme-change', markFooterTheme)
+    document.addEventListener('ob:theme-applied', markFooterTheme)
+  }
 
   // ── The Nostr Follows links (Reed, 2026-12-10) ─────────────────────
   // An account following nobody on Nostr has no Nostr Follows rails on the
@@ -136,7 +177,7 @@
         return
       }
       var s = document.createElement('script')
-      s.src = '/assets/widgets/login-widget.js?v=ob-v515'
+      s.src = '/assets/widgets/login-widget.js?v=ob-v516'
       s.async = true
       s.onload = function () { Promise.resolve().then(resolve) }
       s.onerror = function () { window.__lbWidgetLoad = null; reject(new Error('widget load failed')) }
@@ -173,16 +214,16 @@
   // controller (assets/js/favorites-ui.js), and the menu is on every page, so
   // the controller is too. A dynamic import so a page with no hearts pays for
   // the module and no relay read; the stamper rewrites this URL like any other.
-  try { import('/assets/js/favorites-ui.js?v=ob-v515').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/favorites-ui.js?v=ob-v516').catch(function () {}) } catch (e) {}
   // The nav bar's search typeahead (2026-10-17), the same way: the field is
   // on every page and works as a plain form until this lands.
-  try { import('/assets/js/nav-search.js?v=ob-v515').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-search.js?v=ob-v516').catch(function () {}) } catch (e) {}
   // The voice message player (2026-12-06): a boost message's audio link is
   // rendered as a box (voice-clip.js), and this makes every box on the page
   // playable, now and as feeds repaint. The box is a link to the file until
   // it lands.
-  try { import('/assets/js/voice-player.js?v=ob-v515').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/voice-player.js?v=ob-v516').catch(function () {}) } catch (e) {}
   // The section ribbons (2026-10-20): hover, close rules and the lists'
   // fetch. The caret opens a ribbon before this lands; it is a <details>.
-  try { import('/assets/js/nav-ribbons.js?v=ob-v515').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-ribbons.js?v=ob-v516').catch(function () {}) } catch (e) {}
 })()

@@ -426,11 +426,14 @@ export default function IdentityDropdown({
         </div>
       )}
 
-      {/* Settings. Dark mode for everyone; the favorites list's mode for a
+      {/* Settings. The theme for everyone who can open this menu (a member,
+          or a visitor with a wallet connected; a visitor who is neither sees
+          only Log in and gets the device's setting); the favorites list's mode for a
           signed-in member. Both are rows in this menu rather than a settings
-          page (Reed, 2026-09-06). Dark mode presses the nav's own toggle so
-          nav.js keeps ownership of the attribute, the storage write and the
-          cross-tab sync; the favorites row goes through window.OBFavorites,
+          page (Reed, 2026-09-06). The theme (Device, Light, Dark since
+          2026-12-23, when the nav's own button went) goes through
+          window.OBTheme so nav.js keeps ownership of the attribute, the
+          storage write and the cross-tab sync; the favorites row goes through window.OBFavorites,
           the site controller nav.js loads on every page, because a mode
           change is a whole-list move on the relays and only a CHOICE may
           flip a list's half. */}
@@ -536,9 +539,21 @@ export default function IdentityDropdown({
 // generic "Browser extension" label rather than risk an empty trailing
 // "Connected · ". NWC almost always has an alias when the wallet
 // implements get_info; if not, fall through to a plain "Connected".
+// The theme's three answers (2026-12-23): Device follows the phone's or
+// computer's own light or dark setting and is the default; Light and Dark are a
+// choice kept in this browser. nav.js owns them (window.OBTheme), on every page.
+const THEME_CHOICES = [['device', 'Device'], ['light', 'Light'], ['dark', 'Dark']]
+function themeChoiceNow() {
+  try {
+    const c = window.OBTheme?.choice?.()
+    if (c === 'device' || c === 'light' || c === 'dark') return c
+    const t = window.localStorage.getItem('ob-theme')
+    return t === 'dark' || t === 'light' ? t : 'device'
+  } catch { return 'device' }
+}
+
 function SettingsRows({ signedOut }) {
-  const [dark, setDark] = useState(() =>
-    typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark')
+  const [theme, setTheme] = useState(() => (typeof window === 'undefined' ? 'device' : themeChoiceNow()))
   // { mode: 'public'|'private'|null, source } from the site controller, or
   // null while loading / when the controller is not on this page.
   const [fav, setFav] = useState(null)
@@ -561,17 +576,19 @@ function SettingsRows({ signedOut }) {
     return () => { live = false }
   }, [signedOut, api])
 
-  function toggleDark() {
-    const btn = document.querySelector('.nav-theme-toggle')
-    if (btn) btn.click()
+  function pickTheme(choice) {
+    if (window.OBTheme?.set) window.OBTheme.set(choice)
     else {
-      // No nav toggle on this page: do what nav.js would.
-      const next = !dark
-      if (next) document.documentElement.setAttribute('data-theme', 'dark')
+      // No nav.js on this page: do what it would, minus the device listener.
+      try {
+        if (choice === 'device') window.localStorage.removeItem('ob-theme')
+        else window.localStorage.setItem('ob-theme', choice)
+      } catch {}
+      const dark = choice === 'dark' || (choice === 'device' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+      if (dark) document.documentElement.setAttribute('data-theme', 'dark')
       else document.documentElement.removeAttribute('data-theme')
-      try { localStorage.setItem('ob-theme', next ? 'dark' : 'light') } catch {}
     }
-    setDark(document.documentElement.getAttribute('data-theme') === 'dark')
+    setTheme(themeChoiceNow())
   }
 
   async function pickMode(mode) {
@@ -618,24 +635,26 @@ function SettingsRows({ signedOut }) {
     <div className="px-4 py-3 border-b border-[var(--modal-line,#b9d4e6)] space-y-2">
       <p className="text-[11px] text-[var(--muted,#5a7488)] uppercase tracking-wide">Settings</p>
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs text-[var(--ink,#0f2733)]">Dark mode</span>
-        <button
-          type="button"
-          role="menuitemcheckbox"
-          aria-checked={dark}
-          onClick={toggleDark}
-          className={
-            'relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full border transition-colors ' +
-            (dark
-              ? 'bg-[var(--brand-dd,#0a6fa8)] border-[var(--brand-dd,#0a6fa8)]'
-              : 'bg-[var(--modal-inset,#e6f1f9)] border-[var(--modal-line,#b9d4e6)]')
-          }
-        >
-          <span
-            aria-hidden="true"
-            className={'inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ' + (dark ? 'translate-x-4' : 'translate-x-0.5')}
-          />
-        </button>
+        <span className="text-xs text-[var(--ink,#0f2733)]">Theme</span>
+        <div className="inline-flex w-[168px] rounded-lg border border-[var(--modal-line,#b9d4e6)] p-0.5" role="group" aria-label="Theme">
+          {THEME_CHOICES.map(([choice, label]) => (
+            <button
+              key={choice}
+              type="button"
+              role="menuitemradio"
+              aria-checked={theme === choice}
+              onClick={() => pickTheme(choice)}
+              className={
+                'flex-1 inline-flex items-center justify-center px-2 py-1 rounded-md text-[11px] font-medium transition-colors ' +
+                (theme === choice
+                  ? 'bg-[var(--brand-dd,#0a6fa8)] text-white'
+                  : 'bg-transparent text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)]')
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       {!signedOut && api && (
         <div className="space-y-1">

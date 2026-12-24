@@ -447,6 +447,23 @@ kind, shown by CSS for that kind's two scopes and hydrated by
 two entry points the members boards use): the #40HPW pair's grid holding the
 week's Top 10, **with the week picker in its title**, beside Weeks at #1.
 
+- **⚠️ THE LAST ANSWER PAINTS FIRST** (Reed, 2026-12-23: the Charts page
+  was slow to load; "load the cached version and then lazy load any
+  updates"). Each board on `/charts` (the weekly Songs, Podcasts and Artists
+  charts, and the #40HPW boards) keeps the answer it opened on in this
+  browser (`assets/js/last-answer.js`, `localStorage` under `ob-last:`). On
+  the next visit, if that copy is under a day old, it paints at once and the
+  fresh answer replaces it through the same line as before; the picker and
+  the share button are wired on the fresh paint. A copy that will not paint
+  is dropped inside its own guard; a failed refresh leaves the kept board up
+  with a line saying it is from the last visit (nothing on `/charts` asks
+  again, so the next visit is the retry). A first visit is unchanged, and the
+  kept copy still waits for the board modules to load. Measured from the
+  server that day, not from a phone: the page's HTML in about 0.3 s, each
+  board's endpoint in 0.15 to 0.7 s, mostly edge-cache misses
+  (`/api/v1/members/hours?range=all` never hit). The copy is per-viewer and
+  best-effort: blocked storage paints as before.
+  `scripts/test-last-answer.mjs` holds it.
 - **The data is `GET /api/v1/charts/<kind>?week=` and
   `GET /api/v1/charts/<kind>/weeks-at-1`** (`functions/api/v1/charts/`), the
   page's own `week-charts.js` queries behind JSON, in the hours endpoint's
@@ -500,6 +517,22 @@ independent implementation over one fixture boost list, and was confirmed red
 on six isolated mutations (the chain flipped, the live week counted on the
 content and member sides, the medium filter dropped, the per-week partition
 removed, and the member boards' publisher exclusion dropped).
+
+#### The Ranks Line On A Card
+
+*Reed, 2026-12-23:* on the full charts, show "number 1 in sats, number 2 in
+boosts, number 5 in boosters" for the time period picked, as the homepage
+tiles already do. Under the Chart sort every list card (shows and albums,
+episodes and songs, artists, playlists) prints a **Ranks:** line under its
+figures: the three places the endpoint computed for the range (`chart` on
+the record), in the site's one order, sats, boosts, boosters, each behind its
+icon (`rail-tile.js#chartRanksHtml`). It says why a card sits where it does:
+Local Bitcoiners topped the month's podcasts from #6 in sats, #2 in boosts and
+#1 in boosters. Any other sort computes no places, so the line is absent
+there, and the episode card prints it only with its figures (never on
+`/booster`). The figures are not buttons here: the homepage's explainer is
+wired only on the homepage, and a pressable figure that does nothing is
+worse than a plain one. `scripts/test-chart-ranks.mjs` holds it.
 
 ### The Language Filter
 

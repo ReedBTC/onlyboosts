@@ -95,7 +95,8 @@ const deps = (w, store, extra = {}) => ({ pubkey: pk, sign, encrypt, decrypt, st
 const doc = () => {
   const html = { attrs: {}, getAttribute(k) { return this.attrs[k] ?? null }, setAttribute(k, v) { this.attrs[k] = v }, removeAttribute(k) { delete this.attrs[k] } }
   const toggle = { clicks: 0, click() { this.clicks++; if (html.attrs['data-theme'] === 'dark') delete html.attrs['data-theme']; else html.attrs['data-theme'] = 'dark' } }
-  return { documentElement: html, querySelector: (sel) => (sel === '.nav-theme-toggle' ? toggle : null), toggle }
+  const events = []
+  return { documentElement: html, querySelector: (sel) => (sel === '.nav-theme-toggle' ? toggle : null), toggle, events, dispatchEvent: (e) => { events.push(e); return true } }
 }
 
 await check('the plaintext carries only known fields with valid values, both ways', () => {
@@ -118,17 +119,32 @@ await check('newest wins; a tie keeps the device\'s own; nothing remote applies 
   assert.equal(A.remoteWins({ updatedAt: 0 }, null), false)
 })
 
-await check('applySettings presses the nav toggle only when the theme differs, and stores the favorites choice', () => {
+await check('applySettings sets the theme only when it differs, directly (no event that would push it back), and stores the favorites choice', () => {
   const d = doc(); const store = makeStore()
   const c1 = A.applySettings({ theme: 'dark', favoritesMode: 'private', updatedAt: 7 }, { store, pubkey: pk, doc: d })
   assert.deepEqual(c1, { theme: 'dark', favoritesMode: 'private' })
-  assert.equal(d.toggle.clicks, 1)
+  assert.equal(d.toggle.clicks, 0, 'no button is pressed (the nav button is gone since 2026-12-23)')
   assert.equal(d.documentElement.getAttribute('data-theme'), 'dark')
+  assert.equal(store.getItem('ob-theme'), 'dark', 'a copy\'s theme is a choice on this device')
   assert.equal(store.getItem('ob-fav-mode:' + pk), 'private')
   assert.equal(store.getItem('ob-settings-ts:' + pk), '7')
   const c2 = A.applySettings({ theme: 'dark', favoritesMode: 'private', updatedAt: 8 }, { store, pubkey: pk, doc: d })
-  assert.deepEqual(c2, {}, 'already there: no press, no write')
-  assert.equal(d.toggle.clicks, 1)
+  assert.deepEqual(c2, {}, 'already there: no write')
+  assert.equal(d.toggle.clicks, 0)
+  assert.deepEqual(d.events.map((e) => e.type), ['ob:theme-applied'], 'one ob:theme-applied for the footer, never ob:theme-change')
+})
+
+await check('a device on Device that is already dark takes the account\'s Dark as its choice (the Coordinator, 2026-12-24)', () => {
+  const d = doc(); const store = makeStore()
+  d.documentElement.setAttribute('data-theme', 'dark') // the device's own dark, nothing stored
+  assert.equal(store.getItem('ob-theme'), null)
+  const c = A.applySettings({ theme: 'dark', updatedAt: 7 }, { store, pubkey: pk, doc: d })
+  assert.deepEqual(c, { theme: 'dark' })
+  assert.equal(store.getItem('ob-theme'), 'dark', 'stored, so sunrise does not turn it light')
+  const light = makeStore()
+  const c2 = A.applySettings({ theme: 'light', updatedAt: 7 }, { store: light, pubkey: pk, doc: doc() })
+  assert.deepEqual(c2, { theme: 'light' }, 'a light device on Device takes Light too')
+  assert.equal(light.getItem('ob-theme'), 'light')
 })
 
 await check('push: an encrypted kind-30078 under d=onlyboosts:settings lands on the relays, signed by the member', async () => {
@@ -188,7 +204,8 @@ await check('the controller wires it: restore on login, push on the theme toggle
   assert.match(ui, /async function syncWithMode\(change, base\) \{[\s\S]*?saveMode\(window\.localStorage, base\.pubkey, mode\)\s*noteSettingsChange\('favoritesMode'\)/, 'the question is asked in one place')
   for (const caller of ['const r = await syncWithMode(changes.length === 1 ? changes[0] : changes, base)', 'const r = await syncWithMode(changes, baseDeps(deps))']) assert.ok(ui.includes(caller), caller)
   assert.match(src, /window\.addEventListener\('lb:session-change', \(\) => \{ restoreSettings\(\) \}\)/)
-  assert.match(src, /closest\?\.\('\.nav-theme-toggle'\)\) noteSettingsChange\('theme'\)/)
+  assert.match(src, /document\.addEventListener\('ob:theme-change', \(\) => noteSettingsChange\('theme'\)\)/, 'a choice in the menu is noted through nav.js\'s event')
+  assert.doesNotMatch(src, /OBTheme\.set\(/, 'applying a copy never goes through OBTheme.set, whose event would push it back')
   assert.match(src, /window\.addEventListener\(BOOST_AMOUNTS_EVENT, \(\) => noteSettingsChange\('boostAmounts', \{ immediate: true \}\)\)/)
   assert.doesNotMatch(src.split('\n').filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n'), /nip04/i)
 })
@@ -309,6 +326,23 @@ await check('amounts changed here win them, and travel to another device', async
   const remote = await A.pullSettings(deps(w, phone))
   A.applySettings(remote, { store: phone, pubkey: pk, doc: doc() })
   assert.deepEqual(BA.loadBoostAmounts(pk, phone), [21, 210, 2100])
+})
+
+await check('choosing Device after Dark pushes no theme, and the bring-down leaves the page to the device (2026-12-23)', async () => {
+  // The copy on the relays says Dark, from an earlier choice; this device then
+  // picks Device in the account menu: ob-theme removed, the theme marked changed.
+  const w = world(); const store = makeStore(); const d = doc()
+  const before = await sealed({ theme: 'dark', boostAmounts: [500], updatedAt: 900 }, 900)
+  w.relays['wss://a'].hold(before); w.relays['wss://b'].hold(before)
+  A.markChanged(store, pk, () => 990_000, 'theme')
+  assert.equal(store.getItem('ob-theme'), null, 'Device stores nothing')
+  const r = await A.pushSettings(deps(w, store, { doc: d }))
+  assert.equal(r?.landed, true)
+  const out = await openPublished(w)
+  assert.equal('theme' in out, false, 'the pushed copy names no theme')
+  assert.deepEqual(out.boostAmounts, [500], 'and keeps what it did not change')
+  assert.equal(d.documentElement.getAttribute('data-theme'), null, 'the bring-down did not paint the old Dark')
+  assert.equal(store.getItem('ob-theme'), null, 'nor store it as a choice')
 })
 
 await check('a push never writes blind: a read that cannot say, or a newest copy this signer cannot open, publishes nothing', async () => {

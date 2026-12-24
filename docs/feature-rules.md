@@ -356,7 +356,8 @@ is a publish target (theforest refuses the write and is deliberately out).**
   import at the end of its IIFE, lazily (no hearts, no relay read). It
   exposes `window.OBFavorites` for the widget's Favorites row; a mode change
   from there is a `userChose` publish cycle, never a standing setting acted
-  on. The dark-mode row presses `.nav-theme-toggle` so nav.js keeps ownership.
+  on. The Theme row (Device, Light, Dark since 2026-12-23) goes through
+  `window.OBTheme` so nav.js keeps ownership.
 - **⚠️ THE MENU'S SETTINGS FOLLOW THE ACCOUNT AS A NIP-78 EVENT** (kind 30078,
   `d` = `onlyboosts:settings`, NIP-44 to self; BMB's own pattern):
   `account-settings.js` pushes on change and pulls on login, newest wins

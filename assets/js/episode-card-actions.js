@@ -40,18 +40,18 @@
  * bundle having shrunk — measured, it grew by 12.3KB gzipped. See the header of
  * feeds-podcasts.js.
  */
-import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v515'
-import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v515'
-import { copyText, showToast, copyNpub } from '/assets/js/copy-npub.js?v=ob-v515'
-import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v515'
-import { wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v515'
+import { fromApiValue, applyExternalOverrides } from '/assets/js/value-block.js?v=ob-v516'
+import { ensureLoginWidget } from '/assets/js/widget-loader.js?v=ob-v516'
+import { copyText, showToast, copyNpub } from '/assets/js/copy-npub.js?v=ob-v516'
+import { withBoostBusy } from '/assets/js/boost-button.js?v=ob-v516'
+import { wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v516'
 // The row renderer, for a drawer that fills on open. THE SAME FUNCTION the edge
 // and the inline card run, so a row fetched here is byte-identical to one that
 // shipped in the document. episode-card.js is already in the graph on every
 // surface this module runs on, so a static import costs nothing.
-import { boostRowsHtml, namesFrom } from '/assets/js/episode-card.js?v=ob-v515'
-import { normalizeBoosts, toEpisodeShape } from '/assets/js/ob-data.js?v=ob-v515'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v515'
+import { boostRowsHtml, namesFrom } from '/assets/js/episode-card.js?v=ob-v516'
+import { normalizeBoosts, toEpisodeShape } from '/assets/js/ob-data.js?v=ob-v516'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v516'
 
 const VALUE_API = '/api/value'   // Podcast Index value-block proxy (splits)
 
@@ -487,6 +487,15 @@ function wireBoostMenu(row) {
     menu.appendChild(b)
   }
   if (eventId) {
+    // Boost Details (2026-12-23), the same window the boost cards' ⋮ opens.
+    const d = el('button', { class: 'pcast-more-item', type: 'button' }, 'Boost details')
+    d.addEventListener('click', () => {
+      closeMenu({ btn, menu })
+      import('/assets/js/boost-details.js?v=ob-v516')
+        .then((m) => m.openBoostDetails(eventId, { pubkey, ts: Number(row.dataset.ts) || 0 }))
+        .catch((err) => console.warn('[boost-details] failed to load', err))
+    })
+    menu.appendChild(d)
     const b = el('button', { class: 'pcast-more-item', type: 'button' }, 'Copy nevent')
     b.addEventListener('click', () => { closeMenu({ btn, menu }); copyNevent(eventId, pubkey) })
     menu.appendChild(b)
@@ -507,7 +516,7 @@ function wireBoostMenu(row) {
 async function copyNevent(eventId, author) {
   let nevent = ''
   try {
-    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v515')
+    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v516')
     nevent = nip19.neventEncode({ id: eventId, author: author || undefined })
   } catch {}
   if (!nevent) { showToast('Could not build nevent', true); return }
@@ -535,7 +544,7 @@ async function copyNevent(eventId, author) {
 async function attachActionBars(details) {
   let actions
   try {
-    actions = await import('/assets/js/boost-actions.js?v=ob-v515')
+    actions = await import('/assets/js/boost-actions.js?v=ob-v516')
     // The signer. Without it the bar still renders and each button reports that
     // it needs a sign-in, which is the same behaviour every other surface has.
     await ensureLoginWidget()

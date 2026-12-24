@@ -19,10 +19,10 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v515'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v515'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v515'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v515'
+} from '/assets/js/boosts-thread.js?v=ob-v516'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v516'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v516'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v516'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {
@@ -240,6 +240,22 @@ function buildMoreMenu(ev) {
   const menu = document.createElement('div')
   menu.className = 'note-more-menu'
   menu.hidden = true
+
+  /* Boost Details (Reed, 2026-12-23: the note's technical details, Helipad's
+   * Boost Info as the model): the time, the amount and where it came from,
+   * the app, the guids, the note as written. boost-details.js, loaded on the
+   * press. */
+  const detailsItem = document.createElement('button')
+  detailsItem.type = 'button'
+  detailsItem.className = 'note-more-item'
+  detailsItem.textContent = 'Boost details'
+  detailsItem.addEventListener('click', () => {
+    closeMenu()
+    import('/assets/js/boost-details.js?v=ob-v516')
+      .then((m) => m.openBoostDetails(ev.id, { pubkey: ev.pubkey, ts: ev.created_at }))
+      .catch((err) => { console.warn('[boost-details] failed to load', err); showToast('Boost details could not open', true) })
+  })
+  menu.appendChild(detailsItem)
 
   const copyItem = document.createElement('button')
   copyItem.type = 'button'

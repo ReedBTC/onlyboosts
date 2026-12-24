@@ -35,18 +35,19 @@
  * guids — the majority). A pill that fails for most artists is worse than
  * none; boosting stays at the album and song level, one drawer-click away.
  */
-import { showPageHref, publisherPageHref } from './show-link.js?v=ob-v515'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v515'
-import { coverChain } from './cover-art.js?v=ob-v515'
-import { htmlEscape } from './nostr-text.js?v=ob-v515'
-import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v515'
+import { showPageHref, publisherPageHref } from './show-link.js?v=ob-v516'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v516'
+import { coverChain } from './cover-art.js?v=ob-v516'
+import { htmlEscape } from './nostr-text.js?v=ob-v516'
+import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v516'
+import { chartOf, chartRanksHtml } from './rail-tile.js?v=ob-v516'
 // Re-exported: artists-feed.js reads the formatting helpers through this
 // module the way shows-feed.js reads them through show-card.js. ⚠️ An import
 // is NOT a re-export — this line shipped missing once, and the unresolved
 // named import was a LINK-TIME error: renderArtists never executed and the
 // whole feed painted the load-failure placeholder (the ob-v53 class, caught
 // on the preview deploy).
-export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v515'
+export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v516'
 
 const esc = htmlEscape
 
@@ -124,6 +125,8 @@ export function toCard(p) {
     rank: Number.isFinite(p.rank) ? p.rank : null,
     // The chart sort's corpus-true tie flag, riding beside its rank.
     tied: p.tied === true,
+    // The chart sort's three places, for the Ranks line (rail-tile.js).
+    chart: chartOf(p),
   }
 }
 
@@ -188,7 +191,7 @@ export function publisherCardHtml(p, { rank = null, copy = COPY } = {}) {
     : `<div class="pcast-rank" aria-hidden="true">${esc(String(rank))}</div>`
 
   const head = `<div class="pcast-card-head">${rankEl}${media}` +
-    `<div class="pcast-card-body">${titleEl}${stats}${latestEl}</div></div>`
+    `<div class="pcast-card-body">${titleEl}${stats}${chartRanksHtml(p)}${latestEl}</div></div>`
 
   /* Every listed artist gets the drawer: the endpoint only lists publishers
    * with at least one indexed show, so there is always something behind the

@@ -464,13 +464,17 @@ check('an image URL the booster chose renders as the picture, in the media box',
   assert.match(out, /<a class="msg-media" href="https:\/\/media\.giphy\.com\/[^"]+giphy\.gif"[^>]*><img src="https:\/\/media\.giphy\.com\/[^"]+" alt="" loading="lazy"/)
   // The block swallows one break on either side, so no empty line opens up.
   assert.match(out, /instructions\.<a class="msg-media"/)
-  assert.match(out, /<\/a>\nMatt Finlay/)
+  // Since 2026-12-23 the template's summary under it comes off too (Reed:
+  // "mostly just the message"), so the picture ends the message.
+  assert.ok(out.endsWith('</a>'), out.slice(-60))
 })
 
 check('app boilerplate comes off: share card, banner, listen links, the Find-it line', () => {
   const out = renderMessage(GIF_NOTE, new Map())
   assert.doesNotMatch(out, /podcastindex|boostmebuddy|og\/boost\.png|nevent/)
-  assert.ok(out.endsWith('📻 013. Leveling up'), out.slice(-60))
+  // The "⚡ Boost ⚡" family's header, summary and 📻 line, since 2026-12-23
+  // (stripAppTemplate; test-boost-row.mjs holds the families).
+  assert.doesNotMatch(out, /⚡ Boost ⚡|boosted 210 sats|📻/)
   assert.doesNotMatch(renderMessage(NOTE, new Map()), /<img|nostr\.build|onlyboosts\.social\/episode/)
   const bot = tidyBoostMessage('hi\n\nX boosted 1 sats → S\n📻 E\n🎧 Find it on Castamatic\nhttps://castamatic.com/guid/31e6\n\nhttps://tardbox.com/og/boost.png?art=a')
   assert.equal(bot, 'hi\n\nX boosted 1 sats → S\n📻 E')

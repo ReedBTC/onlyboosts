@@ -24,17 +24,18 @@
  * block never pays a song: a song is boosted from its own row, which pays the
  * song's own block (docs/money-paths.md, Boosting A Playlist).
  */
-import { playlistPageHref } from './playlist-row.js?v=ob-v515'
-import { episodePageHref } from './show-link.js?v=ob-v515'
-import { coverChain } from './cover-art.js?v=ob-v515'
-import { htmlEscape } from './nostr-text.js?v=ob-v515'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v515'
-import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v515'
+import { playlistPageHref } from './playlist-row.js?v=ob-v516'
+import { episodePageHref } from './show-link.js?v=ob-v516'
+import { coverChain } from './cover-art.js?v=ob-v516'
+import { htmlEscape } from './nostr-text.js?v=ob-v516'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v516'
+import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v516'
+import { chartOf, chartRanksHtml } from './rail-tile.js?v=ob-v516'
 // Re-exported: playlists-feed.js reads the formatting helpers through this
 // module, the arrangement artists-feed.js has with publisher-card.js. ⚠️ An
 // import is not a re-export; this line missing is a link-time error that
 // takes the whole feed down (the ob-v53 class).
-export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v515'
+export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v516'
 
 const esc = htmlEscape
 
@@ -100,6 +101,8 @@ export function toCard(p) {
     latest: num(p.latest),
     rank: Number.isFinite(p.rank) ? p.rank : null,
     tied: p.tied === true,
+    // The chart sort's three places, for the Ranks line (rail-tile.js).
+    chart: chartOf(p),
   }
 }
 
@@ -166,7 +169,7 @@ export function playlistCardHtml(p, { rank = null, copy = COPY } = {}) {
   const rankEl = rank == null ? '' : `<div class="pcast-rank" aria-hidden="true">${esc(String(rank))}</div>`
 
   const head = `<div class="pcast-card-head">${rankEl}${media}` +
-    `<div class="pcast-card-body">${titleEl}${stats}${latestEl}${noteEl}</div></div>`
+    `<div class="pcast-card-body">${titleEl}${stats}${chartRanksHtml(p)}${latestEl}${noteEl}</div></div>`
 
   /* The drawer, only when a song was boosted (all time lists the playlists
      with none too, at zero, and a drawer there would spend a fetch to say
