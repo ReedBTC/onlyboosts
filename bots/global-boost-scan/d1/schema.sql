@@ -469,3 +469,22 @@ CREATE TABLE IF NOT EXISTS boosts_edge (
   podcast_guid TEXT,
   item_guid    TEXT
 );
+
+-- Everyone's PUBLIC PC 2.0 favorites (kind 10333), for the "Most Favorited"
+-- rails. Written by the collector (favorites.py; it creates the table on first
+-- push, this copy is for a rebuild). One row per entry of each author's newest
+-- list: a feed favorite has item_guid '', a legacy item with no feed above it
+-- has feed_guid ''. A newer list replaces its author's rows whole; an author a
+-- pass did not see keeps them. Excluded boosters, shows and episodes never
+-- land, and an aliased feed guid is written as the show it became. The
+-- encrypted private half is never read. The site decides who counts (Reed
+-- 2026-12-24: only people who have boosted).
+CREATE TABLE IF NOT EXISTS favorites (
+  pubkey          TEXT NOT NULL,     -- hex, the list's author
+  feed_guid       TEXT NOT NULL,     -- lowercased; '' for a legacy item with no feed
+  item_guid       TEXT NOT NULL,     -- as written (opaque, sometimes a URL); '' for a feed favorite
+  list_created_at INTEGER NOT NULL,  -- created_at of the list these rows came from
+  PRIMARY KEY (pubkey, feed_guid, item_guid)
+);
+CREATE INDEX IF NOT EXISTS idx_favorites_item ON favorites(item_guid);
+CREATE INDEX IF NOT EXISTS idx_favorites_feed ON favorites(feed_guid);

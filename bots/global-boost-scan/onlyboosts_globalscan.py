@@ -59,6 +59,7 @@ import monitor                                                  # noqa: E402
 import podroll                                                  # noqa: E402
 import publishers as publishers_mod                             # noqa: E402
 import playlists as playlists_mod                               # noqa: E402
+import favorites as favorites_mod                               # noqa: E402
 import resolve_guids                                            # noqa: E402
 import split_credit                                            # noqa: E402
 from classify import classify_boost, decode_note_or_nevent, _QUOTE_RE, MAX_BOOST_SATS  # noqa: E402
@@ -1577,6 +1578,47 @@ def _playlists_new_only(args, conn, cfg, log):
     d1_sync.push_playlist_groups(conn, cf, groups, log=log)
 
 
+def cmd_favorites(args):
+    """Everyone's public kind 10333 favorites → D1 `favorites` (favorites.py
+    carries the design record). The relay read is hourly; the D1 push runs every
+    tick and is a local hash check when nothing moved. Read-only outward."""
+    log = lambda m: print(m, flush=True)                                  # noqa: E731
+    conn = db.connect(DB_PATH)
+    favorites_mod.ensure(conn)
+    now = int(time.time())
+    if args.force or favorites_mod.due(conn, now, db.get_meta):
+        events, counts = favorites_mod.read_relays(log=log)
+        best = favorites_mod.newest_by_author(events)
+        answered = sum(1 for n in counts.values() if n)
+        if args.dry_run:
+            for pk, ev in sorted(best.items(), key=lambda kv: -kv[1]["created_at"]):
+                print(f"  {pk[:12]} {ev['created_at']} {len(favorites_mod.parse_entries(ev['tags']))} public")
+            print(f"favorites: {len(events)} event(s), {len(best)} author(s), "
+                  f"{answered}/{len(counts)} relays answered (dry run, nothing written)")
+            return
+        replaced, unchanged = favorites_mod.store(conn, best, now)
+        db.set_meta(conn, favorites_mod.READ_META, now)
+        lists, with_public = favorites_mod.summary(conn)
+        print(f"favorites: read {len(events)} event(s) from {answered}/{len(counts)} relays; "
+              f"{replaced} list(s) new or replaced, {unchanged} unchanged; holding {lists} "
+              f"({with_public} with public entries)")
+        if not answered:
+            print("  [warn] no favorites relay answered; held lists are kept as they are")
+    elif args.dry_run:
+        print("favorites: not due (hourly); --force to read now")
+        return
+    if args.no_push:
+        return
+    import d1_sync
+    cf = d1_sync._cf(load_config(d1_sync.CREDENTIALS))
+    if not cf:
+        print("[warn] favorites: no D1 credentials; nothing pushed")
+        return
+    done, tried, rows = favorites_mod.push(conn, cf, d1_sync._d1_exec, d1_sync.q, log=log)
+    if tried:
+        print(f"D1 favorites: {done} of {tried} changed author(s) replaced, {rows} row(s)")
+
+
 def cmd_monitor(args):
     """The boost monitor (monitor.py): report suspicious boosts as issues in
     the private alerts repo. Reports only; never hides anything. A failure to
@@ -2146,6 +2188,14 @@ def main():
     pl.add_argument("--dry-run", action="store_true",
                     help="fetch the playlists and report; write nothing")
     pl.set_defaults(func=cmd_playlists)
+
+    fv = sub.add_parser("favorites",
+                        help="everyone's public kind 10333 favorites into D1 (hourly read, "
+                             "push every tick)")
+    fv.add_argument("--force", action="store_true", help="read the relays now, due or not")
+    fv.add_argument("--no-push", action="store_true", help="store what is read, push nothing to D1")
+    fv.add_argument("--dry-run", action="store_true", help="read and report; write nothing")
+    fv.set_defaults(func=cmd_favorites)
 
     mo = sub.add_parser("monitor", help="report suspicious boosts (burner keys: new, no profile, no receipt) as "
                                          "issues in the private alerts repo; hides nothing")
