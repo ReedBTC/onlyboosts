@@ -41,11 +41,12 @@ const SOCIAL_HOUR = 'de0bcde8-964b-4d71-9280-85d0ca2682c8'
 const CHAD_AND_REED = '7c6f7875-2b73-491e-b32c-e2c8d6e91d53'
 
 console.log('which boosts offer a voice message')
-ok('Local Bitcoiners and Chad and Reeds Podcast, and only they (the Social Hour came out, Reed 2026-12-07)', () => {
-  assert.deepEqual([...VOICE_SHOWS], [LOCAL_BITCOINERS, CHAD_AND_REED])
+ok('Local Bitcoiners, Chad and Reeds Podcast and the Social Hour, and only they (the Social Hour back for its end-of-year show, Reed 2026-12-24)', () => {
+  assert.deepEqual([...VOICE_SHOWS], [LOCAL_BITCOINERS, CHAD_AND_REED, SOCIAL_HOUR])
   assert.equal(voiceAllowed({ podcastGuid: LOCAL_BITCOINERS }), true)
   assert.equal(voiceAllowed({ podcastGuid: CHAD_AND_REED }), true)
-  assert.equal(voiceAllowed({ podcastGuid: SOCIAL_HOUR }), false)
+  assert.equal(voiceAllowed({ podcastGuid: SOCIAL_HOUR }), true)
+  assert.equal(voiceAllowed({ podcastGuid: 'some-other-show' }), false)
   assert.equal(voiceAllowed({ podcastGuid: '' }), false)
   assert.equal(voiceAllowed({}), false)
 })
@@ -276,8 +277,9 @@ ok('lamejs is the vendored upstream file', () => {
 })
 ok('the built widget carries the recorder and the gate', () => {
   const bundle = read('assets/widgets/login-widget.js')
-  assert.ok(bundle.includes(LOCAL_BITCOINERS))
-  assert.ok(!bundle.includes(SOCIAL_HOUR), 'the Social Hour is still in the built gate')
+  // The rebuilt widget carries the list as the source has it (a source edit
+  // changes nothing until built).
+  for (const g of [LOCAL_BITCOINERS, CHAD_AND_REED, SOCIAL_HOUR]) assert.ok(bundle.includes(g), `${g} in the built gate`)
   assert.ok(bundle.includes('/assets/widgets/voice-encoder-worker.js?v=1'))
   assert.ok(bundle.includes('Upload voice boost'))
 })
