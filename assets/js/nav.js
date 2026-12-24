@@ -6,7 +6,7 @@
   'use strict'
   // The recent site log a bug report carries (bug-capture.js, 2026-11-29),
   // first, so it sees as much of the page's life as it can.
-  try { import('/assets/js/bug-capture.js?v=ob-v513').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/bug-capture.js?v=ob-v514').catch(function () {}) } catch (e) {}
   document.addEventListener('click', function (e) {
     var open = document.querySelectorAll('details.nav-more[open]')
     for (var i = 0; i < open.length; i++) {
@@ -106,7 +106,35 @@
   window.addEventListener('storage', function (e) {
     if (e.key !== THEME_KEY) return
     applyThemeChoice(e.newValue === 'dark' || e.newValue === 'light' ? e.newValue : 'device')
+    markFooterTheme()
   })
+  // The footer's Theme line (Reed, 2026-12-23): the control a visitor
+  // without the account menu has. It ships hidden; this reveals it, sends a
+  // press through OBTheme.set, and keeps the current choice marked whoever
+  // changes it: this line or the menu (ob:theme-change), another tab (the
+  // storage handler above), or a member's saved settings arriving
+  // (account-settings.js paints the attribute directly, hence the observer).
+  function markFooterTheme() {
+    if (!document.querySelectorAll) return
+    var now = window.OBTheme.choice()
+    var btns = document.querySelectorAll('[data-footer-theme] [data-theme-choice]')
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-pressed', btns[i].getAttribute('data-theme-choice') === now ? 'true' : 'false')
+    }
+  }
+  var footerTheme = document.querySelector ? document.querySelector('[data-footer-theme]') : null
+  if (footerTheme) {
+    footerTheme.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest('[data-theme-choice]')
+      if (b) window.OBTheme.set(b.getAttribute('data-theme-choice'))
+    })
+    markFooterTheme()
+    footerTheme.hidden = false
+    document.addEventListener('ob:theme-change', markFooterTheme)
+    try {
+      new MutationObserver(markFooterTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    } catch (err) {}
+  }
 
   // ── The Nostr Follows links (Reed, 2026-12-10) ─────────────────────
   // An account following nobody on Nostr has no Nostr Follows rails on the
@@ -146,7 +174,7 @@
         return
       }
       var s = document.createElement('script')
-      s.src = '/assets/widgets/login-widget.js?v=ob-v513'
+      s.src = '/assets/widgets/login-widget.js?v=ob-v514'
       s.async = true
       s.onload = function () { Promise.resolve().then(resolve) }
       s.onerror = function () { window.__lbWidgetLoad = null; reject(new Error('widget load failed')) }
@@ -183,16 +211,16 @@
   // controller (assets/js/favorites-ui.js), and the menu is on every page, so
   // the controller is too. A dynamic import so a page with no hearts pays for
   // the module and no relay read; the stamper rewrites this URL like any other.
-  try { import('/assets/js/favorites-ui.js?v=ob-v513').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/favorites-ui.js?v=ob-v514').catch(function () {}) } catch (e) {}
   // The nav bar's search typeahead (2026-10-17), the same way: the field is
   // on every page and works as a plain form until this lands.
-  try { import('/assets/js/nav-search.js?v=ob-v513').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-search.js?v=ob-v514').catch(function () {}) } catch (e) {}
   // The voice message player (2026-12-06): a boost message's audio link is
   // rendered as a box (voice-clip.js), and this makes every box on the page
   // playable, now and as feeds repaint. The box is a link to the file until
   // it lands.
-  try { import('/assets/js/voice-player.js?v=ob-v513').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/voice-player.js?v=ob-v514').catch(function () {}) } catch (e) {}
   // The section ribbons (2026-10-20): hover, close rules and the lists'
   // fetch. The caret opens a ribbon before this lands; it is a <details>.
-  try { import('/assets/js/nav-ribbons.js?v=ob-v513').catch(function () {}) } catch (e) {}
+  try { import('/assets/js/nav-ribbons.js?v=ob-v514').catch(function () {}) } catch (e) {}
 })()

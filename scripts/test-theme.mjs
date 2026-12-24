@@ -17,7 +17,11 @@
  *     account-settings.js learns of a change), the device changing under no
  *     choice and under one, and another tab choosing;
  *   - the nav button and its CSS are gone, and the menu row goes through
- *     OBTheme with Device first.
+ *     OBTheme with Device first;
+ *   - the footer's Theme line (the control for a visitor with no account
+ *     menu), run through the same nav.js section: shipped hidden, revealed,
+ *     a press chooses through OBTheme, and the marked choice follows the
+ *     menu, another tab and a saved settings copy.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -34,8 +38,9 @@ function test(label, fn) {
 }
 
 /* ---- a small browser: <html>'s attributes, localStorage, matchMedia, events */
-function browser({ stored = null, deviceDark = false, storageThrows = false, noMatchMedia = false } = {}) {
+function browser({ stored = null, deviceDark = false, storageThrows = false, noMatchMedia = false, footer = false } = {}) {
   const attrs = {}
+  const observers = []
   const docListeners = {}
   const winListeners = {}
   const mq = { matches: deviceDark, listeners: [], addEventListener(t, f) { if (t === 'change') this.listeners.push(f) } }
@@ -49,11 +54,31 @@ function browser({ stored = null, deviceDark = false, storageThrows = false, noM
   const document = {
     documentElement: {
       getAttribute: (k) => (k in attrs ? attrs[k] : null),
-      setAttribute: (k, v) => { attrs[k] = String(v) },
-      removeAttribute: (k) => { delete attrs[k] },
+      setAttribute: (k, v) => { attrs[k] = String(v); for (const o of observers) o.cb([{ attributeName: k }]) },
+      /* As the DOM does: setAttribute records a mutation even at the same
+         value; removing an attribute that is not there records none. */
+      removeAttribute: (k) => { if (!(k in attrs)) return; delete attrs[k]; for (const o of observers) o.cb([{ attributeName: k }]) },
     },
     addEventListener: (t, f) => { (docListeners[t] ||= []).push(f) },
     dispatchEvent: (e) => { events.push(e); for (const f of docListeners[e.type] || []) f(e); return true },
+  }
+  /* The footer's Theme line as partials/footer.html ships it: hidden, three
+     buttons, each pressed state an attribute. */
+  let foot = null
+  if (footer) {
+    const clicks = []
+    foot = { hidden: true, addEventListener: (t, f) => { if (t === 'click') clicks.push(f) }, clicks, buttons: [] }
+    for (const c of ['device', 'light', 'dark']) {
+      const a = { 'data-theme-choice': c, 'aria-pressed': 'false' }
+      const b = { getAttribute: (k) => a[k] ?? null, setAttribute: (k, v) => { a[k] = String(v) }, closest: (sel) => (sel === '[data-theme-choice]' ? b : null) }
+      foot.buttons.push(b)
+    }
+    document.querySelector = (sel) => (sel === '[data-footer-theme]' ? foot : null)
+    document.querySelectorAll = (sel) => (sel === '[data-footer-theme] [data-theme-choice]' ? foot.buttons : [])
+  }
+  class MutationObserver {
+    constructor(cb) { this.cb = cb }
+    observe(el, opts) { assert.equal(el, document.documentElement); assert.deepEqual([...opts.attributeFilter], ['data-theme']); observers.push(this) }
   }
   const window = {
     localStorage,
@@ -61,10 +86,19 @@ function browser({ stored = null, deviceDark = false, storageThrows = false, noM
   }
   if (!noMatchMedia) window.matchMedia = (q) => { assert.equal(q, '(prefers-color-scheme: dark)'); return mq }
   class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail } }
-  const ctx = { window, document, localStorage, CustomEvent }
+  const ctx = { window, document, localStorage, CustomEvent, MutationObserver }
   window.document = document
   return {
-    ctx, store, events,
+    ctx, store, events, foot,
+    /** Which footer button is marked pressed (null if none, or several). */
+    pressed() {
+      const on = foot.buttons.filter((b) => b.getAttribute('aria-pressed') === 'true')
+      return on.length === 1 ? on[0].getAttribute('data-theme-choice') : null
+    },
+    press(choice) {
+      const b = foot.buttons.find((x) => x.getAttribute('data-theme-choice') === choice)
+      for (const f of foot.clicks) f({ target: b })
+    },
     dark: () => attrs['data-theme'] === 'dark',
     setDevice(d) { mq.matches = d; for (const f of mq.listeners) f({ matches: d }) },
     otherTab(newValue) {
@@ -172,6 +206,63 @@ test('the menu row offers Device, Light, Dark (Device first) through OBTheme', (
   assert.match(jsx, /if \(window\.OBTheme\?\.set\) window\.OBTheme\.set\(choice\)/)
   assert.match(jsx, />Theme<\/span>/)
   assert.doesNotMatch(jsx, /nav-theme-toggle/)
+})
+
+console.log('\nthe footer\'s Theme line: for a visitor with no account menu')
+const FOOTER = read('partials/footer.html')
+test('the partial ships it hidden, as a labelled group, Device first', () => {
+  const m = FOOTER.match(/<div class="footer-theme" role="group" aria-label="Theme" data-footer-theme hidden>([\s\S]*?)<\/div>/)
+  assert.ok(m, 'the group, hidden')
+  assert.deepEqual([...m[1].matchAll(/<button type="button" data-theme-choice="(\w+)" aria-pressed="false">(\w+)<\/button>/g)].map((x) => [x[1], x[2]]),
+    [['device', 'Device'], ['light', 'Light'], ['dark', 'Dark']])
+  assert.match(FOOTER, /data-footer-theme[\s\S]*class="footer-made"/, 'above the maker line')
+  for (const page of ['index.html', 'charts.html', 'about.html']) assert.ok(read(page).includes(m[0]), `synced into ${page}`)
+})
+test('nav.js reveals it and marks the current choice', () => {
+  assert.equal(navTheme({ footer: true }).pressed(), 'device')
+  const b = navTheme({ footer: true, stored: 'dark' })
+  assert.equal(b.foot.hidden, false)
+  assert.equal(b.pressed(), 'dark')
+  assert.doesNotThrow(() => navTheme({}), 'a page with no footer line')
+})
+test('a press chooses through OBTheme: stored, painted, marked, and the event fired', () => {
+  const b = navTheme({ footer: true, deviceDark: false })
+  b.press('dark')
+  assert.equal(b.store.get('ob-theme'), 'dark')
+  assert.equal(b.dark(), true)
+  assert.equal(b.pressed(), 'dark')
+  assert.equal(b.events.length, 1)
+  assert.equal(b.events[0].detail?.choice, 'dark', 'the one event account-settings.js listens for')
+  b.press('device')
+  assert.equal(b.store.has('ob-theme'), false)
+  assert.equal(b.pressed(), 'device')
+})
+test('the mark follows the menu, another tab, and a saved copy painted straight onto the page', () => {
+  const b = navTheme({ footer: true, deviceDark: false })
+  /* A light device choosing Light, here and in another tab: the page does
+     not change colour, so no attribute moves and only the event and the
+     storage handler can mark it. */
+  b.ctx.window.OBTheme.set('light')
+  assert.equal(b.pressed(), 'light', 'the menu (ob:theme-change)')
+  b.otherTab(null)
+  assert.equal(b.pressed(), 'device')
+  b.otherTab('light')
+  assert.equal(b.pressed(), 'light', 'another tab, the colour unchanged (storage)')
+  b.otherTab('dark')
+  assert.equal(b.pressed(), 'dark', 'another tab (storage)')
+  b.otherTab(null)
+  assert.equal(b.pressed(), 'device')
+  /* account-settings.js applySettings: writes ob-theme, then the attribute,
+     never through OBTheme.set (so nothing is pushed back). */
+  b.store.set('ob-theme', 'dark')
+  b.ctx.document.documentElement.setAttribute('data-theme', 'dark')
+  assert.equal(b.pressed(), 'dark', 'a saved settings copy (the attribute observer)')
+})
+test('its CSS restates hidden, since the line is display: flex', () => {
+  const css = read('assets/css/footer.css')
+  assert.match(css, /\.footer-theme \{[^}]*display: flex/)
+  assert.match(css, /\.footer-theme\[hidden\] \{ display: none; \}/)
+  assert.match(css, /\.footer-theme button\[aria-pressed="true"\]/)
 })
 
 console.log(`\n${passed} passed`)

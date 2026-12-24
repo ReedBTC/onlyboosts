@@ -47,6 +47,18 @@
 
   </div>
   <div class="footer-bottom">
+    <!-- The Theme line (Reed, 2026-12-23): the one theme control a visitor
+         who never logs in has, since the account menu's Theme row opens only
+         for a member or a visitor with a wallet. On every page, for everyone;
+         the same three choices as the menu, through window.OBTheme. Ships
+         hidden, so a page without nav.js shows no dead buttons; nav.js
+         reveals it and marks the current choice. -->
+    <div class="footer-theme" role="group" aria-label="Theme" data-footer-theme hidden>
+      <span class="footer-theme-label">Theme:</span>
+      <button type="button" data-theme-choice="device" aria-pressed="false">Device</button>
+      <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+    </div>
     <p class="footer-made">
       Made with <span role="img" aria-label="love">💜</span> by
       <a class="footer-maker" href="https://njump.me/npub1xgyjasdztryl9sg6nfdm2wcj0j3qjs03sq7a0an32pg0lr5l6yaqxhgu7s" target="_blank" rel="noopener">

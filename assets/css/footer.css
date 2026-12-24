@@ -55,6 +55,37 @@
 .footer-bottom a { color: var(--orange); text-decoration: none; }
 .footer-bottom a:hover { text-decoration: underline; }
 
+/* The Theme line (2026-12-23): small and out of the way, above the maker
+   line. The current choice is the bright, underlined one. ⚠️ The display rule
+   would beat the UA's [hidden], so hidden is restated. */
+.footer-theme {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-bottom: 0.7rem;
+}
+.footer-theme[hidden] { display: none; }
+.footer-theme-label { margin-right: 0.15rem; }
+.footer-theme button {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0.15rem 0.4rem;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+}
+.footer-theme button:hover { color: var(--cream); }
+.footer-theme button[aria-pressed="true"] {
+  color: var(--cream);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* "Made with 💜 by [avatar] Reed" — replaced the copyright line. Flex on the
    <p> so the avatar sits on the text baseline row rather than being dropped
    below it when the line wraps on a narrow screen. */

@@ -352,16 +352,16 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v513" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v513" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v513" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v513" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v513" />
-  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v513" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v514" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v514" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v514" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v514" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v514" />
+  <link rel="stylesheet" href="/assets/css/supporter-wall.css?v=ob-v514" />
   <!-- The boost note card and its reaction bar, for #boosts — the same
        .note-card every other detail page's list paints. -->
-  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v513" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v513" />
+  <link rel="stylesheet" href="/assets/css/boosts-thread.css?v=ob-v514" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v514" />
 </head>
 <body data-artist-guid="${htmlEscape(pub.publisher_guid)}">
 
@@ -410,8 +410,9 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
      follows the device's own setting (prefers-color-scheme), since
      2026-12-23: Reed watched a newcomer's very first click be the theme
      toggle. The control is the account menu's Theme row (Device, Light,
-     Dark), for a member or a visitor with a wallet; nav.js owns everything after this (window.OBTheme, the device
-     listener, cross-tab sync).
+     Dark), for a member or a visitor with a wallet, and the footer's Theme
+     line for everyone; nav.js owns everything after this (window.OBTheme, the device
+     listener, cross-tab sync, the footer line).
      ⚠️ No backticks or dollar-brace in this file — sync-partials.js injects
      it into the edge Functions inside a template literal and exits nonzero
      if either appears. -->
@@ -767,6 +768,18 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
 
   </div>
   <div class="footer-bottom">
+    <!-- The Theme line (Reed, 2026-12-23): the one theme control a visitor
+         who never logs in has, since the account menu's Theme row opens only
+         for a member or a visitor with a wallet. On every page, for everyone;
+         the same three choices as the menu, through window.OBTheme. Ships
+         hidden, so a page without nav.js shows no dead buttons; nav.js
+         reveals it and marks the current choice. -->
+    <div class="footer-theme" role="group" aria-label="Theme" data-footer-theme hidden>
+      <span class="footer-theme-label">Theme:</span>
+      <button type="button" data-theme-choice="device" aria-pressed="false">Device</button>
+      <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+    </div>
     <p class="footer-made">
       Made with <span role="img" aria-label="love">💜</span> by
       <a class="footer-maker" href="https://njump.me/npub1xgyjasdztryl9sg6nfdm2wcj0j3qjs03sq7a0an32pg0lr5l6yaqxhgu7s" target="_blank" rel="noopener">
@@ -778,12 +791,12 @@ function renderArtistPage({ pub, albums, totals, community, supporters, boosts, 
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v513" defer></script>
-<script src="/assets/js/artist-page.js?v=ob-v513" type="module"></script>
+<script src="/assets/js/nav.js?v=ob-v514" defer></script>
+<script src="/assets/js/artist-page.js?v=ob-v514" type="module"></script>
 <!-- Lazy widget bootstrap. Plain (non-defer) script at the end of body, as on
      every page — see CLAUDE.md. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v513"></script>
-<script src="/assets/js/sw-register.js?v=ob-v513" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v514"></script>
+<script src="/assets/js/sw-register.js?v=ob-v514" defer></script>
 </body>
 </html>`;
 }
