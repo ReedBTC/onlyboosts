@@ -135,8 +135,12 @@ export const COMEBACK_GAP_S = 180 * 86400;
 export async function newShowsRows(env, limit, side) {
   const now = Math.floor(Date.now() / 1000);
   const since = now - 90 * 86400;
+  /* publisher, language, episode_count, latest_ts and track_count are read
+   * by /api/v1/discover/new-music only (the app's Discover tab, 2026-12-24),
+   * which answers in /api/v1/podcasts's record; the rails ignore them. */
   const cols = `p.podcast_guid AS guid, p.title, p.image, p.artwork, p.author, p.medium, p.feed_url AS feed,
-            p.total_sats, p.booster_count, p.boost_count, p.first_boost_ts`;
+            p.total_sats, p.booster_count, p.boost_count, p.first_boost_ts,
+            p.publisher_guid AS publisher, p.language, p.episode_count, p.latest_ts, p.track_count`;
   if (side === "music") {
     const { results } = await env.DB.prepare(
       `SELECT ${cols}, 'debut' AS kind, p.first_boost_ts AS since_ts, NULL AS prev_ts
