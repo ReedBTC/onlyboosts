@@ -1579,7 +1579,14 @@ const api = {
     // Bounded like every internal sign path — a wedged extension pipe or
     // backgrounded remote signer otherwise hangs the caller's UI forever
     // (this API serves the zap/reply/repost/like bars and merch checkout).
-    await signWithTimeout(ev)
+    //
+    // ⚠️ A FAVORITES LIST (10333) IS SIGNED EXACTLY AS GIVEN (2026-12-25).
+    // NDK's tag generation ends in mergeTags, which drops any tag that is a
+    // prefix of another: ["i","podcast:guid:A"] vanished beside
+    // ["i","podcast:guid:A","podcast:item:guid:S"], so an album was lost
+    // whenever one of its songs was also a favorite. The list's tags are the
+    // planner's and nothing may add to or take from them.
+    await signWithTimeout(ev, undefined, template.kind === 10333 ? { skipContentTagging: true } : undefined)
     return ev.rawEvent()
   },
 

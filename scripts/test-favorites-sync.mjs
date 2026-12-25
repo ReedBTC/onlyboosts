@@ -1563,5 +1563,54 @@ await check('[playlists] Put back restores a list holding a musicL entry byte fo
   assert.deepEqual(r.event.tags, before.tags, 'the earlier tags, musicL run included, byte for byte')
 })
 
+// ---- an album and one of its songs (2026-12-25, the Coordinator's finding).
+// NDK's mergeTags drops a tag that is a prefix of another, so a signer path
+// through NDKEvent turned ['i', FEED] + ['i', FEED, ITEM] into the pair alone:
+// the album was lost on any heart press. The main path now refuses a signed
+// list that is not the planned one, and the widget signs 10333 as given.
+const ndkCollapse = (tags) => {
+  const out = []
+  for (const t of tags) {
+    const i = out.findIndex((o) => o.every((v, n) => v === t[n]) || t.every((v, n) => v === o[n]))
+    if (i < 0) out.push(t)
+    else if (t.length >= out[i].length) out[i] = t
+  }
+  return out
+}
+await check('[album and song] a heart press keeps a whole album beside one of its songs', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const before = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['i', FEED], ['i', FEED, ITEM]], '', 1000)
+  hold(w, before)
+  const r = await S.syncFavorites(addFeed(FEED2), deps(w, store))
+  assert.equal(r.status, 'published', JSON.stringify(r).slice(0, 200))
+  assert.ok(iTags(r.event).some((t) => t.length === 2 && t[1] === FEED), 'the album is still a favorite')
+  assert.ok(iTags(r.event).some((t) => t.length === 3 && t[1] === FEED && t[2] === ITEM), 'so is its song')
+  assert.ok(iTags(r.event).some((t) => t[1] === FEED2), 'and the new one is added')
+})
+await check('[album and song] a signer that changes the list is refused on the main path, and nothing is sent', async () => {
+  const w = twoRelays()
+  const store = makeStore()
+  const before = list([['alt', 'PC 2.0 Favorites'], ['visibility', 'public'], ['i', FEED], ['i', FEED, ITEM]], '', 1000)
+  hold(w, before)
+  const r = await S.syncFavorites(addFeed(FEED2), deps(w, store, { sign: async (t) => sign({ ...t, tags: ndkCollapse(t.tags) }) }))
+  assert.equal(r.status, 'sign-failed')
+  assert.equal(r.reason, 'signer changed the list')
+  assert.equal(w.relays['wss://a'].published.length, 0)
+  assert.equal(w.relays['wss://b'].published.length, 0)
+})
+await check('[album and song] the widget signs a 10333 through NDK without its tag generation, and NDK then keeps both tags', async () => {
+  const src = readFileSync(path.join(here, '../login-widget/src/index.jsx'), 'utf8')
+  const body = src.slice(src.indexOf('async signEvent(template)'), src.indexOf('async publishEvent(signedEvent)'))
+  assert.match(body, /signWithTimeout\(ev, undefined, template\.kind === 10333 \? \{ skipContentTagging: true \} : undefined\)/, 'signEvent skips content tagging for a favorites list')
+  const ndkSrc = readFileSync(path.join(here, '../login-widget/src/lib/ndk.js'), 'utf8')
+  assert.match(ndkSrc, /export async function signWithTimeout\(event, timeoutMs = SIGN_TIMEOUT_MS, opts = undefined\)[\s\S]{0,120}event\.sign\(undefined, opts\)/, 'signWithTimeout passes the options to NDK')
+  const { NDKEvent } = await import(pathToFileURL(path.join(here, '../login-widget/node_modules/@nostr-dev-kit/ndk/dist/index.mjs')).href)
+  const tags = [['alt', 'PC 2.0 Favorites'], ['i', FEED], ['i', FEED, ITEM]]
+  const ev = new NDKEvent(undefined, { kind: 10333, content: '', tags: tags.map((t) => [...t]), created_at: 1000, pubkey: pk })
+  const raw = await ev.toNostrEvent(pk, { skipContentTagging: true })
+  assert.deepEqual(raw.tags, tags, 'the tags are signed exactly as planned')
+})
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')
 process.exit(failures ? 1 : 0)

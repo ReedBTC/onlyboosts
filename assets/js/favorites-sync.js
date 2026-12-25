@@ -42,11 +42,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent, normalizeRelayUrl } from '/assets/js/favorites-read.js?v=ob-v520'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent, normalizeRelayUrl } from '/assets/js/favorites-read.js?v=ob-v521'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
   encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v520'
+} from '/assets/js/favorites-merge.js?v=ob-v521'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -1006,6 +1006,16 @@ export async function syncFavorites(change, deps) {
     return e?.timeout ? { status: 'signer-timeout' } : { status: 'sign-failed', reason: String(e?.message ?? e) }
   }
   if (!acceptsEvent(pubkey, signed, verify)) return { status: 'sign-failed', reason: 'signer returned an event this member did not sign' }
+  // ⚠️ The signer signed what it was given, not something else (2026-12-25).
+  // NDK's tag generation once collapsed ["i","podcast:guid:A"] into a longer
+  // ["i","podcast:guid:A","podcast:item:guid:S"] beside it, so an album was
+  // dropped whenever one of its songs was also a favorite; every check above
+  // passed on the planner's tags and the shortened list went out. Put back
+  // had this check; the main path did not. Nothing is published unless it is
+  // byte for byte the list that was planned.
+  if (signed.content !== content || JSON.stringify(signed.tags) !== JSON.stringify(template.tags)) {
+    return { status: 'sign-failed', reason: 'signer changed the list' }
+  }
   if (!live()) return { status: 'superseded' }
   // Signed and still wanted: from here the cycle finishes on publishEvent's
   // own bound, and the page's queue must not give up on it mid-publish and
