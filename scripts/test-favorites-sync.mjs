@@ -1778,7 +1778,7 @@ await check('old copy: a version two back that the shrink check never counted is
   assert.equal(w.relays['wss://a'].held.get(10333).id, v81.id)
 })
 
-await check('old copy: a relay holding a version older than this browser\'s copy is sent the newest list', async () => {
+await check('old copy: a relay holding a version older than this browser\'s copy is sent nothing (no guard compares it)', async () => {
   const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
   const store = makeStore()
   const NEW = feedsList(range(1, 6), 3000)
@@ -1788,7 +1788,49 @@ await check('old copy: a relay holding a version older than this browser\'s copy
   const r = await S.fetchFavorites(pk, deps(w, store, { readRelays: ['wss://a', 'wss://b', 'wss://c'] }))
   assert.equal(r.trusted, true)
   await settle()
-  assert.equal(w.relays['wss://c'].received[0], JSON.stringify(['EVENT', NEW]))
+  assert.equal(w.relays['wss://c'].received.length, 0)
+  assert.equal(w.relays['wss://c'].held.get(10333).id, sealedOld.id)
+})
+
+// Reed's two repros on PR #5 (2026-12-23): the first read saves a wipe as this
+// browser's copy with no card, because the full list was not reached or not
+// opened. An older version on a relay can then be the last good copy.
+await check('[Reed 1] old copy: twenty on a relay the first read did not reach are not overwritten by the wipe on the second', async () => {
+  const w = world({ 'wss://a': new FakeRelay({ mode: 'hang' }), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const store = makeStore()
+  const readRelays = ['wss://a', 'wss://b', 'wss://c']
+  const full = feedsList(range(1, 20), 1000)
+  const wiped = feedsList([1], 2000)
+  w.relays['wss://a'].hold(full); w.relays['wss://b'].hold(wiped); w.relays['wss://c'].hold(wiped)
+  const r1 = await S.fetchFavorites(pk, deps(w, store, { readRelays }))
+  assert.equal(r1.trusted, true, 'two relays answered')
+  assert.equal(r1.shrunk, null, 'nothing to compare the wipe with')
+  assert.equal(S.loadCopy(store, pk, verifyEvent)?.event.id, wiped.id, 'the wipe is this browser\'s copy now')
+  w.relays['wss://a'].mode = 'ok'
+  const r2 = await S.fetchFavorites(pk, deps(w, store, { readRelays }))
+  assert.equal(r2.trusted, true)
+  assert.equal(r2.relays.find((x) => x.url === 'wss://a')?.status, 'answered', 'relay a answered this time')
+  await settle()
+  assert.equal(w.relays['wss://a'].received.length, 0, 'relay a is sent nothing')
+  assert.equal(w.relays['wss://a'].held.get(10333).id, full.id, 'relay a keeps the twenty')
+})
+
+await check('[Reed 2] old copy: 81, then 2, then 3, all private, read twice in one browser: the 81 stay after both reads', async () => {
+  const w = world({ 'wss://a': new FakeRelay(), 'wss://b': new FakeRelay(), 'wss://c': new FakeRelay() })
+  const store = makeStore()
+  const priv = async (n, at) => list([['alt', 'PC 2.0 Favorites'], ['visibility', 'private']],
+    await encrypt(M.encodePlaintext([['medium', 'podcast'], ...range(1, n).map((k) => ['i', fid(k)])])), at)
+  const v81 = await priv(81, 1000)
+  const v3 = await priv(3, 3000)
+  w.relays['wss://a'].hold(v81); w.relays['wss://b'].hold(await priv(2, 2000)); w.relays['wss://c'].hold(v3)
+  for (const load of ['first', 'second']) {
+    const r = await S.fetchFavorites(pk, deps(w, store, { readRelays: ['wss://a', 'wss://b', 'wss://c'] }))
+    assert.equal(r.trusted, true)
+    await settle()
+    assert.equal(w.relays['wss://a'].received.length, 0, `the ${load} load sends relay a nothing`)
+    assert.equal(w.relays['wss://a'].held.get(10333).id, v81.id, `the 81 stay after the ${load} load`)
+    assert.equal(S.loadCopy(store, pk, verifyEvent)?.event.id, v3.id, 'the 3 are this browser\'s copy')
+  }
 })
 
 await check('old copy: a heart on a list a stale relay holds still publishes, and every relay ends on the new list', async () => {

@@ -142,9 +142,9 @@ limit, and such a relay refuses it. The site's own refusal stays at the spec's
 Spec PR #59 at 5b705e1b (vector 35, the merge's `resend`): **when a read finds
 an older copy of the list on a relay it read, that relay is sent the newest
 event, unchanged**: the same signed event, so no new `created_at`, no new
-signature, no signer prompt. A relay replaces a copy only with a newer one, so
-the send cannot take an entry away. It is not a publish under rule 5: nothing
-is signed.
+signature, no signer prompt. It takes no entry off the newest list, but it can
+replace an older, fuller one on that relay: the gates below are for that. It is
+not a publish under rule 5: nothing is signed.
 
 - **Where**: `readList` in `favorites-sync.js`, after the guards, on every
   read of the member's own list (the hearts, the `/booster` section for its
@@ -163,10 +163,16 @@ is signed.
   list with the version before it and with the older ones it can count for
   free; an older version whose private half differs and is not the one before
   is skipped, and raises nothing. So a relay is sent the list only when its
-  copy is one guard 2 compared (`counted`), or is older than this browser's
-  copy. On a fresh browser, 81 then a wipe to 2 then 3, all private, reads
-  clean (the 81 is never opened: a gap in guard 2 that predates this rule),
-  and the relay holding the 81 is sent nothing.
+  copy is one guard 2 compared on this read (`counted`). On a fresh browser, 81
+  then a wipe to 2 then 3, all private, reads clean (the 81 is never opened: a
+  gap in guard 2 that predates this rule), and the relay holding the 81 is sent
+  nothing, on that load and on every later one.
+- **⚠️ OLDER THAN THIS BROWSER'S COPY IS NOT COUNTED** (Reed, 2026-12-23, on
+  PR #5). Until then such a version was sent the newest list too, as history the
+  member had moved past. But the copy itself can be a wipe that raised no card:
+  twenty on a relay the first read did not reach, a wipe to one on two others,
+  and the second read overwrote the twenty. Such a relay keeps its old copy
+  until the next publish.
 - **Not when this browser's copy is newer than every relay** (`fromCopy`): no
   relay holds the list the read stands on, and the next publish sends it.
 - **Not on someone else's list.** A `/booster` page read for a visitor has no

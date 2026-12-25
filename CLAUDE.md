@@ -413,7 +413,8 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   the spec's reference implementation, vendored from main, never a PR branch
   (2026-12-13: from PR #59's head; it reads and carries the item-first tag,
   never writes it, and sends a relay's older copy the newest list unchanged,
-  never over a shrunk or uncheckable one, `docs/favorites.md`).
+  only over a version this read counted, never a shrunk or uncheckable list,
+  `docs/favorites.md`).
 - **⚠️ LOSING A MEMBER'S FAVORITES LIST IS THE WORST THING THE SITE CAN DO.**
   The browser's copy is a floor, an empty read waits for every relay, nothing
   is published on a shrunk or uncheckable list, nothing the member did not

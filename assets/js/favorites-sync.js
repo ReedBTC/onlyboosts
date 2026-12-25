@@ -758,9 +758,10 @@ async function readList(pubkey, deps) {
   // before it (81, then a wipe to 2, then 3, all private: the 81 is never
   // opened, so no card), so a relay holding one is not sent anything; nor is
   // one holding a version this read did not compare. A version older than
-  // this browser's copy is history the member moved past, and may be.
-  const sendable = (r.copies ?? []).filter((c) =>
-    c.event.id === event?.id || counted.has(c.event.id) || (copy && c.event.created_at < copy.event.created_at))
+  // this browser's copy is one of those: the copy can itself be a wipe that
+  // raised no card, and the older version the last good list (Reed's two
+  // repros on PR #5, 2026-12-23).
+  const sendable = (r.copies ?? []).filter((c) => c.event.id === event?.id || counted.has(c.event.id))
   const resent = live && store && event && !fromCopy && !shrunk && !uncheckable && notFuture(event)
     ? resendOldCopies(sendable, event, deps)
     : null
@@ -778,9 +779,9 @@ export function clearResent() { resentTo.clear() }
  * Send the newest list, UNCHANGED, to each relay of this read that returned
  * an older copy: the merge's `resend` decides (vector 35 runs on it). The
  * event goes out exactly as a relay sent it, so nothing is signed, re-dated
- * or rebuilt, and there is no signer prompt; a relay replaces its copy only
- * with a newer one, so the send cannot take an entry away. Relays that held
- * no copy get nothing, and nothing is read for this. Fire and forget: an
+ * or rebuilt, and there is no signer prompt. The relay's older copy is gone
+ * after it, so the caller hands in only versions the guards compared. Relays
+ * that held no copy get nothing, and nothing is read for this. Fire and forget: an
  * `OK false` or a timeout is not an error, is not shown, and is not retried.
  */
 function resendOldCopies(copies, event, deps) {
