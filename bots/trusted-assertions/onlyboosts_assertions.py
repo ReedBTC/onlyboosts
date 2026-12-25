@@ -23,11 +23,20 @@ guids and value-time-split credits come out the way they do on the site. No
 `rank`: our chart place moves for most shows every day while their figures do
 not (see the design note), which would defeat republish-on-change.
 
-**What may be a subject.** A real feed or item we know (a titled `shows` /
-`episodes` row), never a playlist (`db.not_playlist`), never the rollup's
+**What may be a subject.** A feed we have resolved (a `shows` row; an item needs
+its `episodes` row in that feed), whether or not it has a title, and never a
+dead one; never a playlist (`db.not_playlist`), never the rollup's
 synthetic `unknown:` slot, never a guid the collector has folded into another
 (`guid_aliases`: the canonical guid carries the figures), never a show, feed or
 episode on excludes.json, and at least FLOOR_BOOSTERS boosters.
+
+**A dead feed** (Reed, 2026-12-25: not a missing name) is one whose RSS our last
+read found gone (404 or 410, `shows.podroll_status`, read daily) AND that
+Podcast Index has not fetched successfully in DEAD_AFTER days, or does not list.
+A 5xx, a timeout or a TLS error is never dead. Its items are left out with it.
+Podcast Index is asked only about feeds our read found gone, at most weekly
+(PI_CACHE_PATH). A guid no index resolved to a feed is not a subject either:
+nothing says it was ever a feed (310 slugs, 110 item guids in the show slot).
 
 **Republish only on change** (NIP-85): each subject's tag set is hashed and the
 hash last published is kept in STATE_PATH. A subject that stops being one (a
@@ -57,6 +66,11 @@ KIND = 30385
 SITE = "https://onlyboosts.social"
 DB_PATH = os.path.join(HERE, "..", "global-boost-scan", "data", "onlyboosts.db")
 STATE_PATH = os.path.join(HERE, "state_assertions.json")
+PI_CACHE_PATH = os.path.join(HERE, "state_pi_dead.json")
+CREDENTIALS = "/home/reed/.config/nostr-bots/credentials.env"
+DEAD_AFTER = 180          # days with no good Podcast Index fetch
+PI_RECHECK = 7 * 86400
+GONE = ("http-404", "http-410")
 DRY_RUN_PATH = os.path.join(HERE, "dry-run", "events.jsonl")
 
 #: The service key's credentials.env field (proposed; the key does not exist).
@@ -84,15 +98,44 @@ def _excluded(conn, kind):
     return {r[0] for r in conn.execute("SELECT id FROM excluded_ids WHERE kind=?", (kind,))}
 
 
-def subjects(conn, floor=FLOOR_BOOSTERS):
+def is_dead(status, pi, now):
+    """Our read found the feed gone, and Podcast Index has not fetched it in
+    DEAD_AFTER days (or does not list it). `pi` is {"found", "last_good"} or None
+    when unasked, which is never dead."""
+    if status not in GONE or pi is None:
+        return False
+    return not pi.get("found") or not pi.get("last_good") or now - pi["last_good"] > DEAD_AFTER * 86400
+
+
+def pi_lookup(guids, cache, now, ask):
+    """Fill `cache` {guid: {"found", "last_good", "at"}} for guids not asked in
+    PI_RECHECK. `ask(guid)` returns PI's feed dict or None, and raises on a
+    failure, which leaves that guid unasked (so not dead)."""
+    for g in guids:
+        if now - cache.get(g, {}).get("at", 0) < PI_RECHECK:
+            continue
+        try:
+            f = ask(g)
+        except Exception:
+            continue
+        cache[g] = {"found": bool(f and f.get("id")),
+                    "last_good": (f or {}).get("lastGoodHttpStatusTime") or None, "at": now}
+    return cache
+
+
+def subjects(conn, floor=FLOOR_BOOSTERS, dead_info=None, now=None):
     """{d: {"kind": show|item|artist, "fig": (sats, boosts, boosters, first, last),
-    "feed": feed guid (items), "title": str}} for everything that may be published."""
+    "feed": feed guid (items), "title": str}} for everything that may be published.
+    `dead_info` is the Podcast Index cache for feeds our read found gone."""
+    now = now or int(time.time())
+    dead_info = dead_info or {}
     src = db.credited_rows()
     np_ = db.not_playlist("x.podcast_guid")
-    titled = {g: (t, m) for g, t, m in conn.execute(
-        "SELECT podcast_guid, title, COALESCE(medium,'podcast') FROM shows WHERE COALESCE(title,'') != ''")}
+    titled = {g: (t, m) for g, t, m, st in conn.execute(
+        "SELECT podcast_guid, title, COALESCE(medium,'podcast'), podroll_status FROM shows")
+        if not is_dead(st, dead_info.get(g), now)}
     episodes = {i: (g, t) for i, g, t in conn.execute(
-        "SELECT item_guid, podcast_guid, title FROM episodes WHERE COALESCE(title,'') != ''")}
+        "SELECT item_guid, podcast_guid, title FROM episodes")}
     folded = {r[0] for r in conn.execute("SELECT raw_guid FROM guid_aliases")}
     bad_shows = {g.lower() for g in _excluded(conn, "show")}
     feeds = _excluded(conn, "show_feed")
@@ -128,7 +171,6 @@ def subjects(conn, floor=FLOOR_BOOSTERS):
                                      JOIN shows s ON s.podcast_guid = x.podcast_guid
                                      JOIN publishers pub ON pub.publisher_guid = s.publisher_guid
                                      WHERE {real} AND COALESCE(s.medium,'podcast') = 'music'
-                                       AND COALESCE(pub.title,'') != ''
                                      GROUP BY s.publisher_guid"""):
         if f[2] >= floor:
             out[PUBLISHER + p] = {"kind": "artist", "fig": tuple(f), "title": t}
@@ -151,12 +193,13 @@ def tags_for(d, s):
     k = {"show": "podcast:guid", "item": "podcast:item:guid", "artist": "podcast:publisher:guid"}[s["kind"]]
     noun = {"show": "album" if s.get("medium") == "music" else "podcast",
             "item": "song" if s.get("medium") == "music" else "episode", "artist": "artist"}[s["kind"]]
+    named = f"the {noun} {s['title']}" if s.get("title") else f"an {noun}" if noun[0] in "ae" else f"a {noun}"
     tags = [["d", d], ["i", d, page_url(d, s)], ["k", k]]
     if s["kind"] == "item":
         tags += [["i", FEED + s["feed"]], ["k", "podcast:guid"]]
     tags += [["boost_amount", str(sats)], ["boost_cnt", str(boosts)], ["booster_cnt", str(boosters)],
              ["first_boost_at", str(first)], ["last_boost_at", str(last)],
-             ["alt", f"OnlyBoosts Nostr boost stats for the {noun} {s['title'] or ''}".strip()]]
+             ["alt", f"OnlyBoosts Nostr boost stats for {named}"]]
     return tags
 
 
@@ -185,6 +228,20 @@ def deletion(ds, now, pubkey=SERVICE_PUBKEY_PLACEHOLDER):
             "tags": [["a", f"{KIND}:{pubkey}:{d}"] for d in ds] + [["k", str(KIND)]]}
 
 
+def pi_ask():
+    sys.path.insert(0, os.path.join(HERE, "..", "shared"))
+    from nostr_utils import load_config
+    import enrich
+    cfg = load_config(CREDENTIALS)
+    key, secret = cfg.get("LOCAL_BITCOINERS_INDEX_KEY"), cfg.get("LOCAL_BITCOINERS_INDEX_SECRET")
+
+    def ask(g):
+        f = enrich.pi_get("podcasts/byguid", {"guid": g}, key, secret).get("feed")
+        time.sleep(0.3)                     # serial, one host (third-party probe rule)
+        return (f[0] if f else None) if isinstance(f, list) else f
+    return ask
+
+
 def load_state(path=STATE_PATH):
     try:
         with open(path) as f:
@@ -203,7 +260,14 @@ def main(argv=None):
         sys.exit("publishing is not built: it waits on Reed's go, the service key and the relay policy")
     conn = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     now = int(time.time())
-    subs = subjects(conn, a.floor)
+    gone = [g for (g,) in conn.execute(
+        f"SELECT podcast_guid FROM shows WHERE podroll_status IN ({','.join('?' * len(GONE))})", GONE)]
+    cache = pi_lookup(gone, load_state(PI_CACHE_PATH), now, pi_ask())
+    with open(PI_CACHE_PATH, "w") as f:    # a cache, not publish state: written in a dry run too
+        json.dump(cache, f)
+    subs = subjects(conn, a.floor, cache, now)
+    dead = sum(1 for g in gone if is_dead(dict(conn.execute(
+        "SELECT podcast_guid, podroll_status FROM shows WHERE podcast_guid=?", (g,))).get(g), cache.get(g), now))
     publish, withdraw = plan(subs, load_state())
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:
@@ -214,6 +278,7 @@ def main(argv=None):
     by = {}
     for s in subs.values():
         by[s["kind"]] = by.get(s["kind"], 0) + 1
+    print(f"[dry-run] dead feeds left out {dead} of {len(gone)} our read found gone")
     print(f"[dry-run] subjects {by}; would publish {len(publish)}, withdraw {len(withdraw)}; wrote {a.out}")
 
 

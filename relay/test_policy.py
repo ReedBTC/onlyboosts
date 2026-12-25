@@ -146,6 +146,13 @@ check(action(ev(kind=30402, tags=[("client", "westernmassbitcoin"), ("d", "x")])
 check(action(ev(kind=30402, tags=[("d", "x")])) == "reject", "another site's listing is refused")
 check(action(ev(kind=9735, pubkey=policy.BOT_PUBKEY)) == "accept", "a zap receipt the OnlyBoosts bot signed")
 check(action(ev(kind=9735)) == "reject", "anyone else's zap receipt is refused")
+_stats, policy.STATS_PUBKEY = policy.STATS_PUBKEY, "5" * 64
+check(action(ev(kind=30385, pubkey="5" * 64, tags=[("d", "podcast:guid:x")])) == "accept",
+      "a trusted assertion the stats key signed")
+check(action(ev(kind=30385, tags=[("d", "podcast:guid:x")])) == "reject", "anyone else's trusted assertion is refused")
+policy.STATS_PUBKEY = None
+check(action(ev(kind=30385, pubkey="5" * 64)) == "reject", "no stats key yet: every assertion is refused")
+policy.STATS_PUBKEY = _stats
 for k in (7, 1059, 9734, 24242, 1111, 30023):
     check(action(ev(kind=k)) == "reject", f"kind {k} is refused")
 

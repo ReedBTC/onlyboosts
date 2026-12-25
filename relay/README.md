@@ -33,6 +33,11 @@ every indexed boost from the collector's database when it is present).
   summary receipts its notes quote (`/api/sign-receipt` on the site). Reed,
   2026-12-14: everything of ours that publishes a boost publishes it here; the
   boost bot (`bots/boostbot/`, `HOME_RELAY`) does since that day.
+- **NIP-85 Trusted Assertions (30385) signed by the OnlyBoosts stats key**
+  (`STATS_PUBKEY`), and no one else's: each show's, item's and artist's Nostr
+  figures from `bots/trusted-assertions/`. Reed, 2026-12-25: published here
+  only; anyone who wants them connects. `STATS_PUBKEY` is `None` until the key
+  exists, which refuses them all.
 - **`excludes.json` applies**, matched the way the collector matches it.
 
 ## Known Gap
