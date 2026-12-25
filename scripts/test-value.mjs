@@ -324,6 +324,91 @@ await check('the request contract: no params 400, bad feedId 400, no credentials
   assert.equal(res.headers.get('access-control-allow-origin'), 'https://onlyboosts.social', 'a foreign origin is not reflected')
 })
 
+console.log('\n/api/value — the feed\'s address from Music Index (Reed, 2026-12-25)')
+
+// Podcast Index holds no record of the guid; Music Index answers GET
+// /feeds/<guid> with { data: { feed_guid, feed_url } }, 404 for one it lacks
+// (measured 2026-12-25). `rss` is what the URL it names serves.
+const MI_GUID = '0c6ac162-0ac7-5a8f-8ebb-926e44a8f706'
+const MI_FEED = 'https://wavlake.com/feed/music/ac9d7848'
+const withGuid = (g, x = feedXml({ live: false })) => x.replace('<title>Jimmy V - Music</title>', `<title>Jimmy V - Music</title><podcast:guid>${g}</podcast:guid>`)
+function miStub({ rss = withGuid(MI_GUID), miGuid = MI_GUID, miUrl = MI_FEED, mi = true, pi = false } = {}) {
+  calls = []
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    calls.push(u)
+    if (u.includes('api.musicindex.org')) return mi ? json({ data: { feed_guid: miGuid, feed_url: miUrl } }) : new Response('{"error":"not found"}', { status: 404 })
+    if (u === miUrl) return typeof rss === 'string' ? xml(rss) : rss
+    if (u.includes('api.podcastindex.org')) return pi ? json(LIVE) : json({ status: 'true', feed: [] })
+    return new Response('not found', { status: 404 })
+  }
+}
+const miCalls = () => calls.filter((c) => c.includes('api.musicindex.org'))
+
+await check('⚠️ PI has no record: Music Index names the feed, the feed names the same guid, and the split is the FEED\'s', async () => {
+  miStub()
+  const { body } = await get(`?podcastGuid=${MI_GUID}&guid=song-own`)
+  assert.equal(body.source, 'rss'); assert.equal(body.via, 'musicindex'); assert.equal(body.level, 'episode')
+  assert.deepEqual(body.value.recipients.map((r) => r.address), ['guest@x', 'host@x'])
+  assert.deepEqual(miCalls(), [`https://api.musicindex.org/music/v1/feeds/${MI_GUID}`], 'one call, for the feed record alone')
+  const ch = await get(`?podcastGuid=${MI_GUID}`)
+  assert.equal(ch.body.level, 'feed'); assert.deepEqual(ch.body.value.recipients, CHANNEL_LEGS)
+})
+
+await check('⚠️ MONEY: nothing asks Music Index for a value block, an include, or a track', async () => {
+  miStub()
+  await get(`?podcastGuid=${MI_GUID}&guid=song-own`)
+  assert.ok(miCalls().length === 1 && miCalls().every((c) => !/value|include|track/i.test(c)), miCalls().join(' '))
+})
+
+await check('⚠️ a feed that names another guid, or none, pays nothing', async () => {
+  miStub({ rss: withGuid('someone-else') })
+  let { body } = await get(`?podcastGuid=${MI_GUID}&guid=song-own`)
+  assert.equal(body.value, null, 'a URL serving another feed would choose whose split is paid')
+  miStub({ rss: feedXml({ live: false }) })
+  ;({ body } = await get(`?podcastGuid=${MI_GUID}&guid=song-own`))
+  assert.equal(body.value, null, 'a feed with no <podcast:guid> cannot be checked')
+})
+
+await check('a Music Index record for another guid, a 404, or an unusable URL pays nothing', async () => {
+  miStub({ miGuid: 'other' })
+  assert.equal((await get(`?podcastGuid=${MI_GUID}`)).body.value, null)
+  miStub({ mi: false })
+  assert.equal((await get(`?podcastGuid=${MI_GUID}`)).body.value, null)
+  miStub({ miUrl: 'ftp://wavlake.com/x' })
+  assert.equal((await get(`?podcastGuid=${MI_GUID}`)).body.value, null)
+  assert.ok(!calls.includes('ftp://wavlake.com/x'))
+})
+
+await check('a guid matched in another case still matches', async () => {
+  miStub({ rss: withGuid(MI_GUID.toUpperCase()) })
+  assert.equal((await get(`?podcastGuid=${MI_GUID}`)).body.via, 'musicindex')
+})
+
+await check('an item the byte cap may have cut is not answered with the channel\'s block', async () => {
+  miStub({ rss: withGuid(MI_GUID, feedXml({ live: false, pad: `<!--${'x'.repeat(4 * 1024 * 1024)}-->` })) })
+  const { body } = await get(`?podcastGuid=${MI_GUID}&guid=song-own`)
+  assert.equal(body.value, null)
+})
+
+await check('Music Index is asked only when PI has no record AND the caller named the feed by guid alone', async () => {
+  miStub({ pi: true })
+  await get(`?podcastGuid=${MI_GUID}`)
+  assert.equal(miCalls().length, 0, 'PI holds it: the step-1/step-2 answer stands')
+  miStub()
+  await get(`?podcastGuid=${MI_GUID}&feedUrl=${encodeURIComponent('https://nowhere.example/rss')}`)
+  assert.equal(miCalls().length, 0, 'a passed URL was already the feed\'s answer')
+  miStub()
+  await get('?feedId=123')
+  assert.equal(miCalls().length, 0)
+})
+
+await check('the time split rides a Music Index answer the same as a feed answer', async () => {
+  miStub()
+  const { body } = await get(`?podcastGuid=${MI_GUID}&guid=song-own&at=65&song=i`)
+  assert.equal(body.timeSplit?.itemGuid, 'i'); assert.equal(body.timeSplit?.pct, 90)
+})
+
 console.log('\nreadRssValue')
 
 await check('a self-closing <podcast:value/> declares nothing, and a guid with entities compares decoded', async () => {

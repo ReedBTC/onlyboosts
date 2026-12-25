@@ -17,11 +17,11 @@
  *
  * Browser-only (the dialog, fetch, the reader's own time zone).
  */
-import { htmlEscape as esc } from '/assets/js/nostr-text.js?v=ob-v521'
-import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v521'
-import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v521'
-import { clientLabel } from '/assets/js/client-label.js?v=ob-v521'
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v521'
+import { htmlEscape as esc } from '/assets/js/nostr-text.js?v=ob-v523'
+import { showPageHref, episodePageHref } from '/assets/js/show-link.js?v=ob-v523'
+import { boosterPageHref } from '/assets/js/booster-link.js?v=ob-v523'
+import { clientLabel } from '/assets/js/client-label.js?v=ob-v523'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v523'
 
 /* Where the figure came from, in the record's own `src` words. */
 export const AMOUNT_SOURCE = {
@@ -108,7 +108,7 @@ async function fetchRecord(eventId) {
 
 async function neventOf(id, author) {
   try {
-    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v521')
+    const { nip19 } = await import('/assets/widgets/nostr-tools.js?v=ob-v523')
     return nip19.neventEncode({ id, author: author || undefined })
   } catch { return '' }
 }

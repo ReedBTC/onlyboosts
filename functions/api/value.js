@@ -26,6 +26,8 @@
 //     [ {name,type,address,split,customKey?,customValue?,fee} ] } }
 // or { value: null } when neither source has a payable block.
 
+import { musicIndexFeedUrl } from "../_shared/music-index.js";
+
 const PI_BASE = "https://api.podcastindex.org/api/1.0";
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -232,13 +234,24 @@ function channelXml(xml) {
   return cut < 0 ? s : s.slice(0, cut);
 }
 
+// The channel's own <podcast:guid>, or null. A prefix is required: an
+// unprefixed <guid> belongs to an item, and channelXml has cut those out.
+export function channelPodcastGuid(xml) {
+  const m = /<[A-Za-z0-9_-]+:guid(?=[\s>])[^>]*>([\s\S]*?)<\/[A-Za-z0-9_-]+:guid\s*>/i.exec(channelXml(xml));
+  if (!m) return null;
+  const g = decodeEntities(stripCdata(m[1])).trim();
+  return g || null;
+}
+
 // Read the feed's answer for one item guid (or the channel alone, with none).
-//   { channel: value|null, item: value|null, itemFound: bool, truncated: bool }
+//   { channel: value|null, item: value|null, itemFound: bool, truncated: bool,
+//     feedGuid: the channel's <podcast:guid> | null }
 // An item whose closing tag never arrived (the cap) is not found; the caller
 // reads `truncated` to tell "not published" from "not read".
 export function readRssValue(xml, itemGuid, truncated = false, at = null, song = null) {
-  const out = { channel: null, item: null, itemFound: false, truncated, timeSplit: null };
+  const out = { channel: null, item: null, itemFound: false, truncated, timeSplit: null, feedGuid: null };
   if (!/<channel(?=[\s>])/i.test(xml)) return null;      // not RSS at all
+  out.feedGuid = channelPodcastGuid(xml);
   if (itemGuid) {
     const want = String(itemGuid).trim();
     const re = /<item(?=[\s>])[\s\S]*?<\/item\s*>/gi;
@@ -447,6 +460,30 @@ export async function onRequest(context) {
   // the block from the host's own settings).
   const rec = await resolvePi();
   if (!rec) {
+    // 3) Music Index, for its ADDRESS of the feed and nothing else (Reed,
+    // 2026-12-25). Podcast Index lacks some music feeds Music Index holds (2
+    // of 80 sampled songs, both Wavlake). Its answer chooses which RSS is
+    // read, so it is believed only when that RSS's own <podcast:guid> is the
+    // guid asked about: a URL that serves another feed, or none, pays
+    // nothing. The split is the feed's, read exactly as step 1 reads it; MI's
+    // own value blocks are never asked for. Only for a caller that named the
+    // feed by guid alone: a passed URL or feedId was already the feed's
+    // answer above. docs/money-paths.md, The Feed's Address From Music Index.
+    if (podcastGuid && !feedId && !rssUrl) {
+      const miUrl = await musicIndexFeedUrl(podcastGuid);
+      const mi = miUrl ? await fetchRssValue(miUrl, guid, at, songGuid) : null;
+      if (mi && mi.feedGuid && mi.feedGuid.toLowerCase() === podcastGuid.trim().toLowerCase()) {
+        if (guid && mi.item) {
+          return json({ level: "episode", source: "rss", via: "musicindex", value: mi.item, ...(mi.timeSplit ? { timeSplit: mi.timeSplit } : {}) });
+        }
+        // An item the cap may have cut has no second reading here (Podcast
+        // Index has no record to ask), so the channel block is not offered
+        // in its place: it may not be what that song pays.
+        if (!(guid && !mi.itemFound && mi.truncated) && mi.channel) {
+          return json({ level: "feed", source: "rss", via: "musicindex", value: mi.channel });
+        }
+      }
+    }
     // Not an error — plenty of feeds simply aren't in Podcast Index. The
     // caller shows "no value block" rather than a failure.
     return json({ value: null, reason: "feed not found in Podcast Index" });
