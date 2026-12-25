@@ -189,7 +189,9 @@ CREATE TABLE IF NOT EXISTS shows (
     updated_at    INTEGER,       -- when the row's CONTENT last changed (the D1 drift gate)
     track_count   INTEGER,       -- music only: the feed's playable items (a single is 1).
                                  -- NULL = unknown, never "not a single". See the migration.
-    track_count_src TEXT         -- 'pi' | 'rss': who answered; local only, never projected
+    track_count_src TEXT,        -- 'pi' | 'rss' | 'mi': who answered; local only, never projected
+    meta_src     TEXT,           -- 'mi' when Music Index built the row; NULL = Podcast Index. Local only
+    mi_feed_url  TEXT            -- Music Index's feed URL for an 'mi' row; feed_url only once verified. Local only
 );
 
 -- <podcast:podroll> — the shows a show's own feed recommends. Feed-level only:
@@ -956,6 +958,17 @@ def _migrate(conn):
             # as "not a single", so nothing here ever guesses 0 or 1. Podcasts
             # stay NULL. backfill_track_count.py fills existing rows.
             conn.execute(f"ALTER TABLE shows ADD COLUMN {col} {decl}")
+    if "meta_src" not in show_cols:
+        # 2026-12-25 (Reed): 'mi' when the row's facts came from Music Index
+        # because Podcast Index does not hold the guid (enrich.resolve_show_mi);
+        # NULL for every Podcast Index row. Podcast Index answering later
+        # rewrites the row and clears it. Local only, never projected to D1.
+        conn.execute("ALTER TABLE shows ADD COLUMN meta_src TEXT")
+    if "mi_feed_url" not in show_cols:
+        # Music Index's feed URL, held apart from feed_url until the collector
+        # has read that RSS and found the guid in it (enrich.verify_mi_feed;
+        # Reed, 2026-12-25). Local only: d1_sync never projects it.
+        conn.execute("ALTER TABLE shows ADD COLUMN mi_feed_url TEXT")
     # The boost monitor's incidents (monitor.py): one row per reported burst, so
     # a burst is reported once and a later boost extending it is folded in.
     conn.execute("""CREATE TABLE IF NOT EXISTS monitor_incidents (
@@ -1112,7 +1125,7 @@ def upsert_show(conn, show, discovered_via="boost"):
     content changed."""
     now = int(time.time())
     show = {"language": None, "description": None, "newest_item_ts": None,
-            "track_count": None, **show}
+            "track_count": None, "meta_src": None, "mi_feed_url": None, **show}
     show = _clean_fields(show, {"description": FEED_DESCRIPTION_MAX, "podcast_guid": KEY_MAX})
     # `language` and `description` are defaulted ahead of the spread so a builder
     # that predates the column writes NULL instead of failing the bind and taking
@@ -1131,17 +1144,17 @@ def upsert_show(conn, show, discovered_via="boost"):
         show = {**show, "track_count": before["track_count"]}
         src = before["track_count_src"]
     else:
-        src = "pi" if show.get("track_count") is not None else None
+        src = (show.get("track_count_src") or "pi") if show.get("track_count") is not None else None
     changed = before is None or any(before[c] != show.get(c) for c in SHOW_CONTENT_COLS)
     conn.execute(
         """INSERT INTO shows (podcast_guid, title, image, artwork, feed_url, feed_id,
                               itunes_id, medium, author, language, description,
                               newest_item_ts, track_count, track_count_src,
-                              discovered_via, checked_at, updated_at)
+                              discovered_via, meta_src, mi_feed_url, checked_at, updated_at)
            VALUES (:podcast_guid, :title, :image, :artwork, :feed_url, :feed_id,
                    :itunes_id, :medium, :author, :language, :description,
                    :newest_item_ts, :track_count, :track_count_src,
-                   :discovered_via, :now, :updated_at)
+                   :discovered_via, :meta_src, :mi_feed_url, :now, :updated_at)
            ON CONFLICT(podcast_guid) DO UPDATE SET
              title=excluded.title, image=excluded.image, artwork=excluded.artwork,
              feed_url=excluded.feed_url,
@@ -1150,12 +1163,19 @@ def upsert_show(conn, show, discovered_via="boost"):
              language=excluded.language, description=excluded.description,
              newest_item_ts=excluded.newest_item_ts,
              track_count=excluded.track_count, track_count_src=excluded.track_count_src,
+             meta_src=excluded.meta_src, mi_feed_url=excluded.mi_feed_url,
              checked_at=excluded.checked_at,
              updated_at=excluded.updated_at""",
         {**show, "track_count_src": src, "discovered_via": discovered_via, "now": now,
          "updated_at": now if changed else before["updated_at"]})
     conn.commit()
     return changed
+
+
+def show_meta_src(conn, podcast_guid):
+    """'mi' when Music Index built this shows row, else None."""
+    r = conn.execute("SELECT meta_src FROM shows WHERE podcast_guid=?", (podcast_guid,)).fetchone()
+    return r[0] if r else None
 
 
 def mark_show_checked(conn, podcast_guid):

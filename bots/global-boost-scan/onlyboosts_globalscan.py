@@ -975,6 +975,15 @@ def _refresh_shows(conn, key, secret):
     for pg in shows:
         info = enrich.resolve_show(pg, key, secret, moved_to=db.feed_moved_to(conn, pg),
                                    pinned_feed=pins.get(pg))
+        if not info and db.show_meta_src(conn, pg) == "mi":
+            # A row Music Index built: Podcast Index still does not hold it, so
+            # Music Index refreshes it, and the feed URL is verified again. A
+            # feed that did not answer this time keeps the row as it was: a
+            # timeout is not evidence against a URL we verified before.
+            info, _, verified = enrich.resolve_show_mi(pg)
+            time.sleep(enrich.MI_PAUSE)
+            if verified == "could-not-fetch":
+                info = None
         if info:
             changed += bool(db.upsert_show(conn, info))
         else:
@@ -1121,14 +1130,28 @@ def cmd_enrich(args):
     if key and secret:
         shows = db.guids_needing_show(conn)
         print(f"Enriching {len(shows)} show(s) via Podcast Index...")
+        mi_named = mi_unasked = 0
         for i, pg in enumerate(shows, 1):
             info = enrich.resolve_show(pg, key, secret)
+            if not info:
+                # Podcast Index does not hold it: ask Music Index before calling it
+                # missing (Reed, 2026-12-25). Its feed URL becomes feed_url only
+                # once our own read of that RSS finds the guid (resolve_show_mi).
+                info, asked, _ = enrich.resolve_show_mi(pg)
+                time.sleep(enrich.MI_PAUSE)
+                mi_named += bool(info)
+                if not info and not asked:
+                    mi_unasked += 1
+                    continue        # could not ask: not a miss, so no cooldown
             if info:
                 db.upsert_show(conn, info)
             else:
                 db.mark_enrich_failed(conn, "show", pg)   # negative-cache: don't re-query weekly+
             if i % 25 == 0:
                 print(f"  shows {i}/{len(shows)}")
+        if mi_named or mi_unasked:
+            print(f"  shows Podcast Index does not hold: {mi_named} named by Music Index, "
+                  f"{mi_unasked} left for the next pass (Music Index could not be asked)")
 
         _enrich_episodes(conn, key, secret)
         _refresh_shows(conn, key, secret)
