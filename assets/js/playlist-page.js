@@ -15,14 +15,14 @@
  * /playlists moved to /music/playlists with round two (2026-12-19); its
  * in-place order went with it.
  */
-import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v521'
-import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v521'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v521'
-import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v521'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v521'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v521'
-import { songRowsHtml, playlistViaOf } from '/assets/js/playlist-row.js?v=ob-v521'
-import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v521'
+import { prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v522'
+import { initShare, initBackLink, initArt2, wireArt2, blankTile, hydrateProfiles } from '/assets/js/detail-page.js?v=ob-v522'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v522'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v522'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v522'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v522'
+import { songRowsHtml, playlistViaOf } from '/assets/js/playlist-row.js?v=ob-v522'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v522'
 
 const main = document.querySelector('main') || document
 const GUID = document.body.dataset.playlistGuid || ''
@@ -112,7 +112,7 @@ if (plBoost) {
 const plZap = main.querySelector?.('[data-pl-zap]')
 if (plZap) {
   const pubkey = plZap.dataset.pubkey || ''
-  import('/assets/js/boost-actions.js?v=ob-v521')
+  import('/assets/js/boost-actions.js?v=ob-v522')
     .then(async (actions) => {
       const target = await actions.resolveZapTarget(pubkey)
       if (!target || !plZap.isConnected) return

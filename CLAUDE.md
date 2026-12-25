@@ -32,6 +32,7 @@ finds the paragraph that used to explain any name.
 | The four detail pages | `docs/detail-pages.md` |
 | Boost client attribution | `docs/boost-clients.md` |
 | PC 2.0 Favorites (kind 10333), OPML | `docs/favorites.md` |
+| The all-time stats published as NIP-85 kind 30385 (the key, its NIP-05, `/about#signed-stats`) | `docs/signed-stats.md` |
 | The test scripts, one row each | `docs/tests.md` |
 | Show artwork and the share cards' images | `docs/show-artwork.md` |
 | The relay sets and their measurements | `docs/relay-sets.md` |

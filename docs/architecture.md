@@ -570,7 +570,8 @@ surface however well validated. Rotating a bot key costs a profile, one booster 
 `docs/money-paths.md`); rotating the
 site npub costs NIP-05, `.well-known/nostr.json`, and the `client` tag on every
 event ever published. Both names resolve from the one `.well-known/nostr.json`:
-`onlyboosts@` and `boostbot@`.
+`onlyboosts@` and `boostbot@`. A third, `stats-alltime@`, is the NIP-85 stats
+key (2026-12-25), which signs on the collector's box only (`docs/signed-stats.md`).
 
 **⚠️ THE PREVIEW IMAGE IS A CARD, NOT THE BANNER, SINCE 2026-11-27.**
 `assets/og/onlyboosts.png` (1200x630, navy, the mark and the name large) is the

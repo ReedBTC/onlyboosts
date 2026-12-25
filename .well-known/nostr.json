@@ -2,7 +2,8 @@
   "names": {
     "_": "32092ec1a258c9f2c11a9a5bb53b127ca20941f1803dd7f6715050ff8e9fd13a",
     "onlyboosts": "9edbee5534cba129e9c1a89a50e2b29f5abdff9d9a6fb521e61906d477d9f18c",
-    "boostbot": "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9"
+    "boostbot": "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9",
+    "stats-alltime": "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
   },
   "relays": {
     "9edbee5534cba129e9c1a89a50e2b29f5abdff9d9a6fb521e61906d477d9f18c": [
@@ -16,6 +17,9 @@
       "wss://nos.lol",
       "wss://relay.mostr.pub",
       "wss://relay.fountain.fm"
+    ],
+    "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943": [
+      "wss://relay.onlyboosts.social"
     ]
   }
 }

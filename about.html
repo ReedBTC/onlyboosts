@@ -51,12 +51,12 @@
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v521" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v521" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v522" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v522" />
   <!-- Palette + base type. Every page links this; it's where the tokens
        the shared stylesheets read off :root are defined. -->
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v521" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v521" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v522" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v522" />
 </head>
 <body>
 
@@ -397,6 +397,7 @@
         <li><a href="#membership">Becoming a Member</a></li>
         <li><a href="#bots">Accounts That Publish for Other People</a></li>
         <li><a href="#stats">Indexer Stats</a></li>
+        <li><a href="#signed-stats">Signed Stats for Other Applications</a></li>
         <li><a href="#nostr">Nostr Fundamentals</a></li>
         <li><a href="#nip73">NIP-73 and External Content IDs</a></li>
         <li><a href="#show-identity">When the Show Tag Is Not a Show GUID</a></li>
@@ -504,6 +505,18 @@
           <div class="stat"><span class="stat-num" data-stat="sats">&mdash;</span><span class="stat-label">Sats</span></div>
           <div class="stat"><span class="stat-num" data-stat="since">&mdash;</span><span class="stat-label">Since</span></div>
         </div>
+      </section>
+
+      <!-- NIP-85 trusted assertions, published by OB-back's collector under
+           their own key (2026-12-25, Reed's calls: our relay only, three
+           figures, no rank, dead feeds left out). Merge this section only once
+           the events are actually on the relay. docs/signed-stats.md. -->
+      <section id="signed-stats">
+        <h2>Signed Stats for Other Applications</h2>
+        <p class="lede">OnlyBoosts publishes its all-time figures for every show, episode, song and artist as signed Nostr events, so that any application can display them without counting the boosts itself.</p>
+        <p>The events follow <a href="https://github.com/nostr-protocol/nips/blob/master/85.md" target="_blank" rel="noopener noreferrer">NIP-85, Trusted Assertions</a>: one kind 30385 event per subject, identified by the same NIP-73 identifier a boost note uses. A show or album is <code>podcast:guid</code>, an episode or song is <code>podcast:item:guid</code>, and an artist is <code>podcast:publisher:guid</code>. Each event carries three figures, in the order used across this site: sats (<code>boost_amount</code>), boosts (<code>boost_cnt</code>) and boosters (<code>booster_cnt</code>). They are all-time totals; no chart rank is published.</p>
+        <p>The events are signed by a key kept for this purpose alone, OnlyBoosts All-Time Stats (<code>npub1n8czrxtad397ljlxfn5ckc6ukl29aw5g3a5tpc2xddt2xnuee9psx8s7c8</code>, verified as <code>stats-alltime@onlyboosts.social</code>), and are published to one relay, <code>wss://relay.onlyboosts.social</code>. A subject is published only while its feed still resolves; a feed that has gone from both its host and the Podcast Index is left out.</p>
+        <p>It should be noted what the signature establishes. It shows that a figure was published by OnlyBoosts; it does not show that the figure is correct. Every boost note behind these totals is public, so any application may recount them for itself, and they carry every limitation set out under <a href="#limits">Limitations and Disclaimers</a>.</p>
       </section>
 
       <section id="nostr">
@@ -1019,15 +1032,15 @@
      Wires the nav's Donate button + identity slot to the ~1MB bundle,
      which stays unloaded until a session restore or a click needs it.
      Shared by every page — see assets/js/nav-widget-boot.js. -->
-<script src="/assets/js/nav-widget-boot.js?v=ob-v521"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v522"></script>
 
 <!-- PWA service worker -->
-<script src="/assets/js/sw-register.js?v=ob-v521" defer></script>
+<script src="/assets/js/sw-register.js?v=ob-v522" defer></script>
 
 <!-- PWA install affordance -->
-<script src="/assets/widgets/pwa-install.js?v=ob-v521" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v522" defer></script>
 
-<script src="/assets/js/nav.js?v=ob-v521" defer></script>
+<script src="/assets/js/nav.js?v=ob-v522" defer></script>
 
 </body>
 </html>
