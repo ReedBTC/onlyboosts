@@ -152,10 +152,23 @@ export function changeFor(btn, on) {
  *   - a press that adds writes the song alone;
  *   - a press that removes takes off exactly what the list holds of the two,
  *     and nothing else.
- * Without the attribute a button has one key, as it always had. */
+ * Without the attribute a button has one key, as it always had.
+ *
+ * ⚠️ AN ARTIST HAS TWO KEYS TOO (2026-12-24, Reed: "fix our bug"). The spec's
+ * artist entry is `podcast:publisher:guid:G`, which is what this site writes.
+ * Boost Me Bitch's heart on an artist found in search writes the artist's own
+ * feed as an ordinary feed favorite, `podcast:guid:G`, the same guid under the
+ * feed prefix (5 such entries on 2 lists that day). So an artist heart reads
+ * as filled when the list holds either, a press that adds writes the spec's
+ * entry alone, and a press that removes takes off exactly what the list holds
+ * of the two, the single's rule. The guid is the publisher feed's, which no
+ * album or show shares, so the feed key can only ever be this artist. */
 export function keysFor(btn) {
   const own = keyFor(btn)
   if (btn?.dataset?.fav === 'episode' && btn.hasAttribute?.('data-fav-single') && btn.dataset.favId) return [own, btn.dataset.favId]
+  if (btn?.dataset?.fav === 'artist' && typeof own === 'string' && own.startsWith(ARTIST_PREFIX) && own.length > ARTIST_PREFIX.length) {
+    return [own, FEED_PREFIX + own.slice(ARTIST_PREFIX.length)]
+  }
   return [own]
 }
 

@@ -22,7 +22,7 @@ to the publish set. Open: a live test of an episode favorite reaching BMB.
 | The section | `assets/js/favorites-section.js` on `/booster`, over `POST /api/v1/favorites/resolve`; `node scripts/test-favorites-section.mjs` |
 | The settings | `assets/js/account-settings.js`, the account menu's settings as a NIP-78 event; `node scripts/test-account-settings.mjs` |
 | Upstream | https://github.com/ChadFarrow/PC20-Nostr/issues/37, the reference's private-list removal defect |
-| Other writers | BoostMeBitch (`lib/nostr/favorites-list.ts`) and StableKraft (`lib/nostr/favorites-single-list.ts`); both carry `content`, both write the `visibility` tag, both implement the private half, and both read AND write the three-element item (BMB since its PR #364, 2026-09-07; StableKraft since its PR #256, 2026-09-08), rewriting a legacy item once. Neither originates or renders an artist favorite (checked 2026-10-03) |
+| Other writers | BoostMeBitch (`lib/nostr/favorites-list.ts`) and StableKraft (`lib/nostr/favorites-single-list.ts`); both carry `content`, both write the `visibility` tag, both implement the private half, and both read AND write the three-element item (BMB since its PR #364, 2026-09-07; StableKraft since its PR #256, 2026-09-08), rewriting a legacy item once. Neither originates or renders the spec's artist entry (checked 2026-10-03; BMB again 2026-12-24, which carries it in its merge and shows it nowhere). **Boost Me Bitch has two artist favorites of its own, neither the spec's** (read 2026-12-24 on its main): ♡ ARTIST on an album page is kept on the device only (`bmb:artists:<npub>`, with the artist feed's URL; Chad, 2026-11-15, "until I figure out how I want to do it for the cross app favorites"), and the ordinary heart on an artist found in its search, which only Podcast Index's artist feeds reach, saves the artist's own feed as a **feed** favorite, `["i","podcast:guid:G"]` in a `publisher` run (5 entries on 2 lists that day). See Boost Me Bitch's Artist Form, below |
 
 ## What The List Is
 
@@ -60,6 +60,41 @@ Shows feed already uses. **Artist favorites are written here since
 2026-09-08** (Reed's call): the spec defines the entry, both apps carry it,
 and neither creates or displays one yet, so an artist favorited here shows on
 OnlyBoosts alone until they render it. Chad is told.
+
+## Boost Me Bitch's Artist Form
+
+**A feed favorite whose feed is an artist's is an artist here** (2026-12-24,
+Reed: "fix our bug"). Until then Boost Me Bitch's search heart on an artist,
+`["i","podcast:guid:G"]` with the hint `publisher`, filed under Shows on
+`/booster` and linked a show page, and the site's own artist heart for the
+same artist read as off.
+
+- **The section** (`favorites-section.js`): a feed entry hinted `publisher` is
+  asked of our artists table as well as of the feeds; it files under Artists
+  when its medium (the lookup, then the hint) is `publisher`, or when our
+  artists table holds the guid and the index does not hold it as a show (one
+  self-hosted artist feed is "podcast" in Podcast Index). It is named and
+  linked from our artist page where we have one, by Podcast Index's name with
+  no link otherwise. One artist in both forms is one row. The spec's artist
+  entries are asked first, so the resolver's cap of 100 never drops one for a
+  hinted feed.
+- **The heart** (`favorite-button.js#keysFor`): an artist heart has two keys,
+  the spec's `podcast:publisher:guid:G` and the feed form `podcast:guid:G`,
+  the single's rule. It is filled by either; a press that adds writes the
+  spec's entry alone; a press that removes takes off exactly what the list
+  holds of the two. The guid is the artist feed's own, which no album or show
+  shares, so the feed key can only be that artist. Nothing is rewritten: a
+  list holding Boost Me Bitch's form keeps it until the member unfavorites.
+- **What it does not change**: the resolver (OnlyBoosts Radio's contract), the
+  recommendations' seeds, and Latest From Podcasts You Follow, which still
+  receive the artist feed's guid among the feeds and find nothing to show for it.
+
+**Who can name an artist** (OB-back, 2026-12-24): our 408 artists come from
+each boosted album's own `<podcast:publisher>` remoteItem, read directly;
+Podcast Index holds 50 of them (Wavlake 1 of 306, Fountain 4 of 43, RSS Blue 7
+of 12, self-hosted 38 of 47). An app that names artists through Podcast Index
+alone can name 12% of the artists this site lets a member favorite, which is
+Boost Me Bitch's stated reason for keeping ♡ ARTIST off the list.
 
 ## The Migration Gate, Lifted 2026-10-03
 

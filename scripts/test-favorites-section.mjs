@@ -307,5 +307,77 @@ await check('[playlists] a musicL feed favorite lands in Favorite Music\'s Playl
   assert.ok(S.GROUP_OPTIONS.some(([k]) => k === 'playlists'))
 })
 
+// ---- Boost Me Bitch's artist form (2026-12-24, Reed: "fix our bug"): its
+// search heart saves an artist's own feed as a feed favorite (medium
+// publisher), never the spec's artist entry. It files under Artists, once.
+{
+  const bmb = [
+    { kind: 'podcast:guid', id: 'podcast:guid:pub-1', medium: 'publisher', feed: null, half: 'public' },
+    { kind: 'podcast:publisher:guid', id: 'podcast:publisher:guid:pub-1', medium: null, feed: null, half: 'public' },
+    { kind: 'podcast:guid', id: 'podcast:guid:pub-pi', medium: 'Publisher', feed: null, half: 'public' },
+    { kind: 'podcast:guid', id: 'podcast:guid:pub-ours', medium: 'publisher', feed: null, half: 'public' },
+    { kind: 'podcast:guid', id: 'podcast:guid:show-1', medium: 'podcast', feed: null, half: 'public' },
+    { kind: 'podcast:publisher:guid', id: 'podcast:publisher:guid:pub-late', medium: null, feed: null, half: 'public' },
+  ]
+  const res = {
+    feeds: {
+      'show-1': { title: 'A Podcast', medium: 'podcast', href: '/show/show-1', indexed: true },
+      'pub-pi': { title: 'Known To Podcast Index', image: 'https://x/pi.jpg', medium: 'publisher', href: '/show/pub-pi', indexed: false },
+      // One self-hosted artist feed is "podcast" in Podcast Index (OB-back, 2026-12-24).
+      'pub-ours': { title: 'Says Podcast', medium: 'podcast', href: '/show/pub-ours', indexed: false },
+    },
+    items: {},
+    publishers: {
+      'pub-1': { title: 'The Artist', image: 'https://x/p.jpg', artwork: null, medium: 'publisher', href: '/artist/pub-1', indexed: true },
+      'pub-ours': { title: 'Ours Alone', image: null, artwork: null, medium: 'publisher', href: '/artist/pub-ours', indexed: true },
+    },
+  }
+  await check('[artist feed] a feed favorite hinted publisher is asked of our artists too, after the spec\'s artist entries', () => {
+    const r = S.resolveRequest(bmb)
+    assert.deepEqual(r.publishers, ['pub-1', 'pub-late', 'pub-pi', 'pub-ours'], 'the spec entry first, the hinted feeds after, each once (case folded); an unhinted feed is not asked')
+    assert.ok(r.feeds.includes('pub-1') && r.feeds.includes('pub-pi'), 'still asked as a feed, so Podcast Index can name one we lack')
+  })
+  await check('[artist feed] files under Artists, named and linked from our artists, one row for one artist in both forms; never under Shows', () => {
+    const groups = S.groupEntries(bmb, res)
+    const by = Object.fromEntries(groups.map((g) => [g.key, g.rows]))
+    assert.deepEqual(by.shows.map((r) => r.key), ['podcast:guid:show-1'], 'no artist under Shows')
+    assert.deepEqual(by.artists.map((r) => [r.key, r.title, r.href]), [
+      ['podcast:guid:pub-1', 'The Artist', '/artist/pub-1'],
+      ['podcast:guid:pub-pi', 'Known To Podcast Index', null],
+      ['podcast:guid:pub-ours', 'Ours Alone', '/artist/pub-ours'],
+      ['podcast:publisher:guid:pub-late', null, null],
+    ], 'the feed form and the spec entry of pub-1 are one row; Podcast Index\'s name with no artist page here is not a link; our artists table outranks Podcast Index calling an artist feed a podcast, when the index does not hold it as a show')
+    assert.ok(by.artists.every((r) => r.medium === 'publisher' && r.guid && r.feedGuid === null))
+  })
+  await check('[artist feed] the row\'s heart is the artist heart', () => {
+    const groups = S.groupEntries(bmb, res)
+    const artists = groups.find((g) => g.key === 'artists')
+    const h = S.rowHtml(artists.rows[0], artists, { owner: true })
+    assert.match(h, /data-fav="artist" data-fav-id="podcast:publisher:guid:pub-1"/)
+    assert.match(h, /href="\/artist\/pub-1"/)
+  })
+  const FB = await import('../assets/js/favorite-button.js')
+  const btnOf = (html) => {
+    const attrs = Object.fromEntries([...html.matchAll(/ (data-[\w-]+)(?:="([^"]*)")?/g)].map((m) => [m[1], m[2] ?? '']))
+    const dataset = {}
+    for (const [k, v] of Object.entries(attrs)) dataset[k.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = v
+    return { dataset, hasAttribute: (a) => a in attrs }
+  }
+  await check('[artist feed] the artist heart has two keys: filled by either, adds the spec\'s entry alone, removes exactly what the list holds', () => {
+    const b = btnOf(FB.favoriteButtonHtml({ kind: 'artist', guid: 'pub-1', label: 'The Artist' }))
+    const [spec, feed] = FB.keysFor(b)
+    assert.deepEqual([spec, feed], ['podcast:publisher:guid:pub-1', 'podcast:guid:pub-1'])
+    const add = { op: 'add', kind: 'artist', id: spec, medium: null }
+    const rmSpec = { ...add, op: 'remove' }
+    const rmFeed = { op: 'remove', kind: 'feed', id: feed, medium: null }
+    assert.deepEqual(FB.changesFor(b, []), [add], 'nothing held: the spec entry')
+    assert.deepEqual(FB.changesFor(b, [spec]), [rmSpec])
+    assert.deepEqual(FB.changesFor(b, [feed]), [rmFeed], 'saved by Boost Me Bitch: its feed form goes, nothing is added')
+    assert.deepEqual(FB.changesFor(b, [spec, feed]), [rmSpec, rmFeed], 'both held: both go, one publish')
+    const album = btnOf(FB.favoriteButtonHtml({ kind: 'show', guid: 'pub-1', medium: 'music' }))
+    assert.deepEqual(FB.keysFor(album), ['podcast:guid:pub-1'], 'a feed heart keeps its one key')
+  })
+}
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed')
 process.exit(failures ? 1 : 0)

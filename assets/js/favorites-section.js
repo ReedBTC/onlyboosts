@@ -30,11 +30,11 @@
  * Nothing on the list is dropped for being unresolvable: an entry nobody can
  * name renders its guid, since it is still somebody's favorite.
  */
-import { fetchFavorites, widgetDeps } from '/assets/js/favorites-sync.js?v=ob-v519'
-import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v519'
-import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v519'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v519'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v519'
+import { fetchFavorites, widgetDeps } from '/assets/js/favorites-sync.js?v=ob-v520'
+import { favoriteButtonHtml } from '/assets/js/favorite-button.js?v=ob-v520'
+import { getSessionPubkey } from '/assets/js/follow-set.js?v=ob-v520'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v520'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v520'
 
 const RESOLVE_URL = '/api/v1/favorites/resolve'
 
@@ -97,6 +97,14 @@ export function visibleGroups(groups, key) {
   return groups.filter((g) => g.key === key)
 }
 
+/** One artist, once: the spec's entry and Boost Me Bitch's feed form of the
+ *  same artist are one row, the first one met. */
+function pushArtist(buckets, seen, row) {
+  if (seen.has(row.guid)) return
+  seen.add(row.guid)
+  buckets.get('artists').push(row)
+}
+
 /** The resolved medium, the hint, or the podcast side. Never a guess dressed as a fact: this only decides which heading a row sits under. */
 export function mediumOf(resolvedFeed, hint) {
   const m = resolvedFeed?.medium ?? hint ?? null
@@ -113,6 +121,7 @@ export function groupEntries(entries, resolved) {
   const items = resolved?.items ?? {}
   const pubs = resolved?.publishers ?? {}
   const buckets = new Map(GROUPS.map((g) => [g.key, []]))
+  const seenArtists = new Set()
 
   for (const e of entries ?? []) {
     if (e.kind === 'podcast:guid') {
@@ -127,6 +136,32 @@ export function groupEntries(entries, resolved) {
       // already lower case).
       const playlist = folded === 'musicl'
       const medium = playlist ? 'musicL' : folded
+      /* ⚠️ A FAVORITED ARTIST FEED IS AN ARTIST (2026-12-24, Reed: "fix our
+       * bug"). Boost Me Bitch's heart on an artist found in search saves the
+       * artist's own feed (medium publisher) as a feed favorite rather than
+       * the spec's artist entry; it filed under Shows here and linked a show
+       * page. It sits under Artists now, named and linked from our artists
+       * when the index has them, and its row's heart is the artist heart,
+       * which counts both forms (favorite-button.js#keysFor). One artist in
+       * both forms is one row. Our artists table is a lookup too: a guid it
+       * holds that the index does not hold as a show is the artist, whatever
+       * Podcast Index calls the feed (one self-hosted artist feed there says
+       * podcast). */
+      if (folded === 'publisher' || (pubs[guid] && !r?.indexed)) {
+        const p = pubs[guid] ?? null
+        pushArtist(buckets, seenArtists, {
+          key: e.id,
+          title: p?.title ?? r?.title ?? null,
+          href: p?.href ?? null,
+          image: p?.image ?? r?.image ?? null,
+          artwork: p?.artwork ?? r?.artwork ?? null,
+          sub: null,
+          guid, itemGuid: null, feedGuid: null, medium: 'publisher',
+          external: !(p?.indexed && p?.title),
+          half: e.half ?? 'public',
+        })
+        continue
+      }
       buckets.get(playlist ? 'playlists' : medium === 'music' ? 'albums' : 'shows').push({
         key: e.id,
         title: r?.title ?? null,
@@ -166,7 +201,7 @@ export function groupEntries(entries, resolved) {
       const guid = bare(e.id, ARTIST_PREFIX)
       if (!guid) continue
       const r = pubs[guid] ?? null
-      buckets.get('artists').push({
+      pushArtist(buckets, seenArtists, {
         key: e.id,
         title: r?.title ?? null,
         href: r?.href ?? null,
@@ -188,9 +223,17 @@ export function resolveRequest(entries) {
   const feeds = new Set()
   const items = new Set()
   const publishers = new Set()
+  const hinted = new Set()
   for (const e of entries ?? []) {
-    if (e.kind === 'podcast:guid') { const g = bare(e.id, FEED_PREFIX); if (g) feeds.add(g) }
-    else if (e.kind === 'podcast:item:guid') {
+    if (e.kind === 'podcast:guid') {
+      const g = bare(e.id, FEED_PREFIX)
+      if (!g) continue
+      feeds.add(g)
+      // An artist's own feed favorited as a feed (Boost Me Bitch's search
+      // heart, its hint `publisher`): asked of our artists too, so its row
+      // names and links the artist page.
+      if (String(e.medium ?? '').toLowerCase() === 'publisher') hinted.add(g)
+    } else if (e.kind === 'podcast:item:guid') {
       const i = bare(e.id, 'podcast:item:guid:')
       if (i && e.feed) { items.add(e.feed + '|' + i); feeds.add(e.feed) }
     } else if (e.kind === 'podcast:publisher:guid') { const g = bare(e.id, ARTIST_PREFIX); if (g) publishers.add(g) }
@@ -198,7 +241,9 @@ export function resolveRequest(entries) {
   return {
     feeds: [...feeds],
     items: [...items].map((k) => { const at = k.indexOf('|'); return [k.slice(0, at), k.slice(at + 1)] }),
-    publishers: [...publishers],
+    // The spec's artist entries first, so the resolver's cap never drops one
+    // for a hinted feed.
+    publishers: [...publishers, ...[...hinted].filter((g) => !publishers.has(g))],
   }
 }
 
