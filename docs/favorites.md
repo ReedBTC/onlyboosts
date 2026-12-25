@@ -844,6 +844,20 @@ published.**
    that half already holds. A change or a mode switch plan() declines is
    never reported as done (`not-applied`, or `too-large` at the size a
    private half can be sealed). Any failure signs nothing and says so.
+
+   **After signing, the signed list must be the planned one, byte for byte**
+   (`sign-failed`, reason `signer changed the list`; 2026-12-25). Put back
+   always had this check and the main path did not. The Coordinator found the
+   hole the same day: the widget signed through an `NDKEvent`, whose tag
+   generation ends in NDK's `mergeTags`, and that drops any tag which is a
+   prefix of another. A whole album (`["i","podcast:guid:A"]`) beside one of
+   its songs (`["i","podcast:guid:A","podcast:item:guid:S"]`) lost the album
+   on any heart press, after every check above had passed on the planner's
+   tags; 10 of the 44 public lists the collector held that day carried such a
+   pair. `LBLogin.signEvent` now signs a 10333 with `skipContentTagging`, so
+   NDK leaves the tags alone, and the check means a signer that alters a list
+   in any other way publishes nothing. An album lost this way before the fix
+   cannot be recovered from the relays, which keep only the newest version.
 6. **The signer is bounded.** Every sign, encrypt and decrypt has 60 seconds
    (`SIGNER_TIMEOUT_MS`); a timeout is said as one (`signer-timeout`), never
    as a missing capability or a change elsewhere. The page runs one publish

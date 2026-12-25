@@ -186,11 +186,11 @@ export const SIGN_TIMEOUT_MS = 20000
 // relay, and the promise can hang indefinitely if the signer app is
 // backgrounded or the connection died. Bound every sign call so the UI
 // always reaches a terminal state — caller surfaces the message to the user.
-export async function signWithTimeout(event, timeoutMs = SIGN_TIMEOUT_MS) {
+export async function signWithTimeout(event, timeoutMs = SIGN_TIMEOUT_MS, opts = undefined) {
   let timer
   try {
     await Promise.race([
-      event.sign(),
+      event.sign(undefined, opts),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error(
           'Signer timed out after 20s. If you\'re using a remote signer (bunker), check the signer app — the request may be waiting for approval, or the connection may have dropped.'
