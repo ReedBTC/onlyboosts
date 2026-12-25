@@ -90,6 +90,23 @@ RELAYS = [
     "wss://relay.primal.net",
 ]
 
+#: The key's profile and relay list go wider than the assertions, so a client
+#: can learn who the key is (OB-web's text, 2026-12-25; the NIP-05 is live only
+#: once OB-web's stats-key branch is on main, so it ships first).
+PROFILE_RELAYS = RELAYS[:1] + ["wss://nos.lol", "wss://relay.ditto.pub", "wss://purplepag.es"]
+PROFILE = {
+    "name": "OnlyBoosts All-Time Stats",
+    "about": ("All-time Nostr boost figures for podcasts and music, published by OnlyBoosts as "
+              "NIP-85 trusted assertions (kind 30385) on wss://relay.onlyboosts.social. Each show, "
+              "episode, song and artist carries sats, boosts and boosters. The signature says the "
+              "figures are ours, not that they are right; every boost note behind them is public."),
+    "nip05": "stats-alltime@onlyboosts.social",
+    "website": "https://onlyboosts.social/about#signed-stats",
+    # the main OnlyBoosts account's (its kind 0, 2026-12-25); no lud16: nobody zaps a stats key
+    "picture": "https://pfp.nostr.build/d095a2d157cd1948c893ea533fb05322718f540fb37b701d93f661c895edec86.png",
+    "banner": "https://image.nostr.build/978ac3cbc819112efe8ba05e33b05d36b0e21ac0643b51491220572f62761424.jpg",
+}
+
 FLOOR_BOOSTERS = 1
 
 FEED, ITEM, PUBLISHER = "podcast:guid:", "podcast:item:guid:", "podcast:publisher:guid:"
@@ -244,6 +261,13 @@ def pi_ask():
     return ask
 
 
+def profile_events(now):
+    """The key's kind 0 and its kind 10002, whose one relay is where the
+    assertions live (the same relay the NIP-05 hint names)."""
+    return [{"kind": 0, "created_at": now, "tags": [], "content": json.dumps(PROFILE, ensure_ascii=False)},
+            {"kind": 10002, "created_at": now, "tags": [["r", RELAYS[0]]], "content": ""}]
+
+
 def load_state(path=STATE_PATH):
     try:
         with open(path) as f:
@@ -280,6 +304,9 @@ def main(argv=None):
     by = {}
     for s in subs.values():
         by[s["kind"]] = by.get(s["kind"], 0) + 1
+    with open(os.path.join(os.path.dirname(a.out), "profile.jsonl"), "w") as f:
+        for e in profile_events(now):
+            f.write(json.dumps(e, ensure_ascii=False) + "\n")
     print(f"[dry-run] dead feeds left out {dead} of {len(gone)} our read found gone")
     print(f"[dry-run] subjects {by}; would publish {len(publish)}, withdraw {len(withdraw)}; wrote {a.out}")
 

@@ -2,6 +2,7 @@
 """onlyboosts_assertions.py: who may be a subject, the tags, republish on
 change, and the kind-5 withdrawal, over a fixture database built through
 db.connect. Run: python3 test_assertions.py  (from this directory)."""
+import json
 import os
 import sys
 import tempfile
@@ -112,6 +113,11 @@ check(gone == [ta.ITEM + "ep-1"], "a new exclusion withdraws the subject")
 dele = ta.deletion(gone, 1)
 check(dele["kind"] == 5 and dele["tags"][0] == ["a", f"30385:{ta.SERVICE_PUBKEY}:podcast:item:guid:ep-1"],
       "the withdrawal names the coordinate in an a tag")
+
+k0, k10002 = ta.profile_events(1)
+check(json.loads(k0["content"])["nip05"] == "stats-alltime@onlyboosts.social" and "lud16" not in k0["content"],
+      "the profile names the NIP-05 and carries no lightning address")
+check(k10002["tags"] == [["r", "wss://relay.onlyboosts.social"]], "the relay list is the relay the assertions live on")
 
 print()
 print("FAILED:" if failures else "all passed", *failures, sep="\n  ")
