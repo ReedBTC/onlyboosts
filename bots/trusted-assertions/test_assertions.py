@@ -110,7 +110,7 @@ conn.commit()
 _, gone = ta.plan(ta.subjects(conn, dead_info=stale_pi, now=NOW), state)
 check(gone == [ta.ITEM + "ep-1"], "a new exclusion withdraws the subject")
 dele = ta.deletion(gone, 1)
-check(dele["kind"] == 5 and dele["tags"][0] == ["a", f"30385:<service-pubkey>:podcast:item:guid:ep-1"],
+check(dele["kind"] == 5 and dele["tags"][0] == ["a", f"30385:{ta.SERVICE_PUBKEY}:podcast:item:guid:ep-1"],
       "the withdrawal names the coordinate in an a tag")
 
 print()

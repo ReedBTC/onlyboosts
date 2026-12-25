@@ -36,8 +36,9 @@ every indexed boost from the collector's database when it is present).
 - **NIP-85 Trusted Assertions (30385) signed by the OnlyBoosts stats key**
   (`STATS_PUBKEY`), and no one else's: each show's, item's and artist's Nostr
   figures from `bots/trusted-assertions/`. Reed, 2026-12-25: published here
-  only; anyone who wants them connects. `STATS_PUBKEY` is `None` until the key
-  exists, which refuses them all.
+  only; anyone who wants them connects. The key is
+  `npub1n8czrxtad397ljlxfn5ckc6ukl29aw5g3a5tpc2xddt2xnuee9psx8s7c8`
+  (`NSEC_ONLYBOOSTS_STATS_ALLTIME`).
 - **`excludes.json` applies**, matched the way the collector matches it.
 
 ## Known Gap

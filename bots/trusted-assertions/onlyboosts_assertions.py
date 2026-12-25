@@ -73,9 +73,11 @@ PI_RECHECK = 7 * 86400
 GONE = ("http-404", "http-410")
 DRY_RUN_PATH = os.path.join(HERE, "dry-run", "events.jsonl")
 
-#: The service key's credentials.env field (proposed; the key does not exist).
-NSEC_FIELD = "NSEC_ONLYBOOSTS_STATS"
-SERVICE_PUBKEY_PLACEHOLDER = "<service-pubkey>"
+#: The service key, used for this algorithm (all-time figures) and nothing else;
+#: NIP-85 wants a new key for a new algorithm (a windowed figure would be one).
+NSEC_FIELD = "NSEC_ONLYBOOSTS_STATS_ALLTIME"
+SERVICE_PUBKEY = "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
+SERVICE_PUBKEY_PLACEHOLDER = SERVICE_PUBKEY
 
 #: Proposed publish set (docs/relay-sets.md: publish sets are generous).
 #: relay.onlyboosts.social refuses kind 30385 until relay/policy/policy.py admits

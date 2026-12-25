@@ -70,9 +70,9 @@ APP_DATA_PREFIXES = ("onlyboosts:", "boostmebitch:")
 WMB_CLIENT = "westernmassbitcoin"
 WMB_KINDS = frozenset({30402, 10050})
 BOT_PUBKEY = "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9"  # CLAUDE.md, Site Identity
-#: The stats key (credentials.env NSEC_ONLYBOOSTS_STATS). None until Reed makes
-#: it, which refuses every 30385.
-STATS_PUBKEY = None
+#: The all-time stats key (credentials.env NSEC_ONLYBOOSTS_STATS_ALLTIME, made
+#: 2026-12-25; npub1n8czrxtad397ljlxfn5ckc6ukl29aw5g3a5tpc2xddt2xnuee9psx8s7c8).
+STATS_PUBKEY = "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
 
 # (events, seconds) per pubkey for each class, plus one ceiling per IP.
 LIMITS = {
