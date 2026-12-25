@@ -93,3 +93,6 @@ bots/**/data/
 # Local visual-check snapshots of the /show/<guid> pages, rendered from
 # production data by hand. Not part of the site — see docs/show-pages-spec.md.
 preview-snapshot/
+
+# --- trusted-assertions: what a dry run would have published (unsigned).
+bots/trusted-assertions/dry-run/
