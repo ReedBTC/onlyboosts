@@ -24,6 +24,9 @@
 // Index to the feed's own RSS: 30 of 30 sampled songs (15 self-hosted, 15
 // Wavlake) found their split that way, 29 from the RSS (2026-12-22). A feed
 // Podcast Index does not hold (2 of 80 sampled) gets "no value block".
+// Since 2026-12-25 /api/value asks musicIndexFeedUrl (the foot of this file)
+// for such a feed's ADDRESS, server-side, and pays only when that RSS names
+// the same guid; the rows here still name no feed.
 //
 // ⚠️ `medium` IS "music" BY MEASUREMENT. The /music/v1 namespace is the music
 // one (/podcast/v1 is its sibling), and 178 of 178 sampled feeds answered
@@ -206,4 +209,28 @@ export async function searchMusicIndex(env, rawQ, { limit = 30, timeoutMs = 4000
   // An excluded show or song is off every surface, this one included.
   const excluded = await excludedGuids(env);
   return { ok: true, rows: rows.filter((r) => !excluded.has(r.show.guid) && !excluded.has(r.guid)) };
+}
+
+/* ⚠️ THE ONE MONEY-PATH USE OF MUSIC INDEX: A FEED'S ADDRESS, NEVER ITS SPLIT
+ * (Reed, 2026-12-25, superseding "names no feed" for this one fallback).
+ * /api/value asks this only when Podcast Index holds no record of the guid
+ * (2 of 80 sampled songs on 2026-12-22, both Wavlake), and it trusts the
+ * answer only after the RSS at that address names the same <podcast:guid>;
+ * the split is then read from that RSS. `value_blocks` is never asked for.
+ * GET /feeds/<guid> answers { data: { feed_guid, feed_url, ... } }, 404 for a
+ * guid it does not hold (measured 2026-12-25). Null on any doubt. */
+export async function musicIndexFeedUrl(podcastGuid, { timeoutMs = 4000 } = {}) {
+  const g = str(podcastGuid);
+  if (!g || g.length > 400) return null;
+  const j = await miFetchJson(`${MI_BASE}/feeds/${encodeURIComponent(g)}`, { cf: { cacheTtl: 600, cacheEverything: true } }, { timeoutMs, maxBytes: 256 * 1024 });
+  const d = j?.data;
+  if (!d || (str(d.feed_guid) || "").toLowerCase() !== g.toLowerCase()) return null;
+  const u = str(d.feed_url);
+  if (!u || u.length > 2048) return null;
+  try {
+    const p = new URL(u);
+    return (p.protocol === "https:" || p.protocol === "http:") && !p.username && !p.password ? u : null;
+  } catch {
+    return null;
+  }
 }

@@ -2106,6 +2106,46 @@ found their split that way, 29 of them from the RSS. A feed Podcast Index does
 not hold (2 of 80 sampled, both Wavlake) gets "no value block", never a guess. `scripts/test-music-index.mjs` holds both,
 confirmed red on a value-block request and on a named feed URL.
 
+**Superseded for one case on 2026-12-25** (the next section): a feed Podcast
+Index does not hold is now looked up in Music Index server-side, by `/api/value`
+alone. The search rows still name no feed URL and still send the guid alone.
+
+### The Feed's Address From Music Index
+
+*2026-12-25, Reed, approved in OB-back's tab after the stale-index cases
+(Jimmy V, Stacker News Live) were set out: "You're just saying we take it
+straight from the feed. Definitely, we should do that. And yes, we should add
+that music index as a fallback."* When `/api/value` is called with a podcast
+guid alone (no feed URL, no feed id) and Podcast Index gives no record of it
+(none held, or Podcast Index failed or timed out; the two are not told apart,
+since either way the guid check below decides), it
+asks Music Index for that guid's feed record (`GET /music/v1/feeds/<guid>`,
+`musicIndexFeedUrl` in `functions/_shared/music-index.js`) and takes **only its
+`feed_url`**. It fetches that RSS exactly as step 1 does and believes the
+address **only if the channel's own `<podcast:guid>` is the guid asked about**
+(case folded). The split is the feed's own: the item's block, then the
+channel's, with the time split read the same way. Music Index's value blocks
+are never asked for.
+
+The guid check is what makes a second index safe here. A wrong address can
+at worst serve a different feed, and a different feed names a different guid,
+so it pays nothing. A stale address can serve an old copy of the same feed
+(same guid, older splits); that is the exposure Podcast Index's `byguid` record
+already carries on main, not a new one; a feed that declares no `<podcast:guid>`
+cannot be checked and pays nothing either. One rule is stricter than step 1:
+an item the byte cap may have cut is not answered with the channel's block,
+since there is no Podcast Index record to read it from and the channel's block
+may not be what that song pays. The answer carries `via: "musicindex"` beside
+`source: "rss"`. The worst case is about 20 seconds (Podcast Index 10, Music
+Index 4, the RSS 6).
+
+Measured on 2026-12-25 through production: 3 of 77 Music Index feeds sampled
+answered "feed not found in Podcast Index". Music Index is music only (all
+8,606 feeds, OB-back's count). `scripts/test-value.mjs` holds it, confirmed red
+with the guid check removed. On the collector's side, OB-back's MI enrichment
+stores a Music Index feed URL as `shows.feed_url` only after fetching the RSS
+and matching the guid, the same rule.
+
 ### The Value Block Comes From The RSS, And Podcast Index Is The Fallback
 
 *2026-09-23, found by a listener's question about Jimmy V's collection.* From

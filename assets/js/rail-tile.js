@@ -11,12 +11,12 @@
  * rewrites the version), no clock reads, no unpinned locale, nothing from the
  * DOM. Verbs (the artwork fallback walk) are attached by discover.js.
  */
-import { coverChain, withThumb } from './cover-art.js?v=ob-v521'
-import { rankLabel } from './rank.js?v=ob-v521'
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v521'
-import { boosterPageHref } from './booster-link.js?v=ob-v521'
-import { languageName } from './lang-name.js?v=ob-v521'
-import { pacificWeekStart } from './pacific-week.js?v=ob-v521'
+import { coverChain, withThumb } from './cover-art.js?v=ob-v523'
+import { rankLabel } from './rank.js?v=ob-v523'
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v523'
+import { boosterPageHref } from './booster-link.js?v=ob-v523'
+import { languageName } from './lang-name.js?v=ob-v523'
+import { pacificWeekStart } from './pacific-week.js?v=ob-v523'
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (

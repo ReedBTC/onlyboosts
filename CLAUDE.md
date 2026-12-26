@@ -333,6 +333,8 @@ The rules a change elsewhere would break:
   resolves the stored feed URL before the guid.
 - **⚠️ MUSIC INDEX IS A SEARCH, NEVER A PAYMENT SOURCE**: its rows carry `show.feed: null`
   and nothing asks it for a value block (`docs/money-paths.md`, A Song Found Through Music Index Names No Feed).
+  The one exception is an address: with Podcast Index holding no record, `/api/value` takes MI's
+  `feed_url` and pays only if that RSS names the same `<podcast:guid>` (The Feed's Address From Music Index).
 - **⚠️ A SONG IS BOOSTED FROM ITS OWN BUTTON ON `/episode`** (song rows, the player's
   now-playing line): `/api/value?at=&song=` checks the window against the feed, the
   song's block at its percentage and the show's at the rest (`combineTimeSplit`), the
