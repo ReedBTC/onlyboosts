@@ -2116,7 +2116,9 @@ alone. The search rows still name no feed URL and still send the guid alone.
 (Jimmy V, Stacker News Live) were set out: "You're just saying we take it
 straight from the feed. Definitely, we should do that. And yes, we should add
 that music index as a fallback."* When `/api/value` is called with a podcast
-guid alone (no feed URL, no feed id) and Podcast Index has no record of it, it
+guid alone (no feed URL, no feed id) and Podcast Index gives no record of it
+(none held, or Podcast Index failed or timed out; the two are not told apart,
+since either way the guid check below decides), it
 asks Music Index for that guid's feed record (`GET /music/v1/feeds/<guid>`,
 `musicIndexFeedUrl` in `functions/_shared/music-index.js`) and takes **only its
 `feed_url`**. It fetches that RSS exactly as step 1 does and believes the
@@ -2125,14 +2127,17 @@ address **only if the channel's own `<podcast:guid>` is the guid asked about**
 channel's, with the time split read the same way. Music Index's value blocks
 are never asked for.
 
-The guid check is what makes a second index safe here. A wrong or stale
-address can at worst serve a different feed, and a different feed names a
-different guid, so it pays nothing; a feed that declares no `<podcast:guid>`
+The guid check is what makes a second index safe here. A wrong address can
+at worst serve a different feed, and a different feed names a different guid,
+so it pays nothing. A stale address can serve an old copy of the same feed
+(same guid, older splits); that is the exposure Podcast Index's `byguid` record
+already carries on main, not a new one; a feed that declares no `<podcast:guid>`
 cannot be checked and pays nothing either. One rule is stricter than step 1:
 an item the byte cap may have cut is not answered with the channel's block,
 since there is no Podcast Index record to read it from and the channel's block
 may not be what that song pays. The answer carries `via: "musicindex"` beside
-`source: "rss"`.
+`source: "rss"`. The worst case is about 20 seconds (Podcast Index 10, Music
+Index 4, the RSS 6).
 
 Measured on 2026-12-25 through production: 3 of 77 Music Index feeds sampled
 answered "feed not found in Podcast Index". Music Index is music only (all
