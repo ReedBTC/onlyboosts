@@ -21,16 +21,16 @@
  * ⚠️ IMPORTS ITS SIBLING AS './rail-tile.js?v=…' like every two-sided module;
  * the Function reaches it by relative path and esbuild inlines it. No
  * Date.now(), no locale. */
-import { railListHtml, showTile, albumTile, episodeTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v525'
+import { railListHtml, showTile, albumTile, episodeTile, latestTile, bare, lockedRailHtml } from './rail-tile.js?v=ob-v526'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
 
 /* The caps (2 an album, 3 an artist on a rail; the endpoint's `songs` are
  * uncapped): song-caps.js, shared with the edge's Because rails. */
-export { capSongs, SONGS_PER_ALBUM, SONGS_PER_ARTIST } from './song-caps.js?v=ob-v525'
-import { capSongs } from './song-caps.js?v=ob-v525'
-import { episodePageHref } from './show-link.js?v=ob-v525'
+export { capSongs, SONGS_PER_ALBUM, SONGS_PER_ARTIST } from './song-caps.js?v=ob-v526'
+import { capSongs } from './song-caps.js?v=ob-v526'
+import { episodePageHref } from './show-link.js?v=ob-v526'
 /** A recommended song's tile: the song tile of Top Songs From Your Nostr
  *  Follows. Callers wrap it in `bare`, the personal rails' rule. */
 export const songTile = (r, i) => episodeTile(r, i, '🎵')

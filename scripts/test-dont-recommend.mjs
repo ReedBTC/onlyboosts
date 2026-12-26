@@ -40,8 +40,10 @@ const NT_PATH = path.join(root, 'login-widget/node_modules/nostr-tools/lib/esm/i
 const NT = pathToFileURL(NT_PATH).href
 const { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent, nip44 } = await import(NT)
 const dataUrl = (src) => 'data:text/javascript;base64,' + Buffer.from(src, 'utf8').toString('base64')
-const READ_URL = dataUrl(readFileSync(path.join(root, 'assets/js/favorites-read.js'), 'utf8').replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`))
 const MERGE_URL = pathToFileURL(path.join(root, 'assets/js/favorites-merge.js')).href
+const READ_URL = dataUrl(readFileSync(path.join(root, 'assets/js/favorites-read.js'), 'utf8')
+  .replace(/from '\/assets\/widgets\/nostr-tools\.js[^']*'/, `from '${NT}'`)
+  .replace(/from '\/assets\/js\/favorites-merge\.js[^']*'/, `from '${MERGE_URL}'`))
 const SRC = readFileSync(path.join(root, 'assets/js/dont-recommend.js'), 'utf8')
 assert.match(SRC, /from '\/assets\/js\/favorites-read\.js\?v=ob-v\d+'/)
 assert.match(SRC, /from '\/assets\/js\/favorites-merge\.js\?v=ob-v\d+'/)

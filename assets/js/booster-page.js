@@ -19,23 +19,23 @@
  * `episode-section.js` attaches the controls and the verbs and nothing else.
  * That module is shared with the identical section on /episode/<guid>.
  */
-import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v525'
-import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v525'
-import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v525'
+import { copyText, showToast } from '/assets/js/copy-npub.js?v=ob-v526'
+import { isSafeUrl } from '/assets/js/nostr-text.js?v=ob-v526'
+import { fetchProfiles } from '/assets/js/primal-profiles.js?v=ob-v526'
 import {
   initCopyNpub, initShowMore, initShare, initBackLink,
   initHashRouting, initHashSpy, initArt2, wireArt2, hydrateProfiles, initStatWindows,
-} from '/assets/js/detail-page.js?v=ob-v525'
-import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v525'
-import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v525'
-import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v525'
-import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v525'
-import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v525'
-import { feedGuidsOf, recommendSeedsOf } from '/assets/js/favorites-ui.js?v=ob-v525'
-import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v525'
-import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v525'
-import { latestTile } from '/assets/js/rail-tile.js?v=ob-v525'
-import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v525'
+} from '/assets/js/detail-page.js?v=ob-v526'
+import { initShowDesc } from '/assets/js/show-desc.js?v=ob-v526'
+import { initBoostNoteActions } from '/assets/js/boost-note-actions.js?v=ob-v526'
+import { initBoostSection, startLiveBoosts } from '/assets/js/boost-section.js?v=ob-v526'
+import { fetchWholeCorpus } from '/assets/js/boost-corpus.js?v=ob-v526'
+import { initFavoritesSection } from '/assets/js/favorites-section.js?v=ob-v526'
+import { feedGuidsOf, recommendSeedsOf } from '/assets/js/favorites-ui.js?v=ob-v526'
+import { onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v526'
+import { recommendRailsHtml, latestRailHtml, carrotRailHtml } from '/assets/js/recommend-rails.js?v=ob-v526'
+import { latestTile } from '/assets/js/rail-tile.js?v=ob-v526'
+import { dontRecommendNow, excludeBody, filterRecommendations, listKey, DONT_RECOMMEND_EVENT } from '/assets/js/dont-recommend.js?v=ob-v526'
 
 const PK = document.body.dataset.boosterPk || ''
 const NPUB = document.body.dataset.boosterNpub || PK
@@ -600,7 +600,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-opml-import]')
   if (!b) return
   e.preventDefault()
-  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v525').catch(() => null)
+  if (!window.OBFavorites) await import('/assets/js/favorites-ui.js?v=ob-v526').catch(() => null)
   window.OBFavorites?.importOpml?.()
 })
 

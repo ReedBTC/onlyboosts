@@ -1,6 +1,7 @@
 Vendored from https://github.com/ChadFarrow/PC20-Nostr
-commit ca652a9 ("A kind we rejected is a kind an implementer will find on their own (#50)", main, 2026-09-17), read 2026-10-03
-previously 0fc52c4 (PR #38 branch, read 2026-09-08); the three reference commits main took the same day (#40, #47, #49) are what this re-vendor picks up
-files: conformance/vectors.test.mjs, conformance/adapter.d.ts, unmodified
+commit 4eb9d4a1 ("Every reader reads the item-first tag; the list is the newest copy, and a publish is newer still (#59)", main, 2026-12-25), read 2026-12-26
+previously 5b705e1b (head of PR #59 while it was a draft, read 2026-12-13, taken at Chad's request); main since adds `cleared` to resend's rows (Reed's two repros on onlyboosts#5) and nothing else
+previously e2313257 (PR #59 head, read 2026-12-13, 34 vectors), ca652a9 (main, 2026-09-17, read 2026-10-03), and before that 0fc52c4 (PR #38 branch, read 2026-09-08)
+files: conformance/vectors.test.mjs, conformance/adapter.d.ts, unmodified (35 vectors)
 run by: scripts/test-favorites-merge.mjs (sets PC20_FAVORITES_ADAPTER to scripts/favorites-conformance-adapter.mjs)
 update: re-copy both files, bump this SHA, re-run the test; a new vector that fails is the spec moving under us

@@ -426,7 +426,11 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `docs/favorites.md`); a private favorite is never read.
 - **The heart ships `hidden`** and is revealed for a signed-in member only. A
   podcast show is Followed; everything else is Favorited. The favorites merge is
-  the spec's reference implementation, vendored from main, never a PR branch.
+  the spec's reference implementation, vendored from main, never a PR branch
+  (main 4eb9d4a1 since 2026-12-26, PR #59 merged; it reads and carries the item-first tag,
+  never writes it, and sends a relay's older copy the newest list unchanged,
+  only over a version this read counted, never a shrunk or uncheckable list,
+  `docs/favorites.md`).
 - **⚠️ LOSING A MEMBER'S FAVORITES LIST IS THE WORST THING THE SITE CAN DO.**
   The browser's copy is a floor, an empty read waits for every relay, nothing
   is published on a shrunk or uncheckable list, nothing the member did not

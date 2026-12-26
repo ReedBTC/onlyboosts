@@ -42,11 +42,11 @@
  * shipped cycle against scripted relays, a stand-in codec and a real key.
  * Nothing here is reached signed out; the bot cannot hold favorites.
  */
-import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent, normalizeRelayUrl } from '/assets/js/favorites-read.js?v=ob-v525'
+import { readFavorites, readWriteRelays, relaySet, acceptsEvent, newest, verifyEvent, normalizeRelayUrl } from '/assets/js/favorites-read.js?v=ob-v526'
 import {
   KIND, plan, parse, parseTags, statedVisibility, decodePlaintext, kindOf, feedIdOf, feedGuidOf, itemClaim,
-  encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX,
-} from '/assets/js/favorites-merge.js?v=ob-v525'
+  encodePlaintext, plaintextBytes, PRIVATE_PLAINTEXT_MAX, normalId, nextCreatedAt, resend,
+} from '/assets/js/favorites-merge.js?v=ob-v526'
 
 /* ⚠️ LOSING THE LIST IS THE WORST THING THIS SITE CAN DO TO A MEMBER
  * (Reed, 2026-12-05: "if I lose my favorites list, I lose my entire music
@@ -304,9 +304,10 @@ function keysOf(tags) {
   ]
 }
 
-/** A change's entry key, in the form `keysOf` gives. */
+/** A change's entry key, in the form `keysOf` gives: a feed or publisher
+ *  guid without letter case, as the merge's keys compare (vector 34). */
 export function keyOfChange(c) {
-  return c.kind === 'item' ? itemClaim(c.itemId, feedGuidOf(c.feedId)) : c.id
+  return c.kind === 'item' ? itemClaim(c.itemId, feedGuidOf(c.feedId)) : normalId(c.id)
 }
 
 /** The private half plan() would publish, as tags: the new plaintext, the
@@ -368,12 +369,14 @@ export function missedChanges({ changes, publish, readContent, readPrivate, afte
  * because nothing claims it.
  */
 export function adoptLocal(parsed, parsedPrivate = null) {
+  // Grouped as the merge compares: a feed or publisher guid without letter
+  // case (vector 34). The group keeps the spelling it was first read in.
   const groups = new Map()
   const group = (id, medium) => {
-    let g = groups.get(id)
+    let g = groups.get(normalId(id))
     if (!g) {
       g = { id, medium: medium ?? null, items: [], favorited: false }
-      groups.set(id, g)
+      groups.set(normalId(id), g)
     }
     return g
   }
@@ -404,7 +407,7 @@ export function adoptLocal(parsed, parsedPrivate = null) {
  */
 export function applyChange(local, change) {
   const out = (local ?? []).map((g) => ({ ...g, items: [...(g.items ?? [])] }))
-  const find = (id) => out.find((g) => g.id === id)
+  const find = (id) => out.find((g) => normalId(g.id) === normalId(id))
   if (change.kind === 'feed' || change.kind === 'artist') {
     let g = find(change.id)
     if (change.op === 'add') {
@@ -599,6 +602,9 @@ export async function fetchFavorites(pubkey, deps = {}) {
  *   signerTimedOut  a decrypt this read asked for was not answered in time
  *   copy        this browser's copy as loaded, `{ event, total }` or null
  *   relayEvent  what the relays alone answered, for the UI
+ *   resent      null, or `{ event, relays, done }` when the old-copy rule
+ *               sent the newest list back to relays holding an older one
+ *               (`resendOldCopies`); `done` is the send's promise, never awaited here
  *
  * The copy moves to the newest list only when that list is neither shrunk
  * nor uncheckable and is not dated past the slack; either finding leaves it
@@ -653,6 +659,9 @@ async function readList(pubkey, deps) {
   let shrunk = null
   let uncheckable = null
   let downloads = []
+  // The versions guard 2 compared with the newest list, by id: the old-copy
+  // rule below sends only over these.
+  const counted = new Set()
   if (event && !fromCopy) {
     const floorT = copy ? copy.event.created_at : -Infinity
     const older = (r.seen ?? []).filter((ev) =>
@@ -684,6 +693,7 @@ async function readList(pubkey, deps) {
       copyCand = { ev: copy.event, cnt }
       cands.push(copyCand)
     }
+    for (const c of cands) counted.add(c.ev.id)
     for (const c of cands) {
       const rel = relate(c, now)
       if (rel.unknown) { uncheckable = uncheckable || { reference: c.ev, current: event, fromAt: c.ev.created_at, at: event.created_at }; continue }
@@ -733,8 +743,59 @@ async function readList(pubkey, deps) {
   if (live && store && event && !fromCopy && event.id !== copy?.event.id && !shrunk && !uncheckable && notFuture(event)) {
     saveCopy(store, pubkey, event, now.cnt.total)
   }
+  // THE OLD-COPY RULE (spec, "Which copy is the list"; vector 35): a relay
+  // this read found holding an older copy is sent the newest event, as read.
+  // The same gate as the copy just above: never on a shrunk or uncheckable
+  // list, where the older copy IS the evidence the card counts and offers to
+  // download (a resend would replace it on that relay), and never on a list
+  // dated past the slack. Not when the copy won: no relay holds the list this
+  // read stands on, and the next publish sends it. Only on the member's own
+  // read (the one given this browser's store); a list read on someone else's
+  // /booster page is not sent anywhere.
+  //
+  // ⚠️ ONLY OVER A VERSION THE GUARDS COUNTED. Guard 2 skips an older version
+  // whose private half differs from the newest list's and is not the one
+  // before it (81, then a wipe to 2, then 3, all private: the 81 is never
+  // opened, so no card), so a relay holding one is not sent anything; nor is
+  // one holding a version this read did not compare. A version older than
+  // this browser's copy is one of those: the copy can itself be a wipe that
+  // raised no card, and the older version the last good list (Reed's two
+  // repros on PR #5, 2026-12-23).
+  const sendable = (r.copies ?? []).filter((c) => c.event.id === event?.id || counted.has(c.event.id))
+    // The spec's resend sends only over a row marked cleared (main 4eb9d4a1): these are
+    // exactly the rows the guards compared, so each says so.
+    .map((c) => ({ ...c, cleared: true }))
+  const resent = live && store && event && !fromCopy && !shrunk && !uncheckable && notFuture(event)
+    ? resendOldCopies(sendable, event, deps)
+    : null
 
-  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, signerTimedOut, total: now.cnt.total }
+  return { ...base, trusted: true, event, read, readPrivate, fromCopy, shrunk, uncheckable, signerTimedOut, total: now.cnt.total, resent }
+}
+
+/* (event id, relay) pairs already sent this page session: a relay that
+   refuses the event (OK false: a size cap, a paid relay) is not sent it again
+   on every read. */
+const resentTo = new Set()
+export function clearResent() { resentTo.clear() }
+
+/**
+ * Send the newest list, UNCHANGED, to each relay of this read that returned
+ * an older copy: the merge's `resend` decides (vector 35 runs on it). The
+ * event goes out exactly as a relay sent it, so nothing is signed, re-dated
+ * or rebuilt, and there is no signer prompt. The relay's older copy is gone
+ * after it, so the caller hands in only versions the guards compared. Relays
+ * that held no copy get nothing, and nothing is read for this. Fire and forget: an
+ * `OK false` or a timeout is not an error, is not shown, and is not retried.
+ */
+function resendOldCopies(copies, event, deps) {
+  const out = resend(copies)
+  if (!out.event || out.event.id !== event.id) return null
+  const relays = out.relays.filter((url) => !resentTo.has(out.event.id + ' ' + url))
+  if (!relays.length) return null
+  for (const url of relays) resentTo.add(out.event.id + ' ' + url)
+  const done = publishEvent(out.event, relays, { connect: deps.connect, now: deps.now, timeoutMs: deps.publishTimeoutMs })
+    .catch(() => null)
+  return { event: out.event, relays, done }
 }
 
 /**
@@ -976,7 +1037,7 @@ export async function syncFavorites(change, deps) {
 
   // Guard 5: newer than anything read, so no relay keeps the old one instead.
   const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
-  const createdAt = Math.max(nowS, (L.event?.created_at ?? 0) + 1)
+  const createdAt = nextCreatedAt(L.event, nowS)
   if (createdAt - nowS > FUTURE_SLACK_S) return { status: 'future-list', at: L.event.created_at }
 
   const signerMs = deps.signerTimeoutMs ?? SIGNER_TIMEOUT_MS
@@ -1166,6 +1227,26 @@ export function compareLists(from, current) {
   return out
 }
 
+/* A ticked item that the list now holds in the ITEM-FIRST form
+ * (`['i', 'podcast:item:guid:X', <hint or ''>, 'podcast:guid:F']`, spec PR
+ * #59) goes back as that very tag. The merge originates every tick
+ * feed-first, and this site never converts another writer's item-first tag
+ * back (it reads the form and carries it; it does not write it yet). Same
+ * entry, same key, same band, same `k` tag: only the tag's shape is kept. */
+function carryItemFirst(tags, current, plus) {
+  const asRead = new Map()
+  for (const e of parseTags(current?.tags ?? []).entries) {
+    if (e.itemFirst) asRead.set(e.key, current.tags[e.index])
+  }
+  if (!asRead.size) return tags
+  const ticked = new Set(plus.filter((c) => c.kind === 'item').map(keyOfChange))
+  return tags.map((t) => {
+    if (t[0] !== 'i' || t.length !== 3 || kindOf(t[1]) !== 'podcast:guid') return t
+    const k = itemClaim(t[2], feedGuidOf(t[1]))
+    return ticked.has(k) && asRead.has(k) ? [...asRead.get(k)] : t
+  })
+}
+
 /**
  * Put `from` back over the list now on the relays, with the ticked `adds`
  * (changes from `extrasOf`) and without the unticked `removes` (entries of
@@ -1242,7 +1323,7 @@ export async function restoreFavorites({ from, expect, adds = [], removes = [] }
     const hydrate = plan({ ...common, local: adopted, baseline: EMPTY_BASELINE })
     const result = plan({ ...common, local: changes.reduce((acc, c) => applyChange(acc, c), adopted), baseline: hydrate.baselineIfLanded })
     if (!result.publish || result.publish.content !== '') return { status: 'not-applied', missed: changes.length }
-    tags = result.publish.tags
+    tags = carryItemFirst(result.publish.tags, current, plus)
     content = ''
     baselineIfLanded = result.baselineIfLanded
   }
@@ -1261,7 +1342,7 @@ export async function restoreFavorites({ from, expect, adds = [], removes = [] }
 
   // Newer than the list it replaces, so no relay keeps that one instead.
   const nowS = Math.floor((deps.now?.() ?? Date.now()) / 1000)
-  const createdAt = Math.max(nowS, current.created_at + 1)
+  const createdAt = nextCreatedAt(current, nowS)
   if (createdAt - nowS > FUTURE_SLACK_S) return { status: 'future-list', at: current.created_at }
 
   if (!live()) return { status: 'superseded' }
