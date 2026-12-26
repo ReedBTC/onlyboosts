@@ -305,7 +305,15 @@ What a change would break:
   excluding one row can move others' scores, and a range or language filter
   re-ranks from scratch. Positions are the stable claim; never compare raw
   scores across corpora or weeks. A definitive published list is therefore a
-  **snapshot taken at publication time**, not a live query.
+  **snapshot taken at publication time**, not a live query. The year lists
+  (`/charts/2026`) take theirs by themselves: fifteen minutes after the year
+  closes (00:15 Pacific, Monday 2026-12-28), the first render computes the
+  boards once over the closed year and writes them to KV with no expiry, and
+  every render after reads that record (`yearBoardsAt` in
+  `functions/_shared/year-charts.js`; Reed, 2026-12-26: no longer wait than
+  the weekly charts, which wait none; a boost that misses "didn't post in
+  time"). Only a complete answer is frozen; only production writes the record (`CF_PAGES_BRANCH` is `main`), and only after a read that answered "nothing there": a failed read renders the closed year live and writes nothing, so it can never overwrite the frozen list. Bumping `FROZEN_SHAPE` is the one
+  way a frozen list is recomputed.
 
 **The feed note explains the chart on screen** (2026-08-31, Reed's ask,
 replacing the fixed "Ranks based on every boost in the index" line): `viewNote`

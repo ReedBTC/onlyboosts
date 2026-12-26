@@ -14,10 +14,9 @@
 // (rank in sats + boosts + shows, ties broken shows → sats → boosts), with
 // the publisher keys excluded, the wall's own exclusion.
 //
-// ⚠️ THE LISTS ARE LIVE UNTIL THE YEAR CLOSES AND ARE NOT YET FROZEN. Rank
-// sums are corpus-relative, so a published year list must be a snapshot
-// (docs/feeds.md, the Charts section). Freezing the 2026 lists after the
-// 2026-12-27 close is open work; until then this page recomputes, cached.
+// ⚠️ THE LISTS ARE LIVE UNTIL THE YEAR CLOSES, THEN FROZEN FOR GOOD (Reed,
+// 2026-12-26). Rank sums are corpus-relative, so a published year list must
+// be a snapshot (docs/feeds.md, the Charts section): `yearBoardsAt` below.
 
 import { weekStartFromDate, nextWeek, pacificOffset, WEEK, MONDAY_EPOCH } from "../../assets/js/pacific-week.js";
 import { weeklyChart } from "./week-charts.js";
@@ -261,4 +260,54 @@ export async function yearBoards(env, year, now) {
     yearStats(env, y.start, ye).catch((err) => { console.error("[year] stats failed", err); return null; }),
   ]);
   return { year: Number(year), start: y.start, end: y.end, through: ye, open: ye < y.end, numbers, songs, artists, shows, boosters, stats };
+}
+
+/* ⚠️ THE FREEZE (Reed, 2026-12-26). FREEZE_GRACE_SECS after the year's close
+ * (00:15 Pacific on the Monday; the weekly charts wait no time at all, and
+ * these fifteen minutes are only for a boost sent just before midnight to
+ * reach the index; Reed: one that misses "didn't post in time"), the first
+ * render computes the boards ONCE, over the closed year, and writes them to
+ * KV with no expiry; every render after reads that record and nothing
+ * recomputes it. Before then the page is live, as it always was.
+ *
+ * The record is written only from a complete answer (the stats too), so a
+ * failed read never freezes half a page; it renders live, clamped to the
+ * close, and the next request tries again. KV is eventually consistent: two
+ * colos rendering in the same minute can each write, and the last write
+ * stands. Both computed over the same closed window, so they differ only by a
+ * boost indexed in that minute. With no KV bound (tests, local dev) it is the
+ * live page, clamped. The key carries a shape version: bump it and a changed
+ * renderer recomputes once, which is the only way a frozen list ever moves. */
+export const FREEZE_GRACE_SECS = 15 * 60;
+const FROZEN_SHAPE = 1;
+export const frozenKey = (year) => `year-frozen:v${FROZEN_SHAPE}:${year}`;
+
+export async function yearBoardsAt(env, year, now, { kv = null, compute = yearBoards, waitUntil = null } = {}) {
+  const y = YEARS[year];
+  if (!y) return null;
+  if (now < y.end + FREEZE_GRACE_SECS) return compute(env, year, now);
+  /* Written only by production: preview may share the namespace, and a
+   * preview running other year code must never decide what production
+   * serves for good (the Coordinator's finding, 2026-12-26). */
+  const writer = env?.CF_PAGES_BRANCH === "main";
+  // ⚠️ A READ THAT FAILED IS NOT AN EMPTY KEY. Only a read that answered
+  // "nothing there" may be followed by a write; a thrown read, or a record
+  // for another year, renders the closed year live and writes nothing, or
+  // one bad read on a Tuesday would overwrite Monday's frozen list.
+  let missing = false;
+  if (kv) {
+    let rec = null;
+    try {
+      rec = await kv.get(frozenKey(year), "json");
+      missing = rec == null;
+    } catch {}
+    if (rec && rec.year === Number(year)) return { ...rec, frozen: true };
+  }
+  const data = await compute(env, year, y.end);
+  if (kv && writer && missing && data && data.stats) {
+    const put = kv.put(frozenKey(year), JSON.stringify({ ...data, frozenAt: now })).catch((err) => console.error("[year] freeze put failed", err));
+    if (waitUntil) waitUntil(put); else await put;
+    return { ...data, frozen: true, frozenAt: now };
+  }
+  return data;
 }

@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v524";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v526";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
