@@ -187,6 +187,31 @@ check([o["action"] for o in outs] == ["reject", "reject", "reject"] and p.return
 check(outs[0].get("msg", "").startswith("error: relay policy not ready"),
       "the script refuses boosts while it has no excludes.json beside it")
 
+# ── ingest.py import-stats (strfry import never runs this plugin) ─────────────
+sys.path.insert(0, HERE)
+import ingest  # noqa: E402
+
+SK = ingest.STATS_PUBKEY
+check(SK == policy.STATS_PUBKEY, "ingest.py and policy.py name the same stats key")
+coord = f"30385:{SK}:podcast:guid:x"
+check(ingest.stats_event_ok({"kind": 30385, "pubkey": SK, "tags": [["d", "podcast:guid:x"]]}),
+      "import-stats takes the stats key's assertion")
+check(ingest.stats_event_ok({"kind": 5, "pubkey": SK, "tags": [["a", coord], ["k", "30385"]]}),
+      "and its withdrawal by coordinate")
+check(not ingest.stats_event_ok({"kind": 30385, "pubkey": "a" * 64, "tags": []}),
+      "import-stats refuses anyone else's assertion")
+check(not ingest.stats_event_ok({"kind": 1, "pubkey": SK, "tags": []}), "and any other kind from the key")
+check(not ingest.stats_event_ok({"kind": 5, "pubkey": SK, "tags": [["e", "b" * 64]]}),
+      "a stats-key deletion by event id is refused")
+check(not ingest.stats_event_ok({"kind": 5, "pubkey": SK, "tags": [["a", f"30385:{'a' * 64}:x"]]}),
+      "and one naming another author's coordinate")
+check(not ingest.stats_event_ok({"kind": 5, "pubkey": SK, "tags": [["a", f"1:{SK}:x"]]}),
+      "and one naming another kind")
+check(not ingest.stats_event_ok({"kind": 5, "pubkey": SK, "tags": [["k", "30385"]]}),
+      "and one naming nothing")
+m = ingest.IMPORTED.search(b"INFO| Done. Processed 3 lines. 2 added, 0 rejected, 1 dups")
+check(m and m.groups() == (b"3", b"2", b"0", b"1"), "strfry's import summary is read")
+
 # ── the indexed boosts, replayed ──────────────────────────────────────────────
 db = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     REPO, "bots", "global-boost-scan", "data", "onlyboosts.db")

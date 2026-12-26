@@ -4,11 +4,16 @@ Forced command for ai71's relay key (~/.ssh/authorized_keys on the VPS):
 
     restrict,command="/home/reed/strfry/onlyboosts/ingest.py" ssh-ed25519 … relay-feed@ai71
 
-The key can do these six things and nothing else; the verb is the whole of
+The key can do these seven things and nothing else; the verb is the whole of
 the SSH command line (`ssh relay-ingest import`).
 
   import      stdin: signed events, one per line. Kind 1 only (the collector
               sends boosts); strfry import verifies every signature.
+  import-stats  stdin: signed events from the NIP-85 stats key (STATS_PUBKEY),
+              one per line: kind 30385, and kind 5 whose every target is an
+              `a` tag naming one of that key's 30385s. One line of anything else
+              and nothing is imported. Exits non-zero unless strfry took every
+              line (or already had it), so the sender's state stays true.
   delete      stdin: event ids, one per line, 64 hex each. Deleted by id.
   excludes    stdin: the repo's excludes.json. Checked, then swapped in beside
               policy.py, whose mtime check reloads it.
@@ -34,6 +39,10 @@ POLICY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "policy")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 MAX_EXCLUDES_BYTES = 5 * 1024 * 1024
 DELETE_BATCH = 200
+#: The NIP-85 all-time stats key; the same constant as policy.py's STATS_PUBKEY
+#: (relay/test_policy.py holds the two equal).
+STATS_PUBKEY = "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
+IMPORTED = re.compile(rb"Processed (\d+) lines?\. (\d+) added, (\d+) rejected, (\d+) dups")
 
 
 def strfry(container, *args, **kw):
@@ -57,6 +66,51 @@ def do_import():
     if not lines:
         return 0
     return strfry(NEW, "import", input=b"".join(lines)).returncode
+
+
+def stats_event_ok(ev):
+    """A 30385 from the stats key, or its kind-5 withdrawal: `a` tags naming the
+    key's own 30385 coordinates, a `k` tag, nothing that deletes by id."""
+    if not isinstance(ev, dict) or ev.get("pubkey") != STATS_PUBKEY:
+        return False
+    if ev.get("kind") == 30385:
+        return True
+    if ev.get("kind") != 5:
+        return False
+    tags = ev.get("tags")
+    if not isinstance(tags, list) or not tags:
+        return False
+    prefix, targets = f"30385:{STATS_PUBKEY}:", 0
+    for t in tags:
+        if not isinstance(t, list) or not t or not all(isinstance(x, str) for x in t):
+            return False
+        if t[0] == "a" and len(t) >= 2 and t[1].startswith(prefix):
+            targets += 1
+        elif t[0] != "k":
+            return False
+    return targets > 0
+
+
+def do_import_stats():
+    lines = []
+    for n, line in enumerate(sys.stdin.buffer, 1):
+        try:
+            ok = stats_event_ok(json.loads(line))
+        except ValueError:
+            ok = False
+        if not ok:
+            sys.stderr.write(f"ingest: line {n} is not a stats-key assertion, nothing imported\n")
+            return 2
+        lines.append(line if line.endswith(b"\n") else line + b"\n")
+    if not lines:
+        return 0
+    p = strfry(NEW, "import", input=b"".join(lines), capture_output=True)
+    m = IMPORTED.search(p.stderr)
+    sys.stderr.write((m.group(0) if m else p.stderr[-300:]).decode("utf-8", "replace") + "\n")
+    if p.returncode or not m:
+        return p.returncode or 3
+    seen, added, rejected, dups = map(int, m.groups())
+    return 0 if seen == len(lines) and rejected == 0 and added + dups == seen else 3
 
 
 def do_delete():
@@ -103,6 +157,8 @@ def main():
     verb = os.environ.get("SSH_ORIGINAL_COMMAND", "").strip()
     if verb == "import":
         return do_import()
+    if verb == "import-stats":
+        return do_import_stats()
     if verb == "delete":
         return do_delete()
     if verb == "excludes":

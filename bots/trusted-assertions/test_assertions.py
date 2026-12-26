@@ -119,6 +119,63 @@ check(json.loads(k0["content"])["nip05"] == "stats-alltime@onlyboosts.social" an
       "the profile names the NIP-05 and carries no lightning address")
 check(k10002["tags"] == [["r", "wss://relay.onlyboosts.social"]], "the relay list is the relay the assertions live on")
 
+# ── publishing: caps, signing, a failure part-way ─────────────────────────────
+from pynostr.key import PrivateKey  # noqa: E402
+from nostr_utils import verify_raw_event  # noqa: E402
+ta.STATE_PATH = os.path.join(tempfile.mkdtemp(), "state.json")
+empty = {"published": {}, "last_run": 0}
+big = [(f"d{i}", [], "h") for i in range(ta.MAX_PER_RUN + 1)]
+check("--initial" in ta.check_caps(big, [], empty, len(big), False), "a first batch over the cap needs --initial")
+check(ta.check_caps(big, [], empty, len(big), True) is None, "--initial lifts it")
+full = {"published": {f"d{i}": "h" for i in range(1000)}, "last_run": 0}
+check("already published" in ta.check_caps([], [], full, 1000, True), "--initial only with nothing published")
+check("withdrawals" in ta.check_caps([], [f"d{i}" for i in range(ta.MAX_WITHDRAW_PER_RUN + 1)], full, 1000, False),
+      "a mass withdrawal is refused")
+check("looks short" in ta.check_caps([], [], full, 800, False), "a database that lost a tenth of its subjects is refused")
+check(ta.check_caps([], [], full, 950, False) is None, "a small drop goes ahead")
+
+sk = PrivateKey()
+ta.SERVICE_PUBKEY = sk.public_key.hex()
+signed = ta.sign(ta.template([["d", "x"]], 5), sk)
+check(verify_raw_event(signed) and signed["kind"] == ta.KIND, "a signed assertion verifies strictly")
+sent = []
+
+
+def send_ok(lines):
+    sent.append([json.loads(x) for x in lines])
+    return True, ""
+
+
+st = {"published": {"old": "h0", "gone": "h1"}, "last_run": 0}
+ok = ta.publish([("a", [["d", "a"]], "ha"), ("old", [["d", "old"]], "h2")], ["gone"], st, sk, 7, send=send_ok)
+check(ok and st["published"] == {"a": "ha", "old": "h2"}, "the state records what was taken and drops the withdrawn")
+check(sent[-1][0]["kind"] == 5 and sent[-1][0]["tags"][0][1] == f"30385:{ta.SERVICE_PUBKEY}:gone",
+      "the withdrawal is signed by the key it names")
+check(json.load(open(ta.STATE_PATH)) == st, "and the state is on disk")
+ta.IMPORT_BATCH, calls = 2, []
+
+
+def send_second_fails(lines):
+    calls.append(len(lines))
+    return len(calls) == 1, "relay said no"
+
+
+st = {"published": {}, "last_run": 0}
+ok = ta.publish([(f"p{i}", [["d", f"p{i}"]], f"h{i}") for i in range(4)], [], st, sk, 7,
+                send=send_second_fails, log=lambda m: None)
+check(not ok and st["published"] == {"p0": "h0", "p1": "h1"}, "a failure part-way keeps only the batch the relay took")
+ta.IMPORT_BATCH = 5000
+
+check(ta.nip05_live(lambda u: json.dumps({"names": {"stats-alltime": ta.SERVICE_PUBKEY}})), "the NIP-05 check passes when it names the key")
+check(not ta.nip05_live(lambda u: json.dumps({"names": {}})), "and fails before it does")
+check(not ta.nip05_live(lambda u: 1 / 0), "and when the site cannot be read")
+check(ta.DRY_RUN and ta.main(["tick"]) == 0, "a tick under DRY_RUN does nothing and succeeds")
+try:
+    ta.main(["publish"])
+    check(False, "publish under DRY_RUN is refused")
+except SystemExit as e:
+    check("DRY_RUN" in str(e.code), "publish under DRY_RUN is refused")
+
 print()
 print("FAILED:" if failures else "all passed", *failures, sep="\n  ")
 sys.exit(1 if failures else 0)
