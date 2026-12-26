@@ -19,7 +19,7 @@
 // over a year of boosts per view is the D1 cost the chart strip's KV cache
 // exists to avoid; the year moves slowly enough that ten minutes is nothing.
 
-import { yearBoards, YEARS, TOP_N } from "./year-charts.js";
+import { yearBoardsAt, YEARS, TOP_N } from "./year-charts.js";
 import { boardHtml, weekRowHtml, memberChartRowHtml, memberFaceName } from "../../assets/js/chart-board.js";
 import { clientLabel } from "../../assets/js/client-label.js";
 import { assetGet } from "./head.js";
@@ -392,7 +392,9 @@ export async function renderYearPage({ request, env, waitUntil }, year) {
   let html = await shell.text();
   let cacheable = false;
   try {
-    const data = await yearBoards(env, year, Math.floor(Date.now() / 1000));
+    const kvRaw = env.CHART_KV || env.SIGN_RATELIMIT || null;
+    const kv = kvRaw && typeof kvRaw.get === "function" && typeof kvRaw.put === "function" ? kvRaw : null;
+    const data = await yearBoardsAt(env, year, Math.floor(Date.now() / 1000), { kv, waitUntil });
     const start = html.indexOf(OPEN);
     const end = html.indexOf(CLOSE);
     if (data && start !== -1 && end > start) {
