@@ -24,18 +24,18 @@
  * block never pays a song: a song is boosted from its own row, which pays the
  * song's own block (docs/money-paths.md, Boosting A Playlist).
  */
-import { playlistPageHref } from './playlist-row.js?v=ob-v523'
-import { episodePageHref } from './show-link.js?v=ob-v523'
-import { coverChain } from './cover-art.js?v=ob-v523'
-import { htmlEscape } from './nostr-text.js?v=ob-v523'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v523'
-import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v523'
-import { chartOf, chartRanksHtml } from './rail-tile.js?v=ob-v523'
+import { playlistPageHref } from './playlist-row.js?v=ob-v525'
+import { episodePageHref } from './show-link.js?v=ob-v525'
+import { coverChain } from './cover-art.js?v=ob-v525'
+import { htmlEscape } from './nostr-text.js?v=ob-v525'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v525'
+import { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v525'
+import { chartOf, chartRanksHtml } from './rail-tile.js?v=ob-v525'
 // Re-exported: playlists-feed.js reads the formatting helpers through this
 // module, the arrangement artists-feed.js has with publisher-card.js. ⚠️ An
 // import is not a re-export; this line missing is a link-time error that
 // takes the whole feed down (the ob-v53 class).
-export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v523'
+export { num, fmtSats, plural, shortDate } from './show-card.js?v=ob-v525'
 
 const esc = htmlEscape
 
