@@ -312,7 +312,7 @@ What a change would break:
   every render after reads that record (`yearBoardsAt` in
   `functions/_shared/year-charts.js`; Reed, 2026-12-26: no longer wait than
   the weekly charts, which wait none; a boost that misses "didn't post in
-  time"). Only a complete answer is frozen. Bumping `FROZEN_SHAPE` is the one
+  time"). Only a complete answer is frozen; only production writes the record (`CF_PAGES_BRANCH` is `main`), and only after a read that answered "nothing there": a failed read renders the closed year live and writes nothing, so it can never overwrite the frozen list. Bumping `FROZEN_SHAPE` is the one
   way a frozen list is recomputed.
 
 **The feed note explains the chart on screen** (2026-08-31, Reed's ask,

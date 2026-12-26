@@ -286,12 +286,25 @@ export async function yearBoardsAt(env, year, now, { kv = null, compute = yearBo
   const y = YEARS[year];
   if (!y) return null;
   if (now < y.end + FREEZE_GRACE_SECS) return compute(env, year, now);
+  /* Written only by production: preview may share the namespace, and a
+   * preview running other year code must never decide what production
+   * serves for good (the Coordinator's finding, 2026-12-26). */
+  const writer = env?.CF_PAGES_BRANCH === "main";
+  // ⚠️ A READ THAT FAILED IS NOT AN EMPTY KEY. Only a read that answered
+  // "nothing there" may be followed by a write; a thrown read, or a record
+  // for another year, renders the closed year live and writes nothing, or
+  // one bad read on a Tuesday would overwrite Monday's frozen list.
+  let missing = false;
   if (kv) {
-    const rec = await kv.get(frozenKey(year), "json").catch(() => null);
+    let rec = null;
+    try {
+      rec = await kv.get(frozenKey(year), "json");
+      missing = rec == null;
+    } catch {}
     if (rec && rec.year === Number(year)) return { ...rec, frozen: true };
   }
   const data = await compute(env, year, y.end);
-  if (kv && data && data.stats) {
+  if (kv && writer && missing && data && data.stats) {
     const put = kv.put(frozenKey(year), JSON.stringify({ ...data, frozenAt: now })).catch((err) => console.error("[year] freeze put failed", err));
     if (waitUntil) waitUntil(put); else await put;
     return { ...data, frozen: true, frozenAt: now };

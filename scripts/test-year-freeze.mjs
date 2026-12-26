@@ -18,6 +18,7 @@ async function check(name, fn) {
 }
 
 const Y = YEARS[2026]
+const PROD = { CF_PAGES_BRANCH: 'main' }
 function fakeKv() {
   const m = new Map(); const puts = []
   return { m, puts, get: async (k, t) => (m.has(k) ? (t === 'json' ? JSON.parse(m.get(k)) : m.get(k)) : null), put: async (k, v) => { puts.push(k); m.set(k, v) } }
@@ -39,7 +40,7 @@ await check('the 2026 year closes at Monday 2026-12-28 00:00 Pacific, and the fr
 await check('before the freeze the page is live: computed at now, nothing written', async () => {
   const kv = fakeKv(), c = fakeCompute()
   for (const now of [Y.end - 3600, Y.end, Y.end + FREEZE_GRACE_SECS - 1]) {
-    const d = await yearBoardsAt({}, '2026', now, { kv, compute: c.fn })
+    const d = await yearBoardsAt(PROD, '2026', now, { kv, compute: c.fn })
     assert.ok(!d.frozen)
   }
   assert.deepEqual(c.calls, [Y.end - 3600, Y.end, Y.end + FREEZE_GRACE_SECS - 1])
@@ -49,12 +50,12 @@ await check('before the freeze the page is live: computed at now, nothing writte
 await check('⚠️ at the freeze: computed ONCE over the closed year, written, and every later render reads the record', async () => {
   const kv = fakeKv(), c = fakeCompute()
   const t0 = Y.end + FREEZE_GRACE_SECS
-  const first = await yearBoardsAt({}, '2026', t0, { kv, compute: c.fn })
+  const first = await yearBoardsAt(PROD, '2026', t0, { kv, compute: c.fn })
   assert.equal(first.frozen, true); assert.equal(first.open, false); assert.equal(first.through, Y.end)
   assert.deepEqual(c.calls, [Y.end], 'the boards are computed over the closed year, not up to now')
   assert.deepEqual(kv.puts, [frozenKey(2026)])
   for (const later of [t0 + 60, t0 + 86400, t0 + 86400 * 400]) {
-    const d = await yearBoardsAt({}, '2026', later, { kv, compute: c.fn })
+    const d = await yearBoardsAt(PROD, '2026', later, { kv, compute: c.fn })
     assert.equal(d.frozen, true); assert.deepEqual(d.songs, first.songs)
   }
   assert.equal(c.calls.length, 1, 'a frozen list is never recomputed')
@@ -64,23 +65,52 @@ await check('⚠️ at the freeze: computed ONCE over the closed year, written, 
 await check('an answer without its stats is not frozen: the page renders it, the next request tries again', async () => {
   const kv = fakeKv()
   const bad = fakeCompute({ stats: false })
-  const d = await yearBoardsAt({}, '2026', Y.end + FREEZE_GRACE_SECS + 5, { kv, compute: bad.fn })
+  const d = await yearBoardsAt(PROD, '2026', Y.end + FREEZE_GRACE_SECS + 5, { kv, compute: bad.fn })
   assert.ok(!d.frozen); assert.equal(kv.puts.length, 0)
   const good = fakeCompute()
-  const d2 = await yearBoardsAt({}, '2026', Y.end + FREEZE_GRACE_SECS + 10, { kv, compute: good.fn })
+  const d2 = await yearBoardsAt(PROD, '2026', Y.end + FREEZE_GRACE_SECS + 10, { kv, compute: good.fn })
   assert.equal(d2.frozen, true); assert.equal(kv.puts.length, 1)
 })
 
 await check('a failed KV read or write still renders the closed year, unfrozen', async () => {
   const c = fakeCompute()
   const broken = { get: async () => { throw new Error('kv down') }, put: async () => { throw new Error('kv down') } }
-  const d = await yearBoardsAt({}, '2026', Y.end + 86400, { kv: broken, compute: c.fn })
+  const d = await yearBoardsAt(PROD, '2026', Y.end + 86400, { kv: broken, compute: c.fn })
   assert.equal(d.through, Y.end)
+})
+
+await check('⚠️ a failed READ after the freeze never overwrites the frozen record (the Coordinator\'s trace)', async () => {
+  const kv = fakeKv(), c = fakeCompute()
+  const t0 = Y.end + FREEZE_GRACE_SECS
+  const first = await yearBoardsAt(PROD, '2026', t0, { kv, compute: c.fn })
+  const realGet = kv.get
+  kv.get = async () => { throw new Error('one bad read') }
+  const tue = await yearBoardsAt(PROD, '2026', t0 + 86400, { kv, compute: c.fn })
+  assert.ok(!tue.frozen); assert.equal(tue.through, Y.end)
+  assert.equal(kv.puts.length, 1, 'the frozen record was rewritten after a failed read')
+  kv.get = realGet
+  const wed = await yearBoardsAt(PROD, '2026', t0 + 2 * 86400, { kv, compute: c.fn })
+  assert.equal(wed.frozenAt, first.frozenAt)
+})
+
+await check('a record for another year is not served and not overwritten', async () => {
+  const kv = fakeKv(); kv.m.set(frozenKey(2026), JSON.stringify({ year: 2025, songs: [] }))
+  const d = await yearBoardsAt(PROD, '2026', Y.end + 86400, { kv, compute: fakeCompute().fn })
+  assert.equal(d.year, 2026); assert.equal(kv.puts.length, 0)
+})
+
+await check('only production writes: a preview render after the freeze reads a record but never makes one', async () => {
+  const kv = fakeKv()
+  const prev = await yearBoardsAt({ CF_PAGES_BRANCH: 'preview' }, '2026', Y.end + 86400, { kv, compute: fakeCompute().fn })
+  assert.ok(!prev.frozen); assert.equal(kv.puts.length, 0)
+  await yearBoardsAt(PROD, '2026', Y.end + 86400, { kv, compute: fakeCompute().fn })
+  const again = await yearBoardsAt({ CF_PAGES_BRANCH: 'preview' }, '2026', Y.end + 90000, { kv, compute: fakeCompute().fn })
+  assert.equal(again.frozen, true)
 })
 
 await check('no KV bound: the closed year, computed per render', async () => {
   const c = fakeCompute()
-  const d = await yearBoardsAt({}, '2026', Y.end + 86400, { compute: c.fn })
+  const d = await yearBoardsAt(PROD, '2026', Y.end + 86400, { compute: c.fn })
   assert.ok(!d.frozen); assert.equal(d.through, Y.end)
 })
 
@@ -88,7 +118,7 @@ await check('a year with no page is null, and a record for another year is not s
   assert.equal(await yearBoardsAt({}, '1999', Y.end + 86400, {}), null)
   const kv = fakeKv(); kv.m.set(frozenKey(2026), JSON.stringify({ year: 2025, songs: [] }))
   const c = fakeCompute()
-  const d = await yearBoardsAt({}, '2026', Y.end + 86400, { kv, compute: c.fn })
+  const d = await yearBoardsAt(PROD, '2026', Y.end + 86400, { kv, compute: c.fn })
   assert.equal(d.year, 2026); assert.equal(c.calls.length, 1)
 })
 
