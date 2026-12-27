@@ -701,6 +701,11 @@ await check('changed (OB-back\'s playlists.changed_at, 2026-12-20): on the direc
 await check('non_music (OB-back\'s playlists.non_music, 2026-12-20): on the directory and the record when D1 has it; null, with changed kept, when it does not', async () => {
   const db0 = makeDb()
   try { db0.exec('ALTER TABLE playlists ADD COLUMN changed_at INTEGER') } catch (e) { if (!/duplicate column/.test(e.message)) throw e }
+  // The collector's schema has carried non_music since 2026-12-27 (d3fbaeaf),
+  // so a D1 without it is modelled as D1 answers: any select naming it fails
+  // with "no such column".
+  const realPrepare = db0.prepare.bind(db0)
+  db0.prepare = (q) => { if (/non_music/.test(q)) throw new Error('D1_ERROR: no such column: p.non_music: SQLITE_ERROR'); return realPrepare(q) }
   db0.prepare('UPDATE playlists SET changed_at = ? WHERE playlist_guid = ?').run(1797700000, 'pl-long')
   const dir0 = await getJson(listApi.onRequestGet, makeEnv(db0), '/api/v1/playlists?limit=100')
   const long0 = dir0.playlists.find((p) => p.guid === 'pl-long')
@@ -708,7 +713,7 @@ await check('non_music (OB-back\'s playlists.non_music, 2026-12-20): on the dire
   assert.equal(long0.changed, 1797700000, 'no column: changed still reads (one step down, not two)')
   const db = makeDb()
   try { db.exec('ALTER TABLE playlists ADD COLUMN changed_at INTEGER') } catch (e) { if (!/duplicate column/.test(e.message)) throw e }
-  db.exec('ALTER TABLE playlists ADD COLUMN non_music INTEGER')
+  try { db.exec('ALTER TABLE playlists ADD COLUMN non_music INTEGER') } catch (e) { if (!/duplicate column/.test(e.message)) throw e }
   db.prepare('UPDATE playlists SET non_music = ? WHERE playlist_guid = ?').run(2, 'pl-long')
   db.prepare('UPDATE playlists SET non_music = 0 WHERE playlist_guid = ?').run('pl-big')
   const env = makeEnv(db)
