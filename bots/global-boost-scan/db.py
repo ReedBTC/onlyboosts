@@ -302,7 +302,10 @@ CREATE INDEX IF NOT EXISTS idx_playlist_items_item ON playlist_items(item_guid);
 -- Display fields for playlist songs we hold no `episodes` row for, from the
 -- song's own feed (one fetch per feed). resolved 0 = answered, NULL = nothing
 -- answered yet; asked again after playlists.SONG_RETRY. Never published as an
--- episode: `episodes` stays the boosted corpus.
+-- episode: `episodes` stays the boosted corpus. medium is the song feed's own
+-- <podcast:medium>, lowercased (NULL: none declared or never read); medium_at is
+-- when the feed was last read for it, so a row cached before the column existed
+-- is read once more.
 CREATE TABLE IF NOT EXISTS playlist_songs (
     feed_guid       TEXT NOT NULL,
     item_guid       TEXT NOT NULL,
@@ -314,6 +317,8 @@ CREATE TABLE IF NOT EXISTS playlist_songs (
     duration        INTEGER,
     resolved        INTEGER,
     checked_at      INTEGER,
+    medium          TEXT,
+    medium_at       INTEGER,
     PRIMARY KEY (feed_guid, item_guid)
 );
 
@@ -932,6 +937,13 @@ def _migrate(conn):
         conn.execute("ALTER TABLE playlists ADD COLUMN changed_at INTEGER")
     if "content_hash" not in pl_cols:
         conn.execute("ALTER TABLE playlists ADD COLUMN content_hash TEXT")
+    # 2026-12-20 (OB-web for OnlyBoosts Radio, which shows music only): each
+    # song feed's declared medium. A row cached before this is read again once.
+    ps_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_songs)")}
+    if "medium" not in ps_cols:
+        conn.execute("ALTER TABLE playlist_songs ADD COLUMN medium TEXT")
+    if "medium_at" not in ps_cols:
+        conn.execute("ALTER TABLE playlist_songs ADD COLUMN medium_at INTEGER")
     pli_cols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_items)")}
     for col in ("section", "section_purpose"):
         if col not in pli_cols:
@@ -2007,7 +2019,10 @@ def mark_playlists_left(conn, sources_read, feed_urls):
 
 def playlist_songs_pending(conn, retry, now=None):
     """Songs on a playlist with no `episodes` row whose display fields are not
-    cached yet, or were asked for over `retry` seconds ago and nothing answered.
+    cached yet, or were asked for over `retry` seconds ago and nothing answered,
+    or were answered but their medium is not known yet (cached before the cache
+    kept it, or the feed could not be read for it) and were last asked over
+    `retry` seconds ago, so a flaky feed is asked again daily, never dropped.
     Rows: feed_guid, item_guid, feed_url (the remoteItem's, else our show's)."""
     now = now or int(time.time())
     return conn.execute(
@@ -2017,36 +2032,57 @@ def playlist_songs_pending(conn, retry, now=None):
            FROM playlist_items i
            LEFT JOIN playlist_songs c ON c.feed_guid = i.feed_guid AND c.item_guid = i.item_guid
            WHERE NOT EXISTS (SELECT 1 FROM episodes e WHERE e.item_guid = i.item_guid)
-             AND (c.item_guid IS NULL OR (c.resolved IS NULL AND c.checked_at < ?))
-           GROUP BY i.feed_guid, i.item_guid""", (now - retry,)).fetchall()
+             AND (c.item_guid IS NULL OR (c.resolved IS NULL AND c.checked_at < ?)
+                  OR (c.resolved = 0 AND c.medium_at IS NULL AND c.checked_at < ?))
+           GROUP BY i.feed_guid, i.item_guid""", (now - retry, now - retry)).fetchall()
 
 
-def store_playlist_songs(conn, asked, found, now=None):
+def store_playlist_songs(conn, asked, found, now=None, mediums=None):
     """Record one resolution round: `found` {(feed_guid, item_guid): fields}
-    answered (resolved=0); everything else in `asked` answered nothing (NULL)."""
+    answered (resolved=0); everything else in `asked` answered nothing (NULL).
+    `mediums` {(feed_guid, item_guid): medium or None} names every song whose
+    feed was read, found or not, so a feed that dropped the song still says
+    what it is. A song answered before keeps its fields when its feed is read
+    again and no longer answers (the once-more read for the medium)."""
     now = now or int(time.time())
+    mediums = mediums or {}
     for fg, ig in asked:
         f = found.get((fg, ig))
+        read = (fg, ig) in mediums
+        med, med_at = mediums.get((fg, ig)), (now if read else None)
+        if not f and conn.execute("SELECT 1 FROM playlist_songs WHERE feed_guid=? AND item_guid=? "
+                                  "AND resolved=0", (fg, ig)).fetchone():
+            conn.execute("UPDATE playlist_songs SET medium=COALESCE(?, medium), medium_at=?, checked_at=? "
+                         "WHERE feed_guid=? AND item_guid=?", (med, med_at, now, fg, ig))
+            continue
         conn.execute(
             """INSERT INTO playlist_songs (feed_guid, item_guid, title, image, album_title,
-                   author, enclosure_url, duration, resolved, checked_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?)
+                   author, enclosure_url, duration, resolved, checked_at, medium, medium_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(feed_guid, item_guid) DO UPDATE SET
                  title=excluded.title, image=excluded.image,
                  album_title=excluded.album_title, author=excluded.author,
                  enclosure_url=excluded.enclosure_url, duration=excluded.duration,
-                 resolved=excluded.resolved, checked_at=excluded.checked_at""",
+                 resolved=excluded.resolved, checked_at=excluded.checked_at,
+                 medium=excluded.medium, medium_at=excluded.medium_at""",
             (fg, ig, *((f["title"], f["image"], f["album_title"], f["author"],
-                        f["enclosure_url"], f["duration"], 0) if f else (None,) * 7), now))
+                        f["enclosure_url"], f["duration"], 0) if f else (None,) * 7), now,
+             med, med_at))
 
 
 def playlist_rows(conn):
     """Every playlist the site may show: not on the exclusion list. song_count
-    counts the songs playlist_item_rows keeps."""
+    counts the songs playlist_item_rows keeps; non_music counts those of them
+    whose medium (PLAYLIST_ITEM_MEDIUM) is declared and is not music, which
+    OnlyBoosts Radio leaves out (OB-web, 2026-12-20)."""
     return conn.execute(
         f"""SELECT p.*, (SELECT COUNT(*) FROM playlist_items i
                          WHERE i.playlist_guid = p.playlist_guid
-                           AND NOT ({_playlist_song_excluded('i')})) AS song_count
+                           AND NOT ({_playlist_song_excluded('i')})) AS song_count,
+                   (SELECT COUNT(*) FROM playlist_items i {PLAYLIST_ITEM_JOINS}
+                         WHERE i.playlist_guid = p.playlist_guid
+                           AND NOT ({_playlist_song_excluded('i')})
+                           AND {PLAYLIST_ITEM_MEDIUM} <> 'music') AS non_music
             FROM playlists p
             WHERE NOT {show_excluded('p.playlist_guid', 'p.feed_url')}
             ORDER BY p.playlist_guid""").fetchall()
@@ -2093,12 +2129,31 @@ def _playlist_song_excluded(alias):
                     (SELECT s.feed_url FROM shows s WHERE s.podcast_guid = {a}.feed_guid))))""")
 
 
+#: The joins every playlist-song projection reads: our episode row, our show by
+#: the playlist's feedGuid (display), our show by the episode's own show else
+#: that feedGuid (medium, the guid the site's D1 join uses), and the cache.
+PLAYLIST_ITEM_JOINS = """LEFT JOIN episodes e ON e.item_guid = i.item_guid
+            LEFT JOIN shows s ON s.podcast_guid = i.feed_guid
+            LEFT JOIN shows sm ON sm.podcast_guid = COALESCE(e.podcast_guid, i.feed_guid)
+            LEFT JOIN playlist_songs c ON c.feed_guid = i.feed_guid AND c.item_guid = i.item_guid"""
+
+#: A playlist song's medium, lowercased, NULL when nothing declares one: our
+#: show's first, then the playlist's remoteItem attribute, then the song feed's
+#: own (the cache). The show's comes first because the site does the same, reading
+#: D1 podcasts.medium before playlist_items.medium (functions/_shared/playlists.js,
+#: songRecord), and D1 podcasts.medium is this same shows.medium; so what the site
+#: derives for a song is exactly this, and non_music counts what the site shows.
+PLAYLIST_ITEM_MEDIUM = ("LOWER(COALESCE(NULLIF(TRIM(sm.medium), ''), NULLIF(TRIM(i.medium), ''), "
+                        "NULLIF(TRIM(c.medium), '')))")
+
+
 def playlist_item_rows(conn, playlist_guid):
     """One playlist's songs with display fields: our episode row when we hold the
-    song (resolved=1), else the cache (0, or NULL when nothing answered)."""
+    song (resolved=1), else the cache (0, or NULL when nothing answered). medium
+    is PLAYLIST_ITEM_MEDIUM, not only the remoteItem's own attribute."""
     return conn.execute(
         f"""SELECT i.playlist_guid, i.position, i.feed_guid, i.item_guid,
-                   COALESCE(i.feed_url, s.feed_url) AS feed_url, i.medium,
+                   COALESCE(i.feed_url, s.feed_url) AS feed_url, {PLAYLIST_ITEM_MEDIUM} AS medium,
                    COALESCE(e.title, c.title) AS item_title,
                    COALESCE(e.image, s.image, c.image) AS item_image,
                    COALESCE(s.title, c.album_title) AS album_title,
@@ -2108,9 +2163,7 @@ def playlist_item_rows(conn, playlist_guid):
                    CASE WHEN e.item_guid IS NOT NULL THEN 1 ELSE c.resolved END AS resolved,
                    i.section, i.section_purpose
             FROM playlist_items i
-            LEFT JOIN episodes e ON e.item_guid = i.item_guid
-            LEFT JOIN shows s ON s.podcast_guid = i.feed_guid
-            LEFT JOIN playlist_songs c ON c.feed_guid = i.feed_guid AND c.item_guid = i.item_guid
+            {PLAYLIST_ITEM_JOINS}
             WHERE i.playlist_guid = ? AND NOT ({_playlist_song_excluded('i')})
             ORDER BY i.position""", (playlist_guid,)).fetchall()
 

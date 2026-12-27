@@ -1544,8 +1544,8 @@ def _resolve_playlist_songs(conn, pending, limit, log):
         print(f"  songs: {len(pending)} awaiting display fields; reading "
               f"{len(feeds)} of {len(by_feed)} song feed(s) this run")
         t1 = time.time()
-        found = playlists_mod.resolve_song_feeds(batch, log=log)
-        db.store_playlist_songs(conn, asked, found, int(time.time()))
+        found, mediums = playlists_mod.resolve_song_feeds(batch, log=log)
+        db.store_playlist_songs(conn, asked, found, int(time.time()), mediums)
         conn.commit()
         print(f"  songs: {len(found)} of {len(asked)} answered in {time.time() - t1:.0f}s")
 
