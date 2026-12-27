@@ -409,7 +409,7 @@ was picked from is in the session memory; direction A won, with the sans.
   the reload scrolled away and reopened the drawers he had folded). Under it,
   **"Search Music Index"** (2026-12-22): the songs nobody has boosted yet,
   from musicindex.org, the same way (`&mi=1`, `/api/search-mi`, a drawer of
-  song rows; `docs/detail-pages.md`). **All, Podcasts or Music (`?in=`, Reed
+  song rows; `docs/detail-pages.md`). **The order (Reed, 2026-12-27): each outside index's group sits under ours of the same kind**, Podcast Index's Shows under Shows, Music Index's Songs under Songs, Podcast Index's Albums under Albums, then Artists, and Members last; under All the Podcast Index section is split in two (`podcastIndexHtml`'s `part`, an empty `data-ext-slot` that search-page.js fills from the in-place answer). Nothing is deduplicated across indexes: Reed weighed it and kept the duplicates, since a reader would think the thing missing from the other index. **Both ask themselves since 2026-12-27** (Reed): once our results are on the page, search-page.js presses every button still showing, both at once, with the button's own busy line. The page's own ask leaves the address alone (the next visit asks again) and a failure or an empty answer leaves the button to be pressed; a press still takes `&pi=1` / `&mi=1` and follows the link when the fetch fails. robots.txt disallows `/api/search-pi` and `/api/search-mi`, since a rendering crawler would now ask both on every results page. **All, Podcasts or Music (`?in=`, Reed
   2026-12-22)**: links at the top, left of the sort; All is the default and
   elided, so "See all results" in the nav and Enter open the page they always
   did. Podcasts asks Shows and Episodes (`not_medium=music`), Music asks

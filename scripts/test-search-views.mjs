@@ -213,9 +213,11 @@ await check('Podcast Index under Music: both lanes, only the music', async () =>
     fresh()
     const { html } = await page('q=longy&in=music&pi=1')
     assert.equal(piAsked('/search/music/byterm'), 1)
-    const sec = html.slice(html.indexOf('id="podcast-index"'), html.indexOf('id="music-index"'))
+    // Under Music the section sits under our Albums, after Music Index's Songs.
+    const sec = html.slice(html.indexOf('id="podcast-index"'))
     const guids = [...sec.matchAll(/href="\/show\/([^"]+)" rel="nofollow"/g)].map((m) => m[1])
     assert.deepEqual(guids, ['p-album', 'p-lane', 'p-null'], 'byterm\'s album, then the lane\'s, whose copy of a feed byterm left unlabelled is music')
+    assert.ok(html.indexOf('id="music-index"') < html.indexOf('id="podcast-index"'), 'Music Index under Songs, before the albums')
     assert.ok(!sec.includes('podcast-index-shows') && sec.includes('<span class="search-src">Podcast Index</span> Albums'))
   })
 })
@@ -224,10 +226,13 @@ await check('Podcast Index under All: two groups, Shows then Albums, each naming
   await quiet(async () => {
     fresh()
     const { html } = await page('q=longy&pi=1')
-    const sec = html.slice(html.indexOf('id="podcast-index"'), html.indexOf('id="music-index"'))
-    assert.ok(sec.indexOf('id="podcast-index-shows"') > 0 && sec.indexOf('id="podcast-index-albums"') > sec.indexOf('id="podcast-index-shows"'))
-    const guids = [...sec.matchAll(/href="\/show\/([^"]+)" rel="nofollow"/g)].map((m) => m[1])
-    assert.deepEqual(guids, ['p-show', 'p-null', 'p-pub', 'p-album', 'p-lane'])
+    const shows = html.slice(html.indexOf('id="podcast-index"'), html.indexOf('id="podcast-index-albums"'))
+    const albums = html.slice(html.indexOf('id="podcast-index-albums"'))
+    const hrefs = (x) => [...x.matchAll(/href="\/show\/([^"]+)" rel="nofollow"/g)].map((m) => m[1])
+    assert.ok(shows.includes('id="podcast-index-shows"'))
+    assert.deepEqual(hrefs(shows), ['p-show', 'p-null', 'p-pub'], 'its Shows in the first place')
+    assert.deepEqual(hrefs(albums).slice(0, 2), ['p-album', 'p-lane'], 'its Albums in the second')
+    assert.ok(html.indexOf('id="podcast-index"') < html.indexOf('id="music-index"') && html.indexOf('id="music-index"') < html.indexOf('id="podcast-index-albums"'), 'Shows, then Music Index (under Songs), then Albums')
   })
 })
 
@@ -315,6 +320,104 @@ await check('searchPodcastIndex\'s default and the app\'s music lane are unchang
     assert.equal(piAsked('/search/music/byterm'), 1)
     assert.deepEqual(m.rows.map((r) => r.podcast_guid), ['p-lane', 'p-null'])
   })
+})
+
+// ── The deeper searches ask themselves (Reed, 2026-12-27) ───────────────────
+// askIndex is lifted out of the SHIPPED search-page.js and run against a
+// small DOM: a press keeps its answer in the address and follows the link on
+// failure; the page's own ask does neither.
+function liftAskIndex() {
+  const src = read('assets/js/search-page.js')
+  const at = src.indexOf('async function askIndex(')
+  assert.ok(at > 0, 'askIndex is in search-page.js')
+  const end = src.indexOf('\n}\n', at)
+  return src.slice(at, end + 2)
+}
+function harness({ answer, slots = [], inside = {} }) {
+  const log = { replaced: 0, replaceState: 0, assign: 0, kept: 0, wired: 0, asked: [] }
+  const label = { textContent: 'Search Podcast Index' }
+  const attrs = {}
+  const section = { replaceWith: () => { log.replaced++ } }
+  const go = {
+    href: 'https://ob.invalid/search?q=longy&pi=1#podcast-index', dataset: {}, lastChild: label,
+    getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v }, removeAttribute: (k) => { delete attrs[k] },
+    closest: (sel) => (sel === '.search-pi' ? section : null),
+  }
+  const env = {
+    location: { href: 'https://ob.invalid/search?q=longy', assign: () => { log.assign++ } },
+    history: { state: null, replaceState: () => { log.replaceState++ } },
+    fetch: async (u) => { log.asked.push(String(u)); if (answer === 'down') throw new Error('offline'); return new Response(JSON.stringify({ html: answer }), { status: 200 }) },
+    document: { createElement: () => { const t = { content: {} }; Object.defineProperty(t, 'innerHTML', { set(v) { t.content.firstElementChild = v ? { html: v, querySelector: (sel) => inside[sel] || null } : null } }); return t } },
+    wireRows: () => { log.wired++ }, keepAsked: () => { log.kept++ },
+  }
+  env.main = { querySelectorAll: () => slots }
+  const fn = new Function(...Object.keys(env), `${liftAskIndex()}\nreturn askIndex`)(...Object.values(env))
+  return { fn, go, log, label, attrs }
+}
+
+await check('the page asks Podcast Index and Music Index itself, every button still showing, at load', async () => {
+  const sp = read('assets/js/search-page.js')
+  assert.ok(/for \(const go of main\.querySelectorAll\?\.\('\.search-pi > \.search-pi-go'\) \|\| \[\]\) askIndex\(go, \{ auto: true \}\)/.test(sp))
+  assert.ok(/main\.addEventListener\?\.\('click', \(e\) => \{[\s\S]*?askIndex\(go, \{ auto: false \}\)/.test(sp), 'a press still asks, as a press')
+})
+
+await check('the page\'s own ask puts the answer in place and leaves the address alone', async () => {
+  const h = harness({ answer: '<section class="search-ext" id="podcast-index"></section>' })
+  await h.fn(h.go, { auto: true })
+  assert.deepEqual([h.log.replaced, h.log.wired, h.log.replaceState, h.log.kept, h.log.assign], [1, 1, 0, 0, 0])
+  assert.ok(h.log.asked[0].startsWith('https://ob.invalid/api/search-pi?q=longy'))
+})
+
+await check('the page\'s own ask that fails, or comes back empty, leaves the button to be pressed', async () => {
+  for (const answer of ['down', '']) {
+    const h = harness({ answer })
+    await h.fn(h.go, { auto: true })
+    assert.deepEqual([h.log.replaced, h.log.assign, h.log.replaceState], [0, 0, 0], `answer ${JSON.stringify(answer)}`)
+    assert.equal(h.label.textContent, 'Search Podcast Index', 'the label comes back')
+    assert.equal(h.attrs['aria-busy'], undefined, 'not left busy')
+  }
+})
+
+await check('a press keeps its answer in the address, and follows the link when the ask fails', async () => {
+  const ok = harness({ answer: '<section class="search-ext"></section>' })
+  await ok.fn(ok.go, { auto: false })
+  assert.deepEqual([ok.log.replaced, ok.log.replaceState, ok.log.kept, ok.log.assign], [1, 1, 1, 0])
+  const down = harness({ answer: 'down' })
+  await down.fn(down.go, { auto: false })
+  assert.equal(down.log.assign, 1)
+})
+
+await check('robots.txt keeps crawlers off the two in-place endpoints the page now asks itself', async () => {
+  const r = read('robots.txt')
+  assert.ok(/User-agent: \*\nAllow: \/\nDisallow: \/api\/search-pi\nDisallow: \/api\/search-mi\n/.test(r))
+})
+
+await check('⚠️ the order under All: each outside index under ours of the same kind, Members last (Reed, 2026-12-27)', async () => {
+  const found = {
+    shows: [{ podcast_guid: 's1', title: 'S' }], albums: [{ podcast_guid: 'a1', title: 'A', medium: 'music' }],
+    episodes: [{ item_guid: 'e1', title: 'E', show: { guid: 's1' } }], songs: [{ item_guid: 'g1', title: 'G', show: { guid: 'a1' } }],
+    artists: [{ guid: 'p1', name: 'P' }], members: [{ pk: '0'.repeat(64), npub: 'npub1x', name: 'M' }],
+  }
+  const ext = { piShows: '<section id="podcast-index"></section>', mi: '<section id="music-index"></section>', piAlbums: '<div data-ext-slot="podcast-index-albums" hidden></div>' }
+  const html = resultsHtml('longy', found, { ext })
+  const at = (m) => { const i = html.indexOf(m); assert.ok(i >= 0, m); return i }
+  const order = ['id="shows"', 'id="podcast-index"', 'id="episodes"', 'id="songs"', 'id="music-index"', 'id="albums"', 'data-ext-slot="podcast-index-albums"', 'id="artists"', 'id="members"'].map(at)
+  assert.deepEqual(order, [...order].sort((a, b) => a - b))
+})
+
+await check('an in-place answer under All moves Podcast Index\'s Albums into the slot under our Albums', async () => {
+  const moved = []
+  const albumsGroup = { id: 'podcast-index-albums' }
+  const slot = { dataset: { extSlot: 'podcast-index-albums' }, replaceWith: (g) => moved.push(g) }
+  const h = harness({ answer: '<section class="search-ext"></section>', slots: [slot], inside: { '#podcast-index-albums': albumsGroup } })
+  await h.fn(h.go, { auto: true })
+  assert.deepEqual(moved, [albumsGroup], 'the Albums group lands in the slot')
+  assert.equal(h.log.replaced, 1, 'the section itself still takes the button\'s place')
+  assert.equal(h.log.wired, 2, 'both places are wired')
+  const none = harness({ answer: '<section class="search-ext"></section>', slots: [slot], inside: {} })
+  moved.length = 0
+  await none.fn(none.go, { auto: true })
+  assert.deepEqual(moved, [], 'no Albums group, the slot stays empty')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

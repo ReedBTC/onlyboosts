@@ -128,7 +128,7 @@ const showOf = (r) => ({ guid: r.guid, title: r.title, img: r.img, art2: r.art2,
  * /api/v1/episodes?q=, `artists` from /api/v1/publishers?q=, `members` from
  * /api/v1/members?q=).
  */
-export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs = [], artists = [], members = [] }, { sort: askedSort, view: askedView, asked = "" } = {}) {
+export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs = [], artists = [], members = [] }, { sort: askedSort, view: askedView, asked = "", ext = {} } = {}) {
   const sort = searchSortOf(askedSort);
   const view = searchViewOf(askedView);
   const key = pubkeyQuery(q);
@@ -140,14 +140,23 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
     return `<h1>Results for <q>${esc(short)}</q></h1><p class="search-lead">${lead}</p>` +
       group("members", "Members", members.length, members.map(memberRowHtml).join(""));
   }
+  /* The podcast side, then the music side in the Music Charts' order, songs
+     first (Reed, 2026-12-19); a single is a song, so it is not an album here
+     (the Albums group is the Albums chart's corpus, _shared/singles.js).
+     ⚠️ EACH OUTSIDE INDEX'S GROUP SITS UNDER OURS OF THE SAME KIND, AND MEMBERS
+     ARE LAST (Reed, 2026-12-27): Podcast Index's Shows under Shows, Music
+     Index's Songs under Songs, Podcast Index's Albums under Albums. A thing in
+     two indexes shows in both; it is not deduplicated (Reed, the same day:
+     people would think it is missing from the other index). `ext` carries
+     those sections, rendered by the Function or loaded in place. */
   const groups = [
-    // The podcast side, then the music side in the Music Charts' order, songs
-    // first (Reed, 2026-12-19); a single is a song, so it is not an album here
-    // (the Albums group is the Albums chart's corpus, _shared/singles.js).
     group("shows", "Shows", shows.length, shows.map((r) => showRowHtml(showOf(r))).join("")),
+    ext.piShows || "",
     group("episodes", "Episodes", episodes.length, episodes.map(episodeRowHtml).join("")),
     group("songs", "Songs", songs.length, songs.map(episodeRowHtml).join("")),
+    ext.mi || "",
     group("albums", "Albums", albums.length, albums.map((r) => showRowHtml(showOf(r))).join("")),
+    ext.piAlbums || "",
     group("artists", "Artists", artists.length, artists.map(artistRowHtml).join("")),
     group("members", "Members", members.length, members.map(memberRowHtml).join("")),
   ];
@@ -336,8 +345,19 @@ const piShowOf = (r) => ({
  * (Reed, 2026-12-22), in one section so the page swaps it in whole; each
  * view shows its own side. */
 const PI_NONE = { all: "show or album", podcasts: "show", music: "album" };
-export function podcastIndexHtml(q, pi, { asked = false, sort, also = "", view: askedView } = {}) {
+/* ⚠️ UNDER ALL, PODCAST INDEX'S TWO GROUPS SIT IN TWO PLACES (Reed, 2026-12-27:
+ * "surface them near each other"): its Shows under our Shows, its Albums under
+ * our Albums. `part` says which half this call renders: "shows" is the section
+ * (the button, a failure, a none, or the Shows group), "albums" is only the
+ * Albums group once asked, and before that an empty `data-ext-slot` the
+ * in-place load fills (search-page.js moves the Albums group there). The
+ * endpoint and a one-sided view render the whole section ("all"). */
+export function podcastIndexHtml(q, pi, { asked = false, sort, also = "", view: askedView, part = "all" } = {}) {
   const view = searchViewOf(askedView);
+  if (part === "albums") {
+    if (asked && pi?.ok) return albumsOf(pi, view, q);
+    return `<div data-ext-slot="podcast-index-albums" hidden></div>`;
+  }
   if (!asked) {
     return `<section class="search-pi" id="podcast-index">${goButton(q, sort, "Search Podcast Index", also, view)}</section>`;
   }
@@ -357,8 +377,13 @@ export function podcastIndexHtml(q, pi, { asked = false, sort, also = "", view: 
   }
   return `<section class="search-ext" id="podcast-index">` +
     group("podcast-index-shows", "Shows", shows.length, shows.map(row).join(""), "Podcast Index") +
-    group("podcast-index-albums", "Albums", albums.length, albums.map(row).join(""), "Podcast Index") +
+    (part === "shows" ? "" : group("podcast-index-albums", "Albums", albums.length, albums.map(row).join(""), "Podcast Index")) +
     `</section>`;
+}
+function albumsOf(pi, view, q) {
+  if (view === "podcasts") return "";
+  const albums = pi.rows.filter((r) => r.medium === "music");
+  return group("podcast-index-albums", "Albums", albums.length, albums.map((r) => showRowHtml(piShowOf(r), { pi: true })).join(""), "Podcast Index");
 }
 
 /* Music Index's songs (musicindex.org, Reed 2026-12-22): the songs nobody has
@@ -427,9 +452,15 @@ export async function onRequestGet(context) {
       piFailed = (piAsked && !key && !pi?.ok) || (miAsked && !key && !mi?.ok);
       // The deeper searches already asked, kept by the All/Podcasts/Music links.
       const asked = (piAsked ? "&pi=1" : "") + (miInUrl ? "&mi=1" : "");
-      const block = resultsHtml(q, found, { sort, view, asked }) + (key ? "" :
-        podcastIndexHtml(q, pi, { asked: piAsked, sort, view, also: miInUrl ? "&mi=1" : "" }) +
-        (view === "podcasts" ? "" : musicIndexHtml(q, mi, { asked: miAsked, sort, view, also: piAsked ? "&pi=1" : "" })));
+      const piOpts = { asked: piAsked, sort, view, also: miInUrl ? "&mi=1" : "" };
+      // Under All the Podcast Index section splits in two (podcastIndexHtml);
+      // under Podcasts it is Shows alone, under Music Albums alone, so whole.
+      const ext = key ? {} : {
+        piShows: view === "music" ? "" : podcastIndexHtml(q, pi, { ...piOpts, part: view === "all" ? "shows" : "all" }),
+        piAlbums: view === "music" ? podcastIndexHtml(q, pi, piOpts) : view === "all" ? podcastIndexHtml(q, pi, { ...piOpts, part: "albums" }) : "",
+        mi: view === "podcasts" ? "" : musicIndexHtml(q, mi, { asked: miAsked, sort, view, also: piAsked ? "&pi=1" : "" }),
+      };
+      const block = resultsHtml(q, found, { sort, view, asked, ext });
       const start = html.indexOf(OPEN);
       const end = html.indexOf(CLOSE);
       if (start !== -1 && end > start) html = html.slice(0, start) + block + html.slice(end + CLOSE.length);
