@@ -229,8 +229,9 @@ without a Nostr account is represented here at all.
 
 ## Signed stats for other applications (2026-12-25, `/about#signed-stats`)
 
-OnlyBoosts publishes its all-time figures for every show, episode, song and
-artist as NIP-85 kind 30385 events, one per subject, keyed by the NIP-73
+OnlyBoosts publishes its all-time figures for the shows, episodes, songs and
+artists in its index (not every row: excluded, dead, unresolved, aliased and
+multi-feed item guids are left out; 15,237 events in the 2026-12-27 dry run) as NIP-85 kind 30385 events, one per subject, keyed by the NIP-73
 identifier (`podcast:guid`, `podcast:item:guid`, `podcast:publisher:guid`).
 Three figures, sats, boosts, boosters (`boost_amount`, `boost_cnt`,
 `booster_cnt`); all time; no rank. Signed by OnlyBoosts All-Time Stats
