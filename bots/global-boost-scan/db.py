@@ -2020,7 +2020,9 @@ def mark_playlists_left(conn, sources_read, feed_urls):
 def playlist_songs_pending(conn, retry, now=None):
     """Songs on a playlist with no `episodes` row whose display fields are not
     cached yet, or were asked for over `retry` seconds ago and nothing answered,
-    or were answered before the cache kept the feed's medium (read once more).
+    or were answered but their medium is not known yet (cached before the cache
+    kept it, or the feed could not be read for it) and were last asked over
+    `retry` seconds ago, so a flaky feed is asked again daily, never dropped.
     Rows: feed_guid, item_guid, feed_url (the remoteItem's, else our show's)."""
     now = now or int(time.time())
     return conn.execute(
@@ -2031,8 +2033,8 @@ def playlist_songs_pending(conn, retry, now=None):
            LEFT JOIN playlist_songs c ON c.feed_guid = i.feed_guid AND c.item_guid = i.item_guid
            WHERE NOT EXISTS (SELECT 1 FROM episodes e WHERE e.item_guid = i.item_guid)
              AND (c.item_guid IS NULL OR (c.resolved IS NULL AND c.checked_at < ?)
-                  OR (c.resolved = 0 AND c.medium_at IS NULL))
-           GROUP BY i.feed_guid, i.item_guid""", (now - retry,)).fetchall()
+                  OR (c.resolved = 0 AND c.medium_at IS NULL AND c.checked_at < ?))
+           GROUP BY i.feed_guid, i.item_guid""", (now - retry, now - retry)).fetchall()
 
 
 def store_playlist_songs(conn, asked, found, now=None, mediums=None):
@@ -2050,8 +2052,8 @@ def store_playlist_songs(conn, asked, found, now=None, mediums=None):
         med, med_at = mediums.get((fg, ig)), (now if read else None)
         if not f and conn.execute("SELECT 1 FROM playlist_songs WHERE feed_guid=? AND item_guid=? "
                                   "AND resolved=0", (fg, ig)).fetchone():
-            conn.execute("UPDATE playlist_songs SET medium=COALESCE(?, medium), medium_at=? "
-                         "WHERE feed_guid=? AND item_guid=?", (med, now, fg, ig))
+            conn.execute("UPDATE playlist_songs SET medium=COALESCE(?, medium), medium_at=?, checked_at=? "
+                         "WHERE feed_guid=? AND item_guid=?", (med, med_at, now, fg, ig))
             continue
         conn.execute(
             """INSERT INTO playlist_songs (feed_guid, item_guid, title, image, album_title,

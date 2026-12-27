@@ -411,7 +411,7 @@ db.store_playlist_songs(conn, [("f-pod", "s1"), ("f-mus", "s2"), ("f-none", "s4"
                               ("f-none", "s4"): None, ("f-case", "s5"): " Music "})
 # s6 was cached before the medium column: answered, never read for it.
 conn.execute("INSERT INTO playlist_songs (feed_guid, item_guid, title, resolved, checked_at) "
-             "VALUES ('f-old', 's6', 'Old Song', 0, ?)", (NOW,))
+             "VALUES ('f-old', 's6', 'Old Song', 0, ?)", (NOW - pl.SONG_RETRY - 1,))
 meds = {r["item_guid"]: r["medium"] for r in db.playlist_item_rows(conn, L2)}
 check(meds == {"s1": "podcast", "s2": "music", "s3": "music", "s4": None, "s5": "music", "s6": None},
       "medium: our show's, else the remoteItem's, else the song feed's own, lowercased; none is NULL")
@@ -419,6 +419,11 @@ row = [p for p in db.playlist_rows(conn) if p["playlist_guid"] == L2][0]
 check((row["song_count"], row["non_music"]) == (6, 1), "non_music counts only a declared medium other than music")
 pend = lambda t: sorted(p["item_guid"] for p in db.playlist_songs_pending(conn, pl.SONG_RETRY, t))  # noqa: E731
 check(pend(NOW) == ["s3", "s6"], "a song cached before the column is read once more (s3: never looked up)")
+db.store_playlist_songs(conn, [("f-old", "s6")], {}, NOW, {})
+check(conn.execute("SELECT title, medium_at, checked_at FROM playlist_songs WHERE item_guid='s6'")
+      .fetchone()[:] == ("Old Song", None, NOW), "a feed that could not be read leaves the medium unknown")
+check("s6" not in pend(NOW + 60) and "s6" in pend(NOW + pl.SONG_RETRY + 1),
+      "…and asks again a day later, not every run")
 stamp(NOW + 200)
 c0 = conn.execute("SELECT changed_at FROM playlists WHERE playlist_guid=?", (L2,)).fetchone()[0]
 db.store_playlist_songs(conn, [("f-old", "s6")], {}, NOW + 300, {("f-old", "s6"): "Podcast"})
