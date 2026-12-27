@@ -176,6 +176,51 @@ try:
 except SystemExit as e:
     check("DRY_RUN" in str(e.code), "publish under DRY_RUN is refused")
 
+# the alert on a refused or failed tick
+tmp = tempfile.mkdtemp()
+apath = os.path.join(tmp, "alert.json")
+opened = []
+opener = lambda title, body: (opened.append((title, body)), f"https://x/issues/{len(opened)}")[1]
+quiet = lambda m: None
+check(ta.alert("refused: too many", 1000, apath, opener, quiet) == "https://x/issues/1" and len(opened) == 1,
+      "a refused tick opens an issue")
+check("refused: too many" in opened[0][0] and "signed nothing" in opened[0][1], "naming the trouble, and what it means")
+check(ta.alert("refused: again", 1000 + 3600, apath, opener, quiet) is None and len(opened) == 1,
+      "the same trouble an hour later opens no second issue")
+check(ta.alert("refused: again", 1000 + ta.ALERT_EVERY, apath, opener, quiet) and len(opened) == 2,
+      "a day later it does")
+check(ta.load_json(apath, {})["since"] == 1000, "and keeps when the trouble began")
+check(ta.alert("x", 9e9, os.path.join(tmp, "b.json"), lambda t, b: 1 / 0, quiet) is None,
+      "an opener that fails never raises")
+check(not os.path.exists(os.path.join(tmp, "b.json")), "and records nothing, so the next tick tries again")
+ta.clear_alert(apath, quiet)
+check(not os.path.exists(apath), "a good run clears it")
+
+saved = (ta.DRY_RUN, ta.STATE_PATH, ta.ALERT_PATH, ta.open_issue, ta.compute, ta.load_key, ta.publish, ta.plan)
+ta.DRY_RUN, ta.STATE_PATH, ta.ALERT_PATH = False, os.path.join(tmp, "state.json"), os.path.join(tmp, "a2.json")
+ta.save_json(ta.STATE_PATH, {"published": {f"d{i}": "h" for i in range(100)}, "last_run": 0})
+opened.clear()
+ta.open_issue = opener
+ta.compute = lambda db_path, floor, now: ({}, 0, 0)     # an empty read: every subject would go
+try:
+    ta.main(["tick"])
+    check(False, "a tick that would withdraw everything is refused")
+except SystemExit as e:
+    check("refused" in str(e.code), "a tick that would withdraw everything is refused")
+check(len(opened) == 1 and "refused" in opened[0][0], "and the refusal opens an issue")
+check(len(ta.load_state()["published"]) == 100, "with the publish state untouched")
+subs = {f"d{i}": {"kind": "show"} for i in range(100)}
+ta.compute = lambda db_path, floor, now: (subs, 0, 0)
+ta.plan = lambda s, st: ([("dnew", [["d", "dnew"]], "h2")], [])
+ta.load_key = lambda: ("sk", "nsec")
+ta.publish = lambda p, w, st, sk, now, **k: False
+os.remove(ta.ALERT_PATH)   # the refusal's, so the failure is not held back a day
+check(ta.main(["tick"]) == 1 and len(opened) == 2 and "FAILED" in opened[1][0], "a tick the relay fails opens an issue")
+ta.publish = lambda p, w, st, sk, now, **k: True
+st = ta.load_state(); st["last_run"] = 0; ta.save_json(ta.STATE_PATH, st)
+check(ta.main(["tick"]) == 0 and not os.path.exists(ta.ALERT_PATH), "and the next good tick clears it")
+ta.DRY_RUN, ta.STATE_PATH, ta.ALERT_PATH, ta.open_issue, ta.compute, ta.load_key, ta.publish, ta.plan = saved
+
 print()
 print("FAILED:" if failures else "all passed", *failures, sep="\n  ")
 sys.exit(1 if failures else 0)

@@ -64,12 +64,20 @@ client can learn who the key is; they wait until the NIP-05 they name answers.
 
 Everything but dry-run refuses while DRY_RUN is True. Publish state moves only
 for what the relay took: a failed import leaves it, and the next run resends.
+
+**A tick that is refused or fails opens an issue** in ALERT_REPO, the boost
+monitor's private repo (the Coordinator's finding, 2026-12-26): a refused run
+repeats every tick until someone looks, and the journal's [warn] line alone
+reaches nobody. One issue per ALERT_EVERY while the trouble lasts
+(ALERT_PATH); the next good run clears it and says so in the journal.
 """
 import argparse
 import hashlib
 import json
 import os
+import pwd
 import sqlite3
+import subprocess
 import sys
 import time
 
@@ -116,6 +124,10 @@ MAX_INITIAL = 25000
 MAX_WITHDRAW_PER_RUN = 200
 KEEP_FRACTION = 0.9
 TICK_EVERY = 3300        # an hour, less a little so a slow tick does not skip one
+
+ALERT_REPO = "ReedBTC/onlyboosts-alerts"
+ALERT_PATH = os.path.join(HERE, "state_alert.json")
+ALERT_EVERY = 86400      # while a tick keeps failing, one issue a day at most
 
 #: The key's profile and relay list go wider than the assertions, so a client
 #: can learn who the key is (OB-web's text, 2026-12-25; the NIP-05 is live only
@@ -400,6 +412,56 @@ def publish(publish_, withdraw, state, sk, now, send=ssh_import, log=print):
     return True
 
 
+def open_issue(title, body):
+    """One issue in ALERT_REPO; returns its URL. gh needs HOME for its
+    file-based token, which a systemd unit does not set for User= alone
+    (global-boost-scan/monitor.py's opener)."""
+    env = {**os.environ, "HOME": os.environ.get("HOME") or pwd.getpwuid(os.getuid()).pw_dir}
+    out = subprocess.run(["gh", "issue", "create", "-R", ALERT_REPO, "--title", title, "--body-file", "-"],
+                         input=body, capture_output=True, text=True, env=env, timeout=60)
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr.strip() or f"gh exited {out.returncode}")
+    return out.stdout.strip().splitlines()[-1]
+
+
+def alert(problem, now, path=None, opener=None, log=print):
+    """An issue for a refused or failed tick, unless one went out within
+    ALERT_EVERY; never raises, since the tick must carry on."""
+    path = path or ALERT_PATH
+    st = load_json(path, {})
+    if st.get("last") and now - st["last"] < ALERT_EVERY:
+        return None
+    since = st.get("since") or now
+    body = "\n".join([
+        f"The NIP-85 stats run on the collector tick did not complete: {problem}",
+        "",
+        f"Failing since {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(since))}. "
+        "A refused run signed nothing; a failed run kept only what the relay took. "
+        "The next tick tries again, and this issue repeats at most daily while it lasts.",
+        "",
+        "Look: `journalctl -u onlyboosts-incremental --since today | grep -i assertions`, "
+        "and `python3 bots/trusted-assertions/onlyboosts_assertions.py` (a dry run, signs nothing) "
+        "for what a run would publish and why it refuses.",
+        "",
+        "Opened by the OnlyBoosts collector (bots/trusted-assertions/onlyboosts_assertions.py)."])
+    try:
+        url = (opener or open_issue)(f"Stats assertions: {problem}"[:200], body)
+    except Exception as e:
+        log(f"  [warn] assertions could not open an alert issue: {e}")
+        return None
+    save_json(path, {"since": since, "last": now, "problem": problem, "url": url})
+    log(f"assertions: alert opened {url}")
+    return url
+
+
+def clear_alert(path=None, log=print):
+    path = path or ALERT_PATH
+    st = load_json(path, {})
+    if st:
+        os.remove(path)
+        log(f"assertions: recovered; the trouble alerted at {st.get('url')} has cleared")
+
+
 def nip05_live(fetch=None):
     """True when the site's nostr.json names SERVICE_PUBKEY as stats-alltime."""
     import urllib.request
@@ -465,6 +527,25 @@ def main(argv=None):
         sys.exit(f"DRY_RUN is True: {a.cmd} publishes, and waits on Reed's go")
     if a.cmd == "profile":
         return publish_profile(now)
+    if a.cmd != "tick":
+        return run(a, now)
+    try:
+        code = run(a, now)
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            alert(str(e.code), now)
+        raise
+    except Exception as e:
+        alert(f"the run crashed: {e!r}"[:300], now)
+        raise
+    if code:
+        alert("the relay did not take every batch (FAILED part-way)", now)
+    return code
+
+
+def run(a, now):
+    """One dry run, publish or tick, after main's DRY_RUN gate; a tick's
+    refusals and failures are main's to alert on."""
     state = load_state()
     if a.cmd == "tick":
         if now - state["last_run"] < TICK_EVERY:
@@ -504,6 +585,7 @@ def main(argv=None):
     if ok:
         state["last_run"] = now
         save_json(STATE_PATH, state)
+        clear_alert()
     return 0 if ok else 1
 
 
