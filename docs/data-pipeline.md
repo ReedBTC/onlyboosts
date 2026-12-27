@@ -855,6 +855,55 @@ run: all 2,577 podcasts and 13,024 episodes, zero differences.
   other shape gets no line. A failed read adds nothing. The feed card prints
   `splitLineHtml`, the same function as the detail pages.
 
+## Shows Podcast Index Does Not Hold: Music Index
+
+**Reed, 2026-12-25:** Music Index is a source of data, "at least as a fallback
+or something to check before we say something's missing", and it may be used
+to FIND a feed, with a guid check; the value block always comes from the feed's
+own RSS. When Podcast Index does not hold a boosted show guid, the enrichment
+pass asks Music Index (`enrich.resolve_show_mi`, `GET /music/v1/feeds/{guid}`,
+half a second apart) before it records the miss in `enrich_failed`. A 404 is a
+miss; any other failure is "could not ask", which records nothing, so the guid
+is asked again on the next pass rather than after the seven-day cooldown.
+Music Index holds music only (every one of 8,606 recent feeds is
+`raw_medium=music`; a podcast guid answers 404), so this helps music guids
+alone. A record that is not music (a `musicL` playlist) makes no row: a playlist
+is never a show.
+
+What Music Index fills: `title`, `image` (`image_url`), `author`
+(`release_artist`), `medium` (music), `language`, `description`,
+`newest_item_ts` (`newest_item_at`) and `track_count` (`episode_count`,
+`track_count_src = 'mi'`). The row carries `meta_src = 'mi'` (local only, never
+projected). The show refresh re-asks Music Index for those rows while Podcast
+Index still does not hold them; once Podcast Index answers, its row replaces
+Music Index's whole and `meta_src` goes back to NULL.
+
+**⚠️ MUSIC INDEX'S FEED URL BECOMES `feed_url` ONLY AFTER WE HAVE READ THAT RSS
+OURSELVES AND ITS CHANNEL `<podcast:guid>` IS THE GUID** (case-insensitive,
+`enrich.verify_mi_feed`; an item's guid does not count). `/api/value` resolves
+the stored feed URL (D1 `podcasts.feed_url`, projected from `shows.feed_url`)
+before the guid and reads the value block from that RSS, so an unverified URL
+from a second index would choose which RSS a boost's split is read from; this
+is the rule `functions/_shared/music-index.js` states for search. Until it is
+verified, or when the RSS names another guid, the URL is held in
+`shows.mi_feed_url` (local only, never projected) and `feed_url` stays NULL, so
+a boost resolves through Podcast Index by guid as before. The refresh verifies
+again; a feed that does not answer keeps the row it had, while one that now
+names another guid loses `feed_url`. `feed_id` and `itunes_id` are never filled
+from Music Index, and nothing asks it for `value_blocks`. Once `feed_url` is
+verified, the podroll sweep, the publisher tier and the episode RSS fallback
+read that feed like any other. Music Index's `publisher_feed_guid` is not
+written to `publisher_guid`, because an album linked to a publisher with no
+`publishers` row is an artist link to nothing; the podroll sweep's own read of
+the verified feed fills it.
+
+Measured 2026-12-25 on a snapshot: of 4,670 `enrich_failed` show guids, Music
+Index names 34 music feeds (21 Fountain, 12 Wavlake, 1 self-hosted), and all 34
+pass the RSS check. 22 of them are boosted guids with no shows row (22 of the
+848 such guids, 22 of the 494 UUID-shaped ones; 22 of D1's 850 untitled
+`podcasts` rows), carrying 37 boosts, 15,494 sats and 19 boosters. Four more are
+`musicL` playlists and make no row.
+
 ## Not indexed: `podcast:person`
 
 `<podcast:person>` is **not** in this pipeline and deliberately isn't being added.

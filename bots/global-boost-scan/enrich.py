@@ -19,6 +19,9 @@ import safe_fetch
 from collector_common import query_relay
 
 PODCAST_INDEX_BASE = "https://api.podcastindex.org/api/1.0"
+MUSIC_INDEX_BASE = "https://api.musicindex.org/music/v1"
+MI_TIMEOUT = 10
+MI_PAUSE = 0.5          # seconds between Music Index calls: it 502'd under a fast sweep
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -243,6 +246,124 @@ def resolve_show(podcast_guid, key, secret, moved_to=None, pinned_feed=None):
     if show and show.get("feed_id") and (show.get("medium") or "podcast") != "music":
         show["newest_item_ts"] = newest_item_ts(show["feed_id"], key, secret)
     return show
+
+
+# ── Music Index: the fallback for a show guid Podcast Index does not hold ─────
+# Reed, 2026-12-25: Music Index is a source of data, "at least as a fallback or
+# something to check before we say something's missing". Hey Citizen's open
+# index of the V4V music feeds (Wavlake, Fountain, the self-hosted DeMu hosts);
+# the site already searches tracks with it (functions/_shared/music-index.js).
+# Measured 2026-12-25: of 426 UUID-shaped boosted guids Podcast Index does not
+# list, Music Index knew 22.
+#
+# Music Index holds music only (all 8,606 recent feeds raw_medium=music; a
+# podcast guid answers 404), so this helps music guids and nothing else. A
+# record whose raw_medium is not "music" (a musicL playlist, say) makes no row:
+# a playlist is never a show.
+#
+# ⚠️ MUSIC INDEX FINDS A FEED; IT NEVER DECIDES WHAT ONE PAYS (Reed,
+# 2026-12-25). /api/value resolves the stored feed URL (D1 podcasts.feed_url,
+# projected from shows.feed_url) before the guid and reads the value block from
+# that RSS, so a URL from a second index may become shows.feed_url only after
+# the collector has fetched that RSS itself and the channel's own
+# <podcast:guid> equals the guid, compared case-insensitively
+# (verify_mi_feed). Until then, or when the guid differs, MI's URL lives in
+# shows.mi_feed_url (local only, never projected) and feed_url stays NULL; a
+# boost then resolves through Podcast Index by guid as before. feed_id and
+# itunes_id are never filled from here. Nothing asks for value_blocks. Podcast
+# Index answering on a later refresh replaces the row whole and clears meta_src.
+def mi_feed(podcast_guid, session=None, timeout=MI_TIMEOUT):
+    """Music Index's record for a feed guid: the `data` dict, or None when it
+    answers 404 (it does not hold the feed). Any other failure RAISES: "could not
+    ask" is never "missing"."""
+    from urllib.parse import quote
+    get = (session or requests).get
+    r = get(f"{MUSIC_INDEX_BASE}/feeds/{quote(podcast_guid, safe='')}",
+            headers={"User-Agent": "OnlyBoosts-GlobalScan/1.0"}, timeout=timeout)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    data = (r.json() or {}).get("data")
+    if not isinstance(data, dict):
+        raise ValueError("Music Index answered without a feed record")
+    return data
+
+
+_CHANNEL_GUID_RE = re.compile(
+    r"<podcast:guid\b[^>]*>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)", re.I)
+
+
+def rss_channel_guid(xml):
+    """The channel's own <podcast:guid>, from before the first <item>, or None."""
+    if not xml:
+        return None
+    head = re.split(r"<item\b", xml, 1, flags=re.I)[0]
+    m = _CHANNEL_GUID_RE.search(head)
+    return m.group(1).strip() if m else None
+
+
+def verify_mi_feed(url, podcast_guid, fetch=None):
+    """'match' when the RSS at `url`, fetched by us, declares `podcast_guid` as
+    its channel <podcast:guid> (case-insensitive); 'mismatch' when it declares
+    another or none; 'could-not-fetch' when it did not answer."""
+    xml = (fetch or fetch_feed)(url)
+    if xml is None:
+        return "could-not-fetch"
+    g = rss_channel_guid(xml)
+    return "match" if g and g.lower() == podcast_guid.lower() else "mismatch"
+
+
+def _show_from_mi(data, podcast_guid):
+    """Normalize a Music Index feed record into the shows-table shape, or None
+    when it names a different guid, is not music, or has no title."""
+    if not data or (data.get("feed_guid") or "").lower() != podcast_guid.lower():
+        return None
+    if (data.get("raw_medium") or "music") != "music":
+        return None
+    title = (data.get("title") or "").strip() or None
+    if not title:
+        return None
+    n = data.get("episode_count")
+    return {
+        "podcast_guid": podcast_guid,
+        "title": title,
+        "image": data.get("image_url") or None,
+        "artwork": None,
+        "feed_url": None,           # ⚠️ only once verified: see the money rule above
+        "mi_feed_url": (data.get("feed_url") or "").strip() or None,
+        "feed_id": None,
+        "itunes_id": None,
+        "medium": "music",
+        "author": (data.get("release_artist") or "").strip() or None,
+        "language": _normalize_language(data.get("language")),
+        "description": clean_html(data.get("description")),
+        "newest_item_ts": data.get("newest_item_at") or None,
+        # MI's episode_count is the feed's item count, PI's episodeCount's
+        # counterpart; 0 or missing is unknown, never a guess.
+        "track_count": n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else None,
+        "track_count_src": "mi",
+        "meta_src": "mi",
+    }
+
+
+def resolve_show_mi(podcast_guid, session=None, fetch=None):
+    """(show dict or None, asked, verified). `asked` is False when Music Index
+    could not be asked, which the caller must not record as a miss. `verified`
+    is verify_mi_feed's answer for MI's feed URL ('no-url' when it gave none,
+    None when there is no show); only 'match' puts the URL in feed_url."""
+    try:
+        show = _show_from_mi(mi_feed(podcast_guid, session), podcast_guid)
+    except Exception as e:
+        print(f"  [warn] Music Index show lookup failed for {podcast_guid}: {e}")
+        return None, False, None
+    if not show:
+        return None, True, None
+    if not show["mi_feed_url"]:
+        return show, True, "no-url"
+    verified = verify_mi_feed(show["mi_feed_url"], podcast_guid, fetch)
+    if verified == "match":
+        show["feed_url"] = show["mi_feed_url"]
+    return show, True, verified
 
 
 def newest_item_ts(feed_id, key, secret):
