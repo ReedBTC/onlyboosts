@@ -33,6 +33,15 @@ every indexed boost from the collector's database when it is present).
   summary receipts its notes quote (`/api/sign-receipt` on the site). Reed,
   2026-12-14: everything of ours that publishes a boost publishes it here; the
   boost bot (`bots/boostbot/`, `HOME_RELAY`) does since that day.
+- **NIP-85 Trusted Assertions (30385) signed by the OnlyBoosts stats key**
+  (`STATS_PUBKEY`), and no one else's: each show's, item's and artist's Nostr
+  figures from `bots/trusted-assertions/`. Reed, 2026-12-25: published here
+  only; anyone who wants them connects. The key is
+  `npub1n8czrxtad397ljlxfn5ckc6ukl29aw5g3a5tpc2xddt2xnuee9psx8s7c8`
+  (`NSEC_ONLYBOOSTS_STATS_ALLTIME`). The bot sends them by `strfry import`
+  through `ingest.py import-stats`, which takes that key's 30385s and its kind-5
+  withdrawals by `a` tag and nothing else, and fails unless strfry took every
+  line; the policy rule is for anyone else's copy arriving over the websocket.
 - **`excludes.json` applies**, matched the way the collector matches it.
 
 ## Known Gap
@@ -98,7 +107,8 @@ none of the nsite's events; the manifest and server list go to ordinary relays.
 
 ## Changing Things
 
-- **The policy**: `scp -p relay/policy/policy.py relay-vps:strfry/onlyboosts/policy/`;
+- **The policy**: `scp -p relay/policy/policy.py relay-vps:strfry/onlyboosts/policy/`
+  (`STATS_PUBKEY` is in both it and `ingest.py`; `test_policy.py` holds them equal);
   the same for `ingest.py` into `strfry/onlyboosts/`.
   strfry reloads the plugin when its mtime changes; no restart.
 - **The config**: copy `strfry.conf` over, then

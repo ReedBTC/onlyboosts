@@ -23,6 +23,10 @@ own data. Reed's rules, 2026-12-13:
               else: the summary receipts its boost notes quote (/api/sign-receipt
               on the site). Reed, 2026-12-14: everything of ours that publishes
               a boost publishes it here.
+  30385       NIP-85 Trusted Assertions signed by the OnlyBoosts stats key
+              (STATS_PUBKEY) and no one else: each show's, item's and artist's
+              Nostr figures (bots/trusted-assertions/). Reed, 2026-12-25: this
+              relay is where they are published.
 
   excludes.json (the OnlyBoosts exclusion list, beside this file) gates every
   kind 1 boost: the relay is a published surface.
@@ -66,6 +70,9 @@ APP_DATA_PREFIXES = ("onlyboosts:", "boostmebitch:")
 WMB_CLIENT = "westernmassbitcoin"
 WMB_KINDS = frozenset({30402, 10050})
 BOT_PUBKEY = "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9"  # CLAUDE.md, Site Identity
+#: The all-time stats key (credentials.env NSEC_ONLYBOOSTS_STATS_ALLTIME, made
+#: 2026-12-25; npub1n8czrxtad397ljlxfn5ckc6ukl29aw5g3a5tpc2xddt2xnuee9psx8s7c8).
+STATS_PUBKEY = "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
 
 # (events, seconds) per pubkey for each class, plus one ceiling per IP.
 LIMITS = {
@@ -77,6 +84,7 @@ LIMITS = {
     "appdata": (60, 3600),
     "wmb": (20, 3600),
     "receipt": (120, 3600),  # the bot signs one per bot-route boost
+    "assertion": (500, 3600),  # ~85 a day; a bigger batch goes in by strfry import
 }
 IP_LIMIT = (600, 3600)
 
@@ -235,6 +243,10 @@ def classify(ev):
         if ev.get("pubkey") == BOT_PUBKEY:
             return "receipt", None
         return None, "blocked: zap receipts here are the OnlyBoosts bot's own"
+    if kind == 30385:
+        if STATS_PUBKEY and ev.get("pubkey") == STATS_PUBKEY:
+            return "assertion", None
+        return None, "blocked: trusted assertions here are the OnlyBoosts stats key's own"
     return None, NOT_HERE
 
 
