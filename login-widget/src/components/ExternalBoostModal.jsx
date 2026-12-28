@@ -531,7 +531,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
   // splits than the site's minimum needs that many sats (distributeSats).
   const minSats = minBoostSats(recipients, MIN_SATS)
   const minSatsMessage = minSats > MIN_SATS
-    ? `This show pays ${minSats} splits, so the minimum boost is ${minSats} sats: at least one for each.`
+    ? `This boost pays ${minSats} splits, so the minimum boost is ${minSats} sats: at least one for each.`
     : `Minimum boost is ${MIN_SATS} sats.`
   // What every split's boostagram says about the moment of the press: the
   // seconds into the episode, and the song then playing (bLIP-10's ts and
