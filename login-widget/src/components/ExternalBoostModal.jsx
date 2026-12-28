@@ -1537,7 +1537,11 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     if (cancelledRef.current) return
 
     // Seed one pending row per recipient so the list renders immediately.
-    setLegs(recipients.map(() => ({ status: STATUS.PENDING })))
+    // ⚠️ A SPLIT OWED NOTHING IS NEVER ON THE LIST (Reed, 2026-12-28): a
+    // weight of zero (the show's legs under a 100% song window) is seeded
+    // SKIPPED, the state the payer gives it anyway, so it never shows as a
+    // pending row that then vanishes. A small share is not zero; it gets a sat.
+    setLegs(recipients.map((r) => ({ status: r?.splitWeight > 0 ? STATUS.PENDING : STATUS.SKIPPED })))
     setPhase('sending')
     boostRef.current = { uuid: newBoostUuid(), totalSats: sats, totalWeight }
 

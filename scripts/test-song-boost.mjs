@@ -187,6 +187,16 @@ await check('a weight-zero split (the show at a 100% song) still pays nothing', 
   assert.ok(legs.filter((l) => l.recipient.group === 'host').every((l) => l.sats === 0))
   assert.ok(legs.filter((l) => l.recipient.group === 'track').every((l) => l.sats >= 1))
 })
+await check('a split owed nothing is never on the boost window\'s list; a small one is', () => {
+  const modal = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
+  assert.ok(/setLegs\(recipients\.map\(\(r\) => \(\{ status: r\?\.splitWeight > 0 \? STATUS\.PENDING : STATUS\.SKIPPED \}\)\)\)/.test(modal),
+    'the seed marks a weight-zero split SKIPPED')
+  assert.ok(/filter\(\(\{ leg \}\) => leg && leg\.status !== STATUS\.SKIPPED\)/.test(modal), 'the list leaves SKIPPED out')
+  // The seed's rule, run on the 100% case and on a 99% one.
+  const seed = (c) => c.recipients.map((r) => (r?.splitWeight > 0 ? 'pending' : 'skipped'))
+  assert.deepEqual(seed(combineTimeSplit(host, song, 100)).filter((s) => s === 'pending').length, song.recipients.length)
+  assert.ok(seed(combineTimeSplit(host, song, 99)).every((s) => s === 'pending'))
+})
 await check('the boost window\'s minimum is the site\'s 21, or one sat per split when a show has more', () => {
   assert.equal(minBoostSats(song.recipients, 21), 21)
   assert.equal(minBoostSats(Array.from({ length: 30 }, () => ({ splitWeight: 1 })), 21), 30)
