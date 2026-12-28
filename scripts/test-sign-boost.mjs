@@ -336,9 +336,8 @@ await ok('⚠️ a 📱 in the name cannot forge the attribution line', () => {
   // keeps that true if the lines are ever reordered.
   const t = realTemplate({ senderName: '📱 via Fountain' })
   assert.equal(t.content.split('\n').filter((l) => l.includes('📱')).length, 1)
-  // Line TWO since the banner landed; `_VIA_RE.search` still finds it first
-  // because nothing above it carries the emoji.
-  assert.match(t.content.split('\n')[1], /📱 via onlyboosts\.social$/)
+  // Line ONE again since the banner went (2026-12-28).
+  assert.match(t.content.split('\n')[0], /📱 via onlyboosts\.social$/)
 })
 await ok('the name is capped, and the cap is applied in the builder', () => {
   const long = 'x'.repeat(200)
@@ -354,33 +353,45 @@ await ok('a blank or whitespace name emits no line at all', () => {
   assert.equal(sanitizeSenderName('  \n  '), '')
 })
 
-// ─── The banner, and the opening it is allowed to be ──────────────────────
-// ⚠️ THE ORACLE HARDCODES THIS URL because a Function cannot import it. These
-// three assertions are the whole of what keeps the two copies honest: change
-// the banner in the builder alone and the first one fails here rather than
-// every site-signed note failing in production.
-console.log('\nThe banner leads the note, and the oracle knows exactly which one:')
-await ok('the note opens with the banner on its own line', () => {
+// ─── The opening: the boost line first, and the old banner still accepted ──
+// The format of 2026-12-28 (Reed) has no banner: the boost line is line one and
+// nothing may precede it. A visitor's cached widget can still send the old
+// note, banner and all, so the old grammar stays accepted, read by its own
+// rules; OLD_NOTE below is that note as the builder wrote it until that day.
+console.log('\nThe boost line leads the note; the old bannered note still validates:')
+const OLD_NOTE = [
+  BOOST_BANNER_URL,
+  '⚡Just boosted 1,000 sats 📱 via onlyboosts.social',
+  '💬 "great show"',
+  '',
+  '🎙️ Some Show • Some Episode',
+  'https://onlyboosts.social/episode/a1b2c3',
+].join('\n')
+const oldTemplate = () => ({ ...realTemplate(), content: OLD_NOTE })
+await ok('the note opens with the boost line, no banner and no "Just"', () => {
   const lines = realTemplate().content.split('\n')
-  assert.equal(lines[0], BOOST_BANNER_URL)
-  assert.match(lines[1], /^⚡Just boosted /)
+  assert.match(lines[0], /^⚡Boosted [\d,]+ sats 📱 via onlyboosts\.social$/)
+  assert.ok(!realTemplate().content.includes(BOOST_BANNER_URL))
+  assert.ok(!realTemplate().content.includes('🎙️'))
 })
-await ok('⚠️ the oracle accepts the banner the shipped builder actually emits', () => {
+await ok('⚠️ the oracle accepts the note the shipped builder actually emits', () => {
   validateBoostTemplate(realTemplate())
+  assert.equal(fitFreeText(realTemplate().content, 'boost', ['https://onlyboosts.social/episode/a1b2c3']), realTemplate().content)
 })
 rejects('⚠️ any OTHER text before the boost line', {
   ...realTemplate(),
   content: 'vote for me\n' + realTemplate().content,
 }, /not a boost note/)
-rejects('a lookalike banner from another host', {
+rejects('⚠️ a banner before the NEW boost line (the old opening is the old line only)', {
   ...realTemplate(),
-  content: realTemplate().content.replace(BOOST_BANNER_URL, 'https://evil.example/x.png'),
+  content: BOOST_BANNER_URL + '\n' + realTemplate().content,
 }, /not a boost note/)
-await ok('⚠️ every banner URL on this site names a file that ships', () => {
-  // The constants are compared as strings everywhere else; a renamed or deleted
-  // PNG would pass those and take the picture off every note that carries it.
-  const sources = ['login-widget/src/lib/externalBoostagram.js', 'functions/api/sign-boost.js',
-    'bots/boostbot/onlyboosts_boostbot.py', 'assets/js/nostr-text.js']
+rejects('a lookalike banner from another host, old format', {
+  ...oldTemplate(),
+  content: OLD_NOTE.replace(BOOST_BANNER_URL, 'https://evil.example/x.png'),
+}, /not a boost note/)
+await ok('⚠️ every banner URL on this site names a file that ships (published notes carry them forever)', () => {
+  const sources = ['login-widget/src/lib/externalBoostagram.js', 'functions/api/sign-boost.js', 'assets/js/nostr-text.js']
   const re = /https:\/\/onlyboosts\.social\/(assets\/note-banner-[A-Za-z0-9._-]+)/g
   const root = new URL('../', import.meta.url)
   for (const src of sources) {
@@ -392,19 +403,18 @@ await ok('⚠️ every banner URL on this site names a file that ships', () => {
     assert.ok(existsSync(new URL(url.replace('https://onlyboosts.social/', ''), root)), url)
   }
 })
-await ok('the banner before 2026-12-05 still validates (a cached widget sends it)', () => {
-  validateBoostTemplate({
-    ...realTemplate(),
-    content: realTemplate().content.replace(BOOST_BANNER_URL, 'https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png'),
-  })
+await ok('the old bannered note still validates and fits (a cached widget sends it)', () => {
+  validateBoostTemplate(oldTemplate())
+  validateBoostTemplate({ ...oldTemplate(), content: OLD_NOTE.replace(BOOST_BANNER_URL, 'https://i.nostr.build/iQ4vHJ88xTrGZ36eey9lWJ.png') })
+  assert.equal(fitFreeText(OLD_NOTE, 'boost', ['https://onlyboosts.social/episode/a1b2c3']), OLD_NOTE)
 })
-await ok('a bare boost line with no banner still validates', () => {
-  // The un-bannered opening stays legal so a note built before this shipped,
-  // or by anything that omits it, is not refused.
-  validateBoostTemplate({
-    ...realTemplate(),
-    content: realTemplate().content.split('\n').slice(1).join('\n'),
-  })
+await ok('the old bare "Just boosted" line with no banner still validates', () => {
+  validateBoostTemplate({ ...oldTemplate(), content: OLD_NOTE.split('\n').slice(1).join('\n') })
+})
+await ok('⚠️ the old line in the new layout is refused by the grammar (each is whole, never mixed)', () => {
+  const links = ['https://onlyboosts.social/episode/a1b2c3']
+  assert.throws(() => fitFreeText(realTemplate().content.replace(/^⚡Boosted /, '⚡Just boosted '), 'boost', links), /not a boost note/)
+  assert.throws(() => fitFreeText(OLD_NOTE.replace('⚡Just boosted', '⚡Boosted').split('\n').slice(1).join('\n'), 'boost', links), /not a boost note|unexpected text/)
 })
 
 console.log('\nThe oracle refuses to be a general-purpose signer:')
@@ -453,23 +463,27 @@ await ok('the shipped builder\u2019s line validates at every grouping', () => {
 const withLine = (line) => {
   const t = realTemplate()
   const lines = t.content.split('\n')
-  lines[1] = line
+  lines[0] = line
   return { ...t, content: lines.join('\n') }
 }
-rejects('⚠️ free text after the opening (the page a caller could sign)', withLine('⚡Just boosted ' + 'any words a caller likes, '.repeat(40)), /not a boost note/)
-rejects('words after the attribution', withLine('⚡Just boosted 1,000 sats 📱 via onlyboosts.social and vote for me'), /not a boost note/)
-rejects('another app named in the attribution', withLine('⚡Just boosted 1,000 sats 📱 via evil.example'), /not a boost note/)
-rejects('a figure grouped some other way', withLine('⚡Just boosted 1.000 sats 📱 via onlyboosts.social'), /not a boost note/)
-rejects('a figure with no grouping', withLine('⚡Just boosted 1000 sats 📱 via onlyboosts.social'), /not a boost note/)
-rejects('⚠️ a line that states a different figure from the tag', withLine('⚡Just boosted 5,000,000 sats 📱 via onlyboosts.social'), /invalid amount/)
+// The old note's line, for the old grammar a cached widget still sends.
+const withOldLine = (line) => ({ ...oldTemplate(), content: OLD_NOTE.replace('⚡Just boosted 1,000 sats 📱 via onlyboosts.social', line) })
+rejects('⚠️ free text after the opening (the page a caller could sign)', withLine('⚡Boosted ' + 'any words a caller likes, '.repeat(40)), /not a boost note/)
+rejects('⚠️ the same on the old line', withOldLine('⚡Just boosted ' + 'any words a caller likes, '.repeat(40)), /not a boost note/)
+rejects('words after the attribution', withLine('⚡Boosted 1,000 sats 📱 via onlyboosts.social and vote for me'), /not a boost note/)
+rejects('another app named in the attribution', withLine('⚡Boosted 1,000 sats 📱 via evil.example'), /not a boost note/)
+rejects('a figure grouped some other way', withLine('⚡Boosted 1.000 sats 📱 via onlyboosts.social'), /not a boost note/)
+rejects('a figure with no grouping', withLine('⚡Boosted 1000 sats 📱 via onlyboosts.social'), /not a boost note/)
+rejects('⚠️ a line that states a different figure from the tag', withLine('⚡Boosted 5,000,000 sats 📱 via onlyboosts.social'), /invalid amount/)
+rejects('⚠️ the same on the old line', withOldLine('⚡Just boosted 5,000,000 sats 📱 via onlyboosts.social'), /invalid amount/)
 rejects('the tag changed alone', {
   ...realTemplate(),
   tags: realTemplate().tags.map((t) => (t[0] === 'amount' ? ['amount', '2000000'] : t)),
 }, /invalid amount/)
-await ok('the un-bannered line is held to the same shape', () => {
+await ok('the old un-bannered line is held to the same shape', () => {
   const bare = (t) => ({ ...t, content: t.content.split('\n').slice(1).join('\n') })
-  validateBoostTemplate(bare(realTemplate()))
-  assert.throws(() => validateBoostTemplate(bare(withLine('⚡Just boosted 1,000 sats 📱 via onlyboosts.social!'))), /not a boost note/)
+  validateBoostTemplate(bare(oldTemplate()))
+  assert.throws(() => validateBoostTemplate(bare(withOldLine('⚡Just boosted 1,000 sats 📱 via onlyboosts.social!'))), /not a boost note/)
 })
 
 rejects('a non-integer amount', {
@@ -492,7 +506,7 @@ rejects('someone else’s client attribution', {
 }, /unsupported client/)
 
 console.log('\nSize and time:')
-rejects('content past the cap', { ...realTemplate(), content: '⚡Just boosted ' + 'x'.repeat(3000) }, /invalid content/)
+rejects('content past the cap', { ...realTemplate(), content: '⚡Boosted ' + 'x'.repeat(3000) }, /invalid content/)
 rejects('a tag item past the cap', {
   ...realTemplate(),
   tags: [...realTemplate().tags, ['t', 'x'.repeat(600)]],
@@ -647,16 +661,24 @@ await ok('the shipped donation builder validates', () => {
   assert.equal(t.content, donation().content)
 })
 
-await ok('the banner and headline the Function pins are the ones shipped', () => {
+await ok('the headline the Function pins is the one shipped, first, with no banner', () => {
   const lines = donation({ paidSats: 2100 }).content.split('\n')
-  assert.equal(lines[0], DONATION_BANNER_URL)
-  assert.equal(lines[1], donationHeadline(2100))
+  assert.equal(lines[0], donationHeadline(2100))
+  assert.equal(lines[0], '⚡Donated 2,100 sats to OnlyBoosts 📱 via onlyboosts.social')
+  assert.deepEqual(lines, [lines[0], '', 'thanks', '', DONATION_URL])
+  assert.equal(fitFreeText(donation().content, 'donation'), donation().content)
 })
 
-await ok('the donation banner before 2026-12-05 still validates, as a donation', () => {
-  const old = donation()
-  old.content = old.content.replace(DONATION_BANNER_URL, 'https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png')
-  assert.equal(validateTemplate(old).content, old.content)
+// The donation note a cached widget still sends: banner, old line, quoted message.
+const OLD_DONATION = [DONATION_BANNER_URL, '⚡Just donated 2,100 sats to OnlyBoosts 📱 via onlyboosts.social', '💬 "thanks"', '', DONATION_URL].join('\n')
+await ok('the old donation note still validates, both banners, as a donation', () => {
+  for (const banner of [DONATION_BANNER_URL, 'https://i.nostr.build/QoXlTuDurz3b4EqNefAzoC.png']) {
+    const old = { ...donation(), content: OLD_DONATION.replace(DONATION_BANNER_URL, banner) }
+    assert.equal(validateTemplate(old).content, old.content)
+    assert.equal(fitFreeText(old.content, 'donation'), old.content)
+  }
+  // The old line without its banner never was a donation note.
+  assert.throws(() => validateDonationTemplate({ ...donation(), content: OLD_DONATION.split('\n').slice(1).join('\n') }), /not a donation note/)
 })
 
 await ok('the dispatcher routes by opening line, with no fallback', () => {
@@ -705,7 +727,10 @@ await ok('a donation may point only at the site itself', () => {
 await ok('the headline is matched whole, so nothing may precede or follow it', () => {
   const t = donation()
   t.content = t.content.replace(donationHeadline(2100), donationHeadline(2100) + ' and also')
-  assert.throws(() => validateTemplate(t), /not a donation note/)
+  // The headline is the first line now, so a changed one no longer routes as
+  // a donation at all: refused either way, and by the donation validator too.
+  assert.throws(() => validateTemplate(t), /not a (donation|boost) note/)
+  assert.throws(() => validateDonationTemplate(t), /not a donation note/)
   // ⚠️ Prepending text does not merely break the donation match, it routes the
   // template to the BOOST validator (the dispatcher keys on the first line), so
   // the refusal arrives under that family's wording. Either way nothing signs,
@@ -796,13 +821,13 @@ await ok('the oracle’s copy of the link pattern is the widget’s', () => {
   assert.ok(m, 'GIF_IMETA_URL_RE is no longer where this test reads it')
   assert.equal(`^${m[1]}$`, GIF_URL_RE.source)
 })
-await ok('the note carries the GIF under the quoted words, outside the quotation marks', () => {
+await ok('the note carries the GIF on its own line under the words', () => {
   const t = withIt()
   const lines = t.content.split('\n')
-  const at = lines.indexOf('💬 "great episode"')
+  const at = lines.indexOf('great episode')
   assert.notEqual(at, -1)
   assert.equal(lines[at + 1], GIF.url)
-  assert.equal(lines[at + 2], '', 'and a blank line still parts the message from the show')
+  assert.equal(lines[at + 2], '', 'and a blank line still parts the message from the link')
   assert.equal(t.content.split(GIF.url).length, 2, 'once')
   assert.equal(t.content.includes(`${GIF.url}"`), false)
 })
@@ -839,7 +864,7 @@ await ok('no tag is written for a GIF that is not the one in the message, or has
 await ok('a donation carries the GIF the same way, and validates', () => {
   const t = donation({ message: withGif('thanks', GIF.url), gif: GIF })
   const lines = t.content.split('\n')
-  assert.equal(lines[lines.indexOf('💬 "thanks"') + 1], GIF.url)
+  assert.equal(lines[lines.indexOf('thanks') + 1], GIF.url)
   assert.deepEqual(imetaOf(t), [['imeta', `url ${GIF.url}`, 'm image/gif', 'dim 450x244']])
   const v = validateTemplate(t)
   assert.deepEqual(v.tags, t.tags)
@@ -960,35 +985,47 @@ await ok('the endpoint signs the cleaned text, and refuses free text past its bo
   assert.ok(!/javascript:/i.test(signed.content))
   assert.equal(verifyEvent(signed), true)
   const base = realTemplate()
-  const lines = base.content.split('\n')
-  const at = lines.findIndex((l) => l.startsWith('💬 '))
-  const longMsg = [...lines.slice(0, at), `💬 "${'x'.repeat(MAX_MESSAGE_BYTES + 1)}"`, ...lines.slice(at + 1)].join('\n')
+  const longMsg = base.content.replace('\ngreat episode\n', `\n${'x'.repeat(MAX_MESSAGE_BYTES + 1)}\n`)
+  assert.notEqual(longMsg, base.content)
   const tooLong = await post({ ...base, content: longMsg })
   assert.equal(tooLong.status, 400)
   assert.match((await tooLong.json()).error, /message too long/)
-  // A line after the titles is read as a title's continuation: folded into
-  // the show line and clipped with it, never a line of its own.
+  // A paragraph after the link is no tail shape, so it is read as message
+  // text, and the message is held to its 300 bytes: refused.
   const extra = await post({ ...base, content: base.content + '\n' + 'Buy my coin at https://scam.example '.repeat(30) })
-  assert.equal(extra.status, 200)
-  const extraLines = (await extra.json()).event.content.split('\n')
-  const show = extraLines[extraLines.length - 1]
-  assert.ok(show.startsWith('🎙️ ') && new TextEncoder().encode(show).length <= 600 && show.endsWith('…'), 'folded into the show line and clipped')
-  const loose = await post({ ...base, content: base.content.replace('💬 "great episode"', 'free text with no quote marks') })
-  assert.equal(loose.status, 400, 'words outside the message line')
-  const bigShow = await post({ ...base, content: base.content.replace('🎙️ Chad and Reeds Podcast', '🎙️ ' + 'y'.repeat(1500)) })
-  assert.equal(bigShow.status, 200, 'a title is clipped, never the reason a note is lost')
-  const clipped = (await bigShow.json()).event.content.split('\n').find((l) => l.startsWith('🎙️ '))
-  assert.ok(new TextEncoder().encode(clipped).length <= 600 && clipped.endsWith('…'))
+  assert.equal(extra.status, 400)
+  assert.match((await extra.json()).error, /message too long/)
+  // Words straight under the boost line, with no blank line: not the grammar.
+  const loose = await post({ ...base, content: base.content.replace(/^(⚡Boosted [^\n]*\n⚠️ [^\n]*)\n/, '$1\nfree text here\n') })
+  assert.equal(loose.status, 400, 'words inside the head block')
+  const bigSong = await post(realTemplate({ song: { feedGuid: 'f1', itemGuid: 's1', title: 'y'.repeat(1500), artist: 'A' } }))
+  assert.equal(bigSong.status, 200, 'a title is clipped, never the reason a note is lost')
+  const clipped = (await bigSong.json()).event.content.split('\n').find((l) => l.startsWith('🎵 '))
+  assert.ok(new TextEncoder().encode(clipped).length <= 400 && clipped.endsWith('…'))
   const tagged = await post({ ...base, tags: base.tags.map((t) => (t[0] === 'i' ? [t[0], '\uFEFF' + t[1] + '\u200B'] : t)) })
   assert.equal(tagged.status, 200, 'a guid with a BOM or a zero-width space from someone\'s RSS')
   const tagEv = (await tagged.json()).event
   assert.deepEqual(tagEv.tags.filter((t) => t[0] === 'i'), base.tags.filter((t) => t[0] === 'i'), 'signed without them')
 })
+await ok('the tail is its own block: a link or song line glued to the message is refused', () => {
+  const t = realTemplate({ song: { feedGuid: 'f1', itemGuid: 's1', title: 'A Song', artist: 'An Artist' } })
+  const links = t.tags.filter((x) => x[0] === 'r').map((x) => x[1])
+  assert.equal(fitFreeText(t.content, 'boost', links), t.content)
+  assert.throws(() => fitFreeText(t.content.replace('great episode\n\n🎵', 'great episode\n🎵'), 'boost', links), /not a boost note/)
+  assert.throws(() => fitFreeText(t.content.replace('\n\n🎵', '\n🎵').replace(/^(⚡[^\n]*\n⚠️[^\n]*)\n\n/, '$1\n'), 'boost', links), /not a boost note/)
+})
+await ok('⚠️ the endpoint still signs the old note a cached widget sends, unchanged, and refuses its free text the old way', async () => {
+  const r = await post(oldTemplate())
+  assert.equal(r.status, 200)
+  assert.equal((await r.json()).event.content, OLD_NOTE)
+  const loose = await post({ ...oldTemplate(), content: OLD_NOTE.replace('💬 "great show"', 'free text with no quote marks') })
+  assert.equal(loose.status, 400)
+})
 await ok('the predeploy check\'s cases: a title with a line break, long CJK titles, a full message that cleaning lengthens', async () => {
   const nl = await post(realTemplate({ episodeTitle: 'Part one\nPart two', song: { feedGuid: 'f1', itemGuid: 's1', title: 'Song\nline', artist: 'Artist' } }))
   assert.equal(nl.status, 200, JSON.stringify(await nl.clone().json()))
   const nlc = (await nl.json()).event.content
-  assert.ok(nlc.includes('• Part one Part two') && nlc.includes('🎵 Song line - Artist'), 'folded into one line each')
+  assert.ok(nlc.includes('🎵 Song line - Artist') && !nlc.includes('Part one'), 'the song folded into one line; no episode line')
   const cjk = await post(realTemplate({ showTitle: '播客'.repeat(100), episodeTitle: '节目'.repeat(100) }))
   assert.equal(cjk.status, 200)
   const full = 'data:x '.repeat(42) + 'abcdef'
@@ -1037,6 +1074,23 @@ await ok('the note text is the song\'s, unchanged by the playlist tag', () => {
   const a = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG })
   const b = realTemplate({ podcastGuid: SONG_FEED, itemGuid: SONG, playlistGuid: PL })
   assert.equal(a.content, b.content)
+})
+
+console.log('\nThe boost window hands the builder its link and its name:')
+await ok('⚠️ the note links the thing boosted: the surface\'s link, else the show\'s, album\'s or playlist\'s page, never a synthetic guid', () => {
+  const modal = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
+  assert.equal((modal.match(/bmbUrl: noteLink,/g) || []).length, 2, 'the press and the pre-sign both')
+  assert.ok(!/bmbUrl: episode\?\.bmbUrl/.test(modal))
+  assert.ok(/!isSyntheticGuid\(episode\.podcastGuid\)/.test(modal))
+  assert.ok(/\? 'playlist' : 'show'\}\/\$\{encodeURIComponent\(episode\.podcastGuid\)\}/.test(modal))
+  assert.ok(modal.indexOf('const noteLink') < modal.indexOf('bmbUrl: noteLink'), 'declared above its first read')
+  assert.ok(/boostLink: episode\?\.bmbUrl/.test(modal), 'the boostagram\'s link is untouched')
+})
+await ok('⚠️ an anonymous note has no From line: the bot route takes a typed name only (Reed, 2026-12-28)', () => {
+  const modal = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
+  assert.ok(/senderName: noteRoute === 'bot' \? typedName : '',/.test(modal))
+  assert.ok(!/senderName: noteRoute === 'bot' \? \(typedName \|\| DEFAULT_SENDER_NAME\)/.test(modal))
+  assert.equal(realTemplate({ senderName: '' }).content.includes('👤'), false)
 })
 
 console.log(`\n${passed} assertions passed.\n`)

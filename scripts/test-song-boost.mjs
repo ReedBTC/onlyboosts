@@ -161,16 +161,17 @@ await check('⚠️ the edge ingest files it under the song, as the collector fi
   assert.deepEqual([row.podcast_guid, row.item_guid, row.sats], ['album-b', 'song-b', 1000])
 })
 
-console.log('\nA song boosted on its own names its artist (Reed, 2026-12-16):')
+console.log('\nA song boosted on its own: its link names it, the note does not (Reed, 2026-12-28):')
 {
   const solo = { ...base, showTitle: 'signal', episodeTitle: 'signal', podcastGuid: 'album-s', itemGuid: 'song-s',
     bmbUrl: 'https://onlyboosts.social/episode/song-s' }
-  await check('a music feed\'s song gets "🎵 <song> - <artist>" under the 🎙️ line, and one item pair', () => {
+  await check('a music feed\'s song is the boost line, then its own page, and one item pair', () => {
     const t = buildExternalNoteTemplate({ ...solo, artist: 'shy kids' })
-    assert.match(t.content, /\n🎙️ signal • signal\n🎵 signal - shy kids\nhttps:\/\/onlyboosts\.social\/episode\/song-s$/)
+    assert.match(t.content, /^⚡Boosted [^\n]+\n\nnice\n\nhttps:\/\/onlyboosts\.social\/episode\/song-s$/)
+    assert.ok(!t.content.includes('🎵') && !t.content.includes('🎙️'))
     assert.deepEqual(iTags(t), ['podcast:guid:album-s', 'podcast:item:guid:song-s'])
   })
-  await check('⚠️ a song inside an episode keeps its own line; the artist field never adds a second', () => {
+  await check('⚠️ a song inside an episode keeps its own line (4B, above the episode link); the artist field never adds a second', () => {
     const c = buildExternalNoteTemplate({ ...base, song: SONG, artist: 'Not Used' }).content
     assert.equal((c.match(/🎵/g) || []).length, 1)
     assert.match(c, /🎵 Song B - Artist B/)
@@ -180,7 +181,8 @@ console.log('\nA song boosted on its own names its artist (Reed, 2026-12-16):')
     assert.ok(!buildExternalNoteTemplate({ ...solo, artist: '  ' }).content.includes('🎵'))
     assert.ok(!buildExternalNoteTemplate({ ...solo, artist: 'shy kids', itemGuid: '' }).content.includes('🎵'))
     assert.ok(!buildExternalNoteTemplate({ ...solo, artist: 'shy kids', episodeTitle: '' }).content.includes('🎵'))
-    assert.match(buildExternalNoteTemplate({ ...solo, episodeTitle: 'Part\none', artist: 'shy\nkids' }).content, /\n🎵 Part one - shy kids\n/)
+    assert.ok(!buildExternalNoteTemplate({ ...solo, episodeTitle: 'Part\none', artist: 'shy\nkids' }).content.includes('🎵'))
+    assert.match(buildExternalNoteTemplate({ ...base, song: { ...SONG, title: 'Song\nB', artist: 'Artist\nB' } }).content, /\n\n🎵 Song B - Artist B\nhttps:/)
   })
   await check('the oracle signs it as built, and the edge ingest files it under the song itself', () => {
     const t = buildExternalNoteTemplate({ ...solo, artist: 'shy kids' })

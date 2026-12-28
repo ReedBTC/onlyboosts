@@ -440,6 +440,25 @@ check('the banner since 2026-12-05 comes off too', () => {
   assert.equal(out, 'still testing\non a second line\nand a third')
 })
 
+// The note format of 2026-12-28 (Reed's; the site, OnlyBoosts Radio and the
+// Boostbot): no banner, no 🎙️ line, blocks parted by blank lines. The card
+// shows the From line and the message, and nothing the card already says.
+check('the new note format reads down to the From line and the message', () => {
+  const site = ['⚡Boosted 420 sats 📱 via onlyboosts.social', '⚠️ 1 of 4 splits paid', '', 'still testing', 'on a second line',
+    '', '🎵 All On A Mission - Rollz and Dice', 'https://onlyboosts.social/episode/f9f3cd59', 'nostr:nevent1qvzqqqpxqupzqw585xwgq82hzydsj'].join('\n')
+  assert.equal(tidyBoostMessage(site), 'still testing\non a second line')
+  const bot = ['⚡Boosted 5,000 sats 📱 via Pod Monster', '', '👤 From Adam', '', 'Nice version 💜', '', '🎵 Eleanor Rigby',
+    'https://onlyboosts.social/episode/8bcebfb8'].join('\n')
+  assert.equal(tidyBoostMessage(bot), '👤 From Adam\n\nNice version 💜')
+  assert.equal(tidyBoostMessage('⚡Boosted 100 sats 📱 via OnlyBoosts Radio\n\nhttps://onlyboosts.social/episode/27b4ffad'), '')
+  assert.equal(tidyBoostMessage('⚡Boosted 100 sats 📱 via onlyboosts.social\n\nhttps://onlyboosts.social/playlist/287e27fa'), '', 'a playlist link too')
+  assert.equal(tidyBoostMessage('⚡Boosted 📱 via BoostMeBitch\n\n👤 From ChadF\n\nhi'), '👤 From ChadF\n\nhi')
+  // A 🎵 line that is the message's own, not the tail's, stays.
+  assert.equal(tidyBoostMessage('⚡Boosted 21 sats 📱 via onlyboosts.social\n\nlove it\n🎵 la la\n\nhttps://onlyboosts.social/episode/x'), 'love it\n🎵 la la')
+  // Not the first line: someone else's words, left alone.
+  assert.equal(tidyBoostMessage('I said\n⚡Boosted 100 sats here'), 'I said\n⚡Boosted 100 sats here')
+})
+
 // ⚠️ REVERSED 2026-11-07, Reed's ask: a shared GIF shows as the GIF, in a
 // bounded box (`a.msg-media` in theme.css). It was a link from 2026-08-21.
 const GIF_NOTE = [

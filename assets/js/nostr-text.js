@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v530";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v536";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -421,7 +421,7 @@ const LISTEN_LINK_RE = new RegExp("^(?:https?://)?(?:www\\.)?(?:" + [
   "app\\.podcastguru\\.io/podcast/",
   "serve\\.podhome\\.fm/episodepage/",
   "wavlake\\.com/(?:track|album)/",
-  "onlyboosts\\.social/(?:episode|show)/",
+  "onlyboosts\\.social/(?:episode|show|playlist)/",
 ].join("|") + ")", "i");
 // A line that is nothing but a URL, with at most a symbol or emoji before it.
 // Boost Me Bitch and BoostMeBuddy write theirs with no scheme
@@ -501,15 +501,47 @@ export function tidyBoostMessage(text) {
 const OWN_HEADER_RE = /^⚡(?:Just boosted [\d,]+ sats(?: 📱 via \S.*?)?|Boosted(?: via \S.*?)?)\s*$/;
 const OWN_SPLITS_RE = /^⚠️ \d+ of \d+ splits paid\s*$/;
 
+/* ⚠️ AND THE FORMAT OF 2026-12-28 (Reed's; the site, OnlyBoosts Radio and the
+ * Boostbot write it): no banner, no 🎙️ line, blocks parted by a blank line.
+ *
+ *   ⚡Boosted 420 sats 📱 via onlyboosts.social     (or "⚡Boosted 📱 via <app>", or "⚡Boosted")
+ *   ⚠️ 4 of 5 splits paid
+ *
+ *   👤 From <name>
+ *
+ *   <message, plain>
+ *   <gif url> <voice clip url>
+ *
+ *   🎵 <song> - <artist>          (a song inside an episode)
+ *   <link>
+ *   <receipt reference>
+ *
+ * Only when the header is the note's first line: the header and the splits
+ * line go, and the 🎵 line that opens the tail block; the link and the receipt
+ * reference are left for the strips after this one. */
+const NEW_HEADER_RE = /^⚡Boosted(?: [\d,]+ sats)?(?: 📱 via \S.*?)?\s*$/;
+
+function stripNewTemplate(lines) {
+  if (!NEW_HEADER_RE.test(lines[0] || "")) return null;
+  const body = lines.slice(1);
+  while (body.length && OWN_SPLITS_RE.test(body[0])) body.shift();
+  let t = body.length - 1;
+  while (t >= 0 && /^(?:https?:\/\/\S+|nostr:nevent1\w+)\s*$/.test(body[t].trim())) t--;
+  if (t < body.length - 1 && t >= 0 && body[t].startsWith("🎵 ") && (t === 0 || !body[t - 1].trim())) body.splice(t, 1);
+  return body.join("\n").trim();
+}
+
 export function stripOwnTemplate(text) {
   const src = String(text == null ? "" : text);
   if (!src.includes("Just boosted") && !src.includes("⚡Boosted")) return src;
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
   const h = lines.findIndex((l) => OWN_HEADER_RE.test(l));
-  if (h < 0) return src;
   let e = -1;
-  for (let i = lines.length - 1; i > h; i--) if (lines[i].startsWith("🎙️ ")) { e = i; break; }
-  if (e < 0) return src;
+  if (h >= 0) for (let i = lines.length - 1; i > h; i--) if (lines[i].startsWith("🎙️ ")) { e = i; break; }
+  if (e < 0) {
+    const fresh = stripNewTemplate(lines);
+    return fresh == null ? src : fresh;
+  }
   const body = lines.slice(h + 1, e).filter((l) => !OWN_SPLITS_RE.test(l));
   while (body.length && !body[body.length - 1].trim()) body.pop();
   const m = body.findIndex((l) => l.startsWith('💬 "'));
