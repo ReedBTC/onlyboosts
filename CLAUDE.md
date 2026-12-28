@@ -298,6 +298,9 @@ The rules a change elsewhere would break:
   never with none unless the booster presses "It went through in my wallet"
   (`attested`, set by that press alone). The note waits on `watchSettled`, not `stillChecking`, and
   nothing moves a split while the note is being signed.
+- **⚠️ EVERY SPLIT GETS AT LEAST ONE SAT** (Reed, 2026-12-27): `distributeSats` pins a
+  share under a sat at 1 and re-splits the rest by weight; the minimum boost is one sat
+  per split (`minBoostSats`; `docs/money-paths.md`, Every Split Gets At Least One Sat).
 - **A failed Lightning-address split may be paid from another wallet by QR**;
   asking for it ends Retry for that split (`canRepayLeg` reads `leg.qr`). It
   counts when the recipient's verify URL sees it, or on the booster's "I paid

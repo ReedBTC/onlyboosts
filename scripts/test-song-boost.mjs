@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { timeSplitAt, readRssValue } from '../functions/api/value.js'
 import { combineTimeSplit } from '../assets/js/value-block.js'
-import { distributeSats } from '../login-widget/src/lib/externalBoost.js'
+import { distributeSats, minBoostSats } from '../login-widget/src/lib/externalBoost.js'
 import { buildBoostagram, buildExternalNoteTemplate } from '../login-widget/src/lib/externalBoostagram.js'
 import { validateBoostTemplate } from '../functions/api/sign-boost.js'
 import { boostRowFromEvent } from '../functions/api/v1/boosts/ingest.js'
@@ -117,6 +117,96 @@ await check('a missing block or an unusable percentage is no combined split', ()
   assert.equal(combineTimeSplit(host, song, 0), null)
   assert.equal(combineTimeSplit(host, song, 101), null)
   assert.equal(combineTimeSplit(null, song, 90), null)
+})
+
+console.log('\nEvery split gets at least one sat (Reed, 2026-12-27):')
+// The arithmetic before that day, kept here as the reference: floor each
+// share, hand the remainder to the largest weights.
+function oldDistribute(totalSats, recipients, totalWeight) {
+  const legs = recipients.map((r, index) => ({ recipient: r, index, sats: Math.floor((totalSats * r.splitWeight) / totalWeight) }))
+  let remainder = totalSats - legs.reduce((a, l) => a + l.sats, 0)
+  const byWeight = [...legs].sort((a, b) => b.recipient.splitWeight - a.recipient.splitWeight)
+  let i = 0
+  while (remainder > 0 && byWeight.length) { byWeight[i % byWeight.length].sats += 1; remainder--; i++ }
+  return legs
+}
+await check('⚠️ Reed\'s case: a boost bot\'s 1% on the show\'s side of a song is paid a sat', () => {
+  const botHost = { recipients: [
+    { name: 'Host', type: 'lnaddress', address: 'host@x.example', splitWeight: 97 },
+    { name: 'Boost bot', type: 'lnaddress', address: 'bot@x.example', splitWeight: 1 },
+    { name: 'App', type: 'node', address: '03ee', splitWeight: 2 },
+  ], totalWeight: 100 }
+  const c = combineTimeSplit(botHost, song, 95)
+  const old = Object.fromEntries(oldDistribute(100, c.recipients, c.totalWeight).map((l) => [l.recipient.name, l.sats]))
+  assert.equal(old['Boost bot'], 0, 'before: the bot got nothing')
+  const legs = distributeSats(100, c.recipients, c.totalWeight)
+  const s = Object.fromEntries(legs.map((l) => [l.recipient.name, l.sats]))
+  assert.ok(legs.every((l) => l.sats >= 1), JSON.stringify(s))
+  assert.equal(legs.reduce((a, l) => a + l.sats, 0), 100)
+  assert.equal(s['Boost bot'], 1)
+})
+let seed = 7
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+const cases = []
+for (let n = 0; n < 4000; n++) {
+  const k = 1 + Math.floor(rnd() * 12)
+  const ws = Array.from({ length: k }, () => (rnd() < 0.4 ? Math.round(rnd() * 3 * 100) / 100 + 0.01 : Math.round(rnd() * 100) + 1))
+  const W = ws.reduce((a, b) => a + b, 0)
+  const total = Math.floor(rnd() * 2000) + 1
+  cases.push({ total, recipients: ws.map((w, i) => ({ name: `r${i}`, splitWeight: w })), W })
+}
+await check('4,000 random splits: the legs sum to the amount, and at or above one sat per split every leg gets one', () => {
+  for (const c of cases) {
+    const legs = distributeSats(c.total, c.recipients, c.W)
+    assert.equal(legs.reduce((a, l) => a + l.sats, 0), c.total, JSON.stringify(c))
+    if (c.total >= c.recipients.length) assert.ok(legs.every((l) => l.sats >= 1), JSON.stringify(c))
+  }
+})
+await check('where no share is under a sat, the split is the old arithmetic to the sat; under the leg count it is the old rule', () => {
+  let same = 0
+  for (const c of cases) {
+    const noneUnder = c.recipients.every((r) => c.total * r.splitWeight >= c.W)
+    if (!noneUnder && c.total >= c.recipients.length) continue
+    assert.deepEqual(distributeSats(c.total, c.recipients, c.W).map((l) => l.sats), oldDistribute(c.total, c.recipients, c.W).map((l) => l.sats), JSON.stringify(c))
+    same++
+  }
+  assert.ok(same > 500, `enough cases reached (${same})`)
+})
+await check('a split whose share is under a sat gets exactly one, and the rest keep their order by weight', () => {
+  for (const c of cases) {
+    if (c.total < c.recipients.length) continue
+    const legs = distributeSats(c.total, c.recipients, c.W)
+    for (const l of legs) if (c.total * l.recipient.splitWeight < c.W) assert.equal(l.sats, 1, JSON.stringify(c))
+    const big = [...legs].sort((a, b) => b.recipient.splitWeight - a.recipient.splitWeight)
+    for (let i = 1; i < big.length; i++) assert.ok(big[i - 1].sats + 1 >= big[i].sats, `order: ${JSON.stringify(c)}`)
+  }
+})
+await check('a weight-zero split (the show at a 100% song) still pays nothing', () => {
+  const c = combineTimeSplit(host, song, 100)
+  const legs = distributeSats(50, c.recipients, c.totalWeight)
+  assert.ok(legs.filter((l) => l.recipient.group === 'host').every((l) => l.sats === 0))
+  assert.ok(legs.filter((l) => l.recipient.group === 'track').every((l) => l.sats >= 1))
+})
+await check('a split owed nothing is never on the boost window\'s list; a small one is', () => {
+  const modal = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
+  assert.ok(/setLegs\(recipients\.map\(\(r\) => \(\{ status: r\?\.splitWeight > 0 \? STATUS\.PENDING : STATUS\.SKIPPED \}\)\)\)/.test(modal),
+    'the seed marks a weight-zero split SKIPPED')
+  assert.ok(/filter\(\(\{ leg \}\) => leg && leg\.status !== STATUS\.SKIPPED\)/.test(modal), 'the list leaves SKIPPED out')
+  // The seed's rule, run on the 100% case and on a 99% one.
+  const seed = (c) => c.recipients.map((r) => (r?.splitWeight > 0 ? 'pending' : 'skipped'))
+  assert.deepEqual(seed(combineTimeSplit(host, song, 100)).filter((s) => s === 'pending').length, song.recipients.length)
+  assert.ok(seed(combineTimeSplit(host, song, 99)).every((s) => s === 'pending'))
+})
+await check('the boost window\'s minimum is the site\'s 21, or one sat per split when a show has more', () => {
+  assert.equal(minBoostSats(song.recipients, 21), 21)
+  assert.equal(minBoostSats(Array.from({ length: 30 }, () => ({ splitWeight: 1 })), 21), 30)
+  assert.equal(minBoostSats([{ splitWeight: 0 }, { splitWeight: 5 }], 21), 21)
+  const modal = readFileSync(new URL('../login-widget/src/components/ExternalBoostModal.jsx', import.meta.url), 'utf8')
+  assert.ok(/const minSats = minBoostSats\(recipients, MIN_SATS\)/.test(modal))
+  assert.equal((modal.match(/sats < minSats/g) || []).length, 2, 'the press and the wallet-connected start both check it')
+  assert.ok(/min=\{minSats\}/.test(modal))
+  assert.ok(!/sats < MIN_SATS/.test(modal), 'no check left on the bare site minimum')
+  assert.ok(modal.indexOf('const minSats') < modal.indexOf('minSats)'), 'declared above its first read')
 })
 
 console.log('\nThe boostagram:')

@@ -521,6 +521,38 @@ splits are ones the recipient's side refused (the booster's choice of figure
 on a partial is the transparency, and an automatic post would make it for
 them).
 
+### Every Split Gets At Least One Sat
+
+*Reed, 2026-12-27.* Until then `distributeSats` floored each share and handed
+the remainder to the largest weights, so a split whose share came to less than
+one sat was allocated zero and SKIPPED. The common case was a boost bot's 1% on
+the show's side of a song: a 100-sat boost during a 95% song leaves the show 5
+sats, and the bot's 1% of that is 0.05 sat. Reed: "I want that podcast to be
+able to always have the split."
+
+**The rule.** Every split whose share is under one sat is pinned at 1 sat. What
+is left, the amount less one sat per pinned split, is divided by weight over the
+rest, and the test repeats until none of the rest falls under a sat; the rest is
+floored and the remainder handed to the largest weights as before. The legs
+still sum to the amount typed, so a pre-signed note's identity (every attempted
+leg pays, so `paidSats === totalSats`) holds. With no share under a sat the
+answer is the old arithmetic to the sat (`test-song-boost.mjs` checks 4,000
+random splits against the old function). A weight-zero split (the show's side
+of a 100% song) still pays nothing.
+
+**The minimum boost is one sat per split** where a show has more splits than
+the site's 21 (`minBoostSats`): the modal refuses a smaller amount and says why.
+Any other caller handed fewer sats than splits keeps the old rule.
+
+**It should be noted** that the split is no longer exactly the publisher's
+proportions when a split is pinned: the pinned sat comes out of the others by
+weight. The legs are the publisher's own, none renamed, merged or dropped, so
+the override rule above is untouched. A Lightning address whose `minSendable` is
+above one sat cannot take a pinned sat; that split now shows as one its limits
+rule out (`unpayable`, no Retry) where before it was skipped silently. A failed
+1-sat split moves the note's figure only below the 90% floor, which a single sat
+of 21 or more never reaches on its own.
+
 ### One Split, Another Wallet
 
 `requestLegInvoice` in `externalBoost.js`, `QrPanel` and `handleQr` in

@@ -44,7 +44,7 @@ import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock.js'
 import { useModalTransition } from '../lib/useModalTransition.js'
 import { isSafeUrl } from '../lib/utils.js'
 import * as wallet from '../lib/wallet.js'
-import { payExternalBoost, distributeSats, STATUS, confirmLegSettled, legIsCheckable, requestLegInvoice, newBoostUuid } from '../lib/externalBoost.js'
+import { payExternalBoost, distributeSats, minBoostSats, STATUS, confirmLegSettled, legIsCheckable, requestLegInvoice, newBoostUuid } from '../lib/externalBoost.js'
 import { QRCodeSVG } from 'qrcode.react'
 import { buildExternalNoteTemplate, buildDonationNoteTemplate, resolveNoteFigure, sanitizeSenderName, MAX_MESSAGE_BYTES, utf8Bytes, MAX_SENDER_NAME_CHARS } from '../lib/externalBoostagram.js'
 import { withGif } from '../lib/gif.js'
@@ -527,6 +527,12 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
 
   const recipients = recipientsBundle?.recipients || []
   const totalWeight = recipientsBundle?.totalWeight || 0
+  // Every split gets at least one sat (Reed, 2026-12-27), so a show with more
+  // splits than the site's minimum needs that many sats (distributeSats).
+  const minSats = minBoostSats(recipients, MIN_SATS)
+  const minSatsMessage = minSats > MIN_SATS
+    ? `This boost pays ${minSats} splits, so the minimum boost is ${minSats} sats: at least one for each.`
+    : `Minimum boost is ${MIN_SATS} sats.`
   // What every split's boostagram says about the moment of the press: the
   // seconds into the episode, and the song then playing (bLIP-10's ts and
   // remote_* fields). The same on a first payment, a Retry and a QR invoice,
@@ -1375,7 +1381,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     setError('')
     setWalletStalled('')
     const sats = parseInt(amount, 10)
-    if (!Number.isFinite(sats) || sats < MIN_SATS) { setError(`Minimum boost is ${MIN_SATS} sats.`); return }
+    if (!Number.isFinite(sats) || sats < minSats) { setError(minSatsMessage); return }
     if (sats > MAX_SATS) { setError(`Max ${MAX_SATS.toLocaleString()} sats per boost.`); return }
     // The clip is still being made, or the message with it would not fit.
     if (voiceBusy || voiceUploading) return
@@ -1531,7 +1537,11 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     if (cancelledRef.current) return
 
     // Seed one pending row per recipient so the list renders immediately.
-    setLegs(recipients.map(() => ({ status: STATUS.PENDING })))
+    // ⚠️ A SPLIT OWED NOTHING IS NEVER ON THE LIST (Reed, 2026-12-28): a
+    // weight of zero (the show's legs under a 100% song window) is seeded
+    // SKIPPED, the state the payer gives it anyway, so it never shows as a
+    // pending row that then vanishes. A small share is not zero; it gets a sat.
+    setLegs(recipients.map((r) => ({ status: r?.splitWeight > 0 ? STATUS.PENDING : STATUS.SKIPPED })))
     setPhase('sending')
     boostRef.current = { uuid: newBoostUuid(), totalSats: sats, totalWeight }
 
@@ -1584,7 +1594,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
     // for the next press rather than paying from the background.
     if (voiceBusy || voiceUploading || messageOver) { setAwaitingWallet(false); return }
     const sats = parseInt(amount, 10)
-    if (!Number.isFinite(sats) || sats < MIN_SATS || sats > MAX_SATS) { setAwaitingWallet(false); return }
+    if (!Number.isFinite(sats) || sats < minSats || sats > MAX_SATS) { setAwaitingWallet(false); return }
     startPay(sats)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [awaitingWallet, walletStatus.connected, phase, voiceBusy, voiceUploading, messageOver])
@@ -2051,7 +2061,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
                     })}
                   </div>
                   )}
-                  <input id="ob-boost-amount" type="number" inputMode="numeric" min={MIN_SATS} max={MAX_SATS}
+                  <input id="ob-boost-amount" type="number" inputMode="numeric" min={minSats} max={MAX_SATS}
                     value={amount} onChange={(e) => setAmount(e.target.value)}
                     className="w-full bg-[var(--modal-field,#ffffff)] border border-[var(--modal-line,#b9d4e6)] rounded-lg px-3 py-2.5 text-sm text-[var(--ink,#0f2733)] focus:outline-none focus:border-[var(--brand,#00aff0)] focus:ring-2 focus:ring-[var(--brand-ring,rgba(0,175,240,0.32))]"
                     placeholder="Or type any amount" />
