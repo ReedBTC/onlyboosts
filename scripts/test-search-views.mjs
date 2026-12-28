@@ -213,11 +213,11 @@ await check('Podcast Index under Music: both lanes, only the music', async () =>
     fresh()
     const { html } = await page('q=longy&in=music&pi=1')
     assert.equal(piAsked('/search/music/byterm'), 1)
-    // Under Music the section sits under our Albums, after Music Index's Songs.
+    // Under Music the section sits under our Albums, above Songs and Music Index's Songs.
     const sec = html.slice(html.indexOf('id="podcast-index"'))
     const guids = [...sec.matchAll(/href="\/show\/([^"]+)" rel="nofollow"/g)].map((m) => m[1])
     assert.deepEqual(guids, ['p-album', 'p-lane', 'p-null'], 'byterm\'s album, then the lane\'s, whose copy of a feed byterm left unlabelled is music')
-    assert.ok(html.indexOf('id="music-index"') < html.indexOf('id="podcast-index"'), 'Music Index under Songs, before the albums')
+    assert.ok(html.indexOf('id="podcast-index"') < html.indexOf('id="music-index"'), 'Podcast Index\'s Albums under ours, above Music Index under Songs')
     assert.ok(!sec.includes('podcast-index-shows') && sec.includes('<span class="search-src">Podcast Index</span> Albums'))
   })
 })
@@ -232,7 +232,7 @@ await check('Podcast Index under All: two groups, Shows then Albums, each naming
     assert.ok(shows.includes('id="podcast-index-shows"'))
     assert.deepEqual(hrefs(shows), ['p-show', 'p-null', 'p-pub'], 'its Shows in the first place')
     assert.deepEqual(hrefs(albums).slice(0, 2), ['p-album', 'p-lane'], 'its Albums in the second')
-    assert.ok(html.indexOf('id="podcast-index"') < html.indexOf('id="music-index"') && html.indexOf('id="music-index"') < html.indexOf('id="podcast-index-albums"'), 'Shows, then Music Index (under Songs), then Albums')
+    assert.ok(html.indexOf('id="podcast-index"') < html.indexOf('id="podcast-index-albums"') && html.indexOf('id="podcast-index-albums"') < html.indexOf('id="music-index"'), 'Shows, then Albums, then Music Index (under Songs)')
   })
 })
 
@@ -392,7 +392,7 @@ await check('robots.txt keeps crawlers off the two in-place endpoints the page n
   assert.ok(/User-agent: \*\nAllow: \/\nDisallow: \/api\/search-pi\nDisallow: \/api\/search-mi\n/.test(r))
 })
 
-await check('⚠️ the order under All: each outside index under ours of the same kind, Members last (Reed, 2026-12-27)', async () => {
+await check('⚠️ the order under All, top down: Artists, Shows and Albums, Episodes and Songs, Members last, each outside index under ours of the same kind (Reed, 2026-12-27 and 12-28)', async () => {
   const found = {
     shows: [{ podcast_guid: 's1', title: 'S' }], albums: [{ podcast_guid: 'a1', title: 'A', medium: 'music' }],
     episodes: [{ item_guid: 'e1', title: 'E', show: { guid: 's1' } }], songs: [{ item_guid: 'g1', title: 'G', show: { guid: 'a1' } }],
@@ -401,7 +401,7 @@ await check('⚠️ the order under All: each outside index under ours of the sa
   const ext = { piShows: '<section id="podcast-index"></section>', mi: '<section id="music-index"></section>', piAlbums: '<div data-ext-slot="podcast-index-albums" hidden></div>' }
   const html = resultsHtml('longy', found, { ext })
   const at = (m) => { const i = html.indexOf(m); assert.ok(i >= 0, m); return i }
-  const order = ['id="shows"', 'id="podcast-index"', 'id="episodes"', 'id="songs"', 'id="music-index"', 'id="albums"', 'data-ext-slot="podcast-index-albums"', 'id="artists"', 'id="members"'].map(at)
+  const order = ['id="artists"', 'id="shows"', 'id="podcast-index"', 'id="albums"', 'data-ext-slot="podcast-index-albums"', 'id="episodes"', 'id="songs"', 'id="music-index"', 'id="members"'].map(at)
   assert.deepEqual(order, [...order].sort((a, b) => a - b))
 })
 

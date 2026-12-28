@@ -140,24 +140,24 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
     return `<h1>Results for <q>${esc(short)}</q></h1><p class="search-lead">${lead}</p>` +
       group("members", "Members", members.length, members.map(memberRowHtml).join(""));
   }
-  /* The podcast side, then the music side in the Music Charts' order, songs
-     first (Reed, 2026-12-19); a single is a song, so it is not an album here
-     (the Albums group is the Albums chart's corpus, _shared/singles.js).
-     ⚠️ EACH OUTSIDE INDEX'S GROUP SITS UNDER OURS OF THE SAME KIND, AND MEMBERS
-     ARE LAST (Reed, 2026-12-27): Podcast Index's Shows under Shows, Music
-     Index's Songs under Songs, Podcast Index's Albums under Albums. A thing in
-     two indexes shows in both; it is not deduplicated (Reed, the same day:
+  /* ⚠️ THE ORDER IS TOP DOWN, REED'S (2026-12-28): Artists, then Shows and
+     Albums, then Episodes and Songs, then Members last. A single is a song, so
+     it is not an album here (the Albums group is the Albums chart's corpus,
+     _shared/singles.js). Each outside index's group sits under ours of the
+     same kind (Reed, 2026-12-27): Podcast Index's Shows under Shows, its
+     Albums under Albums, Music Index's Songs under Songs. A thing in two
+     indexes shows in both; it is not deduplicated (Reed, the same day:
      people would think it is missing from the other index). `ext` carries
      those sections, rendered by the Function or loaded in place. */
   const groups = [
+    group("artists", "Artists", artists.length, artists.map(artistRowHtml).join("")),
     group("shows", "Shows", shows.length, shows.map((r) => showRowHtml(showOf(r))).join("")),
     ext.piShows || "",
+    group("albums", "Albums", albums.length, albums.map((r) => showRowHtml(showOf(r))).join("")),
+    ext.piAlbums || "",
     group("episodes", "Episodes", episodes.length, episodes.map(episodeRowHtml).join("")),
     group("songs", "Songs", songs.length, songs.map(episodeRowHtml).join("")),
     ext.mi || "",
-    group("albums", "Albums", albums.length, albums.map((r) => showRowHtml(showOf(r))).join("")),
-    ext.piAlbums || "",
-    group("artists", "Artists", artists.length, artists.map(artistRowHtml).join("")),
     group("members", "Members", members.length, members.map(memberRowHtml).join("")),
   ];
   const total = shows.length + albums.length + episodes.length + songs.length + artists.length + members.length;
