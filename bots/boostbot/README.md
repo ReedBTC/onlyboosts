@@ -53,7 +53,27 @@ the collector's split_credit reads it), `dry-run/`.
 | excluded | the show, episode, song or sender is on the site's `excludes.json` (any guid slot, as the collector matches) | none; a list that will not parse stops the run |
 | hold | too early to tell (5 min) | none yet |
 | claim | nobody covered it, amount verified | with `t` tags and `amount`: the index counts it |
-| untagged | nobody covered it, amount not verified | for readers only; no index counts it. The figure is what landed; at 5 sats or less the line reads "⚡Boosted via <app>" (Reed) |
+| untagged | nobody covered it, amount not verified | for readers only; no index counts it. The figure is what landed; at 5 sats or less the line reads "⚡Boosted 📱 via <app>" (Reed) |
+
+**The note's shape is the site's streamlined format** (Reed, 2026-12-28): blocks
+parted by a blank line, an empty block left out.
+
+```
+⚡Boosted <n> sats 📱 via <the donor's app>
+
+👤 From <name or nostr:npub…>
+
+<the message, plain>
+<its GIF, on its own line>
+
+🎵 <song> - <artist>          (during a song only)
+https://onlyboosts.social/episode/<item guid>
+```
+
+No banner, no "Just", no 🎙️ line: the link's preview names the show and the
+episode. The link is the show's page for a boost on the show, and rides as an
+`r` tag after `client`. A message of "undefined" (Fountain) is no message; a GIF
+and the message share the message's 300 bytes.
 
 **Our own key is evidence.** The site's edge signer publishes as OB Boostbot too,
 and that note is the payment's note; LB's copy excluded its own key, which here

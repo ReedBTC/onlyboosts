@@ -138,9 +138,13 @@ check([t for t in tags if t[0] == "k"] == [["k", "podcast:guid"], ["k", "podcast
       "k tags for the host pairs only, none for the song")
 check(tags.index(["i", f"podcast:item:guid:{SONG1[1]}"]) < tags.index(["amount", "1000000"]),
       "the song pair sits before the amount, as the site writes it")
-check(bot.note_text(info, "claim").split("\n")[-1] == "🎵 Space Oddity",
-      "the 🎵 line follows 🎙️ when the remoteItem carries a title")
-check(bot.note_text(info, "untagged").split("\n")[-1] == "🎵 Space Oddity", "an untagged note names the song too")
+LINK = f"https://onlyboosts.social/episode/{EP}"
+check(bot.note_text(info, "claim").split("\n")[-2:] == ["🎵 Space Oddity", LINK],
+      "the 🎵 line sits above the episode's link when the remoteItem carries a title (4B)")
+check(bot.note_text(info, "untagged").split("\n")[-2] == "🎵 Space Oddity", "an untagged note names the song too")
+check(["r", LINK] in tags and tags.index(["r", LINK]) == tags.index(["client", "onlyboosts.social"]) + 1,
+      "the link rides as an r tag after the client tag, as the site writes it")
+check(["r", LINK] in bot.note_tags(info, "untagged"), "an untagged note carries the r tag too")
 _ut = [t[1] for t in bot.note_tags(info, "untagged") if t[0] == "i"]
 check(_ut == [f"podcast:guid:{SHOW}", f"podcast:item:guid:{EP}",
               f"podcast:guid:{SONG1[0]}", f"podcast:item:guid:{SONG1[1]}"],
@@ -152,11 +156,37 @@ check(bot.song_of(dict(info, split={"remote_pct": None}), "claim") is None,
 check(["amount", "1000000"] in tags and ["t", "boostagram"] in tags and ["client", "onlyboosts.social"] in tags,
       "a claim carries the site's evidence tags and the full boost")
 check(not any(t[0] in ("p", "P") for t in tags), "no p or P: the donor is named in prose only")
-text = bot.note_text(info)
-check(text.split("\n")[:2] == [bot.BOOST_BANNER_URL, "⚡Just boosted 1,000 sats 📱 via Fountain"],
-      "OB Boostbot's banner and ⚡ line, with the donor's app")
-check(f"👤 From nostr:{NPUB}" in text and '💬 "Great show, loved this one!"' in text
-      and "🎙️ The OnlyBoosts Social Hour • 001. First" in text, "From, message and show • episode lines")
+text = bot.note_text(dict(info, split=None))
+check(text == ("⚡Boosted 1,000 sats 📱 via Fountain\n\n"
+               f"👤 From nostr:{NPUB}\n\n"
+               "Great show, loved this one!\n\n"
+               f"{LINK}"),
+      f"the streamlined note: ⚡ line with the donor's app, From, the plain message, the link ({text!r})")
+check("note-banner" not in text and "Just" not in text and "🎙️" not in text and "💬" not in text,
+      "no banner, no Just, no show line, no 💬")
+for empty in ("undefined", " Undefined ", "null", ""):
+    t = bot.note_text(dict(info, split=None, message=empty))
+    check(t == f"⚡Boosted 1,000 sats 📱 via Fountain\n\n👤 From nostr:{NPUB}\n\n{LINK}",
+          f"a message of {empty!r} writes no message block")
+G = "https://gifs.nostr.build/d866fc13ce62ec37c50561e47619cd9c4fa72c2e62aa13c48269368c144ede87.gif"
+t = bot.note_text(dict(info, split=None, message=f"Shoutout to @mk\n{G}"))
+check(t.split("\n\n")[2] == f"Shoutout to @mk\n{G}", "the GIF goes on its own line under the message, no quotes")
+t = bot.note_text(dict(info, split=None, message=f"look {G} here"))
+check(t.split("\n\n")[2] == f"look here\n{G}", "a GIF inside a sentence moves to its own line")
+t = bot.note_text(dict(info, split=None, sender_npub=None, sender_name=None, message=G))
+check(t == f"⚡Boosted 1,000 sats 📱 via Fountain\n\n{G}\n\n{LINK}", "a GIF alone is its own block")
+t = bot.note_text(dict(info, split=None, message="x" * 400 + " " + G))
+_m = t.split("\n\n")[2]
+check(_m.endswith("\n" + G) and len(_m.encode()) <= bot.MAX_MESSAGE_BYTES,
+      f"message and GIF share the 300 bytes ({len(_m.encode())})")
+check(bot.message_parts("https://example.test/a.png")[1] is None, "a link that is not a GIF stays in the message")
+_show = dict(info, split=None, episode_guid=None)
+check(bot.note_text(_show).split("\n")[-1] == f"https://onlyboosts.social/show/{SHOW}"
+      and ["r", f"https://onlyboosts.social/show/{SHOW}"] in bot.note_tags(_show, "claim"),
+      "a boost to the show links the show's page")
+_url = dict(info, split=None, episode_guid="https://host.test/ep?id=1&x=2")
+check(bot.note_link(_url) == "https://onlyboosts.social/episode/https%3A%2F%2Fhost.test%2Fep%3Fid%3D1%26x%3D2",
+      "a URL guid is percent-encoded whole")
 check(not any(t[0] in ("t", "amount") for t in bot.note_tags(info, "untagged")),
       "an untagged note carries no evidence an index would count")
 
@@ -172,7 +202,7 @@ check(kind2 == "boost", f"a second boost during the untitled song ({info2})")
 _real_pi = bot._pi_get
 bot._pi_get = lambda path, params, config: {"episode": {"title": "Eleanor Rigby", "feedAuthor": "Them"}}
 bot.song_title(info, "claim", {})
-check(bot.note_text(info, "claim").split("\n")[-1] == "🎵 Eleanor Rigby - Them",
+check(bot.note_text(info, "claim").split("\n")[-2] == "🎵 Eleanor Rigby - Them",
       "no remoteItem title: Podcast Index names the song")
 check(not info["split"].get("title"), "the title rides on the boost, never the feed's cached split")
 info = info2
@@ -221,7 +251,7 @@ check(kind == "boost" and not info["amount_verified"]
       f"neither share matches: untagged, the song named by position ({info['amount_why']})")
 check("500 sats" in bot.note_text(info), "unverified and over 5 sats: the figure that landed")
 kind, info = cls(fountain_tx("c2" * 32, 1000, 5_000, 100.0, "g3b"))
-check(not info["amount_verified"] and bot.note_text(info).split("\n")[1] == "⚡Boosted via Fountain",
+check(not info["amount_verified"] and bot.note_text(info).split("\n")[0] == "⚡Boosted 📱 via Fountain",
       "unverified and 5 sats or less: no figure (Reed)")
 
 kind, why = cls(fountain_tx("d" * 64, 1000, 10_000, 300.0, "g4", feed_guid=OTHER))
@@ -468,8 +498,8 @@ check(kind == "boost", "a list naming other things lets the boost through")
 real = bot.load_excludes()
 check(isinstance(real["guids"], set) and real["guids"], "the repo's excludes.json parses and names guids")
 _tiny = dict(info, amount_verified=False, our_sats=1, app_name="BoostMeBitch")
-check(bot.note_text(_tiny).split("\n")[1] == "⚡Boosted via BoostMeBitch", "no figure: Boosted via the app")
-check(bot.note_text(dict(_tiny, app_name=None)).split("\n")[1] == "⚡Boosted", "no figure and no app: Boosted")
+check(bot.note_text(_tiny).split("\n")[0] == "⚡Boosted 📱 via BoostMeBitch", "no figure: Boosted via the app")
+check(bot.note_text(dict(_tiny, app_name=None)).split("\n")[0] == "⚡Boosted", "no figure and no app: Boosted")
 
 print("a stranger's string is cleaned before it reaches the note")
 ct = bot.clean_text
@@ -514,17 +544,17 @@ check(not any(f"{sc}:" in low for sc in ("javascript", "data", "vbscript", "file
 check(not bot._INVISIBLE.search(text) and not bot._CONTROL.search(text.replace("\n", "")),
       "no bidi, zero-width or control character anywhere in the note")
 lines = text.split("\n")
-via = lines[1].split(" via ", 1)[1]
+via = lines[0].split(" via ", 1)[1]
 check(len(via) <= bot.MAX_APP_NAME_CHARS, f"the app name is capped ({len(via)} chars)")
 sender = lines[2][len("👤 From "):]
+check(lines[1] == "" and lines[3] == "", "blank lines part the blocks")
 check(len(sender) <= bot.MAX_SENDER_NAME_CHARS and sender.startswith("JaVaScRiPt :"),
       "the sender name is capped and defused")
-msg = lines[3][len('💬 "'):-1]
+msg = lines[4]
 check(len(msg.encode()) <= bot.MAX_MESSAGE_BYTES, f"the message is capped ({len(msg.encode())} bytes)")
-show_line = [ln for ln in lines if ln.startswith("🎙️ ")][0]
-show_part, ep_part = show_line[len("🎙️ "):].split(" • ")
-check(len(show_part) <= bot.MAX_TITLE_CHARS and len(ep_part) <= bot.MAX_TITLE_CHARS,
-      "the feed and episode titles are capped")
+check(not any(ln.startswith("🎙️") for ln in lines) and "TTTT" not in text and "EEEE" not in text,
+      "the feed and episode titles are not in the note")
+check(lines[-1] == "https://onlyboosts.social/episode/ep-guid", "the link's guid is cleaned")
 song_line = [ln for ln in lines if ln.startswith("🎵 ")]
 check(song_line == ["🎵 Space Oddity"], "the song's title still reads")
 evil_song = dict(evil, song_title="Song javascript:x\u202e", song_artist="Art\u200bist data:y " + "B" * 200,

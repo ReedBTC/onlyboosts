@@ -64,6 +64,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 import requests
 
@@ -115,9 +116,13 @@ MIN_UNVERIFIED_SATS = 6
 PI_BASE = "https://api.podcastindex.org/api/1.0"
 
 # The site's note (login-widget/src/lib/externalBoostagram.js,
-# buildExternalNoteTemplate): keep the two in step.
-BOOST_BANNER_URL = "https://onlyboosts.social/assets/note-banner-boost-2026-12.png"
+# buildExternalNoteTemplate): keep the two in step. The streamlined format
+# (Reed, 2026-12-28): no banner, no "Just", no 🎙️ line; the note ends with a
+# link to the episode's page, which names the show and the episode.
+SITE_URL = "https://onlyboosts.social"
 MAX_MESSAGE_BYTES = 300
+# What some apps send for "no message" (Fountain, 2026-12-03: "undefined").
+EMPTY_MESSAGES = {"undefined", "null", "none"}
 MAX_SENDER_NAME_CHARS = 40
 # Every other boostagram- or feed-derived string in the note: what a stranger
 # can type (an app name, a sender name, a message) or host (a feed and its
@@ -588,35 +593,76 @@ def song_record(info):
             "pct": song["remote_pct"]}
 
 
+def _is_gif(token):
+    if not token.startswith("https://"):
+        return False
+    u = urlsplit(token)
+    return u.netloc.lower() == "gifs.nostr.build" or u.path.lower().endswith(".gif")
+
+
+def message_parts(raw):
+    """The message and its GIF, apart: a GIF rides on its own line under the
+    message, never inside it. At most one GIF, and the two share the 300
+    bytes the message had (the site counts the GIF in the message's bytes)."""
+    text = clean_text(raw, multiline=True)
+    if text.strip().lower() in EMPTY_MESSAGES:
+        return "", None
+    gif, lines = None, []
+    for line in text.split("\n"):
+        kept = []
+        for tok in line.split(" "):
+            if _is_gif(tok):
+                gif = gif or tok
+            else:
+                kept.append(tok)
+        lines.append(" ".join(t for t in kept if t))
+    if gif and len(gif.encode("utf-8")) > MAX_MESSAGE_BYTES // 2:
+        gif = None
+    budget = MAX_MESSAGE_BYTES - (len(gif.encode("utf-8")) + 1 if gif else 0)
+    message = clean_text("\n".join(lines), max_bytes=budget, multiline=True)
+    return message, gif
+
+
+def note_link(info):
+    """The page the note links: the episode's, or the show's for a boost on
+    the show. The guid is a key, sometimes a URL, so it is percent-encoded
+    whole (the site's encodeURIComponent)."""
+    episode = clean_guid(info["episode_guid"])
+    if episode:
+        return f"{SITE_URL}/episode/{quote(episode, safe='')}"
+    show = clean_guid(info["feed_guid"])
+    return f"{SITE_URL}/show/{quote(show, safe='')}" if show else None
+
+
 def note_text(info, decision=None):
     """The site's bot note (buildExternalNoteTemplate), with the app the donor
-    used in the via line where the site writes onlyboosts.social."""
-    lines = [BOOST_BANNER_URL]
+    used in the via line where the site writes onlyboosts.social. Blocks are
+    parted by a blank line and an empty block is left out."""
     app = clean_text(info["app_name"], MAX_APP_NAME_CHARS) or None
     via = f" 📱 via {app}" if app else ""
     if info["amount_verified"]:
-        lines.append(f"⚡Just boosted {info['total_sats']:,} sats{via}")
+        head = f"⚡Boosted {info['total_sats']:,} sats{via}"
     elif info["our_sats"] >= MIN_UNVERIFIED_SATS:
-        lines.append(f"⚡Just boosted {info['our_sats']:,} sats{via}")
+        head = f"⚡Boosted {info['our_sats']:,} sats{via}"
     else:
-        # No figure to print: "Just boosted via X" without one reads as a typo.
-        lines.append(f"⚡Boosted via {app}" if app else "⚡Boosted")
+        head = f"⚡Boosted{via}"
+    blocks = [[head]]
     sender = _sender_line(info)
     if sender:
-        lines.append(f"👤 From {sender}")
-    message = clean_text(info["message"], max_bytes=MAX_MESSAGE_BYTES, multiline=True)
-    if message:
-        lines.append(f'💬 "{message}"')
-    lines.append("")
-    show = clean_text(info["feed_title"], MAX_TITLE_CHARS) or "a podcast"
-    episode = clean_text(info["episode_title"], MAX_TITLE_CHARS)
-    lines.append(f"🎙️ {show} • {episode}" if episode else f"🎙️ {show}")
+        blocks.append([f"👤 From {sender}"])
+    message, gif = message_parts(info["message"])
+    blocks.append([x for x in (message, gif) if x])
+    end = []
     song = song_of(info, decision)
     title = song and clean_text(song.get("title") or info.get("song_title"), MAX_TITLE_CHARS)
     if title:
         artist = "" if song.get("title") else clean_text(info.get("song_artist"), MAX_ARTIST_CHARS)
-        lines.append(f"🎵 {title} - {artist}" if artist else f"🎵 {title}")
-    return "\n".join(lines)
+        end.append(f"🎵 {title} - {artist}" if artist else f"🎵 {title}")
+    link = note_link(info)
+    if link:
+        end.append(link)
+    blocks.append(end)
+    return "\n\n".join("\n".join(b) for b in blocks if b)
 
 
 def note_tags(info, decision):
@@ -624,6 +670,9 @@ def note_tags(info, decision):
     if decision == "claim":
         tags += [["t", "boost"], ["t", "podcast"], ["t", "boostagram"], ["t", "value4value"]]
     tags.append(["client", "onlyboosts.social"])
+    link = note_link(info)
+    if link:
+        tags.append(["r", link])
     tags += [["i", f"podcast:guid:{clean_guid(info['feed_guid'])}"], ["k", "podcast:guid"]]
     episode = clean_guid(info["episode_guid"])
     if episode:
