@@ -42,15 +42,15 @@
  * what functions/_shared/detail-page.js has always done, so the site now has one
  * date format rather than one for the feeds and another for the detail pages.
  */
-import { showPageHref, episodePageHref, isSyntheticGuid } from './show-link.js?v=ob-v529'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v529'
-import { episodeBoostLink } from './episode-link.js?v=ob-v529'
-import { boosterPageHref, boosterLinkAttrs } from './booster-link.js?v=ob-v529'
-import { coverChain, httpsUrl } from './cover-art.js?v=ob-v529'
-import { htmlEscape, isSafeUrl, renderMessage } from './nostr-text.js?v=ob-v529'
-import { chartRanks, competitionRanks } from './rank.js?v=ob-v529'
-import { splitLineHtml } from './boost-list.js?v=ob-v529'
-import { chartRanksHtml } from './rail-tile.js?v=ob-v529'
+import { showPageHref, episodePageHref, isSyntheticGuid } from './show-link.js?v=ob-v530'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v530'
+import { episodeBoostLink } from './episode-link.js?v=ob-v530'
+import { boosterPageHref, boosterLinkAttrs } from './booster-link.js?v=ob-v530'
+import { coverChain, httpsUrl } from './cover-art.js?v=ob-v530'
+import { htmlEscape, isSafeUrl, renderMessage } from './nostr-text.js?v=ob-v530'
+import { chartRanks, competitionRanks } from './rank.js?v=ob-v530'
+import { splitLineHtml } from './boost-list.js?v=ob-v530'
+import { chartRanksHtml } from './rail-tile.js?v=ob-v530'
 
 const esc = htmlEscape
 

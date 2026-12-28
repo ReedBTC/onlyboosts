@@ -31,6 +31,7 @@ import { json, preflight, clampLimit } from "../_common.js";
 import { pacificWeekStart, nextWeek, weekStartFromDate } from "../../../../assets/js/pacific-week.js";
 import { weeklyChart, hpwWeeksAtNumberOne, chartRuns, chartHistory } from "../../../_shared/week-charts.js";
 import { chartCacheOf } from "../../../_shared/feed-rank.js";
+import { servedStale } from "../../../_shared/stale-kv.js";
 
 import { headOf } from "../../../_shared/head.js";
 const WEEKLY_KINDS = new Set(["shows", "artists", "songs"]);
@@ -50,7 +51,7 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
 
   if (segs.length === 2 && segs[1] === "weeks-at-1" && ONES_KINDS.has(segs[0])) {
     try {
-      const { body, cache } = await onesBoard(env, { kind: segs[0], limit });
+      const { body, cache } = await liveOnes(env, { kind: segs[0], limit }, chartCacheOf({ env, waitUntil }));
       return json(request, body, { cache });
     } catch (err) {
       console.error("[charts] weeks-at-1 query failed", err);
@@ -60,10 +61,12 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
   if (segs.length === 1 && WEEKLY_KINDS.has(segs[0])) {
     try {
       const history = u.searchParams.get("history") === "1";
-      const { body, cache } = await weekBoard(env, {
+      const kvCache = chartCacheOf({ env, waitUntil });
+      const ask = {
         kind: segs[0], week: u.searchParams.get("week"), limit, history,
-        cache: history ? chartCacheOf({ env, waitUntil }) : null,
-      });
+        cache: history ? kvCache : null,
+      };
+      const { body, cache } = await liveBoard(env, ask, kvCache);
       return json(request, body, { cache });
     } catch (err) {
       console.error("[charts] week query failed", err);
@@ -132,6 +135,48 @@ export async function weekBoard(env, { kind, week = null, limit = 10, history = 
       rows,
     },
   };
+}
+
+/* ⚠️ THE WEEK SHOWN IS SERVED FROM KV, STALE BY ONE TICK AT MOST, AND REFRESHED
+ * BEHIND THE READER (Reed, 2026-12-27: /charts was slow on a first visit).
+ * The edge keeps a board 60 s; past that a first visitor waited on D1 for each
+ * board, 0.2 to 1.3 s apiece (measured on production that day). So the live
+ * week's whole answer, rows and history columns together (a row's position
+ * and its history can never disagree), is kept in KV under the live week, and
+ * a copy older than BOARD_FRESH_SECS (the collector's two-minute tick, the
+ * chart strip's own rule in feed-rank.js) is served as it is and recomputed
+ * through waitUntil (_shared/stale-kv.js). The key carries the live week, so the Monday rollover is
+ * a miss, computed on the spot, and last week's board is never shown as this
+ * week's. A past week is the edge's alone (300 s), as before. An answer whose
+ * history failed is never kept. Without KV it computes per call. */
+const BOARD_VERSION = 1;
+const BOARD_FRESH_SECS = 120;
+export const boardKey = (kind, limit, history, live) =>
+  `chart-board:v${BOARD_VERSION}:${kind}:${limit}:${history ? 1 : 0}:${live}`;
+
+export async function liveBoard(env, ask, kvCache = {}) {
+  const live = pacificWeekStart(Math.floor(Date.now() / 1000));
+  const asked = weekStartFromDate(ask.week);
+  if (!kvCache.kv || !(asked === null || asked >= live)) return weekBoard(env, ask);
+  return servedStale(kvCache, boardKey(ask.kind, ask.limit ?? 10, ask.history, live), () => weekBoard(env, ask), {
+    freshSecs: BOARD_FRESH_SECS,
+    valid: (body) => Array.isArray(body.rows) && body.week_start === live,
+    keep: (out) => !out.historyFailed && out.body.is_current === true && out.body.week_start === live,
+  });
+}
+
+/* Weeks at #1 counts completed weeks only, so it moves on a late boost and at
+ * the Monday rollover: kept the same way, fresh for an hour (week-charts.js's
+ * RUNS_FRESH_SECS), keyed by the live week it was counted before. */
+const ONES_FRESH_SECS = 3600;
+export const onesKey = (kind, limit, live) => `ones-board:v1:${kind}:${limit}:${live}`;
+export async function liveOnes(env, ask, kvCache = {}) {
+  const live = pacificWeekStart(Math.floor(Date.now() / 1000));
+  return servedStale(kvCache, onesKey(ask.kind, ask.limit, live), () => onesBoard(env, ask), {
+    freshSecs: ONES_FRESH_SECS, keepSecs: 86400, hitCache: 300,
+    valid: (body) => Array.isArray(body.rows) && body.before === live,
+    keep: (out) => out.body.before === live,
+  });
 }
 
 /** The members' Weeks at #1 board, counted over completed weeks before the

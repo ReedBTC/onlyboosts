@@ -364,7 +364,8 @@ Reasoning in `docs/data-pipeline.md`.
   `since`, follows and a one-show list stay live. `test-windows.mjs` holds the two equal.
 - **⚠️ THE CHART STRIP'S LEADERBOARDS ARE CACHED IN KV** (`chartTable`); a D1 read
   per page view cost a month's budget in a day. Check `CF_ANALYTICS_TOKEN`'s
-  numbers before guessing at a D1 cost.
+  numbers before guessing at a D1 cost. So are the live `/charts` boards, served
+  stale and refreshed behind the reader (`_shared/stale-kv.js`, `docs/feeds.md`).
 - **`excludes.json` at the repo root gates every published surface**; it is
   public, every entry carries a `reason`, and the removal path is deliberately
   undocumented on the site.
