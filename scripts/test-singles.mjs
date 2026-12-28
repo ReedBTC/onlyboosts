@@ -133,10 +133,10 @@ await check('/api/v1/search?type=podcasts&medium=music leaves a single out; a po
   assert.ok(/medium === "music" \? `\n\s+AND \$\{NOT_A_SINGLE\("p"\)\}` : ""/.test(src), 'the cut is the music lane\'s alone')
 })
 
-await check('/search: the music side leads with Songs, and the Albums group is the chart\'s corpus', () => {
+await check('/search: the groups run top down (Reed, 2026-12-28), and the Albums group is the chart\'s corpus', () => {
   const src = read('functions/search.js')
   const from = src.indexOf('const groups = [')
-  const order = ['"shows"', '"episodes"', '"songs"', '"albums"', '"artists"', '"members"'].map((k) => src.indexOf(`group(${k}`, from))
+  const order = ['"artists"', '"shows"', '"albums"', '"episodes"', '"songs"', '"members"'].map((k) => src.indexOf(`group(${k}`, from))
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), order.join(','))
   assert.ok(src.includes('quiet("albums", podcastsQ(env, q, "medium=music", sort))'), 'through /api/v1/podcasts, so the cut applies')
 })
