@@ -472,6 +472,22 @@ week's Top 10, **with the week picker in its title**, beside Weeks at #1.
   (`/api/v1/members/hours?range=all` never hit). The copy is per-viewer and
   best-effort: blocked storage paints as before.
   `scripts/test-last-answer.mjs` holds it.
+- **⚠️ THE LIVE BOARDS ARE SERVED FROM KV AND REFRESHED BEHIND THE READER**
+  (Reed, 2026-12-27: a first visit was still slow). The edge keeps a board
+  60 s; past that, each board's endpoint waited on D1, measured on production
+  that day at 0.2 to 1.3 s for the weekly charts, 0.4 to 1.9 s for this week's
+  #40HPW board, 1.2 to 1.8 s for Proof of #40HPW and 0.7 to 1.2 s for Weeks at
+  #1. Now `liveBoard`, `liveHours` and `liveOnes` keep each live answer whole in
+  KV (`functions/_shared/stale-kv.js`, feed-rank.js's chartTable rule lifted):
+  a copy under two minutes old (the collector's tick; an hour for Weeks at #1,
+  which counts completed weeks) is the answer, an older one is served as it is
+  and recomputed through `waitUntil` under a lock, and the key carries the live
+  week, so the Monday rollover is a miss computed on the spot and last week's
+  board is never served as this week's. A past week stays the edge's alone; an
+  answer whose history columns failed is never kept; the `/hpw` pages and the
+  card frames call the board functions directly and are unchanged. A board can
+  therefore be one refresh behind the collector, at most two minutes plus the
+  time since the last reader. `scripts/test-weekly-charts.mjs` holds it.
 - **The data is `GET /api/v1/charts/<kind>?week=` and
   `GET /api/v1/charts/<kind>/weeks-at-1`** (`functions/api/v1/charts/`), the
   page's own `week-charts.js` queries behind JSON, in the hours endpoint's

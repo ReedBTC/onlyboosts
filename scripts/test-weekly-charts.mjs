@@ -41,7 +41,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { onRequestGet, onRequestHead, ONES_KEY } from '../functions/charts/[[path]].js'
-import { onRequestGet as apiGet } from '../functions/api/v1/charts/[[path]].js'
+import { onRequestGet as apiGet, liveBoard, boardKey, liveOnes, onesKey } from '../functions/api/v1/charts/[[path]].js'
+import { liveHours, hoursKey } from '../functions/api/v1/members/hours.js'
 import { onRequestGet as ogGet, onRequestHead as ogHead, UPSTREAM_BASE, NAME_RE } from '../functions/api/og/charts/[name].js'
 import { weeklyChart, chartRuns, chartHistory, bucketOf } from '../functions/_shared/week-charts.js'
 import { pacificWeekStart, prevWeek, weekDateString } from '../assets/js/pacific-week.js'
@@ -854,6 +855,133 @@ console.log('\nchart-board.js is two-sided:')
     assert.ok(!/Date\.now\(/.test(code))
     assert.ok(!/toLocaleDateString\(\s*(undefined|\))/.test(code))
     assert.ok(!/\bdocument\.|\bwindow\./.test(code))
+  })
+}
+
+console.log('\nThe live week\'s board from KV (2026-12-27): served at once, refreshed behind the reader:')
+{
+  const store = new Map()
+  const puts = []
+  const kv = {
+    get: async (key, opts) => {
+      const v = store.has(key) ? store.get(key) : null
+      return v != null && (opts === 'json' || opts?.type === 'json') ? JSON.parse(v) : v
+    },
+    put: async (key, value, opts) => { puts.push([key, opts]); store.set(key, value) },
+  }
+  let reads = 0
+  const countingEnv = { DB: { prepare: (sql) => { reads++; return env.DB.prepare(sql) } } }
+  const pending = []
+  const kvc = { kv, waitUntil: (p) => pending.push(p) }
+  const live = pacificWeekStart(Math.floor(Date.now() / 1000))
+  const ask = { kind: 'shows', week: null, limit: 10, history: false, cache: null }
+  const key = boardKey('shows', 10, false, live)
+
+  const cold = await liveBoard(countingEnv, ask, kvc)
+  const coldReads = reads
+  check('a cold key computes on the spot and keeps the answer under the live week, an hour at most', () => {
+    assert.ok(coldReads > 0)
+    assert.ok(store.has(key))
+    assert.deepEqual(puts.find(([k]) => k === key)[1], { expirationTtl: 3600 })
+    assert.equal(cold.body.week_start, live)
+  })
+  const warm = await liveBoard(countingEnv, ask, kvc)
+  check('a copy under two minutes old answers with no D1 read, the same body', () => {
+    assert.equal(reads, coldReads)
+    assert.deepEqual(warm.body, cold.body)
+    assert.equal(warm.cache, 60)
+  })
+  const was = JSON.parse(store.get(key))
+  store.set(key, JSON.stringify({ ...was, t: was.t - 121, body: { ...was.body, rows: [] } }))
+  const stale = await liveBoard(countingEnv, ask, kvc)
+  check('an older copy is served as it is, before any D1 read', () => {
+    assert.deepEqual(stale.body.rows, [])
+    assert.equal(reads, coldReads, 'the reader waited on nothing')
+  })
+  await Promise.all(pending)
+  check('then it is recomputed through waitUntil under a lock, and the next reader sees the new board', () => {
+    assert.ok(reads > coldReads)
+    assert.ok(store.has(`${key}:lock`))
+    assert.deepEqual(JSON.parse(store.get(key)).body.rows, cold.body.rows)
+  })
+  store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)), body: { ...cold.body, week_start: prevWeek(live), rows: [] } }))
+  const rolled = await liveBoard(countingEnv, ask, kvc)
+  check('a record for another week under the key is never served as this week\'s', () => {
+    assert.equal(rolled.body.week_start, live)
+    assert.deepEqual(rolled.body.rows, cold.body.rows)
+  })
+  const before = reads, putsBefore = puts.length
+  const past = await liveBoard(countingEnv, { ...ask, week: weekDateString(prevWeek(live)) }, kvc)
+  check('a past week is computed and kept by the edge alone, never in KV', () => {
+    assert.ok(reads > before)
+    assert.equal(puts.length, putsBefore)
+    assert.equal(past.body.is_current, false)
+  })
+  const brokenKv = { kv: { get: async () => null, put: async () => {} }, waitUntil: null }
+  const failing = { DB: { prepare: (sql) => (/PARTITION BY wk/.test(sql) ? { bind: () => ({ all: async () => { throw new Error('d1 down') }, first: async () => { throw new Error('d1 down') } }), all: async () => { throw new Error('d1 down') } } : env.DB.prepare(sql)) } }
+  const seen = []
+  brokenKv.kv.put = async (k) => { seen.push(k) }
+  const quietWarn = console.warn; console.warn = () => {}
+  const hf = await liveBoard(failing, { ...ask, history: true, cache: { kv: null } }, brokenKv)
+  console.warn = quietWarn
+  check('an answer whose history columns failed is never kept', () => {
+    assert.ok(cold.body.rows.length > 0, 'the fixture has a live week to fail on')
+    assert.equal(hf.historyFailed, true)
+    assert.ok(!seen.some((k) => k.startsWith('chart-board:')))
+  })
+  const nokv = await liveBoard(countingEnv, ask, { kv: null })
+  check('with no KV it computes per call, as before', () => assert.deepEqual(nokv.body.rows, cold.body.rows))
+  check('the API answers through liveBoard with the KV the page has', () => {
+    const src = readFileSync(join(ROOT, 'functions/api/v1/charts/[[path]].js'), 'utf8')
+    assert.ok(/await liveBoard\(env, ask, kvCache\)/.test(src))
+  })
+}
+
+console.log('\nThe #40HPW boards and Weeks at #1 the same way (2026-12-27):')
+{
+  const store = new Map()
+  const kv = {
+    get: async (key, opts) => { const v = store.has(key) ? store.get(key) : null; return v != null && (opts === 'json' || opts?.type === 'json') ? JSON.parse(v) : v },
+    put: async (key, value) => { store.set(key, value) },
+  }
+  let reads = 0
+  const countingEnv = { DB: { prepare: (sql) => { reads++; return env.DB.prepare(sql) } } }
+  const pending = []
+  const kvc = { kv, waitUntil: (p) => pending.push(p) }
+  const live = pacificWeekStart(Math.floor(Date.now() / 1000))
+  for (const [name, call, key, list] of [
+    ['this week\'s #40HPW board', () => liveHours(countingEnv, { range: 'week', week: null, limit: 10 }, kvc), hoursKey('week', 10, live), 'members'],
+    ['Proof of #40HPW', () => liveHours(countingEnv, { range: 'all', week: null, limit: 10 }, kvc), hoursKey('all', 10, live), 'members'],
+    ['Weeks at #1', () => liveOnes(countingEnv, { kind: 'members', limit: 10 }, kvc), onesKey('members', 10, live), 'rows'],
+  ]) {
+    reads = 0
+    const cold = await call()
+    const coldReads = reads
+    const warm = await call()
+    check(`${name}: kept under the live week, and a second reader is answered with no D1 read`, () => {
+      assert.ok(coldReads > 0 && store.has(key))
+      assert.equal(reads, coldReads)
+      assert.deepEqual(warm.body, cold.body)
+    })
+    const rec = JSON.parse(store.get(key))
+    store.set(key, JSON.stringify({ ...rec, t: rec.t - 7200, body: { ...rec.body, [list]: [] } }))
+    const stale = await call()
+    const staleReads = reads
+    await Promise.all(pending.splice(0))
+    check(`${name}: an old copy is served first, then recomputed behind the reader`, () => {
+      assert.deepEqual(stale.body[list], [])
+      assert.equal(staleReads, coldReads)
+      assert.ok(reads > coldReads)
+      assert.deepEqual(JSON.parse(store.get(key)).body[list], cold.body[list])
+    })
+  }
+  reads = 0
+  const n = store.size
+  await liveHours(countingEnv, { range: 'week', week: weekDateString(prevWeek(live)), limit: 10 }, kvc)
+  check('a past #40HPW week is never kept in KV', () => { assert.ok(reads > 0); assert.equal(store.size, n) })
+  check('the hours endpoint and Weeks at #1 answer through the KV the page has', () => {
+    assert.ok(/await liveHours\(env, \{ range, week, limit \}, chartCacheOf\(\{ env, waitUntil \}\)\)/.test(readFileSync(join(ROOT, 'functions/api/v1/members/hours.js'), 'utf8')))
+    assert.ok(/await liveOnes\(env, \{ kind: segs\[0\], limit \}, chartCacheOf\(\{ env, waitUntil \}\)\)/.test(readFileSync(join(ROOT, 'functions/api/v1/charts/[[path]].js'), 'utf8')))
   })
 }
 

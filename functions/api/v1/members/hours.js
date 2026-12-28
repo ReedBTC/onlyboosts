@@ -49,6 +49,8 @@
 // get onto today, and the live race beside it is where they get onto it.
 import { json, preflight, clampLimit, PUBLISHERS } from "../_common.js";
 import { headOf } from "../../../_shared/head.js";
+import { chartCacheOf } from "../../../_shared/feed-rank.js";
+import { servedStale } from "../../../_shared/stale-kv.js";
 /* ⚠️ THE WEEK RULE IS A TWO-SIDED MODULE NOW, imported here by relative path
  * (esbuild inlines it off the filesystem) and by the browser as
  * `/assets/js/pacific-week.js?v=<VERSION>`. It lived in this file until the
@@ -100,18 +102,39 @@ export function pacificOffsetSql(ts) {
 // showed only rows above it would be empty most weeks.
 export const GOAL_HOURS = 40;
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
   const u = new URL(request.url);
   const range = u.searchParams.get("range") === "all" ? "all" : "week";
   const limit = clampLimit(u.searchParams.get("limit"), 10, 50);
   const week = u.searchParams.get("week");
   try {
-    const { body, cache } = await hoursBoard(env, { range, week, limit });
+    const { body, cache } = await liveHours(env, { range, week, limit }, chartCacheOf({ env, waitUntil }));
     return json(request, body, { cache });
   } catch (err) {
     console.error("[hours] query failed", err);
     return json(request, { error: "query failed" }, { status: 500, cache: 0 });
   }
+}
+
+/* ⚠️ THE LIVE WEEK'S BOARD AND PROOF OF #40HPW ARE SERVED FROM KV, refreshed
+ * behind the reader (Reed, 2026-12-27: /charts was slow on a first visit;
+ * range=all took 1.2 to 1.8 s on a miss, the week 0.4 to 1.9 s, measured on
+ * production that day). The rule is _shared/stale-kv.js: a copy under two
+ * minutes old (the collector's tick) is the answer, an older one is served and
+ * recomputed through waitUntil, the key carries the live week so the Monday
+ * rollover is a miss. A past week is the edge's alone, as before. The /hpw
+ * pages call hoursBoard directly and are unchanged. */
+const HOURS_FRESH_SECS = 120;
+export const hoursKey = (range, limit, live) => `hours-board:v1:${range}:${limit}:${live}`;
+export async function liveHours(env, ask, kvCache = {}) {
+  const live = pacificWeekStart(Math.floor(Date.now() / 1000));
+  const asked = ask.range === "week" ? weekStartFromDate(ask.week) : null;
+  if (!kvCache.kv || !(asked === null || asked >= live)) return hoursBoard(env, ask);
+  return servedStale(kvCache, hoursKey(ask.range, ask.limit, live), () => hoursBoard(env, ask), {
+    freshSecs: HOURS_FRESH_SECS,
+    valid: (body) => Array.isArray(body.members) && (ask.range === "all" || body.week_start === live),
+    keep: (out) => ask.range === "all" || (out.body.is_current === true && out.body.week_start === live),
+  });
 }
 
 /* The board itself, apart from the HTTP around it. Exported so the
