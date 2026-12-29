@@ -99,7 +99,10 @@ const BOOST_LINE_RE = /^⚡Just boosted ([1-9][0-9]{0,2}(?:,[0-9]{3}){0,4}) sats
 // accepted for a visitor whose cached widget still writes it; each format is
 // read by its own grammar (`fitFreeText` / `fitNewFreeText`) and neither
 // loosens the other. Mirrors `buildExternalNoteTemplate` and `donationHeadline`.
-const NEW_BOOST_LINE_RE = /^⚡Boosted ([1-9][0-9]{0,2}(?:,[0-9]{3}){0,4}) sats 📱 via onlyboosts\.social$/
+// The splits count rides the same line (Reed, 2026-12-29: "I like that it's on
+// the same line"), only on a note at the lesser figure, and only as fewer paid
+// than there were.
+const NEW_BOOST_LINE_RE = /^⚡Boosted ([1-9][0-9]{0,2}(?:,[0-9]{3}){0,4}) sats 📱 via onlyboosts\.social(?: · ([0-9]{1,3}) of ([1-9][0-9]{0,2}) splits paid)?$/
 const NEW_DONATION_LINE_RE = /^⚡Donated ([0-9](?:[0-9,]{0,14})) sats to OnlyBoosts 📱 via onlyboosts\.social$/
 const firstLine = (content) => String(content).split('\n', 1)[0]
 /** Which family and format a note's text claims: by its first line alone. */
@@ -322,8 +325,8 @@ export function fitFreeText(content, family, links = []) {
  * by ONE blank line, an empty block left out (buildExternalNoteTemplate /
  * buildDonationNoteTemplate). Returns the content to sign.
  *
- *   ⚡Boosted <n> sats 📱 via onlyboosts.social      (the family's validator matches it whole)
- *   ⚠️ <paid> of <total> splits paid                 (boost only, optional)
+ *   ⚡Boosted <n> sats 📱 via onlyboosts.social[ · <paid> of <total> splits paid]
+ *                                                     (the family's validator matches it whole)
  *
  *   👤 From <name>                                    (optional, its own block)
  *
@@ -343,7 +346,6 @@ export function fitNewFreeText(content, family, links = []) {
   const lines = String(content).split('\n')
   const bad = () => new Error(family === 'donation' ? 'not a donation note' : 'not a boost note')
   let i = 1 // the headline, checked by the family's validator
-  if (family !== 'donation' && /^⚠️ \d{1,3} of \d{1,3} splits paid$/.test(lines[i] ?? '')) i++
   let j = lines.length - 1
   const tail = []
   if (family === 'donation') {
@@ -533,6 +535,7 @@ export function validateBoostTemplate(body, { skewSecs, sitePubkey } = {}) {
   const boostLine = BOOST_BANNERS.includes(contentLines[0]) ? contentLines[1] : contentLines[0]
   const headline = isNew ? NEW_BOOST_LINE_RE.exec(contentLines[0]) : BOOST_LINE_RE.exec(boostLine ?? '')
   if (!headline) throw new Error('not a boost note')
+  if (isNew && headline[2] != null && !(Number(headline[2]) < Number(headline[3]))) throw new Error('not a boost note')
 
   const tags = checkTagShape(body.tags, ALLOWED_TAGS)
 

@@ -278,8 +278,8 @@ Radio (OB-app) and the Boostbot (OB-back) changed theirs to match. Blocks are
 separated by one blank line and an empty block is left out:
 
 ```
-⚡Boosted <n> sats 📱 via onlyboosts.social
-⚠️ <paid> of <total> splits paid        (only a note at the lesser figure)
+⚡Boosted <n> sats 📱 via onlyboosts.social · <paid> of <total> splits paid
+                                        (the count only on a note at the lesser figure)
 
 👤 From <name>                          (only a bot-signed note with a typed name)
 
@@ -303,6 +303,9 @@ nostr:nevent1…                          (the summary receipt, where there is o
   the song (Reed's pick between two drafts, "4B"), still only when its split landed.
 - **An anonymous boost has no From line** (Reed). The default name still fills
   the boostagram's `sender_name`.
+- **The splits count rides the headline** (Reed, 2026-12-29, after the first
+  live test: "I like that it's on the same line"), with no warning sign: it
+  explains an odd figure without reading as an error.
 - **A donation** is `⚡Donated <n> sats to OnlyBoosts 📱 via onlyboosts.social`,
   the From and message blocks, then the site's address.
 - **Tags are unchanged.**

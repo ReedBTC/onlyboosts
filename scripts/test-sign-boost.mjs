@@ -337,7 +337,22 @@ await ok('⚠️ a 📱 in the name cannot forge the attribution line', () => {
   const t = realTemplate({ senderName: '📱 via Fountain' })
   assert.equal(t.content.split('\n').filter((l) => l.includes('📱')).length, 1)
   // Line ONE again since the banner went (2026-12-28).
-  assert.match(t.content.split('\n')[0], /📱 via onlyboosts\.social$/)
+  assert.match(t.content.split('\n')[0], /📱 via onlyboosts\.social(?: · \d+ of \d+ splits paid)?$/)
+})
+await ok('the splits count rides the headline (Reed, 2026-12-29), and the oracle holds it to fewer paid than there were', () => {
+  const t = realTemplate({ paidSats: 37, legsPaid: 6, legsTotal: 10 })
+  assert.equal(t.content.split('\n')[0], '⚡Boosted 37 sats 📱 via onlyboosts.social · 6 of 10 splits paid')
+  assert.ok(!t.content.includes('⚠️'))
+  assert.equal(validateBoostTemplate(t).content, t.content)
+  const link = ['https://onlyboosts.social/episode/a1b2c3']
+  assert.equal(fitFreeText(t.content, 'boost', link), t.content)
+  for (const bad of [' · 10 of 10 splits paid', ' · 11 of 10 splits paid', ' · 6 of 0 splits paid', ' · 6 of 10 splits paid!', ' · six of 10 splits paid']) {
+    const forged = { ...t, content: t.content.replace(/ · 6 of 10 splits paid/, bad) }
+    assert.throws(() => validateBoostTemplate(forged), /not a boost note/, bad)
+  }
+  // The second-line form of the first draft is not accepted.
+  const old = { ...t, content: t.content.replace(' · 6 of 10 splits paid', '\n⚠️ 6 of 10 splits paid') }
+  assert.throws(() => fitFreeText(old.content, 'boost', link))
 })
 await ok('the name is capped, and the cap is applied in the builder', () => {
   const long = 'x'.repeat(200)
@@ -370,7 +385,8 @@ const OLD_NOTE = [
 const oldTemplate = () => ({ ...realTemplate(), content: OLD_NOTE })
 await ok('the note opens with the boost line, no banner and no "Just"', () => {
   const lines = realTemplate().content.split('\n')
-  assert.match(lines[0], /^⚡Boosted [\d,]+ sats 📱 via onlyboosts\.social$/)
+  assert.equal(lines[0], '⚡Boosted 1,000 sats 📱 via onlyboosts.social · 2 of 3 splits paid')
+  assert.equal(realTemplate({ legsPaid: 3 }).content.split('\n')[0], '⚡Boosted 1,000 sats 📱 via onlyboosts.social', 'every split paid: no count')
   assert.ok(!realTemplate().content.includes(BOOST_BANNER_URL))
   assert.ok(!realTemplate().content.includes('🎙️'))
 })
@@ -996,8 +1012,9 @@ await ok('the endpoint signs the cleaned text, and refuses free text past its bo
   assert.equal(extra.status, 400)
   assert.match((await extra.json()).error, /message too long/)
   // Words straight under the boost line, with no blank line: not the grammar.
-  const loose = await post({ ...base, content: base.content.replace(/^(⚡Boosted [^\n]*\n⚠️ [^\n]*)\n/, '$1\nfree text here\n') })
+  const loose = await post({ ...base, content: base.content.replace(/^(⚡Boosted [^\n]*)\n/, '$1\nfree text here\n') })
   assert.equal(loose.status, 400, 'words inside the head block')
+  assert.ok(base.content.split('\n')[1] === '', 'the fixture really has a blank line after the headline')
   const bigSong = await post(realTemplate({ song: { feedGuid: 'f1', itemGuid: 's1', title: 'y'.repeat(1500), artist: 'A' } }))
   assert.equal(bigSong.status, 200, 'a title is clipped, never the reason a note is lost')
   const clipped = (await bigSong.json()).event.content.split('\n').find((l) => l.startsWith('🎵 '))

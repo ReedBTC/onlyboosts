@@ -444,7 +444,7 @@ check('the banner since 2026-12-05 comes off too', () => {
 // Boostbot): no banner, no 🎙️ line, blocks parted by blank lines. The card
 // shows the From line and the message, and nothing the card already says.
 check('the new note format reads down to the From line and the message', () => {
-  const site = ['⚡Boosted 420 sats 📱 via onlyboosts.social', '⚠️ 1 of 4 splits paid', '', 'still testing', 'on a second line',
+  const site = ['⚡Boosted 420 sats 📱 via onlyboosts.social · 1 of 4 splits paid', '', 'still testing', 'on a second line',
     '', '🎵 All On A Mission - Rollz and Dice', 'https://onlyboosts.social/episode/f9f3cd59', 'nostr:nevent1qvzqqqpxqupzqw585xwgq82hzydsj'].join('\n')
   assert.equal(tidyBoostMessage(site), 'still testing\non a second line')
   const bot = ['⚡Boosted 5,000 sats 📱 via Pod Monster', '', '👤 From Adam', '', 'Nice version 💜', '', '🎵 Eleanor Rigby',

@@ -18,11 +18,11 @@
  * A song our index does not hold links to its episode page with its album
  * (`?show=`), which asks Podcast Index, and carries no figures.
  */
-import { resultRowHtml, episodeRowHtml } from './result-row.js?v=ob-v538'
-import { tileHtml, railListHtml } from './rail-tile.js?v=ob-v538'
-import { num } from './boost-list.js?v=ob-v538'
-import { isSafeUrl } from './nostr-text.js?v=ob-v538'
-import { favoriteButtonHtml } from './favorite-button.js?v=ob-v538'
+import { resultRowHtml, episodeRowHtml } from './result-row.js?v=ob-v542'
+import { tileHtml, railListHtml } from './rail-tile.js?v=ob-v542'
+import { num } from './boost-list.js?v=ob-v542'
+import { isSafeUrl } from './nostr-text.js?v=ob-v542'
+import { favoriteButtonHtml } from './favorite-button.js?v=ob-v542'
 
 function esc(s) {
   return String(s ?? '')

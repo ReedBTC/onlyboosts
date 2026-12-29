@@ -370,8 +370,9 @@ export function buildExternalNoteTemplate({
   // AND THE BOOSTBOT: blocks separated by one blank line, an empty block left
   // out. No banner, no 🎙️ show line: the link's preview names the thing.
   //
-  //   ⚡Boosted <n> sats 📱 via onlyboosts.social
-  //   ⚠️ <paid> of <total> splits paid     (only a note at the lesser figure)
+  //   ⚡Boosted <n> sats 📱 via onlyboosts.social · <paid> of <total> splits paid
+  //                                        (the count only on a note at the lesser figure;
+  //                                         on the same line, Reed 2026-12-29)
   //
   //   👤 From <name>                       (only on the bot route, with a name)
   //
@@ -383,10 +384,10 @@ export function buildExternalNoteTemplate({
   //   <receipt reference>
   //
   // `functions/api/sign-boost.js` (fitNewFreeText) reads this grammar back.
-  const head = [`⚡Boosted ${sats.toLocaleString('en-US')} sats 📱 via onlyboosts.social`]
   // "splits" rather than "legs": it is the word the value-block spec and the
   // podcast apps use, and this line is read by people outside this codebase.
-  if (total > 0 && paid < total) head.push(`⚠️ ${paid} of ${total} splits paid`)
+  const splits = total > 0 && paid < total ? ` · ${paid} of ${total} splits paid` : ''
+  const head = [`⚡Boosted ${sats.toLocaleString('en-US')} sats 📱 via onlyboosts.social${splits}`]
   // ⚠️ THE NAME IS PROSE AND NOTHING ELSE — no `p` tag, no author claim, no
   // `proxy_for_pubkey` (boost-login.md D2/D15). Nothing can verify that the
   // person named authorised a note signed by a key they do not hold, so the
