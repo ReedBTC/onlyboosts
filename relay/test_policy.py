@@ -211,6 +211,14 @@ check(not ingest.stats_event_ok({"kind": 5, "pubkey": SK, "tags": [["k", "30385"
       "and one naming nothing")
 m = ingest.IMPORTED.search(b"INFO| Done. Processed 3 lines. 2 added, 0 rejected, 1 dups")
 check(m and m.groups() == (b"3", b"2", b"0", b"1"), "strfry's import summary is read")
+_two = (b"[Writer          ]INFO| Committed 4818. Processed 5000 lines. 4818 added, 0 rejected, 0 dups\n"
+        b"[Writer          ]INFO| Writer: added: 4818 dups: 0 replaced: 0 deleted: 0\n"
+        b"[Writer          ]INFO| Committed 182. Processed 5000 lines. 5000 added, 0 rejected, 0 dups\n"
+        b"[main thread     ]INFO| Done. Processed 5000 lines. 5000 added, 0 rejected, 0 dups\n")
+m = ingest.IMPORTED.search(_two)
+check(m and m.groups() == (b"5000", b"5000", b"0", b"0"),
+      "the Done line is read, never a commit's line before it (the first batch, 2026-12-29)")
+check(not ingest.IMPORTED.search(_two.rsplit(b"[main", 1)[0]), "an import that never printed Done is not read as done")
 
 # ── the indexed boosts, replayed ──────────────────────────────────────────────
 db = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
