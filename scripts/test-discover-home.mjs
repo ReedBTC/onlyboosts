@@ -342,19 +342,17 @@ console.log('\nThe search page:')
     assert.equal(SS.searchHref('a b', 'sats'), '/search?q=a%20b&sort=sats')
     assert.ok(!SS.RANKED_SEARCH_SORTS.has('latest'), 'chronology wears no rank')
   })
-  check('resultsHtml under a sort: the lead names the order, the menu carries it, and no row wears a rank', () => {
+  check('resultsHtml under a sort: the menu carries it, no count line, and no row wears a rank', () => {
     const data = {
       shows: [{ guid: 'g1', title: 'A Pod', img: '', boosts: 4, sats: 900, boosters: 2, rank: 7, tied: false }],
       episodes: [{ guid: 'e1', title: 'Ep One', boosts: 1, sats: 21, boosters: 1, latest: 1700000000, rank: 12, show: { guid: 'g1', title: 'A Pod' } }],
       artists: [{ guid: 'p1', title: 'Artist', boosts: 2, sats: 100, boosters: 2, albums: 1, rank: 4 }],
     }
     const chart = resultsHtml('bit', data)
-    assert.ok(chart.includes('data-search-sort="chart"') && chart.includes('<p class="search-lead">3 results in the OnlyBoosts Index.</p>'))
+    assert.ok(chart.includes('data-search-sort="chart"') && !chart.includes('search-lead'), 'no count line over results (Reed, 2026-12-29)')
     const sats = resultsHtml('bit', data, { sort: 'sats' })
-    assert.ok(sats.includes('data-search-sort="sats"') && sats.includes('3 results in the OnlyBoosts Index, most sats first.'))
-    const latest = resultsHtml('bit', data, { sort: 'latest' })
-    assert.ok(latest.includes('most recently boosted first'))
-    for (const h of [chart, sats, latest]) assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(h), 'no rank under any sort')
+    assert.ok(sats.includes('data-search-sort="sats"') && !sats.includes('search-lead'))
+    for (const h of [chart, sats, resultsHtml('bit', data, { sort: 'latest' })]) assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(h), 'no rank under any sort')
     assert.equal(resultsHtml('bit', data, { sort: 'junk' }), chart, 'a junk sort is the default')
   })
   // A DB that answers nothing and keeps every statement it was handed.

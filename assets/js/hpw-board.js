@@ -21,10 +21,10 @@
  * The VERBS — the week picker, the jump buttons, the Rules dialog — stay in
  * `members-board.js`, which is the browser's alone.
  */
-import { boosterPageHref } from './booster-link.js?v=ob-v535'
-import { httpsUrl } from './cover-art.js?v=ob-v535'
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v535'
-import { prevWeek, weekDateString } from './pacific-week.js?v=ob-v535'
+import { boosterPageHref } from './booster-link.js?v=ob-v541'
+import { httpsUrl } from './cover-art.js?v=ob-v541'
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v541'
+import { prevWeek, weekDateString } from './pacific-week.js?v=ob-v541'
 
 const esc = htmlEscape
 

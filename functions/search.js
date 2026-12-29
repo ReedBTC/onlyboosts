@@ -163,8 +163,12 @@ export function resultsHtml(q, { shows = [], albums = [], episodes = [], songs =
   const total = shows.length + albums.length + episodes.length + songs.length + artists.length + members.length;
   const head = `<h1>Results for <q>${esc(q)}</q></h1>
     <div class="search-bar">${viewsHtml(q, sort, view, asked)}` +
-    (total ? `<div class="search-sort" data-search-sort="${esc(sort)}"></div>` : "") + `</div>
-    <p class="search-lead">${leadHtml(total, sort, view)}</p>`;
+    (total ? `<div class="search-sort" data-search-sort="${esc(sort)}"></div>` : "") + `</div>` +
+    /* No count line over the results (Reed, 2026-12-29: "just let the results
+       be the results"); each group carries its own count and the sort menu
+       its order. The line stays only where there is nothing else to read. */
+    (total ? "" : `
+    <p class="search-lead">${leadHtml(total, sort, view)}</p>`);
   return head + groups.join("");
 }
 

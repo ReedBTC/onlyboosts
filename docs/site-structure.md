@@ -421,7 +421,7 @@ was picked from is in the session memory; direction A won, with the sans.
   Albums; **Music Index is never asked under Podcasts**, on the page or through
   `/api/search-mi`. **Every group names its index** in small capitals over
   its heading: "OnlyBoosts Index" over Songs, "Podcast Index" over Albums,
-  "Music Index" over Songs, and the lead counts ours by that name.
+  "Music Index" over Songs, and no line counts the results over them (Reed, 2026-12-29: "let the results be the results"); the no-match line stays.
   `test-search-views.mjs`. `noindex`. Enter in the nav field goes there (Reed's call: a typed
   query deserves every hit, not the first); an arrow-key pick still goes to
   its row. `_shared/search-all.js` is the typeahead's alone now.

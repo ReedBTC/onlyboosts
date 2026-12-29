@@ -164,11 +164,11 @@ await check('the toggle: three links at the top, the current one marked, each ke
   })
 })
 
-await check('every group names its index, and the lead counts ours by name', () => {
+await check('every group names its index, and no count line sits over them', () => {
   const h = resultsHtml('bit', { shows: [{ guid: 'g1', title: 'A' }], songs: [{ guid: 's1', title: 'S', show: { guid: 'a1', medium: 'music' } }] }, { view: 'all' })
   const labels = [...h.matchAll(/<summary><span class="search-label"><span class="search-src">([^<]+)<\/span> (\w+) <small class="search-count">\d+<\/small><\/span>/g)].map((m) => `${m[1]} / ${m[2]}`)
   assert.deepEqual(labels, ['OnlyBoosts Index / Shows', 'OnlyBoosts Index / Songs'])
-  assert.ok(h.includes('<p class="search-lead">2 results in the OnlyBoosts Index.</p>'))
+  assert.ok(!h.includes('search-lead'), 'no count line over results (Reed, 2026-12-29)')
   assert.match(resultsHtml('zzz', {}, { view: 'podcasts' }), /No show or episode in the OnlyBoosts Index matched/)
   assert.match(resultsHtml('zzz', {}, { view: 'music' }), /No song, album or artist in the OnlyBoosts Index matched/)
 })
