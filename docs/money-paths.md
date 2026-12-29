@@ -2006,8 +2006,10 @@ Chad and Reeds Podcast, Reed's show with ChadF (Reed, 2026-12-17). The OnlyBoost
 Social Hour was the first entry and came out a day later at Reed's word,
 because the show has no time on air for three-minute recordings; it went back
 in on 2026-12-24 for its three-hour end-of-year show, which Reed announced on
-Chad and Reeds Podcast so listeners could send one in before it aired. He may
-take it out again after that week. `voiceAllowed` also refuses a song boost, whose splits pay an
+Chad and Reeds Podcast so listeners could send one in before it aired, and came
+out again on 2026-12-29. The third is YATA - You Are The Algorithm (Permanerd
+and Oshi; Reed, 2026-12-29): their own site, a fork of Local Bitcoiners', takes
+voice boosts, which Reed took as the ask. `voiceAllowed` also refuses a song boost, whose splits pay an
 artist who was not asked, and a donation.
 
 **Every boost card plays an audio link, whoever sent it.** That half is not

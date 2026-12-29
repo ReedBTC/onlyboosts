@@ -43,8 +43,8 @@
  * `window.LBLogin`. The event itself is checked here first (this member's,
  * this kind, this `d`) so nothing else is ever handed to it.
  */
-import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v545'
-import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v545'
+import { readNewestEvent } from '/assets/js/favorites-read.js?v=ob-v546'
+import { decodePlaintext, parseTags, keyOf, itemClaim, feedIdOf } from '/assets/js/favorites-merge.js?v=ob-v546'
 
 export const DONT_RECOMMEND_KIND = 30078
 export const DONT_RECOMMEND_D = 'onlyboosts:dont-recommend'

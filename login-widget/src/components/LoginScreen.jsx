@@ -281,7 +281,7 @@ export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup,
         && window.location?.protocol === 'http:'
         && window.location?.hostname !== 'localhost'
         && window.location?.hostname !== '127.0.0.1'
-      const base = 'No Nostr extension detected. Supported: Alby, nos2x, keys.band, Nostore.'
+      const base = 'No Nostr extension detected. Sidecar, Alby, nos2x and other Nostr extensions work.'
       const originHint = insecureOrigin
         ? ' If you have one installed, this page origin may not be permitted — try http://localhost instead of a LAN IP, or use HTTPS.'
         : ''
@@ -757,7 +757,7 @@ export default function LoginScreen({ onLogin, onCreateAccount, onRestoreBackup,
       )}
       {!hasExtension && !isMobile && (
         <p className="text-xs text-[var(--muted,#5a7488)] text-center">
-          Works with Alby, nos2x, Nostore, keys.band, and other NIP-07 extensions.
+          Works with Sidecar, Alby, nos2x and other Nostr extensions.
         </p>
       )}
     </div>
