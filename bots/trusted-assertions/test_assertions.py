@@ -169,12 +169,16 @@ ta.IMPORT_BATCH = 5000
 check(ta.nip05_live(lambda u: json.dumps({"names": {"stats-alltime": ta.SERVICE_PUBKEY}})), "the NIP-05 check passes when it names the key")
 check(not ta.nip05_live(lambda u: json.dumps({"names": {}})), "and fails before it does")
 check(not ta.nip05_live(lambda u: 1 / 0), "and when the site cannot be read")
-check(ta.DRY_RUN and ta.main(["tick"]) == 0, "a tick under DRY_RUN does nothing and succeeds")
+# The gate, with DRY_RUN set here: the module's own value is live, and a tick
+# under it would read the real database and publish.
+_live, ta.DRY_RUN = ta.DRY_RUN, True
+check(ta.main(["tick"]) == 0, "a tick under DRY_RUN does nothing and succeeds")
 try:
     ta.main(["publish"])
     check(False, "publish under DRY_RUN is refused")
 except SystemExit as e:
     check("DRY_RUN" in str(e.code), "publish under DRY_RUN is refused")
+ta.DRY_RUN = _live
 
 # the alert on a refused or failed tick
 tmp = tempfile.mkdtemp()

@@ -86,7 +86,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "global-boost-scan"))
 import db  # noqa: E402  (credited_rows, not_playlist: the site's one definition)
 sys.path.insert(0, os.path.join(HERE, "..", "shared"))
 
-DRY_RUN = True
+DRY_RUN = False
 
 KIND = 30385
 SITE = "https://onlyboosts.social"
