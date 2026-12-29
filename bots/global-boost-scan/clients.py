@@ -198,8 +198,10 @@ def _app_tag(event):
 
 # `📱 via <App>`, the bot's own attribution line. Anchored on the emoji rather
 # than the word so it cannot match prose; the 54 bot notes without it are its
-# early tests and correctly resolve to the bot with no `via`.
-_VIA_RE = re.compile(r"\N{MOBILE PHONE}\s*via\s+(.+?)\s*(?:\n|$)")
+# early tests and correctly resolve to the bot with no `via`. The app ends at
+# the line's end or at " · ", where the site's partial boost adds its splits
+# count ("📱 via onlyboosts.social · 6 of 10 splits paid", Reed 2026-12-29).
+_VIA_RE = re.compile(r"\N{MOBILE PHONE}\s*via\s+(.+?)\s*(?:\s\N{MIDDLE DOT}\s|\n|$)")
 
 # Display names for the slugs we mint. A slug not listed here still classifies —
 # it just renders as its slug — so a new client appearing in the wild is a
