@@ -42,7 +42,11 @@ DELETE_BATCH = 200
 #: The NIP-85 all-time stats key; the same constant as policy.py's STATS_PUBKEY
 #: (relay/test_policy.py holds the two equal).
 STATS_PUBKEY = "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
-IMPORTED = re.compile(rb"Processed (\d+) lines?\. (\d+) added, (\d+) rejected, (\d+) dups")
+#: The summary strfry prints when the import is done. Its Writer prints the same
+#: words after each commit ("Committed 4818. Processed 5000 lines. 4818 added"),
+#: so only the "Done." line is the whole import (2026-12-29: the first batch's
+#: 5,000 were all stored, and the first commit's line read as 182 missing).
+IMPORTED = re.compile(rb"Done\. Processed (\d+) lines?\. (\d+) added, (\d+) rejected, (\d+) dups")
 
 
 def strfry(container, *args, **kw):
