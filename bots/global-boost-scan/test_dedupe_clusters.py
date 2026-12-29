@@ -19,8 +19,8 @@ What it holds:
     receipt) stands, even with identical prose, when its sibling's partner
     already holds that publisher — except through the per-leg sibling rule;
   * two bots naming two different senders are two payments;
-  * a sender's name is not evidence: two templates both printing "Sir TJ The
-    Wrathful" share no donor prose;
+  * a sender's name is not evidence: two templates both printing "Lady Ex The
+    Bold" share no donor prose;
   * sats within ±1 or ±1% pair; a leg bot's x100 rounding pairs; 100 vs 150
     does not;
   * a missing episode on one side is a wildcard; two different episodes never
@@ -104,8 +104,8 @@ def pairs_of(conn):
 
 print("two bots, no donor note: one survivor, the one with the episode")
 conn = fresh([
-    boostr("b1", T0, 3336, "Sir TJ The Wrathful", "listening live, but im like 30 min behind", "PodcastGuru"),
-    candr("c1", T0 + 15, 3336, "Sir TJ The Wrathful", "listening live, but im like 30 min behind", "PodcastGuru"),
+    boostr("b1", T0, 3336, "Lady Ex The Bold", "listening live, but im like 30 min behind", "PodcastGuru"),
+    candr("c1", T0 + 15, 3336, "Lady Ex The Bold", "listening live, but im like 30 min behind", "PodcastGuru"),
 ])
 p = pairs_of(conn)
 check(len(p) == 1, "exactly one note marked")
@@ -134,9 +134,9 @@ check("d1" not in p, "the donor note is never marked")
 
 print("one note per publisher: a second receipt from the same bot stands")
 conn = fresh([
-    boostr("b1", T0, 1234, "Sir Libre", "SirSpencer++", "v4vmusic-com"),
-    candr("c1", T0 + 19, 1234, "Sir Libre", "SirSpencer++", "v4vmusic-com"),
-    candr("c2", T0 + 800, 1234, "Sir Libre", "SirSpencer++", "v4vmusic-com"),
+    boostr("b1", T0, 1234, "Sample Booster", "Sample++", "v4vmusic-com"),
+    candr("c1", T0 + 19, 1234, "Sample Booster", "Sample++", "v4vmusic-com"),
+    candr("c2", T0 + 800, 1234, "Sample Booster", "Sample++", "v4vmusic-com"),
 ])
 p = pairs_of(conn)
 check(p.get("c1", (None,))[0] == "b1", "the near candr note pairs with Boostr")
@@ -145,14 +145,14 @@ check("c2" not in p, "the second candr note, outside the sibling window, stands"
 print("two bots naming two senders are two payments")
 conn = fresh([
     boostr("b1", T0, 100, "ericpp", "", "BoostMeBitch"),
-    candr("c1", T0 + 10, 100, "Sir Libre", "", "BoostMeBitch"),
+    candr("c1", T0 + 10, 100, "Sample Booster", "", "BoostMeBitch"),
 ])
 check(pairs_of(conn) == {}, "same sats, same app, different names: both stand")
 
 print("a sender's name is not donor prose")
 conn = fresh([
-    candr("c1", T0, 111, "Sir TJ The Wrathful", "not letting me boost live on buddy", "PodcastGuru"),
-    note("d1", DONOR, T0 + 468, 111, "⚡ Boost ⚡\n\nTest. Restarted phone. Test.\n\nSir TJ The Wrathful boosted 111 sats → Chad and Reeds Podcast", "boostmebuddy"),
+    candr("c1", T0, 111, "Lady Ex The Bold", "not letting me boost live on buddy", "PodcastGuru"),
+    note("d1", DONOR, T0 + 468, 111, "⚡ Boost ⚡\n\nTest. Restarted phone. Test.\n\nLady Ex The Bold boosted 111 sats → Chad and Reeds Podcast", "boostmebuddy"),
 ])
 check(pairs_of(conn) == {}, "three name words in common, contradicted prose: both stand")
 

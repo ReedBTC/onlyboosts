@@ -19,10 +19,10 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v537'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v537'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v537'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v537'
+} from '/assets/js/boosts-thread.js?v=ob-v545'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v545'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v545'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v545'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {
@@ -251,7 +251,7 @@ function buildMoreMenu(ev) {
   detailsItem.textContent = 'Boost details'
   detailsItem.addEventListener('click', () => {
     closeMenu()
-    import('/assets/js/boost-details.js?v=ob-v537')
+    import('/assets/js/boost-details.js?v=ob-v545')
       .then((m) => m.openBoostDetails(ev.id, { pubkey: ev.pubkey, ts: ev.created_at }))
       .catch((err) => { console.warn('[boost-details] failed to load', err); showToast('Boost details could not open', true) })
   })
@@ -647,7 +647,7 @@ export async function repostAnyEvent(ev, btn) {
 /* `targetEvent` is the boost note being zapped, or, for a PROFILE zap (a
  * playlist's maker, round five, 2026-12-19), `{ pubkey, id: null }`: the
  * zap request then names the person (`p`) and no event (`e`), NIP-57's own
- * profile zap. `opts.title` is the modal's heading ("Zap Sir TJ"); a
+ * profile zap. `opts.title` is the modal's heading ("Zap Lady Ex"); a
  * `profile` the caller already resolved is used as it is. */
 export async function openZapModal(targetEvent, opts = {}) {
   if (!ensureLoggedIn()) return

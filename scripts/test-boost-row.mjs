@@ -523,7 +523,7 @@ check('other apps\' templates read down to the message (2026-12-23, real notes)'
     // a GIF stays, the share card goes
     ['⚡ Boost ⚡\n\nhttps://gifs.nostr.build/36620fc6.gif\n\nChadF and 33 others boosted 100 sats to Pour Over by The Doerfels from I hate christmas music via BoostMeBuddy\n\n🎧 Heard on I hate christmas music by ' + NPUB + '\n\nwww.boostmebuddy.com/?playlist=15d51822\n\nhttps://www.boostmebuddy.com/api/og/boost.png?art=x', 'https://gifs.nostr.build/36620fc6.gif'],
     // v4vmusic.com: the auto-boost line is the message, kept
-    ['⚡ Boost ⚡\n\nAuto boost from Sir TJ for "Y Tú" by Middle Season sent from v4vmusic.com\n\nSir TJ boosted 77 sats → EP Reflexiones\n📻 Y Tú\n🎧 Find it on V4V Music\nhttps://v4vmusic.com', 'Auto boost from Sir TJ for "Y Tú" by Middle Season sent from v4vmusic.com'],
+    ['⚡ Boost ⚡\n\nAuto boost from Lady Ex for "Y Tú" by Middle Season sent from v4vmusic.com\n\nLady Ex boosted 77 sats → EP Reflexiones\n📻 Y Tú\n🎧 Find it on V4V Music\nhttps://v4vmusic.com', 'Auto boost from Lady Ex for "Y Tú" by Middle Season sent from v4vmusic.com'],
     // Boostr: the 👥 line
     ['⚡ Boost ⚡\n\nKeep on Doerfeling.\n\nMike boosted 7777 sats → Into The Doerfel-Verse\n📻 DV livestream EP84\n\n👥 ' + NPUB, 'Keep on Doerfeling.'],
     ['⚡ Boost ⚡\n\nBoosted 100 sats → YATA - You Are The Algorithm\n📻 Episode 23\n\n👥 ' + NPUB + ' ' + NPUB, ''],

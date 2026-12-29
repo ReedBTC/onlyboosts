@@ -45,14 +45,14 @@ export const SEARCH_LIMIT = 8
 /** The longest label the trigger will search for. Nobody's handle is longer,
  *  and it bounds what gets sent to a third party on every keystroke. */
 const MAX_QUERY_CHARS = 40
-/** A lead-in may run past a space, since a display name has them ("Sir TJ The
- *  Wrathful") and `@Sir` cannot narrow a crowded prefix. Three spaces is four
+/** A lead-in may run past a space, since a display name has them ("Lady Ex The
+ *  Bold") and `@Lady` cannot narrow a crowded prefix. Three spaces is four
  *  words, which no name needs and which keeps ordinary prose after a mention
  *  from being searched word by word (BMB's number, #457). */
 const MAX_QUERY_SPACES = 3
 /** ⚠️ PRIMAL ANSWERS A SPACED QUERY WITH NOTHING, AND THE SAME LETTERS WITH
- *  THE SPACES REMOVED WITH THE RIGHT PEOPLE. Measured 2026-10-03: `sir tj` →
- *  0 rows, `sirtj` → 4, all of them Sir TJ; `chad f` → 0, `chadf` → 14. So a
+ *  THE SPACES REMOVED WITH THE RIGHT PEOPLE. Measured 2026-10-03: a two-word
+ *  name spaced → 0 rows, the same letters spaceless → 4, all the right person. So a
  *  spaced query goes over the wire spaceless, wider than the menu, and is
  *  narrowed here by `matchesSpacedQuery`. */
 const SPACED_FETCH_LIMIT = 24
@@ -221,8 +221,8 @@ const squash = (s) => String(s || '').replace(/\s+/g, '').toLowerCase()
 
 /** Does this profile answer to a spaced query? The letters of the query, in
  *  order, somewhere in the letters of the handle, the display name or the
- *  NIP-05, spaces ignored on both sides — so `@sir tj` and `@sirtj` both find
- *  "Sir TJ The Wrathful", and the cache's fuzzier matches ("Iris" for `sir`)
+ *  NIP-05, spaces ignored on both sides — so `@lady ex` and `@ladyex` both find
+ *  "Lady Ex The Bold", and the cache's fuzzier matches ("Ladybird" for `lady`)
  *  do not survive a query the typist has made specific. */
 export function matchesSpacedQuery(profile, query) {
   const q = squash(query)
