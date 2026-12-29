@@ -337,6 +337,41 @@ await check('an episode of a show the note does not name lends nothing; one it n
   assert.equal(r2.podcast.guid, SONG)
   assert.equal(r2.podcast.title, 'The Album')
 })
+await check('a song inside an episode is named at once: the catalogue first, the note’s 🎵 line on a miss, never on the song’s side', async () => {
+  const SONG = 'aaaaaaaa-1111-2222-3333-444444444444'
+  const SONG_ITEM = 'bbbbbbbb-1111-2222-3333-444444444444'
+  const tags = [['i', `podcast:guid:${SHOW}`], ['i', `podcast:item:guid:${ITEM}`], ['i', `podcast:guid:${SONG}`], ['i', `podcast:item:guid:${SONG_ITEM}`], ['amount', '37000']]
+  const content = '⚡Boosted 37 sats 📱 via onlyboosts.social\n\ntesting\n\n🎵 Step - Zero - The Band\nhttps://onlyboosts.social/episode/x'
+  const host = { title: 'Episode 19', show: { guid: SHOW, title: 'The Show' } }
+  const fetchWith = (song) => async (url) => {
+    const u = new URL(url, 'https://onlyboosts.social')
+    if (u.pathname === `/api/v1/episodes/${ITEM}`) return { ok: true, json: async () => ({ episode: host }) }
+    if (u.pathname === `/api/v1/episodes/${SONG_ITEM}`) return song ? { ok: true, json: async () => ({ episode: song }) } : { ok: false, json: async () => ({}) }
+    return { ok: false, json: async () => ({}) }
+  }
+  const rec = L.recordFromEvent(boostEvent({ tags, content }))
+  assert.deepEqual(rec.during, { guid: SONG, item: SONG_ITEM, line: { title: 'Step - Zero', artist: 'The Band' } })
+  const r1 = await L.enrichRecord(rec, fetchWith({ title: 'Catalogue Title', show: { guid: SONG, title: 'The Album', author: 'Catalogue Artist' } }))
+  assert.equal(r1.podcast.guid, SHOW)
+  assert.deepEqual(r1.credit, { role: 'host', pct: null, sats: null, other: { guid: SONG, item: SONG_ITEM, sats: null, title: 'Catalogue Title', show: 'The Album', author: 'Catalogue Artist' } })
+  const r2 = await L.enrichRecord(L.recordFromEvent(boostEvent({ tags, content })), fetchWith(null))
+  assert.equal(r2.credit.other.title, 'Step - Zero')
+  assert.equal(r2.credit.other.author, 'The Band')
+  assert.equal(r2.credit.other.item, null, 'a song the catalogue does not know is not linked: its page would be the not-found page')
+  const wrongShow = await L.enrichRecord(L.recordFromEvent(boostEvent({ tags, content })), fetchWith({ title: 'Elsewhere', show: { guid: SHOW, title: 'x' } }))
+  assert.equal(wrongShow.credit.other.title, 'Step - Zero', 'an item of another feed is not the song')
+  const bare = await L.enrichRecord(L.recordFromEvent(boostEvent({ tags, content: 'no song line' })), fetchWith(null))
+  assert.equal(bare.credit, undefined, 'no catalogue entry and no line: nothing claimed')
+  // The host's episode unknown and the show falling to the song's feed: no "During".
+  const songSide = L.recordFromEvent(boostEvent({ tags, content }))
+  songSide.podcast.guid = SONG
+  assert.equal((await L.enrichRecord(songSide, async () => ({ ok: false, json: async () => ({}) }))).credit, undefined)
+  // One item, or the same item twice: not a song inside an episode.
+  assert.equal(L.recordFromEvent(boostEvent({ tags: tags.slice(0, 3).concat([['amount', '1000']]), content })).during, null)
+  assert.equal(L.recordFromEvent(boostEvent({ tags: [...tags.slice(0, 3), ['i', `podcast:item:guid:${ITEM}`], ['amount', '1000']], content })).during, null)
+  assert.deepEqual(L.songLineOf('a\n🎵 Solo'), { title: 'Solo', artist: null })
+  assert.equal(L.songLineOf('no line'), null)
+})
 await check('time order: cards arriving out of order land newest first (timeSlot, used by both lists)', () => {
   const list = []
   for (const ts of [100, 300, 200, 50, 300, 250, 400]) list.splice(L.timeSlot(list, ts), 0, ts)

@@ -35,7 +35,8 @@
  * (millisats, at most the 5,000,000-sat cap) or no figure; it names an app only
  * for our own two (OWN_CLIENTS); its show and episode come from the index's
  * catalogue when the index knows them, and for a song boost naming two shows it
- * may pick the other one until the index's row replaces it.
+ * may pick the other one until the index's row replaces it. A boost during a
+ * song inside an episode names the song at once, never what each side got.
  * Anyone can write a boost-shaped note to the relay, so such a card can come
  * from anyone; the checks below and the expiry bound it.
  *
@@ -43,7 +44,7 @@
  * subscription, closed while the page or its list is hidden (OB-back's ask: the
  * relay's VPS has one core).
  */
-import { verifyEvent, nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v548'
+import { verifyEvent, nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v550'
 
 export const LIVE_RELAY = 'wss://relay.onlyboosts.social'
 
@@ -133,6 +134,16 @@ export function recordFromEvent(ev) {
   for (const t of tags) {
     if (Array.isArray(t) && t[0] === 'i' && typeof t[1] === 'string' && t[1].startsWith('podcast:guid:') && t[1].length > 13) guids.push(t[1].slice(13))
   }
+  // A boost made during a song inside an episode names two items, the host's
+  // first and the song's last (externalBoostagram.js; BMB's notes the same).
+  // Only that pair: the index credits a note naming exactly two distinct items.
+  const items = []
+  for (const t of tags) {
+    if (Array.isArray(t) && t[0] === 'i' && typeof t[1] === 'string' && t[1].startsWith('podcast:item:guid:') && t[1].length > 18) items.push(t[1].slice(18))
+  }
+  const during = items.length === 2 && items[0] !== items[1] && guids.length >= 2 && guids[guids.length - 1] !== guids[0]
+    ? { guid: guids[guids.length - 1], item: items[1], line: songLineOf(ev.content) }
+    : null
   return {
     id: ev.id,
     ts: ev.created_at,
@@ -145,8 +156,20 @@ export function recordFromEvent(ev) {
     podcast: { guid: podcastGuid, title: null, img: null, art2: null, feed: null },
     guids,
     episode: { guid: iValue(tags, 'podcast:item:guid:'), title: null, img: null, date: null, num: null, url: null },
+    during,
     live: true,
   }
+}
+
+/** The note's own `🎵 <song> - <artist>` line, split at the last " - " (a
+ *  title has dashes more often than an artist's name), or null. */
+export function songLineOf(content) {
+  if (typeof content !== 'string') return null
+  const line = content.split('\n').find((l) => l.startsWith('🎵 '))
+  const text = line ? line.slice(2).trim() : ''
+  if (!text) return null
+  const cut = text.lastIndexOf(' - ')
+  return cut > 0 ? { title: text.slice(0, cut).trim(), artist: text.slice(cut + 3).trim() || null } : { title: text, artist: null }
 }
 
 /** Where a card with `ts` goes in a newest-first list of timestamps: before
@@ -189,6 +212,28 @@ export async function enrichRecord(rec, fetchImpl) {
     show = body?.show && body.show.guid === rec.podcast.guid ? body.show : null
   }
   if (show) for (const k of ['title', 'img', 'art2', 'feed']) if (typeof show[k] === 'string') rec.podcast[k] = show[k]
+  // ⚠️ THE SONG IS NAMED AT ONCE, THE SATS WAIT FOR THE INDEX. A card on the
+  // host's episode reads "During <song> by <artist>" straight away, from the
+  // index's catalogue when it knows the song and from the note's 🎵 line when
+  // it does not (Reed 2026-12-29: a live card naming no song looked broken).
+  // No pct and no sats: what each side got is the index's to say, and its row
+  // replaces this card. Only when the card's episode is the host's, the first
+  // item the note names; otherwise "During" would be said of the wrong side.
+  // A song the catalogue does not know has no page yet, so it is named, not linked.
+  const d = rec.during
+  if (d && rec.episode.guid && rec.podcast.guid !== d.guid) {
+    const body = await get(`/api/v1/episodes/${encodeURIComponent(d.item)}?limit=1`)
+    const ep = body?.episode
+    const known = ep && typeof ep === 'object' && ep.show && ep.show.guid === d.guid && typeof ep.title === 'string' && ep.title
+    const title = known ? ep.title : d.line?.title || null
+    const author = known ? (typeof ep.show.author === 'string' ? ep.show.author : null) : d.line?.artist || null
+    if (title) {
+      rec.credit = {
+        role: 'host', pct: null, sats: null,
+        other: { guid: d.guid, item: known ? d.item : null, sats: null, title, show: known && typeof ep.show.title === 'string' ? ep.show.title : null, author },
+      }
+    }
+  }
   return rec
 }
 
