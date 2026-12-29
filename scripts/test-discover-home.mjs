@@ -315,8 +315,8 @@ console.log('\nThe search page:')
     assert.ok(/data-rr data-guid="e1" data-show-guid="g1"[^>]*data-noun="episode" data-boost-url="https:\/\/onlyboosts\.social\/episode\/e1"/.test(h), 'the episode row carries what onBoostClick reads')
     assert.ok(h.includes('<span class="cs-meta">A Pod · Nov 14, 2023</span>'), 'an episode row names its show and air date')
     assert.ok(/data-fav="episode" data-fav-id="podcast:guid:g1" data-fav-item="podcast:item:guid:e1"/.test(h), 'Favorite on an episode row')
-    // Songs lead the music side (Reed, 2026-12-19): Shows, Episodes, Songs, Albums, Artists, Members.
-    assert.deepEqual(['shows', 'episodes', 'songs', 'albums', 'artists', 'members'].map((id) => h.indexOf(`id="${id}"`)).every((v, i, a) => v > 0 && (i === 0 || v > a[i - 1])), true, 'the group order')
+    // Top down (Reed, 2026-12-28): Artists, Shows, Albums, Episodes, Songs, Members.
+    assert.deepEqual(['artists', 'shows', 'albums', 'episodes', 'songs', 'members'].map((id) => h.indexOf(`id="${id}"`)).every((v, i, a) => v > 0 && (i === 0 || v > a[i - 1])), true, 'the group order')
     const song = h.slice(h.indexOf('id="songs"'), h.indexOf('id="albums"'))
     assert.ok(!song.includes('data-rr') && !song.includes('data-fav'), 'a synthetic show guid leaves the page on no verb')
     assert.ok(/data-fav="artist" data-fav-id="podcast:publisher:guid:p1"/.test(h) && h.includes('<span class="cs-meta">1 album</span>'), 'an artist row')
@@ -342,19 +342,17 @@ console.log('\nThe search page:')
     assert.equal(SS.searchHref('a b', 'sats'), '/search?q=a%20b&sort=sats')
     assert.ok(!SS.RANKED_SEARCH_SORTS.has('latest'), 'chronology wears no rank')
   })
-  check('resultsHtml under a sort: the lead names the order, the menu carries it, and no row wears a rank', () => {
+  check('resultsHtml under a sort: the menu carries it, no count line, and no row wears a rank', () => {
     const data = {
       shows: [{ guid: 'g1', title: 'A Pod', img: '', boosts: 4, sats: 900, boosters: 2, rank: 7, tied: false }],
       episodes: [{ guid: 'e1', title: 'Ep One', boosts: 1, sats: 21, boosters: 1, latest: 1700000000, rank: 12, show: { guid: 'g1', title: 'A Pod' } }],
       artists: [{ guid: 'p1', title: 'Artist', boosts: 2, sats: 100, boosters: 2, albums: 1, rank: 4 }],
     }
     const chart = resultsHtml('bit', data)
-    assert.ok(chart.includes('data-search-sort="chart"') && chart.includes('<p class="search-lead">3 results in the OnlyBoosts Index.</p>'))
+    assert.ok(chart.includes('data-search-sort="chart"') && !chart.includes('search-lead'), 'no count line over results (Reed, 2026-12-29)')
     const sats = resultsHtml('bit', data, { sort: 'sats' })
-    assert.ok(sats.includes('data-search-sort="sats"') && sats.includes('3 results in the OnlyBoosts Index, most sats first.'))
-    const latest = resultsHtml('bit', data, { sort: 'latest' })
-    assert.ok(latest.includes('most recently boosted first'))
-    for (const h of [chart, sats, latest]) assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(h), 'no rank under any sort')
+    assert.ok(sats.includes('data-search-sort="sats"') && !sats.includes('search-lead'))
+    for (const h of [chart, sats, resultsHtml('bit', data, { sort: 'latest' })]) assert.ok(!/#7\b|>7<|#12\b|>12<|#4\b|>4</.test(h), 'no rank under any sort')
     assert.equal(resultsHtml('bit', data, { sort: 'junk' }), chart, 'a junk sort is the default')
   })
   // A DB that answers nothing and keeps every statement it was handed.

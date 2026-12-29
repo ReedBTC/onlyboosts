@@ -14,13 +14,13 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v546'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v546'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v546'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v546'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v546'
-import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v546'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v546'
+import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v547'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v547'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v547'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v547'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v547'
+import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v547'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v547'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document
@@ -83,14 +83,23 @@ function keepAsked(param) {
  * (replaceState) so a reload, a re-sort or a shared link keeps the answer. If
  * the fetch itself fails, the link is followed after all. The Favorite and
  * Follow buttons in the new rows are painted by favorites-ui.js's observer. */
-main.addEventListener?.('click', async (e) => {
+main.addEventListener?.('click', (e) => {
   const go = e.target.closest?.('.search-pi-go')
   if (!go || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-  const section = go.closest('.search-pi')
-  if (!section) return
-  const param = go.dataset.param || 'pi'
+  if (!go.closest('.search-pi')) return
   e.preventDefault()
-  if (go.getAttribute('aria-busy') === 'true') return
+  askIndex(go, { auto: false })
+})
+
+/* The asking itself, for a press and for the page's own load. A press is the
+ * reader's: the address takes the parameter, the other links keep it, and a
+ * failed fetch follows the link. A load the page started itself (`auto`)
+ * leaves the address alone, since the next visit asks again, and a failure
+ * leaves the button where it was, to be pressed. */
+async function askIndex(go, { auto }) {
+  const section = go.closest('.search-pi')
+  if (!section || go.getAttribute('aria-busy') === 'true') return
+  const param = go.dataset.param || 'pi'
   const target = new URL(go.href, location.href)
   const label = go.lastChild
   const was = label?.textContent
@@ -108,20 +117,35 @@ main.addEventListener?.('click', async (e) => {
     tpl.innerHTML = data.html
     const fresh = tpl.content.firstElementChild
     if (!fresh) throw new Error('empty section')
+    // Under All, Podcast Index's Albums go under our Albums (search.js,
+    // podcastIndexHtml's `part`): each group the answer names a waiting slot
+    // for moves there, and is wired where it lands.
+    for (const slot of main.querySelectorAll?.('[data-ext-slot]') || []) {
+      const g = fresh.querySelector?.(`#${slot.dataset.extSlot}`)
+      if (g) { slot.replaceWith(g); wireRows(g) }
+    }
     section.replaceWith(fresh)
     wireRows(fresh)
+    if (auto) return
     const here = new URL(location.href)
     here.searchParams.set(param, '1')
     here.hash = ''
     history.replaceState(history.state, '', here)
     keepAsked(param)
   } catch {
-    location.assign(target.href)
+    if (!auto) location.assign(target.href)
   } finally {
     go.removeAttribute('aria-busy')
     if (label && was) label.textContent = was
   }
-})
+}
+
+/* Podcast Index and Music Index ask themselves (Reed, 2026-12-27): once our
+ * own results are on the page, every deeper-search button still showing is
+ * pressed by the page, both at once. The button stays the way in without
+ * JavaScript, and after a failure. A one-letter query or a key comes back
+ * empty from the endpoint, which leaves the button. */
+for (const go of main.querySelectorAll?.('.search-pi > .search-pi-go') || []) askIndex(go, { auto: true })
 
 /* The results page's sort (Reed's ask, 2026-12-06): the charts page's own
  * menu in the slot the Function leaves under the lead. A pick is a new page

@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /api/search-pi
+Disallow: /api/search-mi
 
 # SEO-tool crawlers. On 2026-09-05 AhrefsBot, SemrushBot and MJ12bot were 40%
 # of every /episode page load (Cloudflare zone analytics), each render then
