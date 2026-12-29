@@ -352,7 +352,8 @@ await test('the signer list follows the device (Clave first on an iPhone); the a
   assert.match(apps.signersFor('android')[0].href, /^https:\/\/zapstore\.dev\/apps\/com\.greenart7c3\.nostrsigner$/)
   assert.deepEqual(apps.signersFor('ios').map((a) => a.name), ['Clave', 'Primal'])
   // Sidecar is back on Mozilla's add-on store (Reed, 2026-12-29): first on Firefox, nos2x-fox after.
-  assert.deepEqual(apps.signersFor('firefox').map((a) => a.name), ['Sidecar', 'nos2x-fox'])
+  assert.deepEqual(apps.signersFor('firefox').map((a) => a.name), ['Sidecar', 'nos2x-fox', 'Coaster'])
+  assert.deepEqual(apps.signersFor('chromium').map((a) => a.name), ['Sidecar', 'nos2x', 'Coaster'])
   for (const a of apps.signersFor('firefox')) assert.match(a.href, /^https:\/\/addons\.mozilla\.org\//)
   for (const p of ['android', 'ios', 'chromium', 'safari', 'other']) {
     assert.ok(!apps.signersFor(p).some((a) => a.name === 'Sidecar' && /mozilla/.test(a.href)), `the Firefox Sidecar only on Firefox, not ${p}`)

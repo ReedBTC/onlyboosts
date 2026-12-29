@@ -14,13 +14,13 @@
  * Nothing here renders: a results page with this module missing is the same
  * list, readable, with its links working and its verbs absent.
  */
-import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v539'
-import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v539'
-import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v539'
-import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v539'
-import { sortControl } from '/assets/js/feed-controls.js?v=ob-v539'
-import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v539'
-import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v539'
+import { wireShowCards, onShowBoost } from '/assets/js/show-card-actions.js?v=ob-v540'
+import { wireEpisodeCards, hydrateCardProfiles, prewarmBoosting, onBoostClick } from '/assets/js/episode-card-actions.js?v=ob-v540'
+import { wirePublisherCards } from '/assets/js/publisher-card-actions.js?v=ob-v540'
+import { initShowMore } from '/assets/js/supporter-wall.js?v=ob-v540'
+import { sortControl } from '/assets/js/feed-controls.js?v=ob-v540'
+import { wireArt2, blankTile } from '/assets/js/detail-page.js?v=ob-v540'
+import { SEARCH_SORTS, searchSortOf, searchHref } from '/assets/js/search-sort.js?v=ob-v540'
 
 // The /discover pages are the same list of the same cards (2026-10-20).
 const main = document.getElementById('search') || document.getElementById('discover') || document

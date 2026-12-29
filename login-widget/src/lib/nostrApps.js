@@ -10,7 +10,9 @@
 // which the copy says), Sidecar on a desktop browser that has it, nos2x as
 // the small alternative. On Firefox, Sidecar's own add-on first and nos2x-fox
 // after it (Reed, 2026-12-29: it is back on Mozilla's add-on store, 1.22.2,
-// after being left out from 2026-12-12).
+// after being left out from 2026-12-12). Coaster, the same maker's smaller
+// signer for several accounts, comes last on both (Reed, 2026-12-29: "add it
+// as an option").
 //
 // FAVORITES APPS share the member's favorites list with OnlyBoosts, the PC 2.0
 // Favorites list (kind 10333, docs/favorites.md): Boost Me Bitch, and on
@@ -66,6 +68,8 @@ const PRIMAL_SIGNER = { name: 'Primal', href: 'https://primal.net/downloads', ic
 const SIDECAR_CHROME = { name: 'Sidecar', href: 'https://chromewebstore.google.com/detail/sidecar-a-classy-nostr-si/moimlikilhheabdafocpmneehpblhiln', icon: icon('sidecar.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get' }
 const NOS2X = { name: 'nos2x', href: 'https://chromewebstore.google.com/detail/nos2x/kpgefcfmnafjgpblomihpgmejjdanjjp', icon: icon('nos2x.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'A minimal signer.' }
 const SIDECAR_FIREFOX = { name: 'Sidecar', href: 'https://addons.mozilla.org/firefox/addon/sidecar-a-classy-nostr-signer/', icon: icon('sidecar.png'), kind: 'Firefox add-on', action: 'Get' }
+const COASTER_CHROME = { name: 'Coaster', href: 'https://chromewebstore.google.com/detail/coaster-a-simple-nostr-si/lbfaanmaamnfiialikhbaibimefjcbae', icon: icon('coaster.png'), kind: 'Extension for Chrome, Brave and Edge', action: 'Get', note: 'A simple signer for more than one account.' }
+const COASTER_FIREFOX = { name: 'Coaster', href: 'https://addons.mozilla.org/firefox/addon/coaster-nostr-signer/', icon: icon('coaster.png'), kind: 'Firefox add-on', action: 'Get', note: 'A simple signer for more than one account.' }
 const NOS2X_FOX = { name: 'nos2x-fox', href: 'https://addons.mozilla.org/firefox/addon/nos2x-fox/', icon: icon('nos2x-fox.png'), kind: 'Firefox add-on', action: 'Get', note: 'A minimal signer.' }
 
 /** Signer apps for this device, best first. */
@@ -73,8 +77,8 @@ export function signersFor(platform) {
   switch (platform) {
     case 'android': return [AMBER, ZAPSTORE]
     case 'ios': return [CLAVE, PRIMAL_SIGNER]
-    case 'firefox': return [SIDECAR_FIREFOX, NOS2X_FOX]
-    case 'chromium': return [SIDECAR_CHROME, NOS2X]
+    case 'firefox': return [SIDECAR_FIREFOX, NOS2X_FOX, COASTER_FIREFOX]
+    case 'chromium': return [SIDECAR_CHROME, NOS2X, COASTER_CHROME]
     // Desktop Safari has neither extension; name the browsers that do.
     case 'safari': return [SIDECAR_CHROME, NOS2X_FOX]
     default: return [SIDECAR_CHROME, NOS2X_FOX, AMBER, CLAVE]
