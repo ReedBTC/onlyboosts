@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v542";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v543";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -460,6 +460,27 @@ export function stripBoilerplate(text) {
  * (`stripNoteRefs`) and app boilerplate (`stripBoilerplate`). Every boost
  * renderer calls this, the Boosts page's cards included, so a message reads
  * the same on every surface. */
+/**
+ * The splits count a partial boost's note states, as `{ paid, total }`, or
+ * null. The card prints it beside the sats (Reed, 2026-12-29: the note says
+ * "6 of 10 splits paid" and the site should too), since the stripper takes
+ * the line out of the message. Read from the note's own words, two shapes:
+ * the headline's tail since 2026-12-28 (the site's and OnlyBoosts Radio's,
+ * "⚡Boosted 37 sats 📱 via onlyboosts.social · 6 of 10 splits paid"), and the
+ * older note's own "⚠️ 6 of 10 splits paid" line among its first three.
+ * Only ever fewer paid than there were.
+ */
+const HEAD_SPLITS_RE = /^⚡Boosted\b.* · (\d{1,3}) of (\d{1,3}) splits paid\s*$/;
+const LINE_SPLITS_RE = /^⚠️ (\d{1,3}) of (\d{1,3}) splits paid\s*$/;
+export function splitsPaidOf(text) {
+  if (typeof text !== "string" || !text) return null;
+  const lines = text.split("\n", 3);
+  const m = HEAD_SPLITS_RE.exec(lines[0]) || lines.map((l) => LINE_SPLITS_RE.exec(l)).find(Boolean);
+  if (!m) return null;
+  const paid = Number(m[1]), total = Number(m[2]);
+  return total > 0 && paid < total ? { paid, total } : null;
+}
+
 export function tidyBoostMessage(text) {
   // Note references go before the app templates are read, so a template's
   // trailing lines are found under a receipt reference (the relay bot's).

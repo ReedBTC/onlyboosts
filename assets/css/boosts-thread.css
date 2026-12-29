@@ -470,6 +470,9 @@ a.ob-boost-show:hover { color: var(--accent-d); text-decoration: underline; }
    fact beside the figure it qualifies.
    No `::before` separator, unlike .ob-boost-show: this sits immediately after
    the sats, and the word "via" is its own separator. */
+/* "6 of 10 splits paid", a partial boost's count beside its figure (Reed,
+   2026-12-29): as quiet as the app chip, never a warning colour. */
+.ob-boost-splits,
 .ob-boost-via {
   color: var(--muted);
   font-size: 0.8rem;

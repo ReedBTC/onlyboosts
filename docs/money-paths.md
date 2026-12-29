@@ -306,6 +306,9 @@ nostr:nevent1…                          (the summary receipt, where there is o
 - **The splits count rides the headline** (Reed, 2026-12-29, after the first
   live test: "I like that it's on the same line"), with no warning sign: it
   explains an odd figure without reading as an error.
+  The site's own cards print it the same quiet way beside the figure,
+  "37⚡ (6 of 10 splits paid) via OnlyBoosts", read from the note's words by
+  `splitsPaidOf` (`assets/js/nostr-text.js`), older notes' ⚠️ line included.
 - **A donation** is `⚡Donated <n> sats to OnlyBoosts 📱 via onlyboosts.social`,
   the From and message blocks, then the site's address.
 - **Tags are unchanged.**
