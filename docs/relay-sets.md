@@ -240,7 +240,11 @@ no `#boosts` section yet (no boosts). A card read off the note has the note's
 `amount` tag as its figure (or none), names an app only for our own two (the
 site and the Radio app, off the same `client` tag the index reads), and for a
 song boost naming two shows may show the other one until the index's row
-replaces it. Measured on a real note from the site's bot and one from the
+replaces it. A boost made during a song inside an episode (the note names
+two items, the host's first) names the song at once, "During <song> by
+<artist>", from the index's catalogue or, where the catalogue has no such
+song, the note's own 🎵 line; what each side got waits for the index's row
+(Reed 2026-12-29: a live card naming no song looked broken). Measured on a real note from the site's bot and one from the
 Radio app, read off the note and then from the index: identical, figure,
 message, show, episode and app. Anyone can write a boost-shaped note to the relay, so such a card
 can come from anyone for at most eight minutes; the signature check, the
