@@ -106,6 +106,23 @@ check('a row survives the round trip through the published record shape', () => 
   }
 })
 
+check('a partial boost shows its splits count beside the figure, quietly (Reed, 2026-12-29)', () => {
+  const base = { ...dbRows[dbRows.length - 1], event_id: 'e'.repeat(64), sats: 37 }
+  const row = (message) => boostRows([{ ...base, message }], names, SURFACES.show)
+  const html = row('⚡Boosted 37 sats 📱 via onlyboosts.social · 6 of 10 splits paid\n\ntesting')
+  assert.match(html, /<span class="ob-boost-splits">\(6 of 10 splits paid\)<\/span>/)
+  assert.ok(html.indexOf('ob-boost-splits') > html.indexOf('ob-boost-sats') && html.indexOf('ob-boost-splits') < html.indexOf('ob-boost-via'), 'between the sats and the app')
+  assert.ok(!/<p[^>]*>[^<]*splits paid/.test(html.slice(html.indexOf('note-body'))), 'and not again in the message')
+  assert.match(row('⚡Just boosted 37 sats 📱 via onlyboosts.social\n⚠️ 6 of 10 splits paid\n\n💬 "hi"'), /\(6 of 10 splits paid\)/, 'the older note too')
+  assert.ok(!row('⚡Boosted 37 sats 📱 via onlyboosts.social\n\ntesting').includes('ob-boost-splits'), 'a whole boost: nothing')
+  assert.ok(!row('I said · 1 of 2 splits paid').includes('ob-boost-splits'), 'someone else\'s words: nothing')
+  assert.ok(!boostRows([{ ...base, sats: 0, message: '⚡Boosted 📱 via x · 1 of 2 splits paid' }], names, SURFACES.show).includes('ob-boost-splits'), 'no figure, no count')
+  const feed = readFileSync(new URL('../assets/js/boosts-feed.js', import.meta.url), 'utf8')
+  assert.match(feed, /const sp = splitsPaidOf\(b\.msg\)/, 'the Boosts feed card reads it the same way')
+  const css = readFileSync(new URL('../assets/css/boosts-thread.css', import.meta.url), 'utf8')
+  assert.match(css, /\.ob-boost-splits,\s*\.ob-boost-via \{\s*color: var\(--muted\);/)
+})
+
 check('display_name survives the round trip, not just name', () => {
   const [rec] = dbRows.map(boostRecord)
   assert.equal(rec.booster.dname, 'Alice <script>', 'boostRecord dropped display_name')
@@ -575,7 +592,7 @@ check('a repost looks up its note on the relays that hold boost notes', () => {
 
 check('the Boosts page and the episode drawer apply the same strip', () => {
   const feed = readFileSync(new URL('../assets/js/boosts-feed.js', import.meta.url), 'utf8')
-  assert.match(feed, /import \{ tidyBoostMessage \} from '\/assets\/js\/nostr-text\.js\?v=/)
+  assert.match(feed, /import \{ tidyBoostMessage, splitsPaidOf \} from '\/assets\/js\/nostr-text\.js\?v=/)
   assert.match(feed, /const msgText = tidyBoostMessage\(b\.msg\)\s*\n\s*if \(msgText\) \{/)
   // and the Boosts page's tokenizer gives a URL the edge's two treatments
   const thread = readFileSync(new URL('../assets/js/boosts-thread.js', import.meta.url), 'utf8')

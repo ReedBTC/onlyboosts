@@ -93,6 +93,27 @@ const MAX_CONTENT = 2000
 // Mirrors `DONATION_LINE_RE` below, stricter about the grouping.
 const BOOST_LINE_RE = /^⚡Just boosted ([1-9][0-9]{0,2}(?:,[0-9]{3}){0,4}) sats 📱 via onlyboosts\.social$/
 
+// ⚠️ THE NOTE FORMAT OF 2026-12-28 (Reed's, shared with OnlyBoosts Radio and
+// the Boostbot): no banner, no "Just", and the boost line is the FIRST line,
+// matched whole, so nothing at all may precede it. The old opening above stays
+// accepted for a visitor whose cached widget still writes it; each format is
+// read by its own grammar (`fitFreeText` / `fitNewFreeText`) and neither
+// loosens the other. Mirrors `buildExternalNoteTemplate` and `donationHeadline`.
+// The splits count rides the same line (Reed, 2026-12-29: "I like that it's on
+// the same line"), only on a note at the lesser figure, and only as fewer paid
+// than there were.
+const NEW_BOOST_LINE_RE = /^⚡Boosted ([1-9][0-9]{0,2}(?:,[0-9]{3}){0,4}) sats 📱 via onlyboosts\.social(?: · ([0-9]{1,3}) of ([1-9][0-9]{0,2}) splits paid)?$/
+const NEW_DONATION_LINE_RE = /^⚡Donated ([0-9](?:[0-9,]{0,14})) sats to OnlyBoosts 📱 via onlyboosts\.social$/
+const firstLine = (content) => String(content).split('\n', 1)[0]
+/** Which family and format a note's text claims: by its first line alone. */
+export function noteFormatOf(content) {
+  const c = String(content)
+  if (NEW_DONATION_LINE_RE.test(firstLine(c))) return { family: 'donation', format: 'new' }
+  if (NEW_BOOST_LINE_RE.test(firstLine(c))) return { family: 'boost', format: 'new' }
+  if (DONATION_BANNERS.some((b) => c.startsWith(b))) return { family: 'donation', format: 'old' }
+  return { family: 'boost', format: 'old' }
+}
+
 // ── The donation shape ───────────────────────────────────────────────────────
 //
 // ⚠️ A DONATION IS A SECOND TEMPLATE FAMILY, NOT A LOOSENING OF THE FIRST. Sats
@@ -252,6 +273,7 @@ function clipBytes(s, max) {
  * (the one link line a boost may carry).
  */
 export function fitFreeText(content, family, links = []) {
+  if (noteFormatOf(content).format === 'new') return fitNewFreeText(content, family, links)
   const lines = String(content).split('\n')
   let i = 0
   if ((family === 'donation' ? DONATION_BANNERS : BOOST_BANNERS).includes(lines[0])) i++
@@ -296,6 +318,67 @@ export function fitFreeText(content, family, links = []) {
     if (utf8Len(msg) - utf8Len('💬 ""') > MAX_MESSAGE_BYTES) throw new Error('message too long')
   }
   return [...lines.slice(0, blank + 1), ...tail].join('\n')
+}
+
+/**
+ * The note of 2026-12-28 read against its builder's grammar: blocks separated
+ * by ONE blank line, an empty block left out (buildExternalNoteTemplate /
+ * buildDonationNoteTemplate). Returns the content to sign.
+ *
+ *   ⚡Boosted <n> sats 📱 via onlyboosts.social[ · <paid> of <total> splits paid]
+ *                                                     (the family's validator matches it whole)
+ *
+ *   👤 From <name>                                    (optional, its own block)
+ *
+ *   <message, plain>                                  (optional; at most 300 bytes)
+ *   <GIF line> <voice line>                           (optional, last, in that order)
+ *
+ *   🎵 <song> - <artist>                              (boost only, optional, clipped)
+ *   <link>                                            (an `r` tag's value; a donation: the site)
+ *   nostr:nevent1…                                    (boost only, optional)
+ *
+ * The tail is read from the end and has only those three line shapes, so the
+ * one free span is the message, bounded by bytes as before. A message's own
+ * blank lines stay its own: the message block runs from the line after the
+ * head (or the From block) to the blank line before the tail.
+ */
+export function fitNewFreeText(content, family, links = []) {
+  const lines = String(content).split('\n')
+  const bad = () => new Error(family === 'donation' ? 'not a donation note' : 'not a boost note')
+  let i = 1 // the headline, checked by the family's validator
+  let j = lines.length - 1
+  const tail = []
+  if (family === 'donation') {
+    if (lines[j] !== DONATION_URL || j < i) throw bad()
+    tail.unshift(lines[j--])
+  } else {
+    if (j >= i && QUOTE_LINE_RE.test(lines[j] ?? '')) tail.unshift(lines[j--])
+    if (j >= i && /^https?:\/\/\S+$/.test(lines[j] ?? '') && links.includes(lines[j])) tail.unshift(lines[j--])
+    if (tail.length && j >= i && (lines[j] ?? '').startsWith('🎵 ')) tail.unshift(clipBytes(lines[j--], MAX_SONG_BLOCK_BYTES))
+  }
+  if (tail.length) {
+    if (lines[j] !== '') throw bad()
+    j--
+  }
+  // Lines i..j are the middle: nothing, or a blank line then the From block
+  // and/or the message block.
+  if (j >= i) {
+    if (lines[i] !== '' || j === i) throw bad()
+    let k = i + 1
+    if ((lines[k] ?? '').startsWith('👤 From ') && (k === j || lines[k + 1] === '')) {
+      if (utf8Len(lines[k]) > MAX_FROM_LINE_BYTES) throw new Error('sender name too long')
+      k += 2
+    }
+    if (k <= j) {
+      let m = j
+      if (VOICE_LINE_RE.test(lines[m])) m--
+      if (m >= k && GIF_LINE_RE.test(lines[m])) m--
+      const msg = lines.slice(k, m + 1).join('\n')
+      if (m >= k && !msg.trim()) throw new Error('unexpected text in the note')
+      if (utf8Len(msg) > MAX_MESSAGE_BYTES) throw new Error('message too long')
+    }
+  }
+  return [...lines.slice(0, j + 1 + (tail.length ? 1 : 0)), ...tail].join('\n')
 }
 
 const MAX_TAGS = 24
@@ -446,11 +529,13 @@ export function validateBoostTemplate(body, { skewSecs, sitePubkey } = {}) {
   if (typeof body.content !== 'string' || body.content.length > MAX_CONTENT) {
     throw new Error('invalid content')
   }
-  if (!ALLOWED_OPENINGS.some((p) => body.content.startsWith(p))) throw new Error('not a boost note')
   const contentLines = body.content.split('\n')
+  const isNew = NEW_BOOST_LINE_RE.test(contentLines[0] ?? '')
+  if (!isNew && !ALLOWED_OPENINGS.some((p) => body.content.startsWith(p))) throw new Error('not a boost note')
   const boostLine = BOOST_BANNERS.includes(contentLines[0]) ? contentLines[1] : contentLines[0]
-  const headline = BOOST_LINE_RE.exec(boostLine ?? '')
+  const headline = isNew ? NEW_BOOST_LINE_RE.exec(contentLines[0]) : BOOST_LINE_RE.exec(boostLine ?? '')
   if (!headline) throw new Error('not a boost note')
+  if (isNew && headline[2] != null && !(Number(headline[2]) < Number(headline[3]))) throw new Error('not a boost note')
 
   const tags = checkTagShape(body.tags, ALLOWED_TAGS)
 
@@ -532,9 +617,12 @@ export function validateDonationTemplate(body) {
   // line too. That leniency exists for boost notes published before the banner
   // did; a donation note has no such history. The two banners accepted are the
   // current one and the one a cached widget may still send (`DONATION_BANNERS`).
+  // The format of 2026-12-28 has no banner: its headline is the first line,
+  // matched whole, so nothing may precede it.
   const lines = body.content.split('\n')
-  if (!DONATION_BANNERS.includes(lines[0])) throw new Error('not a donation note')
-  const m = DONATION_LINE_RE.exec(lines[1] || '')
+  const isNew = NEW_DONATION_LINE_RE.test(lines[0] || '')
+  if (!isNew && !DONATION_BANNERS.includes(lines[0])) throw new Error('not a donation note')
+  const m = isNew ? NEW_DONATION_LINE_RE.exec(lines[0]) : DONATION_LINE_RE.exec(lines[1] || '')
   if (!m) throw new Error('not a donation note')
 
   // ⚠️ THE FIGURE IS RE-DERIVED FROM THE MATCHED TEXT, NOT TRUSTED AS TYPED.
@@ -589,7 +677,7 @@ export function validateDonationTemplate(body) {
  */
 export function validateTemplate(body, opts = {}) {
   const content = body && typeof body.content === 'string' ? body.content : ''
-  return DONATION_BANNERS.some((b) => content.startsWith(b))
+  return noteFormatOf(content).family === 'donation'
     ? validateDonationTemplate(body)
     : validateBoostTemplate(body, opts)
 }
@@ -666,7 +754,7 @@ export async function onRequestPost({ request, env }) {
     // characters go too: a guid from someone's RSS can carry a BOM, and the
     // collector strips the same ones.
     if (body && typeof body === 'object' && typeof body.content === 'string') {
-      const donation = DONATION_BANNERS.some((b) => body.content.startsWith(b))
+      const donation = noteFormatOf(body.content).family === 'donation'
       const links = Array.isArray(body.tags) ? body.tags.filter((t) => Array.isArray(t) && t[0] === 'r').map((t) => t[1]) : []
       const content = cleanNoteText(fitFreeText(body.content, donation ? 'donation' : 'boost', links))
       const tags = Array.isArray(body.tags) ? body.tags.map((t) => (Array.isArray(t) ? t.map((v) => (typeof v === 'string' ? v.replace(HIDDEN_ALL_RE, '') : v)) : t)) : body.tags

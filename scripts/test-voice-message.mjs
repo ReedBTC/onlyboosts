@@ -106,13 +106,13 @@ function note(message, over = {}) {
     ...over,
   })
 }
-ok('words, GIF and clip: 💬 "words", the GIF, the clip, then the show line', () => {
+ok('words, GIF and clip: the words, the GIF, the clip, then a blank line before the link', () => {
   const tpl = note(withVoice(withGif('Loved this one', GIF), CLIP))
   const lines = tpl.content.split('\n')
-  const at = lines.indexOf('💬 "Loved this one"')
+  const at = lines.indexOf('Loved this one')
   assert.ok(at > 0, tpl.content)
-  assert.deepEqual(lines.slice(at + 1, at + 4), [GIF, CLIP, ''])
-  assert.ok(lines[at + 4].startsWith('🎙️ '))
+  assert.deepEqual(lines.slice(at + 1, at + 3), [GIF, CLIP])
+  assert.ok(at + 3 === lines.length || lines[at + 3] === '', tpl.content)
 })
 ok('a clip alone is its own line and no 💬 line', () => {
   const tpl = note(withVoice('', CLIP))

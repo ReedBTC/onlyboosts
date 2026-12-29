@@ -35,7 +35,7 @@
  * mention-search.js, 2026-10-22), so every textarea with a people menu has
  * the smiley too; the boost modal does the same in its onChange.
  */
-import { searchUsers, mentionQueryAt, insertMention, createMentionMap, mentionedPubkeys, formatFollowers, isSafeUrl, emoticonAt } from '/assets/js/mention-search.js?v=ob-v547'
+import { searchUsers, mentionQueryAt, insertMention, createMentionMap, mentionedPubkeys, formatFollowers, isSafeUrl, emoticonAt } from '/assets/js/mention-search.js?v=ob-v548'
 
 const DEBOUNCE_MS = 250
 const AVATAR_FALLBACK = '/assets/avatar-fallback.svg'
@@ -110,7 +110,7 @@ export function attachMentionPicker(textarea, { limit } = {}) {
       if (p.name && p.name !== name.textContent) bits.push(`@${p.name}`)
       else if (p.nip05) bits.push(p.nip05)
       const f = formatFollowers(p.followers)
-      if (f) bits.push(`${f} followers`)
+      if (f) bits.push(`${f} ${f === '1' ? 'follower' : 'followers'}`)
       meta.textContent = bits.join(' · ')
       text.appendChild(meta)
       row.appendChild(text)

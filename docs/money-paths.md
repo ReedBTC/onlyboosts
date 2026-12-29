@@ -270,6 +270,59 @@ waiting message, and must not claim that checking is under way. What it serves
 is the leg nothing is watching: a keysend, or a provider that returned no
 verify URL.
 
+### The Note's Format
+
+Reed, 2026-12-28, after laying every format side by side (the site's notes, the
+bot route, the Boostbot, OnlyBoosts Radio). One format for all three writers;
+Radio (OB-app) and the Boostbot (OB-back) changed theirs to match. Blocks are
+separated by one blank line and an empty block is left out:
+
+```
+⚡Boosted <n> sats 📱 via onlyboosts.social · <paid> of <total> splits paid
+                                        (the count only on a note at the lesser figure)
+
+👤 From <name>                          (only a bot-signed note with a typed name)
+
+<message, plain, its own line breaks kept>
+<GIF link>
+<voice link>
+
+🎵 <song> - <artist>                    (a song inside an episode whose split landed)
+<link: the thing boosted>
+nostr:nevent1…                          (the summary receipt, where there is one)
+```
+
+- **No banner, no "Just", no 🎙️ show line, no 🎵 line for a song boosted on its
+  own.** The link's preview names the thing; the via line stays (Reed: "keep the
+  platform that they're boosting on").
+- **The link is the thing boosted**: the episode's or song's page as the surface
+  gives it, and with no episode the show's, album's or playlist's own page
+  (`noteLink` in the modal; never a synthetic `unknown:` guid). The boostagram's
+  own link (`boostLink`) is unchanged.
+- **A song inside an episode links the episode** and keeps one `🎵` line naming
+  the song (Reed's pick between two drafts, "4B"), still only when its split landed.
+- **An anonymous boost has no From line** (Reed). The default name still fills
+  the boostagram's `sender_name`.
+- **The splits count rides the headline** (Reed, 2026-12-29, after the first
+  live test: "I like that it's on the same line"), with no warning sign: it
+  explains an odd figure without reading as an error.
+  The site's own cards print it the same quiet way beside the figure,
+  "37⚡ (6 of 10 splits paid) via OnlyBoosts", read from the note's words by
+  `splitsPaidOf` (`assets/js/nostr-text.js`), older notes' ⚠️ line included.
+- **A donation** is `⚡Donated <n> sats to OnlyBoosts 📱 via onlyboosts.social`,
+  the From and message blocks, then the site's address.
+- **Tags are unchanged.**
+
+**⚠️ THE ORACLE READS BOTH FORMATS, EACH BY ITS OWN GRAMMAR.** A visitor's cached
+widget still sends the old note (banner, `⚡Just boosted`, `💬 "…"`, `🎙️`), so
+`functions/api/sign-boost.js` keeps `fitFreeText`'s old grammar and adds
+`fitNewFreeText`; `noteFormatOf` picks one by the first line, and the new boost
+line is matched whole as line one, so nothing may precede it. In the new grammar
+the tail is read from the end and has three line shapes (an `r` tag's link, the
+receipt reference, a clipped 🎵 line before the link), so the one free span is
+the message, bounded at 300 bytes as before. `stripOwnTemplate` in
+`assets/js/nostr-text.js` reads both formats down to the From line and the message.
+
 ### The Share Note Reports What Settled
 
 **⚠️ AMENDED 2026-11-11: THE NOTE REPORTS WHAT SETTLED, EXCEPT ABOVE A 90%
@@ -976,7 +1029,7 @@ MATCH TO THE PIXEL.** The React button replaces that element in place once the
 placeholder's mark, word, padding, radius and type size are all pinned to it in
 `nav.css` with a note saying so.
 
-**⚠️ THE NOTE OPENS WITH A BANNER, AND THE ORACLE PINS THE EXACT URL.**
+**(Until 2026-12-28; the new format has no banner, see The Note's Format. The oracle still accepts it from a cached widget.)** **⚠️ THE NOTE OPENS WITH A BANNER, AND THE ORACLE PINS THE EXACT URL.**
 `BOOST_BANNER_URL` in `externalBoostagram.js` is a bare image URL on line one,
 which is what Nostr clients render inline, so it is the note's picture rather
 than a link in it. `functions/api/sign-boost.js` restates it as its own constant
@@ -991,7 +1044,7 @@ for abuse than the boost line under it. The two copies must move together;
 fails if they drift. **It is deliberately not an `r` tag**: `r` is the episode's
 URL, which is what a client and this index both read as what the note is about.
 
-**⚠️ A BLANK "From" IS REPLACED, NOT OMITTED.** `DEFAULT_SENDER_NAME` is
+**⚠️ A BLANK "From" IS REPLACED, NOT OMITTED** (in the boostagram; since 2026-12-28 the note itself has no From line for an anonymous boost). `DEFAULT_SENDER_NAME` is
 `onlyboosts.social user`, and it fills the boostagram's `sender_name` only. An
 empty one renders blank in one aggregator and "Unknown" in the next, so a boost
 with nobody's name on it presents differently everywhere it lands; the default
@@ -1743,7 +1796,7 @@ boosted while it played, playing or not: the song's value block at its
 
 ### A Song Boosted On Its Own Names Its Artist
 
-Reed, 2026-12-16; OnlyBoosts Radio's note follows the site's. A boost of a
+**Superseded 2026-12-28 (The Note's Format): the note no longer names a song boosted on its own; its link does.** Reed, 2026-12-16; OnlyBoosts Radio's note follows the site's. A boost of a
 music feed's own item (a track on `/episode`, an album's track on `/show`, a
 song card, the homepage hero, a search row) adds `🎵 <song> - <artist>` under
 the `🎙️ <album> • <song>` line. The artist is the feed's author as written: the

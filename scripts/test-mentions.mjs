@@ -267,8 +267,10 @@ ok('clipMessage counts UTF-8 bytes and never cuts inside a character', () => {
 ok('every builder clips the message by bytes, not characters', () => {
   const long = '🚀'.repeat(100)
   assert.equal(utf8Bytes(buildBoostagram({ legMsats: 1000, totalMsats: 1000, message: long }).message), 300)
-  assert.ok(buildExternalNoteTemplate({ ...boostArgs, message: long }).content.includes('🚀'.repeat(75) + '"'))
-  assert.ok(buildDonationNoteTemplate({ paidSats: 1, message: long }).content.includes('🚀'.repeat(75) + '"'))
+  // The message is plain since 2026-12-28: its block ends at the blank line.
+  assert.ok(buildExternalNoteTemplate({ ...boostArgs, message: long }).content.split('\n').includes('🚀'.repeat(75)))
+  assert.ok(!buildExternalNoteTemplate({ ...boostArgs, message: long }).content.includes('🚀'.repeat(76)))
+  assert.ok(buildDonationNoteTemplate({ paidSats: 1, message: long }).content.split('\n').includes('🚀'.repeat(75)))
   assert.equal(utf8Bytes(buildLnurlComment({ descriptorUrl: '', message: long, commentAllowed: 5000 })), 300)
 })
 ok('the boostagram carries the feed URL as `url` and the page as `boost_link`, and never one in both', () => {

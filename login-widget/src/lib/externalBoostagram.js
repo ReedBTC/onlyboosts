@@ -52,7 +52,9 @@ export function clipMessage(s, max = MAX_MESSAGE_BYTES) {
 const APP_NAME = 'OnlyBoosts'
 
 /**
- * The banner every boost note opens with.
+ * The banner every boost note opened with until 2026-12-28 (Reed's new format
+ * has none). Still exported: the oracle accepts the old note from a cached
+ * widget, and the tests build that note.
  *
  * A bare image URL on its own line is what Nostr clients render inline, so this
  * is the note's picture rather than a link in it. It leads the content because
@@ -363,60 +365,66 @@ export function buildExternalNoteTemplate({
   // client that plays one, and the oracle admits `imeta` for a GIF only.
   const { text: rest, voiceUrl } = splitVoice(message)
   const { text: msg, gifUrl } = splitGif(rest)
-  const showEp = episodeTitle
-    ? `${showTitle || 'a podcast'} • ${episodeTitle}`
-    : (showTitle || 'a podcast')
   const from = sanitizeSenderName(senderName)
-  const lines = [
-    BOOST_BANNER_URL,
-    `⚡Just boosted ${sats.toLocaleString('en-US')} sats 📱 via onlyboosts.social`,
-  ]
+  // ⚠️ THE NOTE'S FORMAT IS REED'S (2026-12-28), SHARED WITH ONLYBOOSTS RADIO
+  // AND THE BOOSTBOT: blocks separated by one blank line, an empty block left
+  // out. No banner, no 🎙️ show line: the link's preview names the thing.
+  //
+  //   ⚡Boosted <n> sats 📱 via onlyboosts.social · <paid> of <total> splits paid
+  //                                        (the count only on a note at the lesser figure;
+  //                                         on the same line, Reed 2026-12-29)
+  //
+  //   👤 From <name>                       (only on the bot route, with a name)
+  //
+  //   <message, plain, its own line breaks kept>
+  //   <GIF link> <voice link>
+  //
+  //   🎵 <song> - <artist>                 (a song inside an episode whose split landed)
+  //   <link: the thing boosted>
+  //   <receipt reference>
+  //
+  // `functions/api/sign-boost.js` (fitNewFreeText) reads this grammar back.
   // "splits" rather than "legs": it is the word the value-block spec and the
   // podcast apps use, and this line is read by people outside this codebase.
-  if (total > 0 && paid < total) lines.push(`⚠️ ${paid} of ${total} splits paid`)
+  const splits = total > 0 && paid < total ? ` · ${paid} of ${total} splits paid` : ''
+  const head = [`⚡Boosted ${sats.toLocaleString('en-US')} sats 📱 via onlyboosts.social${splits}`]
   // ⚠️ THE NAME IS PROSE AND NOTHING ELSE — no `p` tag, no author claim, no
   // `proxy_for_pubkey` (boost-login.md D2/D15). Nothing can verify that the
   // person named authorised a note signed by a key they do not hold, so the
   // booster this index credits is the signing identity and only that. The line
-  // exists so a reader of the note can see who the sats came from; the same
-  // string rides the boostagram TLV, which is what the podcaster reads.
+  // exists so a reader of the note can see who the sats came from.
   //
-  // Only the caller on the bot path passes it. A donor-signed note is already
-  // from the donor, and a "From" line on it would be the author naming
-  // themselves in the third person.
-  if (from) lines.push(`👤 From ${from}`)
-  if (msg) lines.push(`💬 "${clipMessage(msg)}"`)
-  if (gifUrl) lines.push(gifUrl)
-  if (voiceUrl) lines.push(voiceUrl)
-  lines.push('')
-  lines.push(`🎙️ ${showEp}`)
+  // Only the caller on the bot path passes it, and only a name somebody typed
+  // (Reed, 2026-12-28: an anonymous boost has no From line). A donor-signed
+  // note is already from the donor.
+  const fromBlock = from ? [`👤 From ${from}`] : []
+  const body = []
+  if (msg) body.push(clipMessage(msg))
+  if (gifUrl) body.push(gifUrl)
+  if (voiceUrl) body.push(voiceUrl)
+  const tail = []
   // ⚠️ A SONG INSIDE AN EPISODE IS NAMED ONLY WHEN THE CALLER SAYS ITS SPLIT LANDED, and
   // the caller decides that from live leg state (BMB's rule). A note naming a
-  // song that was never paid would credit it with sats it did not get.
+  // song that was never paid would credit it with sats it did not get. The
+  // link stays the episode's (Reed, 2026-12-28, "4B"): the line says which
+  // song. One line: a title's own breaks are folded.
   const songPair = song && song.feedGuid && song.itemGuid && song.itemGuid !== itemGuid
-  if (songPair) {
-    if (song.title) lines.push(`🎵 ${song.title}${song.artist ? ` - ${song.artist}` : ''}`)
-  } else {
-    // A SONG BOOSTED ON ITS OWN names its artist the same way (Reed,
-    // 2026-12-16; OnlyBoosts Radio's note follows): the item IS the song and
-    // the whole boost paid it, so the line claims nothing the 🎙️ line does
-    // not. `artist` is passed only for a music feed's item (its show's
-    // author), folded to one line so the 🎵 line stays one line.
-    const by = typeof artist === 'string' ? artist.replace(/\s+/g, ' ').trim() : ''
-    const track = typeof episodeTitle === 'string' ? episodeTitle.replace(/\s+/g, ' ').trim() : ''
-    if (by && track && itemGuid) lines.push(`🎵 ${track} - ${by}`)
+  const oneLine = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
+  if (songPair && oneLine(song.title)) {
+    tail.push(`🎵 ${oneLine(song.title)}${oneLine(song.artist) ? ` - ${oneLine(song.artist)}` : ''}`)
   }
-  if (bmbUrl) lines.push(bmbUrl)
+  if (bmbUrl) tail.push(bmbUrl)
   // ⚠️ THE ONE RECEIPT THIS NOTE QUOTES: the bot-signed summary for the
   // note's own figure (summaryReceipt.js, assets/js/zap-receipt.js). Fountain lists
   // the note off the `q` tag below and draws its ⚡ figure off THIS line, so
   // both halves are written. Never a leg's own receipt: Fountain renders the
   // first quote and nothing else, and a leg's figure is not the boost's. A
   // boost with no receipt (the oracle off, no relay took it, the signer
-  // declined the 9734) produces byte-identical content and tags to the note
-  // before receipts existed; the collector reads `amount`, never the quote.
+  // declined the 9734) has no reference line; the collector reads `amount`,
+  // never the quote.
   const quote = receipt?.id && receipt?.pubkey ? receiptQuote(receipt) : null
-  if (quote) lines.push(quote.line)
+  if (quote) tail.push(quote.line)
+  const lines = [head, fromBlock, body, tail].filter((b) => b.length).map((b) => b.join('\n'))
 
   const tags = [
     ['t', 'boost'],
@@ -462,7 +470,7 @@ export function buildExternalNoteTemplate({
   if (imeta) tags.push(imeta)
   for (const t of mentionTags(mentionPubkeys)) tags.push(t)
 
-  return { kind: 1, created_at: Math.floor(Date.now() / 1000), content: lines.join('\n'), tags }
+  return { kind: 1, created_at: Math.floor(Date.now() / 1000), content: lines.join('\n\n'), tags }
 }
 
 /**
@@ -522,18 +530,17 @@ export function buildDonationNoteTemplate({ paidSats, message, senderName, menti
   const sats = Number(paidSats) || 0
   const { text: msg, gifUrl } = splitGif(message)   // as in the boost note
   const from = sanitizeSenderName(senderName)
-  const lines = [
-    DONATION_BANNER_URL,
-    donationHeadline(sats),
-  ]
-  // Same rule as the boost note: prose only, never a `p` tag or an author
-  // claim. Only the bot path passes a name; a donor-signed note is already
-  // from the donor.
-  if (from) lines.push(`👤 From ${from}`)
-  if (msg) lines.push(`💬 "${clipMessage(msg)}"`)
-  if (gifUrl) lines.push(gifUrl)
-  lines.push('')
-  lines.push(DONATION_URL)
+  // The boost note's format (Reed, 2026-12-28): blocks, one blank line
+  // between, no banner. Same rule for the name: prose only, never a `p` tag or
+  // an author claim, and only a name somebody typed on the bot path.
+  const blocks = [[donationHeadline(sats)]]
+  if (from) blocks.push([`👤 From ${from}`])
+  const body = []
+  if (msg) body.push(clipMessage(msg))
+  if (gifUrl) body.push(gifUrl)
+  if (body.length) blocks.push(body)
+  blocks.push([DONATION_URL])
+  const lines = blocks.map((b) => b.join('\n'))
 
   const tags = [
     // `donation` and `onlyboosts` are deliberately outside the collector's
@@ -549,7 +556,7 @@ export function buildDonationNoteTemplate({ paidSats, message, senderName, menti
   if (imeta) tags.push(imeta)
   for (const t of mentionTags(mentionPubkeys)) tags.push(t)   // donor route only; see mentionTags
 
-  return { kind: 1, created_at: Math.floor(Date.now() / 1000), content: lines.join('\n'), tags }
+  return { kind: 1, created_at: Math.floor(Date.now() / 1000), content: lines.join('\n\n'), tags }
 }
 
 /**
@@ -563,7 +570,7 @@ export function buildDonationNoteTemplate({ paidSats, message, senderName, menti
  * from this builder, so a drift fails the test rather than production.
  */
 export function donationHeadline(sats) {
-  return `⚡Just donated ${Number(sats || 0).toLocaleString('en-US')} sats to OnlyBoosts 📱 via onlyboosts.social`
+  return `⚡Donated ${Number(sats || 0).toLocaleString('en-US')} sats to OnlyBoosts 📱 via onlyboosts.social`
 }
 
 /**

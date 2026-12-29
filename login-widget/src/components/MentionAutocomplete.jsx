@@ -92,7 +92,7 @@ export default function MentionAutocomplete({ textareaRef, value, caret, onPick,
         if (p.name && p.name !== primary) bits.push(`@${p.name}`)
         else if (p.nip05) bits.push(p.nip05)
         const f = formatFollowers(p.followers)
-        if (f) bits.push(`${f} followers`)
+        if (f) bits.push(`${f} ${f === '1' ? 'follower' : 'followers'}`)
         return (
           <button
             key={p.pubkey}

@@ -64,6 +64,7 @@ import LoginButton from './LoginButton.jsx'
 import MentionAutocomplete from './MentionAutocomplete.jsx'
 import { createMentionMap, insertMention, mentionedPubkeys, emoticonAt } from '../../../assets/js/mention-search.js'
 import ReportLink from './ReportLink.jsx'
+import { isSyntheticGuid } from '../../../assets/js/show-link.js'
 import { rememberedWalletMessage } from '../lib/walletMessages.js'
 
 // ⚠️ WHAT A BOOST IS "FROM" WHEN NOBODY TYPED ANYTHING. It fills the
@@ -527,6 +528,14 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
 
   const recipients = recipientsBundle?.recipients || []
   const totalWeight = recipientsBundle?.totalWeight || 0
+  // ⚠️ THE NOTE LINKS THE THING BOOSTED (Reed, 2026-12-28): the episode's or
+  // song's page as the surface gave it, and with no episode, the show's,
+  // album's or playlist's own page. The note's alone: the boostagram's link
+  // (`boostLink`) stays the surface's. Never a synthetic `unknown:` guid.
+  const noteLink = episode?.bmbUrl
+    || (!episode?.itemGuid && episode?.podcastGuid && !isSyntheticGuid(episode.podcastGuid)
+      ? `https://onlyboosts.social/${/^musicl$/i.test(String(episode?.medium || '')) ? 'playlist' : 'show'}/${encodeURIComponent(episode.podcastGuid)}`
+      : null)
   // Every split gets at least one sat (Reed, 2026-12-27), so a show with more
   // splits than the site's minimum needs that many sats (distributeSats).
   const minSats = minBoostSats(recipients, MIN_SATS)
@@ -1183,18 +1192,15 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         // an author field, because nothing can verify that the person named
         // authorised a note signed by a key they do not hold.
         //
-        // ⚠️ THE DEFAULT GOES IN TOO, so every bot-signed note carries the same
-        // line whether or not anybody typed. Without it an anonymous note is
-        // just the bot's own voice, which reads as OnlyBoosts boosting rather
-        // than OnlyBoosts publishing for somebody — a different claim, and the
-        // wrong one. It also keeps the note and the boostagram saying the same
-        // string, which is the thing a podcaster can cross-check.
-        senderName: noteRoute === 'bot' ? (typedName || DEFAULT_SENDER_NAME) : '',
+        // ⚠️ A TYPED NAME ONLY, NEVER THE DEFAULT (Reed, 2026-12-28: an
+        // anonymous boost has no From line). The default still fills the
+        // boostagram's sender_name, where a podcaster's Helipad prints it.
+        senderName: noteRoute === 'bot' ? typedName : '',
         showTitle: episode?.showTitle,
         episodeTitle: episode?.episodeTitle,
         podcastGuid: episode?.podcastGuid,
         itemGuid: episode?.itemGuid,
-        bmbUrl: episode?.bmbUrl,
+        bmbUrl: noteLink,
         song: songLanded ? episode.song : null,
         // A music feed's own song names its artist (the caller passes it only then).
         artist: episode?.artist || null,
@@ -1467,7 +1473,7 @@ export default function ExternalBoostModal({ user, onClose, onRequestSignIn, onR
         episodeTitle: episode?.episodeTitle,
         podcastGuid: episode?.podcastGuid,
         itemGuid: episode?.itemGuid,
-        bmbUrl: episode?.bmbUrl,
+        bmbUrl: noteLink,
         song: songProjected ? episode.song : null,
         artist: episode?.artist || null,
         playlistGuid: episode?.playlistGuid || null,

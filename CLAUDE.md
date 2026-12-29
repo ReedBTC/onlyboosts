@@ -307,6 +307,9 @@ The rules a change elsewhere would break:
   this invoice" where it cannot (`selfReported`, Reed 2026-12-06). No offer
   on a split that never got an invoice (`noInvoice`); no Retry either on one the
   recipient's limits rule out (`unpayable`).
+- **⚠️ ONE NOTE FORMAT, REED'S (2026-12-28), FOR THE SITE, RADIO AND THE BOOSTBOT**: `⚡Boosted <n> sats 📱 via …`,
+  blocks parted by a blank line, no banner, the link is the thing boosted; the oracle reads the old note
+  too, each by its own grammar (`docs/money-paths.md`, The Note's Format).
 - **⚠️ ANONYMOUS AND PRIVATE ARE DIFFERENT ANSWERS.** Anon is still published,
   by the bot, with no npub; only the Private Boost checkbox suppresses the note.
   **`boostAnonymously` and `noteRoute` are two derivations and neither may absorb
