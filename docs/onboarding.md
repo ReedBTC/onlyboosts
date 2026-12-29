@@ -249,7 +249,7 @@ built in memory and downloaded.
 | Android | Amber, on its Zapstore page (no longer on Google Play, which answered 404), then Zapstore's own download for anyone who must install the store first (Reed's pick) |
 | iPhone, iPad | Clave (clave.casa; a TestFlight beta, and the copy says so), then Primal. Reed: lead with Clave |
 | Chrome, Brave, Edge | Sidecar (Chrome Web Store), nos2x |
-| Firefox | nos2x-fox (Sidecar left out since 2026-12-12: Reed heard it is being removed from Mozilla's add-on store) |
+| Firefox | Sidecar (Mozilla's add-on store), nos2x-fox (Sidecar was left out 2026-12-12 to 2026-12-29 while it was off that store; its developer reported it back, 1.22.2, onlyboosts#7) |
 | Desktop Safari | Sidecar for Chrome and nos2x-fox for Firefox, since Safari has neither |
 
 Every app the onboarding names, the signers included, is a row like an app
