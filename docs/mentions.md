@@ -85,16 +85,16 @@ Results are requested 250ms after the last keystroke and a late answer to a
 lead-in the typist has left is dropped.
 
 **The lead-in runs past a space since 2026-10-03** (BMB's #457, on Reed's
-ask): a display name has spaces, and `@Sir` could not narrow a crowded prefix
-while `@Sir T` closed the list. It ends at a line break, a second `@`, a space
+ask): a display name has spaces, and `@Lady` could not narrow a crowded prefix
+while `@Lady E` closed the list. It ends at a line break, a second `@`, a space
 straight after the `@`, or a fourth space; three spaces is four words, which
 no name needs and which keeps the prose after a mention from being searched
 word by word. The other half of that guard is the composer's own map: a
 lead-in that is a picked label, or opens with one and a space, is the mention
 already made and the prose after it, so `mentionQueryAt` takes `isPicked`
 from both pickers and does not re-open on it. **Primal answers a spaced query
-with nothing** (measured 2026-10-03: `sir tj` → 0 rows, `sirtj` → 4, all of
-them Sir TJ; `chad f` → 0, `chadf` → 14), so `searchUsers` sends the spaceless
+with nothing** (measured 2026-10-03: a two-word name spaced → 0 rows, the
+same letters spaceless → 4, all the right person), so `searchUsers` sends the spaceless
 form, asks for 24 rows rather than 8, and narrows them with
 `matchesSpacedQuery`: the letters of the query in order somewhere in the
 handle, the display name or the NIP-05, spaces ignored on both sides. A

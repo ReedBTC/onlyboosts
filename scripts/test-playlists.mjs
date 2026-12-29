@@ -1060,7 +1060,7 @@ const registerEvent = () => {}
 assert.ok(!/^import /m.test(zapSrc), 'every import stood in for')
 const Z = await import('data:text/javascript;base64,' + Buffer.from(zapSrc, 'utf8').toString('base64'))
 const MAKER = 'b'.repeat(64)
-function zapWorld({ profile = { lud16: 'tj@getalby.com', name: 'Sir TJ' }, pay = {}, ok = true } = {}) {
+function zapWorld({ profile = { lud16: 'ex@getalby.com', name: 'Lady Ex' }, pay = {}, ok = true } = {}) {
   const fetched = []
   globalThis.__profiles = new Map()
   globalThis.__primal = async () => new Map(profile ? [[MAKER, profile]] : [])
@@ -1078,8 +1078,8 @@ function zapWorld({ profile = { lud16: 'tj@getalby.com', name: 'Sir TJ' }, pay =
 await check('the reveal check: a zap endpoint (allowsNostr and a 64-hex nostrPubkey) behind the maker\'s kind 0 lud16, or no button', async () => {
   let fetched = zapWorld()
   const t = await Z.resolveZapTarget(MAKER)
-  assert.equal(t.profile.lud16, 'tj@getalby.com'); assert.equal(t.info.allowsNostr, true)
-  assert.deepEqual(fetched, ['https://getalby.com/.well-known/lnurlp/tj'])
+  assert.equal(t.profile.lud16, 'ex@getalby.com'); assert.equal(t.info.allowsNostr, true)
+  assert.deepEqual(fetched, ['https://getalby.com/.well-known/lnurlp/ex'])
   zapWorld({ pay: { allowsNostr: false } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'no Nostr zaps')
   zapWorld({ pay: { nostrPubkey: undefined } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'no receipt key')
   zapWorld({ pay: { nostrPubkey: 'nothex' } }); assert.equal(await Z.resolveZapTarget(MAKER), null, 'a malformed receipt key')
@@ -1106,7 +1106,7 @@ await check('a profile zap is NIP-57\'s: one p (the maker), no e, no playlist ta
   globalThis.window = { LBLogin: { signEvent: async (t) => { signed.push(t); return { ...t, id: 'd'.repeat(64), sig: 'e'.repeat(128), pubkey: 'a'.repeat(64) } }, getNwcStatus: () => ({ connected: false }) } }
   try {
     const fetched = zapWorld()
-    const res = await Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: null }, amountSats: 100, message: '' })
+    const res = await Z.performZap({ recipientLud16: 'ex@getalby.com', recipientPubkey: MAKER, recipientName: 'Lady Ex', targetEvent: { pubkey: MAKER, id: null }, amountSats: 100, message: '' })
     assert.equal(res.paid, false, 'no wallet here, so the invoice is handed back and nothing pays')
     const tags = signed[0].tags
     assert.equal(signed[0].kind, 9734)
@@ -1114,16 +1114,16 @@ await check('a profile zap is NIP-57\'s: one p (the maker), no e, no playlist ta
     assert.ok(!tags.some((t) => t[0] === 'e' || t[0] === 'a' || t[0] === 'i'), 'no event, no playlist')
     assert.deepEqual(tags.find((t) => t[0] === 'amount'), ['amount', '100000'])
     assert.ok(fetched[1].startsWith('https://getalby.com/cb?'), 'the callback, after the pay request')
-    await Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: 'f'.repeat(64) }, amountSats: 100, message: '' })
+    await Z.performZap({ recipientLud16: 'ex@getalby.com', recipientPubkey: MAKER, recipientName: 'Lady Ex', targetEvent: { pubkey: MAKER, id: 'f'.repeat(64) }, amountSats: 100, message: '' })
     assert.deepEqual(signed[1].tags.filter((t) => t[0] === 'e'), [['e', 'f'.repeat(64)]], 'a boost note\'s zap is unchanged')
     // The shipped gate on window.LBLogin.signEvent takes the profile zap: the
-    // request as the preview's modal built it for Sir TJ (2026-12-19), no `e`.
+    // request as the preview's modal built it for Lady Ex (2026-12-19), no `e`.
     const { checkSiteSignTemplate } = await import('../login-widget/src/lib/siteApi.js')
     checkSiteSignTemplate({ kind: 9734, content: '', tags: [['relays', 'wss://relay.ditto.pub', 'wss://nos.lol', 'wss://relay.fountain.fm', 'wss://relay.mostr.pub'], ['amount', '100000'], ['p', 'e6af5d4babdf9ae699794c7e3d4f91f3b8e95f853bba2459ac3f9f6f0fa82b66'], ['client', 'onlyboosts.social']] })
     checkSiteSignTemplate(signed[0])
     // The invoice-amount guard still stands in front of either wallet path.
     zapWorld(); globalThis.fetch = (orig => async (u) => String(u).includes('/cb') ? { ok: true, json: async () => ({ pr: 'lnbc2u1pfake' }) } : orig(u))(globalThis.fetch)
-    await assert.rejects(Z.performZap({ recipientLud16: 'tj@getalby.com', recipientPubkey: MAKER, recipientName: 'Sir TJ', targetEvent: { pubkey: MAKER, id: null }, amountSats: 100, message: '' }), /different amount/)
+    await assert.rejects(Z.performZap({ recipientLud16: 'ex@getalby.com', recipientPubkey: MAKER, recipientName: 'Lady Ex', targetEvent: { pubkey: MAKER, id: null }, amountSats: 100, message: '' }), /different amount/)
   } finally { delete globalThis.window }
 })
 
