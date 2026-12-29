@@ -357,6 +357,7 @@ await check('a song inside an episode is named at once: the catalogue first, the
   const r2 = await L.enrichRecord(L.recordFromEvent(boostEvent({ tags, content })), fetchWith(null))
   assert.equal(r2.credit.other.title, 'Step - Zero')
   assert.equal(r2.credit.other.author, 'The Band')
+  assert.equal(r2.credit.other.item, null, 'a song the catalogue does not know is not linked: its page would be the not-found page')
   const wrongShow = await L.enrichRecord(L.recordFromEvent(boostEvent({ tags, content })), fetchWith({ title: 'Elsewhere', show: { guid: SHOW, title: 'x' } }))
   assert.equal(wrongShow.credit.other.title, 'Step - Zero', 'an item of another feed is not the song')
   const bare = await L.enrichRecord(L.recordFromEvent(boostEvent({ tags, content: 'no song line' })), fetchWith(null))

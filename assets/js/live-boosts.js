@@ -44,7 +44,7 @@
  * subscription, closed while the page or its list is hidden (OB-back's ask: the
  * relay's VPS has one core).
  */
-import { verifyEvent, nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v549'
+import { verifyEvent, nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v550'
 
 export const LIVE_RELAY = 'wss://relay.onlyboosts.social'
 
@@ -219,6 +219,7 @@ export async function enrichRecord(rec, fetchImpl) {
   // No pct and no sats: what each side got is the index's to say, and its row
   // replaces this card. Only when the card's episode is the host's, the first
   // item the note names; otherwise "During" would be said of the wrong side.
+  // A song the catalogue does not know has no page yet, so it is named, not linked.
   const d = rec.during
   if (d && rec.episode.guid && rec.podcast.guid !== d.guid) {
     const body = await get(`/api/v1/episodes/${encodeURIComponent(d.item)}?limit=1`)
@@ -229,7 +230,7 @@ export async function enrichRecord(rec, fetchImpl) {
     if (title) {
       rec.credit = {
         role: 'host', pct: null, sats: null,
-        other: { guid: d.guid, item: d.item, sats: null, title, show: known && typeof ep.show.title === 'string' ? ep.show.title : null, author },
+        other: { guid: d.guid, item: known ? d.item : null, sats: null, title, show: known && typeof ep.show.title === 'string' ? ep.show.title : null, author },
       }
     }
   }
