@@ -22,7 +22,7 @@
  * Resolves once window.LBLogin exists.
  */
 
-const SRC = '/assets/widgets/login-widget.js?v=ob-v550'
+const SRC = '/assets/widgets/login-widget.js?v=ob-v551'
 const LOAD_TIMEOUT_MS = 15000
 
 export function ensureLoginWidget() {
