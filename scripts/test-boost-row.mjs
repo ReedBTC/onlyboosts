@@ -547,15 +547,15 @@ check('a bot-signed note keeps who it came from (Reed, 2027-01-01)', () => {
   assert.equal(tidyBoostMessage(card, BOOSTR), '👤 From daomah\nproof of value')
   // a person's own note names them on the card already
   assert.equal(tidyBoostMessage(card, PERSON), 'proof of value')
-  // a signed-out placeholder names nobody
+  // a signed-out placeholder is kept as written (Reed, 2027-01-01)
   const anon = '⚡ Boost ⚡\n\nSent\n\nboostmebitch.com user boosted 100 sats to Chad and Reeds Podcast via BoostMeBitch'
-  assert.equal(tidyBoostMessage(anon, BMB_SITE), 'Sent')
+  assert.equal(tidyBoostMessage(anon, BMB_SITE), '👤 From boostmebitch.com user\nSent')
   // candr's Helipad line, with and without the episode
   assert.equal(tidyBoostMessage('⚡ [Chad and Reeds Podcast] [020. enjoy the ride] daomah boosted 2100 sats saying "lets go" via Hopp', CANDR), '👤 From daomah\nlets go')
   assert.equal(tidyBoostMessage('⚡ [Chad and Reeds Podcast] daomah boosted 2100 sats saying "lets go" via Hopp', CANDR), '👤 From daomah\nlets go')
-  // a message that already names them gets no second line
+  // a message that already names them still gets the line (Reed, 2027-01-01)
   const msp = '⚡ Boost ⚡\n\nAuto boost from Bob 🤖 for "Song" by Artist sent from OnlyBoosts Radio\n\nBob 🤖 boosted 33 sats → EP\n📻 Song'
-  assert.equal(tidyBoostMessage(msp, 'ffff6a7af32ea2239cb71548f476eec0dd9ae56673abda536bef5c241276fc3e'), 'Auto boost from Bob 🤖 for "Song" by Artist sent from OnlyBoosts Radio')
+  assert.equal(tidyBoostMessage(msp, 'ffff6a7af32ea2239cb71548f476eec0dd9ae56673abda536bef5c241276fc3e'), '👤 From Bob 🤖\nAuto boost from Bob 🤖 for "Song" by Artist sent from OnlyBoosts Radio')
   // and it reaches the card
   assert.match(renderMessage(relay, new Map(), RELAY_BOT), /👤 From Salty Crayon/)
 })

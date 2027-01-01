@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v551";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v552";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -509,12 +509,11 @@ export const BOT_SIGNERS = new Set([
   "0f49681278b9476945ab7860f2c700974f878ce9b8155ad893463336811739e8",
 ]);
 
-/* The name a template's summary line gives, or null: an app's placeholder
- * for someone signed out ("boostmebitch.com user") names nobody. */
+/* The name a template's summary line gives, or null. A placeholder for
+ * someone signed out ("boostmebitch.com user") is kept too (Reed, 2027-01-01). */
 function senderOf(name) {
   const n = String(name || "").trim();
-  if (!n || /^\S+\.\S+ user$/i.test(n)) return null;
-  return n;
+  return n || null;
 }
 
 /* ⚠️ THIS SITE'S OWN BOOST NOTE IS READ DOWN TO THE BOOSTER'S WORDS, SINCE
@@ -736,9 +735,9 @@ export function stripAppTemplate(text, keepSender = false) {
     if (keepSender && sender) body.unshift("👤 From " + sender);
     return [...before, ...body].join("\n").trim();
   }
-  // A message that already says who ("Auto boost from Bob 🤖 for …",
-  // Music Side Project's line) needs no second line saying it.
-  if (keepSender && sender && !body.join("\n").toLowerCase().includes("from " + sender.toLowerCase())) {
+  // Even when the message already says who (Music Side Project's "Auto boost
+  // from Bob 🤖 for …"): Reed, 2027-01-01, every card the same.
+  if (keepSender && sender) {
     while (body.length && !body[0].trim()) body.shift();
     body.unshift("👤 From " + sender);
   }

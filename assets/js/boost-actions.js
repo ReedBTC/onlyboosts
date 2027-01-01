@@ -19,10 +19,10 @@ import {
   getCachedProfile,
   setCachedProfile,
   registerEvent,
-} from '/assets/js/boosts-thread.js?v=ob-v551'
-import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v551'
-import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v551'
-import { reportButton } from '/assets/js/bug-link.js?v=ob-v551'
+} from '/assets/js/boosts-thread.js?v=ob-v552'
+import { nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v552'
+import { attachMentionPicker } from '/assets/js/mention-picker.js?v=ob-v552'
+import { reportButton } from '/assets/js/bug-link.js?v=ob-v552'
 
 // ── Module state ─────────────────────────────────────────────────────
 const state = {
@@ -251,7 +251,7 @@ function buildMoreMenu(ev) {
   detailsItem.textContent = 'Boost details'
   detailsItem.addEventListener('click', () => {
     closeMenu()
-    import('/assets/js/boost-details.js?v=ob-v551')
+    import('/assets/js/boost-details.js?v=ob-v552')
       .then((m) => m.openBoostDetails(ev.id, { pubkey: ev.pubkey, ts: ev.created_at }))
       .catch((err) => { console.warn('[boost-details] failed to load', err); showToast('Boost details could not open', true) })
   })
