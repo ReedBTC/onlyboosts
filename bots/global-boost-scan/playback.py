@@ -47,6 +47,7 @@ DRY_RUN holds the send (new bots start with it on); reading and storing run.
 
 import importlib.util
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -59,6 +60,7 @@ KIND = 3369
 SUMMARY_KIND = 33369
 KINDS = [KIND, SUMMARY_KIND]
 KEPT = ("playback", "summary")       # the policy's classes for the two
+_DIGITS = re.compile(r"[0-9]+")      # str.isdigit() is True for "²"
 HOME_RELAY = "wss://relay.onlyboosts.social"
 #: Boost Me Bitch publishes to its DEFAULT_RELAYS (lib/nostr/relays.ts) less
 #: relay.damus.io, which nothing here reads; OnlyBoosts Radio to ours.
@@ -128,7 +130,12 @@ def load_policy():
 
 
 def is_receipt(policy, ev):
-    return ev.get("kind") in KINDS and policy.classify(ev)[0] in KEPT
+    """One event in a read never stops the read (the policy raising on one
+    meant every tick re-read and failed on it)."""
+    try:
+        return ev.get("kind") in KINDS and policy.classify(ev)[0] in KEPT
+    except Exception:
+        return False
 
 
 def due(conn, now, get_meta):
@@ -201,7 +208,7 @@ def store(conn, events, on_home, policy, now):
             "amount_msat, app, raw_json, first_seen, relay, relay_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (eid, ev["kind"], ev["pubkey"], _tag(ev, "d") if ev["kind"] == SUMMARY_KIND else None,
              ev["created_at"], _tag(ev, "action"),
-             int(amount) if amount and amount.isdigit() else None, _tag(ev, "app"),
+             _int(amount), _tag(ev, "app"),
              json.dumps(ev, separators=(",", ":")), now,
              "on-relay" if eid in on_home else None, now if eid in on_home else None))
         added += cur.rowcount
@@ -220,13 +227,17 @@ def pending(conn, policy, excludes, now):
     newest = {(pk, d): eid for pk, d, eid in conn.execute(
         "SELECT pubkey, d, id FROM playback_receipts WHERE kind=? "
         "ORDER BY created_at, id DESC", (SUMMARY_KIND,))}      # the replaceable rule: later, then lower id
+    # Every older total, sent or not, so one already in D1 is deleted there
+    # (d1_plan) once its replacement has arrived (the Coordinator, 2027-01-01).
+    for eid, pk, d in conn.execute(
+            "SELECT id, pubkey, d FROM playback_receipts WHERE kind=? AND relay IS NOT 'superseded'",
+            (SUMMARY_KIND,)).fetchall():
+        if newest.get((pk, d)) != eid:
+            conn.execute("UPDATE playback_receipts SET relay='superseded', relay_at=? WHERE id=?", (now, eid))
     out = []
     for eid, raw, status, kind, pk, d in conn.execute(
             "SELECT id, raw_json, relay, kind, pubkey, d FROM playback_receipts "
             "WHERE relay IS NULL OR relay='excluded' ORDER BY created_at, id").fetchall():
-        if kind == SUMMARY_KIND and newest.get((pk, d)) != eid:
-            conn.execute("UPDATE playback_receipts SET relay='superseded', relay_at=? WHERE id=?", (now, eid))
-            continue
         ev = json.loads(raw)
         hit = excludes.match(ev)
         if hit and status != "excluded":
@@ -296,7 +307,7 @@ def send(conn, events, now, connect=None, log=print):
 
 # ── D1 ────────────────────────────────────────────────────────────────────────
 def _int(v):
-    return int(v) if isinstance(v, str) and v.isdigit() else None
+    return int(v) if isinstance(v, str) and _DIGITS.fullmatch(v) else None
 
 
 def d1_row(ev):

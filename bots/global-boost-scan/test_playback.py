@@ -173,5 +173,18 @@ check(d1.execute("SELECT COUNT(*) FROM playback_receipts").fetchone()[0] == 0 an
       "a booster listed later: their rows leave D1 on the next read")
 check(playback.DRY_RUN is False, "the send is on (Reed, 2027-01-01)")
 
+# the Coordinator's two findings (2027-01-01)
+newer = sm(62, 300)
+playback.store(c4, {newer["id"]: newer}, set(), policy, 8)
+c4.execute("UPDATE playback_receipts SET relay=NULL, d1_at=NULL WHERE relay='excluded'")   # the booster is off the list
+todo = playback.pending(c4, policy, policy.Excludes({}), 9)
+playback.send(c4, todo, 10, connect=lambda: Sock([(True, "")] * len(todo)))
+playback.d1_push(c4, ("u", {}), d1_exec, q, 11)
+check(d1.execute("SELECT id FROM playback_receipts WHERE kind=33369").fetchall() == [(newer["id"],)],
+      "a total already in D1 is deleted there once its replacement lands")
+odd = rc(70, 500)
+odd["tags"] = [t for t in odd["tags"] if t[0] != "amount"] + [["amount", "\u00b2"]]
+check(playback.store(c4, {odd["id"]: odd}, set(), policy, 12) == (0, 1), "an amount of \"\u00b2\" is skipped, not raised")
+
 print(f"\n{'FAILED: ' + str(failures) if failures else 'all passed'}")
 sys.exit(1 if failures else 0)
