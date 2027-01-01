@@ -135,7 +135,43 @@ check(playback.summary(c2) == {"ok": 2, "refused": 1, "pending": 1}, "the summar
 got = playback.send(c2, playback.pending(c2, policy, policy.Excludes({}), 7), 8,
                     connect=lambda: (_ for _ in ()).throw(OSError("down")), log=lambda m: None)
 check(got == {"retry": 1}, "an unreachable relay sends nothing and retries")
-check(playback.DRY_RUN is True, "the send ships held (DRY_RUN)")
+
+# ── D1 ────────────────────────────────────────────────────────────────────────
+import sqlite3 as _sq  # noqa: E402
+q = lambda v: "NULL" if v is None else (str(v) if isinstance(v, int) else "'" + str(v).replace("'", "''") + "'")  # noqa: E731
+d1 = _sq.connect(":memory:")
+calls = []
+
+
+def d1_exec(url, hdr, sql):
+    calls.append(sql)
+    d1.executescript(sql)
+    return True, None
+
+
+c4 = _sq.connect(":memory:")
+recs = [rc(50, 100), rc(51, 110, show="show-x"), rc(52, 120, extra=[("i", "podcast:item:guid:it-1"),
+                                                                     ("position", "412"), ("session", "s1")])]
+sums4 = [sm(60, 100), sm(61, 200)]
+playback.store(c4, {e["id"]: e for e in recs + sums4}, {recs[0]["id"]}, policy, 1)
+ex4 = policy.Excludes({"shows": [{"guid": "show-x", "reason": "r"}]})
+todo = playback.pending(c4, policy, ex4, 2)
+check(playback.d1_push(c4, ("u", {}), d1_exec, q, 3) == (1, 0), "only what is on the relay lands in D1")
+playback.SEND_MAX = 100
+playback.send(c4, todo, 4, connect=lambda: Sock([(True, ""), (True, "")]))
+check(playback.d1_push(c4, ("u", {}), d1_exec, q, 5) == (2, 0), "once sent, the rest land")
+got = d1.execute("SELECT id, kind, d, feed_guid, item_guid, action, amount_msat, start_at, position, session, app "
+                 "FROM playback_receipts ORDER BY id").fetchall()
+check([r[0][-2:] for r in got] == ["32", "34", "3d"], "no excluded show, no superseded total")
+check(got[1][1:] == (3369, None, "show-1", "it-1", "auto", 21000, 120, 412, "s1", "OnlyBoosts Radio"),
+      "a receipt's columns are read from its tags")
+check(got[2][1:5] == (33369, "podcast:guid:show-1", "show-1", None), "a total's d and feed")
+check(playback.d1_push(c4, ("u", {}), d1_exec, q, 6) == (0, 0), "nothing new: no D1 call")
+n = len(calls)
+playback.d1_push(c4, ("u", {}), d1_exec, q, 7, excludes=policy.Excludes({"boosters": [{"pubkey": PK, "reason": "r"}]}))
+check(d1.execute("SELECT COUNT(*) FROM playback_receipts").fetchone()[0] == 0 and len(calls) > n,
+      "a booster listed later: their rows leave D1 on the next read")
+check(playback.DRY_RUN is False, "the send is on (Reed, 2027-01-01)")
 
 print(f"\n{'FAILED: ' + str(failures) if failures else 'all passed'}")
 sys.exit(1 if failures else 0)

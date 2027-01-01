@@ -19,7 +19,14 @@ held, less OVERLAP). `query_relay` verifies each event's id and signature.
 (`relay/policy/policy.py` classify(), the one definition of the shape: a
 podcast `i` tag, an `amount` over 0, no `p` tag; a 3369's `action` stream,
 auto or boost; a 33369's `d` the podcast id it totals), as originally signed,
-in `playback_receipts`. Nothing reaches D1.
+in `playback_receipts`.
+
+**What reaches D1.** Each receipt the relay would hold, parsed (no raw JSON:
+the relay and the local table keep the signed event), in D1's
+`playback_receipts`: not an excluded one, and of a 33369 only the newest per
+author and `d`. A row that becomes excluded or superseded after it landed is
+deleted. Nothing on the site reads the table yet (Reed, 2027-01-01: "we still
+want the data").
 
 **What reaches the relay.** Each kept receipt not already there goes to
 relay.onlyboosts.social as an ordinary EVENT, so the write policy is the one
@@ -31,8 +38,9 @@ looked at again each run, so a removal from the list lets it go out. One the
 relay already holds (read from it) is never sent, nor a 33369 that a newer one
 from the same author for the same `d` has replaced (`superseded`).
 
-**Known gap.** A receipt already on the relay is not deleted when excludes.json
-later lists its show or its author; the relay feed does that for boosts only.
+**Known gap.** A receipt already on the relay is not deleted from it when
+excludes.json later lists its show or its author (D1's copy is, on the next
+hourly read); the relay feed does that for boosts only.
 
 DRY_RUN holds the send (new bots start with it on); reading and storing run.
 """
@@ -61,7 +69,9 @@ PLAYBACK_RELAYS = [
     "wss://relay.fountain.fm",
 ]
 
-DRY_RUN = True
+#: Off since 2027-01-01 (Reed: "we should be pulling this stuff into our relay
+#: and into the database, into the D1").
+DRY_RUN = False
 
 READ_EVERY = 3300             # hourly, with slack for a slow tick
 READ_META = "playback_read_at"
@@ -87,8 +97,22 @@ CREATE TABLE IF NOT EXISTS playback_receipts (
     raw_json    TEXT NOT NULL,      -- as originally signed
     first_seen  INTEGER NOT NULL,
     relay       TEXT,               -- NULL pending; on-relay, ok, duplicate, excluded, superseded, refused: <msg>
-    relay_at    INTEGER
+    relay_at    INTEGER,
+    d1_at       INTEGER             -- when it landed in D1; NULL if not there
 )"""
+
+#: Created on first push, so the merge is the deploy; d1/schema.sql carries the
+#: same DDL for a rebuild.
+D1_DDL = [
+    "CREATE TABLE IF NOT EXISTS playback_receipts (id TEXT PRIMARY KEY, kind INTEGER NOT NULL, "
+    "pubkey TEXT NOT NULL, d TEXT, feed_guid TEXT, item_guid TEXT, publisher_guid TEXT, action TEXT, "
+    "amount_msat INTEGER NOT NULL, start_at INTEGER, end_at INTEGER, position INTEGER, session TEXT, "
+    "app TEXT, created_at INTEGER NOT NULL);",
+    "CREATE INDEX IF NOT EXISTS idx_playback_feed ON playback_receipts(feed_guid);",
+    "CREATE INDEX IF NOT EXISTS idx_playback_item ON playback_receipts(item_guid);",
+    "CREATE INDEX IF NOT EXISTS idx_playback_pubkey ON playback_receipts(pubkey);",
+]
+D1_BATCH = 200
 
 
 def ensure(conn):
@@ -268,6 +292,88 @@ def send(conn, events, now, connect=None, log=print):
         except Exception:
             pass
     return counts
+
+
+# ── D1 ────────────────────────────────────────────────────────────────────────
+def _int(v):
+    return int(v) if isinstance(v, str) and v.isdigit() else None
+
+
+def d1_row(ev):
+    """The D1 columns of one receipt."""
+    ids = {}
+    for t in ev.get("tags") or []:
+        if isinstance(t, list) and len(t) >= 2 and t[0] == "i" and isinstance(t[1], str):
+            for col, prefix in (("publisher_guid", "podcast:publisher:guid:"),
+                                ("item_guid", "podcast:item:guid:"), ("feed_guid", "podcast:guid:")):
+                if t[1].startswith(prefix):
+                    ids.setdefault(col, t[1][len(prefix):])
+                    break
+    return (ev["id"], ev["kind"], ev["pubkey"], _tag(ev, "d") if ev["kind"] == SUMMARY_KIND else None,
+            ids.get("feed_guid"), ids.get("item_guid"), ids.get("publisher_guid"), _tag(ev, "action"),
+            _int(_tag(ev, "amount")), _int(_tag(ev, "start")), _int(_tag(ev, "end")),
+            _int(_tag(ev, "position")), _tag(ev, "session"), _tag(ev, "app"), ev["created_at"])
+
+
+D1_COLS = ("id,kind,pubkey,d,feed_guid,item_guid,publisher_guid,action,amount_msat,start_at,end_at,"
+           "position,session,app,created_at")
+GONE = ("excluded", "superseded")
+
+
+def d1_plan(conn, q, excludes=None):
+    """(insert statements with their ids, delete statement with its ids).
+    With `excludes`, a landed row the list now names is deleted too (and
+    marked excluded, so it is not sent or landed again while it is listed)."""
+    ensure(conn)
+    if excludes is not None:
+        for eid, raw in conn.execute(
+                "SELECT id, raw_json FROM playback_receipts WHERE d1_at IS NOT NULL "
+                f"AND relay NOT IN {GONE}").fetchall():
+            if excludes.match(json.loads(raw)):
+                conn.execute("UPDATE playback_receipts SET relay='excluded' WHERE id=?", (eid,))
+        conn.commit()
+    new = conn.execute(
+        "SELECT id, raw_json FROM playback_receipts WHERE d1_at IS NULL AND relay IS NOT NULL "
+        f"AND relay NOT IN {GONE} AND relay NOT LIKE 'refused%' ORDER BY created_at, id").fetchall()
+    inserts = []
+    for i in range(0, len(new), D1_BATCH):
+        chunk = new[i:i + D1_BATCH]
+        rows = ",".join("(" + ",".join(q(v) for v in d1_row(json.loads(raw))) + ")" for _, raw in chunk)
+        inserts.append((f"INSERT OR REPLACE INTO playback_receipts ({D1_COLS}) VALUES {rows};",
+                        [eid for eid, _ in chunk]))
+    gone = [eid for (eid,) in conn.execute(
+        f"SELECT id FROM playback_receipts WHERE d1_at IS NOT NULL AND relay IN {GONE}")]
+    delete = (f"DELETE FROM playback_receipts WHERE id IN ({','.join(q(e) for e in gone)});", gone) if gone else None
+    return inserts, delete
+
+
+def d1_push(conn, cf, d1_exec, q, now, excludes=None, log=print):
+    """Land what is new, drop what left. Returns (rows landed, rows deleted)."""
+    inserts, delete = d1_plan(conn, q, excludes)
+    if not inserts and not delete:
+        return 0, 0
+    ok, detail = d1_exec(*cf, "\n".join(D1_DDL))
+    if not ok:
+        log(f"[warn] playback: D1 table not created: {detail}")
+        return 0, 0
+    landed = dropped = 0
+    for sql, ids in inserts:
+        ok, detail = d1_exec(*cf, sql)
+        if not ok:
+            log(f"[warn] playback: {len(ids)} row(s) not pushed: {detail}")
+            break
+        conn.executemany("UPDATE playback_receipts SET d1_at=? WHERE id=?", [(now, e) for e in ids])
+        conn.commit()
+        landed += len(ids)
+    if delete:
+        ok, detail = d1_exec(*cf, delete[0])
+        if ok:
+            conn.executemany("UPDATE playback_receipts SET d1_at=NULL WHERE id=?", [(e,) for e in delete[1]])
+            conn.commit()
+            dropped = len(delete[1])
+        else:
+            log(f"[warn] playback: {len(delete[1])} row(s) not deleted from D1: {detail}")
+    return landed, dropped
 
 
 def summary(conn):

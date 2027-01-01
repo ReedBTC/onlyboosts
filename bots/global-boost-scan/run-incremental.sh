@@ -28,7 +28,7 @@ echo "=== $(date -u +%FT%TZ) OnlyBoosts incremental cycle ==="
 "$PY" "$BOT" durations            # derive durations for boosted episodes with none (#40HPW evenness; capped per tick)
 "$PY" "$BOT" playlists --new-only || echo "[warn] new-playlist check failed; next tick retries"  # a playlist just made on Boost Me Buddy: fetched, stored and pushed to D1 within a tick (playlists.py); one small OPML read when nothing is new
 "$PY" "$BOT" favorites || echo "[warn] favorites failed; next tick retries"  # everyone's public kind 10333 into D1 `favorites` (favorites.py): the relay read is hourly, the push a local hash check on a quiet tick
-"$PY" "$BOT" playback || echo "[warn] playback receipts failed; next tick retries"  # kind 3369 (playback.py): the relay read is hourly; new receipts go to relay.onlyboosts.social once playback.DRY_RUN is off
+"$PY" "$BOT" playback || echo "[warn] playback receipts failed; next tick retries"  # kinds 3369 and 33369 (playback.py): the relay read is hourly; what is new goes to relay.onlyboosts.social, then D1 `playback_receipts`
 # ── publish: export → push → cards → push, ONLY WHEN THE INDEX CHANGED ────────
 # `publish-due` digests every published column of every published table and
 # compares it with what the last full export recorded (and with what the last
