@@ -53,6 +53,9 @@ every indexed boost from the collector's database when it is present).
   shape, forwarded and never kept past 300 s, 720 an hour per key; and 33369,
   the running total, whose `d` is the podcast id it totals (a show, item or
   artist), with a podcast `i` tag and an `amount`, no `p` tag, 120 an hour.
+  The collector copies everyone's 3369s and 33369s from the relays Boost Me
+  Bitch writes to (`bots/global-boost-scan/playback.py`, hourly;
+  `playback.DRY_RUN` holds the send).
 - **`excludes.json` applies**, matched the way the collector matches it.
 
 ## Known Gap
