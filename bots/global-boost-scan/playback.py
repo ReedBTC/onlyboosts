@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
 """Value Playback Receipts (kind 3369, ChadF's PC20-Nostr draft,
-nip-value-playback-events.md), collected and kept on relay.onlyboosts.social.
+nip-value-playback-events.md) and their running totals (kind 33369), collected
+and kept on relay.onlyboosts.social.
 
 A 3369 is a listener's record of sats an unattended payment settled: a stream
 interval or an auto boost. Boost Me Bitch writes them (since 2026-12-11) and
-OnlyBoosts Radio will. Reed, 2027-01-01: collect what is out there; nothing
-reads or counts them yet, and having the data on our relay is the point.
+OnlyBoosts Radio will. A 33369 is one author's running total for one feed,
+item or artist (its `d`), replaced by each newer one. Reed, 2027-01-01:
+collect what is out there; nothing reads or counts them yet, and having the
+data on our relay is the point. The draft's 23369 is a live ticker, never
+stored by any relay, so there is nothing to collect.
 
-**What is read.** Kind 3369 from PLAYBACK_RELAYS, every author, about hourly
+**What is read.** Kinds 3369 and 33369 from PLAYBACK_RELAYS, every author, about hourly
 (READ_EVERY), paged back by `until` to the watermark (the newest `created_at`
 held, less OVERLAP). `query_relay` verifies each event's id and signature.
 
 **What is kept.** Each receipt the relay's write policy would take
-(`relay/policy/policy.py` classify() == "playback", the one definition of the
-shape: a podcast `i` tag, an `amount` over 0, an `action` of stream, auto or
-boost, no `p` tag), as originally signed, in `playback_receipts`. Nothing
-reaches D1.
+(`relay/policy/policy.py` classify(), the one definition of the shape: a
+podcast `i` tag, an `amount` over 0, no `p` tag; a 3369's `action` stream,
+auto or boost; a 33369's `d` the podcast id it totals), as originally signed,
+in `playback_receipts`. Nothing reaches D1.
 
 **What reaches the relay.** Each kept receipt not already there goes to
 relay.onlyboosts.social as an ordinary EVENT, so the write policy is the one
@@ -24,7 +28,8 @@ SEND_MAX a run. OK true or `duplicate:` is done; `blocked:` or `invalid:` is a
 refusal, kept as such and never resent; anything else (a rate limit, a dead
 socket) is retried next run. A receipt excludes.json names is not sent, and is
 looked at again each run, so a removal from the list lets it go out. One the
-relay already holds (read from it) is never sent.
+relay already holds (read from it) is never sent, nor a 33369 that a newer one
+from the same author for the same `d` has replaced (`superseded`).
 
 **Known gap.** A receipt already on the relay is not deleted when excludes.json
 later lists its show or its author; the relay feed does that for boosts only.
@@ -43,6 +48,9 @@ import websocket
 from collector_common import query_relay
 
 KIND = 3369
+SUMMARY_KIND = 33369
+KINDS = [KIND, SUMMARY_KIND]
+KEPT = ("playback", "summary")       # the policy's classes for the two
 HOME_RELAY = "wss://relay.onlyboosts.social"
 #: Boost Me Bitch publishes to its DEFAULT_RELAYS (lib/nostr/relays.ts) less
 #: relay.damus.io, which nothing here reads; OnlyBoosts Radio to ours.
@@ -69,14 +77,16 @@ EXCLUDES_PATH = Path(__file__).resolve().parents[2] / "excludes.json"
 LOCAL_DDL = """
 CREATE TABLE IF NOT EXISTS playback_receipts (
     id          TEXT PRIMARY KEY,
+    kind        INTEGER NOT NULL,   -- 3369 or 33369
     pubkey      TEXT NOT NULL,
+    d           TEXT,               -- a 33369's `d`, the podcast id it totals
     created_at  INTEGER NOT NULL,
     action      TEXT,
     amount_msat INTEGER,
     app         TEXT,
     raw_json    TEXT NOT NULL,      -- as originally signed
     first_seen  INTEGER NOT NULL,
-    relay       TEXT,               -- NULL pending; on-relay, ok, duplicate, excluded, refused: <msg>
+    relay       TEXT,               -- NULL pending; on-relay, ok, duplicate, excluded, superseded, refused: <msg>
     relay_at    INTEGER
 )"""
 
@@ -94,7 +104,7 @@ def load_policy():
 
 
 def is_receipt(policy, ev):
-    return ev.get("kind") == KIND and policy.classify(ev)[0] == "playback"
+    return ev.get("kind") in KINDS and policy.classify(ev)[0] in KEPT
 
 
 def due(conn, now, get_meta):
@@ -113,10 +123,10 @@ def newest_held(conn):
 
 # ── reading ───────────────────────────────────────────────────────────────────
 def read_relay(relay, since, query=query_relay):
-    """Every 3369 on one relay at or after `since` (None: all), paged by `until`."""
+    """Every 3369 and 33369 on one relay at or after `since` (None: all), paged by `until`."""
     got, until = {}, None
     for _ in range(MAX_PAGES):
-        filt = {"kinds": [KIND], "limit": PAGE}
+        filt = {"kinds": KINDS, "limit": PAGE}
         if since:
             filt["since"] = since
         if until:
@@ -163,9 +173,10 @@ def store(conn, events, on_home, policy, now):
             continue
         amount = _tag(ev, "amount")
         cur = conn.execute(
-            "INSERT OR IGNORE INTO playback_receipts (id, pubkey, created_at, action, amount_msat, "
-            "app, raw_json, first_seen, relay, relay_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (eid, ev["pubkey"], ev["created_at"], _tag(ev, "action"),
+            "INSERT OR IGNORE INTO playback_receipts (id, kind, pubkey, d, created_at, action, "
+            "amount_msat, app, raw_json, first_seen, relay, relay_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (eid, ev["kind"], ev["pubkey"], _tag(ev, "d") if ev["kind"] == SUMMARY_KIND else None,
+             ev["created_at"], _tag(ev, "action"),
              int(amount) if amount and amount.isdigit() else None, _tag(ev, "app"),
              json.dumps(ev, separators=(",", ":")), now,
              "on-relay" if eid in on_home else None, now if eid in on_home else None))
@@ -179,12 +190,19 @@ def store(conn, events, on_home, policy, now):
 
 # ── sending ───────────────────────────────────────────────────────────────────
 def pending(conn, policy, excludes, now):
-    """Receipts to send, oldest first; marks (and unmarks) the excluded."""
+    """Receipts to send, oldest first; marks (and unmarks) the excluded, and
+    marks a 33369 a newer one has replaced."""
     ensure(conn)
+    newest = {(pk, d): eid for pk, d, eid in conn.execute(
+        "SELECT pubkey, d, id FROM playback_receipts WHERE kind=? "
+        "ORDER BY created_at, id DESC", (SUMMARY_KIND,))}      # the replaceable rule: later, then lower id
     out = []
-    for eid, raw, status in conn.execute(
-            "SELECT id, raw_json, relay FROM playback_receipts "
+    for eid, raw, status, kind, pk, d in conn.execute(
+            "SELECT id, raw_json, relay, kind, pubkey, d FROM playback_receipts "
             "WHERE relay IS NULL OR relay='excluded' ORDER BY created_at, id").fetchall():
+        if kind == SUMMARY_KIND and newest.get((pk, d)) != eid:
+            conn.execute("UPDATE playback_receipts SET relay='superseded', relay_at=? WHERE id=?", (now, eid))
+            continue
         ev = json.loads(raw)
         hit = excludes.match(ev)
         if hit and status != "excluded":

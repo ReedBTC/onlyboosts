@@ -75,6 +75,23 @@ check(status(3) == "excluded", "and marked excluded")
 todo = playback.pending(conn, policy, policy.Excludes({}), 1004)
 check(sorted(e["id"][-1] for e in todo) == ["2", "3"], "off the list, it goes out")
 
+# ── 33369, the running total ──────────────────────────────────────────────────
+def sm(n, ts, d="podcast:guid:show-1", pubkey=PK):
+    return {"id": f"{n:064x}", "pubkey": pubkey, "kind": 33369, "created_at": ts, "content": "", "sig": "",
+            "tags": [["d", d], ["i", d], ["amount", str(1000 * n)]]}
+
+
+c3 = sqlite3.connect(":memory:")
+sums = [sm(31, 100), sm(32, 200), sm(33, 200), sm(34, 150, d="podcast:guid:show-2"),
+        sm(35, 300, pubkey="b" * 64)]
+check(playback.store(c3, {e["id"]: e for e in sums}, set(), policy, 1) == (5, 0), "summaries are kept")
+todo = playback.pending(c3, policy, policy.Excludes({}), 2)
+check(sorted(e["id"][-2:] for e in todo) == ["20", "22", "23"],
+      "only each author's newest per d is sent; a tie goes to the lower id")
+check(playback.summary(c3).get("superseded") == 2, "the replaced two are marked superseded")
+check(conn.execute("SELECT kind, d FROM playback_receipts WHERE id=?", (f"{2:064x}",)).fetchone() == (3369, None),
+      "a receipt has no d")
+
 # ── the send ──────────────────────────────────────────────────────────────────
 check(playback.outcome(True, "") == "ok", "OK true")
 check(playback.outcome(False, "duplicate: have it") == "duplicate", "a duplicate is done")
