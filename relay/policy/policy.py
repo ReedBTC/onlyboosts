@@ -27,9 +27,21 @@ own data. Reed's rules, 2026-12-13:
               (STATS_PUBKEY) and no one else: each show's, item's and artist's
               Nostr figures (bots/trusted-assertions/). Reed, 2026-12-25: this
               relay is where they are published.
+  3369        Value Playback Receipts (ChadF's PC20-Nostr draft,
+              nip-value-playback-events.md): a listener's record of sats an
+              unattended payment settled, a stream interval or an auto boost.
+              A podcast `i` tag (show or item), an `amount` over 0 and an
+              `action` the draft names; no `p` tag. OnlyBoosts Radio and Boost
+              Me Bitch write them. Reed, 2027-01-01 (to OB-app): "having the
+              data out there is going to be valuable in the future."
+  23369       the draft's live ticker, the same shape; ephemeral, so strfry
+              only forwards it (kept 300 s, strfry.conf).
+  33369       the draft's running total per feed, item or artist: a `d` that
+              is a podcast id, a podcast `i` tag, an `amount` over 0, no `p`.
+              Reed, 2027-01-01: host everything in the spec.
 
   excludes.json (the OnlyBoosts exclusion list, beside this file) gates every
-  kind 1 boost: the relay is a published surface.
+  kind 1 boost and every playback receipt: the relay is a published surface.
 
 The collector does not come through here. It feeds the relay with `strfry
 import` over a forced-command SSH key, and import never runs this plugin, so
@@ -57,6 +69,9 @@ BOOST_TOPIC_TAGS = frozenset({"boost", "boostagram", "value4value"})  # classify
 QUOTE_RE = re.compile(r"nostr:(?:nevent1|note1)[02-9ac-hj-np-z]+")
 ITEM_PREFIX = "podcast:item:guid:"
 SHOW_PREFIX = "podcast:guid:"
+PUBLISHER_PREFIX = "podcast:publisher:guid:"
+#: kind 3369's `action` values, as the draft lists them (the TLV's `action`).
+PLAYBACK_ACTIONS = frozenset({"stream", "auto", "boost"})
 
 # client tag -> the `t` tag its bug reports carry.
 BUG_CLIENTS = {
@@ -85,6 +100,9 @@ LIMITS = {
     "wmb": (20, 3600),
     "receipt": (120, 3600),  # the bot signs one per bot-route boost
     "assertion": (500, 3600),  # ~85 a day; a bigger batch goes in by strfry import
+    "playback": (120, 3600),  # about one per song, or per stream interval, per listener
+    "ticker": (720, 3600),    # 23369, live: one every five seconds
+    "summary": (120, 3600),   # 33369, republished beside each receipt
 }
 IP_LIMIT = (600, 3600)
 
@@ -95,6 +113,15 @@ NOT_HERE = ("blocked: this relay stores podcast boosts and OnlyBoosts app data o
 def tag_values(tags, name):
     return [t[1] for t in tags if isinstance(t, list) and len(t) >= 2 and t[0] == name
             and isinstance(t[1], str)]
+
+
+DIGITS = re.compile(r"[0-9]+")
+
+
+def msats(v):
+    """A tag's ASCII digits as an int, else None. str.isdigit() is True for
+    "²", which int() refuses (the Coordinator, 2027-01-01)."""
+    return int(v) if isinstance(v, str) and DIGITS.fullmatch(v) else None
 
 
 def first(tags, name):
@@ -168,7 +195,7 @@ class Excludes:
                 return "feed"
         if cap:
             amount = first(ev.get("tags") or [], "amount")
-            if amount and amount.isdigit() and int(amount) > self.MAX_BOOST_MSATS:
+            if (msats(amount) or 0) > self.MAX_BOOST_MSATS:
                 return "cap"
         return None
 
@@ -211,7 +238,7 @@ def classify(ev):
             if BOOST_TOPIC_TAGS & set(tag_values(tags, "t")):
                 return "boost", None
             amount = first(tags, "amount")
-            if amount is not None and amount.isdigit() and int(amount) > 0:
+            if (msats(amount) or 0) > 0:
                 return "boost", None
             if any(t[0] in ("q", "e") and len(t[1]) == 64 for t in tags
                    if isinstance(t, list) and len(t) >= 2 and isinstance(t[1], str)):
@@ -247,7 +274,29 @@ def classify(ev):
         if STATS_PUBKEY and ev.get("pubkey") == STATS_PUBKEY:
             return "assertion", None
         return None, "blocked: trusted assertions here are the OnlyBoosts stats key's own"
+    if kind in PLAYBACK_KINDS:
+        return playback_class(kind, tags)
     return None, NOT_HERE
+
+
+#: The draft's three kinds, and the class each is counted under.
+PLAYBACK_KINDS = {3369: "playback", 23369: "ticker", 33369: "summary"}
+
+
+def playback_class(kind, tags):
+    podcast = (ITEM_PREFIX, SHOW_PREFIX) if kind != 33369 else (ITEM_PREFIX, SHOW_PREFIX, PUBLISHER_PREFIX)
+    if kind == 33369 and not (first(tags, "d") or "").startswith(podcast):
+        return None, "blocked: a playback summary's `d` is the podcast id it totals"
+    if not any(v.startswith(podcast) for v in tag_values(tags, "i")):
+        return None, "blocked: a playback record here needs a podcast `i` tag"
+    amount = first(tags, "amount")
+    if not (msats(amount) or 0) > 0:
+        return None, "blocked: a playback record here needs an `amount` in msats"
+    if kind != 33369 and first(tags, "action") not in PLAYBACK_ACTIONS:
+        return None, "blocked: a playback record's `action` is stream, auto or boost"
+    if tag_values(tags, "p"):
+        return None, "blocked: a playback record here carries no `p` tag"
+    return PLAYBACK_KINDS[kind], None
 
 
 def decide(req, state):
@@ -257,7 +306,7 @@ def decide(req, state):
     if cls is None:
         return "reject", reason
 
-    if cls == "boost":
+    if cls in ("boost", "playback", "ticker", "summary"):
         if state.excludes is None:
             return "reject", "error: relay policy not ready, try again shortly"
         if state.excludes.match(ev):

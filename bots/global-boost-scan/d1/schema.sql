@@ -493,3 +493,31 @@ CREATE TABLE IF NOT EXISTS favorites (
 );
 CREATE INDEX IF NOT EXISTS idx_favorites_item ON favorites(item_guid);
 CREATE INDEX IF NOT EXISTS idx_favorites_feed ON favorites(feed_guid);
+
+-- Value Playback Receipts (kind 3369) and their running totals (kind 33369),
+-- ChadF's PC20-Nostr draft (nip-value-playback-events.md): a listener's own
+-- record of sats a stream interval or an auto boost settled. Written by the
+-- collector (playback.py; it creates the table on first push, this copy is for
+-- a rebuild): each record on relay.onlyboosts.social, parsed; of a 33369 only
+-- the newest per author and d; none excluded. Self-reported (no receipt or
+-- preimage is checked), and nothing on the site reads it yet (Reed, 2027-01-01).
+CREATE TABLE IF NOT EXISTS playback_receipts (
+  id              TEXT PRIMARY KEY,
+  kind            INTEGER NOT NULL,  -- 3369 or 33369
+  pubkey          TEXT NOT NULL,     -- hex, the listener
+  d               TEXT,              -- a 33369's d: the podcast id it totals
+  feed_guid       TEXT,              -- from the i tags, as written
+  item_guid       TEXT,
+  publisher_guid  TEXT,
+  action          TEXT,              -- stream, auto or boost (3369)
+  amount_msat     INTEGER NOT NULL,  -- the interval's (3369) or the total (33369)
+  start_at        INTEGER,
+  end_at          INTEGER,
+  position        INTEGER,
+  session         TEXT,
+  app             TEXT,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_playback_feed ON playback_receipts(feed_guid);
+CREATE INDEX IF NOT EXISTS idx_playback_item ON playback_receipts(item_guid);
+CREATE INDEX IF NOT EXISTS idx_playback_pubkey ON playback_receipts(pubkey);

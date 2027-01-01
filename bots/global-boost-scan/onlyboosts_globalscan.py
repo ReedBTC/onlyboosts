@@ -60,6 +60,7 @@ import podroll                                                  # noqa: E402
 import publishers as publishers_mod                             # noqa: E402
 import playlists as playlists_mod                               # noqa: E402
 import favorites as favorites_mod                               # noqa: E402
+import playback as playback_mod                                 # noqa: E402
 import resolve_guids                                            # noqa: E402
 import split_credit                                            # noqa: E402
 from classify import classify_boost, decode_note_or_nevent, _QUOTE_RE, MAX_BOOST_SATS  # noqa: E402
@@ -1601,6 +1602,61 @@ def _playlists_new_only(args, conn, cfg, log):
     d1_sync.push_playlist_groups(conn, cf, groups, log=log)
 
 
+def cmd_playback(args):
+    """Value Playback Receipts (kinds 3369 and 33369) → SQLite `playback_receipts`,
+    relay.onlyboosts.social and D1 (playback.py carries the design record). The
+    relay read is hourly; a send a rate limit stopped is retried each tick."""
+    log = lambda m: print(m, flush=True)                                  # noqa: E731
+    policy = playback_mod.load_policy()
+    ex = policy.Excludes(json.load(open(playback_mod.EXCLUDES_PATH)))
+    now = int(time.time())
+    if args.dry_run:
+        events, on_home, counts = playback_mod.read_relays(None)
+        kept = [e for e in events.values() if playback_mod.is_receipt(policy, e)]
+        excluded = sum(1 for e in kept if ex.match(e))
+        by = lambda f: Counter(f(e) for e in kept).most_common()           # noqa: E731
+        print(f"playback: {len(events)} event(s) read, {len(kept)} the policy takes, "
+              f"{excluded} excluded, {sum(1 for e in kept if e['id'] in on_home)} already on our relay "
+              f"(dry run, nothing written or sent)")
+        print(f"  per relay: {counts}")
+        print(f"  kinds: {by(lambda e: e['kind'])}; authors: {len({e['pubkey'] for e in kept})}; "
+              f"apps: {by(lambda e: playback_mod._tag(e, 'app'))}; actions: {by(lambda e: playback_mod._tag(e, 'action'))}")
+        return
+    conn = db.connect(DB_PATH)
+    playback_mod.ensure(conn)
+    read = args.force or playback_mod.due(conn, now, db.get_meta)
+    if read:
+        newest = playback_mod.newest_held(conn)
+        since = newest - playback_mod.OVERLAP if newest else None
+        events, on_home, counts = playback_mod.read_relays(since)
+        added, skipped = playback_mod.store(conn, events, on_home, policy, now)
+        db.set_meta(conn, playback_mod.READ_META, now)
+        answered = sum(1 for n in counts.values() if n)
+        print(f"playback: read {len(events)} event(s) ({answered}/{len(counts)} relays had some); "
+              f"{added} new, {skipped} not a record the relay takes")
+    if args.no_send:
+        return
+    todo = playback_mod.pending(conn, policy, ex, now)
+    if todo and playback_mod.DRY_RUN:
+        if read:
+            print(f"playback: {len(todo)} to send to the relay; held (DRY_RUN)")
+        return
+    if todo:
+        sent = playback_mod.send(conn, todo, now, log=log)
+        print(f"playback: sent to the relay: {sent}")
+    if not (read or todo):
+        return
+    import d1_sync
+    cf = d1_sync._cf(load_config(d1_sync.CREDENTIALS))
+    if not cf:
+        print("[warn] playback: no D1 credentials; nothing pushed")
+        return
+    landed, dropped = playback_mod.d1_push(conn, cf, d1_sync._d1_exec, d1_sync.q, now,
+                                           excludes=ex if read else None, log=log)
+    if landed or dropped or read:
+        print(f"D1 playback: {landed} landed, {dropped} deleted; holding {playback_mod.summary(conn)}")
+
+
 def cmd_favorites(args):
     """Everyone's public kind 10333 favorites → D1 `favorites` (favorites.py
     carries the design record). The relay read is hourly; the D1 push runs every
@@ -2219,6 +2275,15 @@ def main():
     fv.add_argument("--no-push", action="store_true", help="store what is read, push nothing to D1")
     fv.add_argument("--dry-run", action="store_true", help="read and report; write nothing")
     fv.set_defaults(func=cmd_favorites)
+
+    pb = sub.add_parser("playback",
+                        help="Value Playback Receipts (kinds 3369, 33369) into SQLite, onto "
+                             "relay.onlyboosts.social and into D1 (hourly read)")
+    pb.add_argument("--force", action="store_true", help="read the relays now, due or not")
+    pb.add_argument("--no-send", action="store_true", help="store what is read, send nothing")
+    pb.add_argument("--dry-run", action="store_true",
+                    help="read every relay's full history and report; write and send nothing")
+    pb.set_defaults(func=cmd_playback)
 
     mo = sub.add_parser("monitor", help="report suspicious boosts (burner keys: new, no profile, no receipt) as "
                                          "issues in the private alerts repo; hides nothing")

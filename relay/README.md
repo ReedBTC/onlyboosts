@@ -42,6 +42,20 @@ every indexed boost from the collector's database when it is present).
   through `ingest.py import-stats`, which takes that key's 30385s and its kind-5
   withdrawals by `a` tag and nothing else, and fails unless strfry took every
   line; the policy rule is for anyone else's copy arriving over the websocket.
+- **Value Playback Receipts (3369)**, ChadF's PC20-Nostr draft
+  (`nip-value-playback-events.md`): a listener's record of what an auto boost or
+  a stream interval settled, which OnlyBoosts Radio and Boost Me Bitch write.
+  It needs a podcast `i` tag (show or item), an `amount` in msats over 0 and an
+  `action` of `stream`, `auto` or `boost`, and may carry no `p` tag; 120 an hour
+  per key. Reed, 2027-01-01: keep the data even before anything reads it.
+  Nothing counts them yet. The draft's other two kinds are taken too (Reed,
+  2027-01-01: host everything in the spec): 23369, the live ticker, in the same
+  shape, forwarded and never kept past 300 s, 720 an hour per key; and 33369,
+  the running total, whose `d` is the podcast id it totals (a show, item or
+  artist), with a podcast `i` tag and an `amount`, no `p` tag, 120 an hour.
+  The collector copies everyone's 3369s and 33369s from the relays Boost Me
+  Bitch writes to (`bots/global-boost-scan/playback.py`, hourly;
+  `playback.DRY_RUN` holds the send).
 - **`excludes.json` applies**, matched the way the collector matches it.
 
 ## Known Gap

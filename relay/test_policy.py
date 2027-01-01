@@ -153,6 +153,58 @@ check(action(ev(kind=30385, tags=[("d", "podcast:guid:x")])) == "reject", "anyon
 policy.STATS_PUBKEY = None
 check(action(ev(kind=30385, pubkey="5" * 64)) == "reject", "no stats key yet: every assertion is refused")
 policy.STATS_PUBKEY = _stats
+# kind 3369, the draft's shape: OnlyBoosts Radio's auto boost, Boost Me Bitch's stream
+PLAY = [("i", "podcast:guid:show-1", "https://x.test/a.xml"), ("k", "podcast:guid"),
+        ("i", "podcast:item:guid:ep-1"), ("k", "podcast:item:guid"), ("amount", "21000"),
+        ("action", "auto"), ("start", "1800000000"), ("end", "1800000180"),
+        ("app", "OnlyBoosts Radio"), ("alt", "21 sats streamed")]
+check(action(ev(kind=3369, tags=PLAY)) == "accept", "an auto boost's playback receipt is accepted")
+bmb = [t for t in PLAY if t[1] not in ("podcast:guid:show-1", "podcast:guid", "auto")] + [("action", "stream")]
+check(action(ev(kind=3369, tags=bmb)) == "accept", "a stream receipt naming only the item is accepted")
+check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] not in ("i", "k")])) == "reject",
+      "a playback receipt with no podcast tag is refused")
+check(action(ev(kind=3369, tags=[("i", "isbn:1")] + [t for t in PLAY if t[0] not in ("i", "k")])) == "reject",
+      "a playback receipt naming no podcast is refused")
+check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "amount"])) == "reject",
+      "a playback receipt with no amount is refused")
+for odd in ("\u00b2", "\u0663", " 5", "5.0"):
+    check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "amount"] + [("amount", odd)])) == "reject",
+          f"a playback receipt's amount {odd!r} is refused, not an error")
+    check(action(ev(tags=[("i", "podcast:item:guid:ep-1"), ("amount", odd)])) == "reject",
+          f"a boost's amount {odd!r} is no boost signal")
+check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "amount"] + [("amount", "0")])) == "reject",
+      "a playback receipt for 0 msats is refused")
+check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "action"])) == "reject",
+      "a playback receipt with no action is refused")
+check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "action"] + [("action", "zap")])) == "reject",
+      "a playback receipt with an action the draft does not name is refused")
+check(action(ev(kind=3369, tags=PLAY + [("p", "b" * 64)])) == "reject", "a playback receipt with a p tag is refused")
+check(action(ev(kind=3369, tags=[("i", "podcast:guid:show-x")] + PLAY[4:])) == "reject",
+      "a playback receipt for a listed show is refused")
+check(action(ev(kind=3369, tags=PLAY, pubkey=OB_HEX)) == "reject", "a listed booster's playback receipt is refused")
+check(action(ev(kind=3369, tags=PLAY), state=fresh(None)) == "reject",
+      "no exclusion list loaded: playback receipts are refused")
+s3369 = fresh()
+got = [policy.decide(req(ev(kind=3369, tags=PLAY)), s3369)[0] for _ in range(121)]
+check(got.count("accept") == 120 and got[-1] == "reject", "playback receipts: 120 an hour per key")
+check(action(ev(kind=23369, tags=PLAY)) == "accept", "a live ticker (23369) in the receipt's shape is accepted")
+check(action(ev(kind=23369, tags=[t for t in PLAY if t[0] != "action"])) == "reject", "a ticker with no action is refused")
+check(action(ev(kind=23369, tags=PLAY + [("p", "b" * 64)])) == "reject", "a ticker with a p tag is refused")
+# kind 33369, as Boost Me Bitch writes it (relay.primal.net, 2027-01-01)
+SUM = [("d", "podcast:guid:show-1"), ("i", "podcast:guid:show-1"), ("k", "podcast:guid"),
+       ("amount", "100000"), ("count", "1"), ("first", "1797051653"), ("last", "1797051653")]
+check(action(ev(kind=33369, tags=SUM)) == "accept", "a playback summary (33369) is accepted")
+art = [("d", "podcast:publisher:guid:p-1"), ("i", "podcast:publisher:guid:p-1"), ("amount", "5000")]
+check(action(ev(kind=33369, tags=art)) == "accept", "an artist's summary is accepted")
+check(action(ev(kind=33369, tags=SUM[1:])) == "reject", "a summary with no d tag is refused")
+check(action(ev(kind=33369, tags=[("d", "isbn:1")] + SUM[1:])) == "reject", "a summary whose d is no podcast is refused")
+check(action(ev(kind=33369, tags=[t for t in SUM if t[0] != "amount"])) == "reject", "a summary with no amount is refused")
+check(action(ev(kind=33369, tags=SUM + [("p", "b" * 64)])) == "reject", "a summary with a p tag is refused")
+check(action(ev(kind=33369, tags=[("d", "podcast:guid:show-x"), ("i", "podcast:guid:show-x"), ("amount", "1")])) == "reject",
+      "a listed show's summary is refused")
+s_t = fresh()
+got = [policy.decide(req(ev(kind=23369, tags=PLAY), ip=str(i)), s_t)[0] for i in range(721)]
+check(got.count("accept") == 720, "tickers: 720 an hour per key")
 for k in (7, 1059, 9734, 24242, 1111, 30023):
     check(action(ev(kind=k)) == "reject", f"kind {k} is refused")
 
