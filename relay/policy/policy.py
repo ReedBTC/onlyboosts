@@ -115,6 +115,15 @@ def tag_values(tags, name):
             and isinstance(t[1], str)]
 
 
+DIGITS = re.compile(r"[0-9]+")
+
+
+def msats(v):
+    """A tag's ASCII digits as an int, else None. str.isdigit() is True for
+    "²", which int() refuses (the Coordinator, 2027-01-01)."""
+    return int(v) if isinstance(v, str) and DIGITS.fullmatch(v) else None
+
+
 def first(tags, name):
     v = tag_values(tags, name)
     return v[0] if v else None
@@ -186,7 +195,7 @@ class Excludes:
                 return "feed"
         if cap:
             amount = first(ev.get("tags") or [], "amount")
-            if amount and amount.isdigit() and int(amount) > self.MAX_BOOST_MSATS:
+            if (msats(amount) or 0) > self.MAX_BOOST_MSATS:
                 return "cap"
         return None
 
@@ -229,7 +238,7 @@ def classify(ev):
             if BOOST_TOPIC_TAGS & set(tag_values(tags, "t")):
                 return "boost", None
             amount = first(tags, "amount")
-            if amount is not None and amount.isdigit() and int(amount) > 0:
+            if (msats(amount) or 0) > 0:
                 return "boost", None
             if any(t[0] in ("q", "e") and len(t[1]) == 64 for t in tags
                    if isinstance(t, list) and len(t) >= 2 and isinstance(t[1], str)):
@@ -281,7 +290,7 @@ def playback_class(kind, tags):
     if not any(v.startswith(podcast) for v in tag_values(tags, "i")):
         return None, "blocked: a playback record here needs a podcast `i` tag"
     amount = first(tags, "amount")
-    if not (amount and amount.isdigit() and int(amount) > 0):
+    if not (msats(amount) or 0) > 0:
         return None, "blocked: a playback record here needs an `amount` in msats"
     if kind != 33369 and first(tags, "action") not in PLAYBACK_ACTIONS:
         return None, "blocked: a playback record's `action` is stream, auto or boost"

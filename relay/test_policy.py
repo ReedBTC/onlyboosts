@@ -167,6 +167,11 @@ check(action(ev(kind=3369, tags=[("i", "isbn:1")] + [t for t in PLAY if t[0] not
       "a playback receipt naming no podcast is refused")
 check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "amount"])) == "reject",
       "a playback receipt with no amount is refused")
+for odd in ("\u00b2", "\u0663", " 5", "5.0"):
+    check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "amount"] + [("amount", odd)])) == "reject",
+          f"a playback receipt's amount {odd!r} is refused, not an error")
+    check(action(ev(tags=[("i", "podcast:item:guid:ep-1"), ("amount", odd)])) == "reject",
+          f"a boost's amount {odd!r} is no boost signal")
 check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "amount"] + [("amount", "0")])) == "reject",
       "a playback receipt for 0 msats is refused")
 check(action(ev(kind=3369, tags=[t for t in PLAY if t[0] != "action"])) == "reject",
