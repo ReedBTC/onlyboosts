@@ -48,8 +48,11 @@ every indexed boost from the collector's database when it is present).
   It needs a podcast `i` tag (show or item), an `amount` in msats over 0 and an
   `action` of `stream`, `auto` or `boost`, and may carry no `p` tag; 120 an hour
   per key. Reed, 2027-01-01: keep the data even before anything reads it.
-  Nothing counts them yet. The draft's 23369 (ephemeral) and 33369 (summary)
-  are not taken.
+  Nothing counts them yet. The draft's other two kinds are taken too (Reed,
+  2027-01-01: host everything in the spec): 23369, the live ticker, in the same
+  shape, forwarded and never kept past 300 s, 720 an hour per key; and 33369,
+  the running total, whose `d` is the podcast id it totals (a show, item or
+  artist), with a podcast `i` tag and an `amount`, no `p` tag, 120 an hour.
 - **`excludes.json` applies**, matched the way the collector matches it.
 
 ## Known Gap

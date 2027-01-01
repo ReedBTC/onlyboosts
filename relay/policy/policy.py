@@ -34,6 +34,11 @@ own data. Reed's rules, 2026-12-13:
               `action` the draft names; no `p` tag. OnlyBoosts Radio and Boost
               Me Bitch write them. Reed, 2027-01-01 (to OB-app): "having the
               data out there is going to be valuable in the future."
+  23369       the draft's live ticker, the same shape; ephemeral, so strfry
+              only forwards it (kept 300 s, strfry.conf).
+  33369       the draft's running total per feed, item or artist: a `d` that
+              is a podcast id, a podcast `i` tag, an `amount` over 0, no `p`.
+              Reed, 2027-01-01: host everything in the spec.
 
   excludes.json (the OnlyBoosts exclusion list, beside this file) gates every
   kind 1 boost and every playback receipt: the relay is a published surface.
@@ -64,6 +69,7 @@ BOOST_TOPIC_TAGS = frozenset({"boost", "boostagram", "value4value"})  # classify
 QUOTE_RE = re.compile(r"nostr:(?:nevent1|note1)[02-9ac-hj-np-z]+")
 ITEM_PREFIX = "podcast:item:guid:"
 SHOW_PREFIX = "podcast:guid:"
+PUBLISHER_PREFIX = "podcast:publisher:guid:"
 #: kind 3369's `action` values, as the draft lists them (the TLV's `action`).
 PLAYBACK_ACTIONS = frozenset({"stream", "auto", "boost"})
 
@@ -95,6 +101,8 @@ LIMITS = {
     "receipt": (120, 3600),  # the bot signs one per bot-route boost
     "assertion": (500, 3600),  # ~85 a day; a bigger batch goes in by strfry import
     "playback": (120, 3600),  # about one per song, or per stream interval, per listener
+    "ticker": (720, 3600),    # 23369, live: one every five seconds
+    "summary": (120, 3600),   # 33369, republished beside each receipt
 }
 IP_LIMIT = (600, 3600)
 
@@ -257,19 +265,29 @@ def classify(ev):
         if STATS_PUBKEY and ev.get("pubkey") == STATS_PUBKEY:
             return "assertion", None
         return None, "blocked: trusted assertions here are the OnlyBoosts stats key's own"
-    if kind == 3369:
-        if not any(v.startswith(ITEM_PREFIX) or v.startswith(SHOW_PREFIX)
-                   for v in tag_values(tags, "i")):
-            return None, "blocked: a playback receipt here needs a podcast `i` tag"
-        amount = first(tags, "amount")
-        if not (amount and amount.isdigit() and int(amount) > 0):
-            return None, "blocked: a playback receipt here needs an `amount` in msats"
-        if first(tags, "action") not in PLAYBACK_ACTIONS:
-            return None, "blocked: a playback receipt's `action` is stream, auto or boost"
-        if tag_values(tags, "p"):
-            return None, "blocked: a playback receipt here carries no `p` tag"
-        return "playback", None
+    if kind in PLAYBACK_KINDS:
+        return playback_class(kind, tags)
     return None, NOT_HERE
+
+
+#: The draft's three kinds, and the class each is counted under.
+PLAYBACK_KINDS = {3369: "playback", 23369: "ticker", 33369: "summary"}
+
+
+def playback_class(kind, tags):
+    podcast = (ITEM_PREFIX, SHOW_PREFIX) if kind != 33369 else (ITEM_PREFIX, SHOW_PREFIX, PUBLISHER_PREFIX)
+    if kind == 33369 and not (first(tags, "d") or "").startswith(podcast):
+        return None, "blocked: a playback summary's `d` is the podcast id it totals"
+    if not any(v.startswith(podcast) for v in tag_values(tags, "i")):
+        return None, "blocked: a playback record here needs a podcast `i` tag"
+    amount = first(tags, "amount")
+    if not (amount and amount.isdigit() and int(amount) > 0):
+        return None, "blocked: a playback record here needs an `amount` in msats"
+    if kind != 33369 and first(tags, "action") not in PLAYBACK_ACTIONS:
+        return None, "blocked: a playback record's `action` is stream, auto or boost"
+    if tag_values(tags, "p"):
+        return None, "blocked: a playback record here carries no `p` tag"
+    return PLAYBACK_KINDS[kind], None
 
 
 def decide(req, state):
@@ -279,7 +297,7 @@ def decide(req, state):
     if cls is None:
         return "reject", reason
 
-    if cls in ("boost", "playback"):
+    if cls in ("boost", "playback", "ticker", "summary"):
         if state.excludes is None:
             return "reject", "error: relay policy not ready, try again shortly"
         if state.excludes.match(ev):
