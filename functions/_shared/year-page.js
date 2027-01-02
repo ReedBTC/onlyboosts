@@ -361,7 +361,7 @@ export function yearHtml(d) {
     rows: rows.map((r) => weekRowHtml(key, r)),
   });
   return `<h1>OnlyBoosts ${y} Charts</h1>
-    <p class="search-lead"><a href="/about#charts">How the charts work.</a></p>
+    <p class="search-lead"><a href="/docs/charts">How the charts work.</a></p>
     ${statCards(d)}
     <div class="hpw-boards year-boards">
       ${board("songs", `Top Songs of ${y}`, d.songs)}

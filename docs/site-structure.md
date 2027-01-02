@@ -24,7 +24,7 @@ elsewhere would break and points here for the reasoning.
 | `/artist/<guid>` | one artist (publisher), edge-rendered — see the detail pages section |
 | `/search?q=` | the site search's results page, edge-rendered, `noindex` (2026-10-17) |
 | `/discover/<key>` | **the whole list behind a discovery rail** (2026-10-20, Reed's ask: ten tiles lived nowhere else): `new-shows`, `new-music`, `movers`, `podroll`, each a list of the charts page's show cards with one extra line saying why the card is there, and `most-favorited` (2026-12-24), a list of song rows (`result-row.js`) each saying how many boosters' lists hold it, rendered by `functions/discover/[key].js` from the same row fetchers `functions/index.js` exports for the rails (`newShowsRows`, `moversRows`, `podrollRows`; `mostFavoritedRows` from `_shared/most-favorited.js`), in the `discover.html` shell. In the sitemap. The rail headings and the ribbons' Discover columns link them |
-| `/about` | the project's own explanation of what the data is and isn't |
+| `/docs`, `/docs/<page>` | the project's own explanation of what the data is and isn't; `/about` until 2027-01-02, now a 301 here (see The Docs Pages below) |
 | `/stats` | a coming-soon placeholder: nav + header + soon-card, `noindex`, out of the sitemap. `/boosters` was the second one and was **deleted** on 2026-08-23 — see the Stats row of the site map |
 | `/404.html` | see the ⚠️ under LB conventions |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one 40 HPW board as a page, edge-rendered, the address a shared week has. **⚠️ `high-scores` is a PATH, not the board's name** — that board is **Proof of #40HPW** since 2026-09-01 and the URL deliberately did not move with it. `/hpw/<key>/card` is the 720x900 portrait frame the collector screenshots for `/api/og/hpw/<key>.png`. See **The Share Cards** under the Members tab |
@@ -1335,7 +1335,30 @@ would. Never remove an entry** — those links are in the wild.
    the Charts page they pointed at; the file, its `@font-face` and
    `.ob-charts-link` went with them (`git log -S 'Movie Poster'`).
 
-`/about` is done. Its copy is distilled from `docs/about-and-faq-source.md` —
+### The Docs Pages
+
+Since 2027-01-02 (Reed: "about should forward entirely to docs... at least break
+it into sections") the old `/about` is eleven pages. `docs.html` at the root is
+`/docs`, the landing page: the Overview and Supporting OnlyBoosts, whose Donate
+button `nav-widget-boot.js` still wires by `[data-ob-donate]`. The other ten
+are `docs/<page>.html`, beside the markdown records in the same folder, so
+`sync-partials.js`, `stamp-assets.js`, `test-security.mjs` and
+`test-head-routes.mjs` read `docs/*.html` as well as the top-level pages:
+`glossary`, `membership` (with `#bots`), `the-index` (the pipeline,
+`#amounts`, `#keysend`), `nostr` (with `#nip73`, `#show-identity`), `charts`,
+`recommendations` (every rail id), `stats` (the stat strip, `#signed-stats`),
+`limits`, `faq`, `developers`. Each carries a contents box naming every page.
+
+**⚠️ EVERY ID `/about` CARRIED IS STILL A URL.** `_redirects` 301s `/about` to
+`/docs`, the browser keeps the fragment, and the head script in `docs.html` sends
+each id that moved on to its page with the fragment. `test-docs.mjs` runs that
+script for each id and checks the page it lands on carries it, and fails on any
+quoted link to `/about` left in the code. A link names the page directly:
+`/docs/charts`, `/docs/recommendations#for-you`, `/docs#support`. Docs is in the
+footer only (Reed's call); the nav bar's and the overlay's About links point at
+`/docs`. `/llms.txt` indexes the pages for agents.
+
+The copy below was `/about`'s and is now the docs pages'. Its copy is distilled from `docs/about-and-faq-source.md` —
 **that file is the factual source of record**, so correct it there first if the
 pipeline's behaviour changes. Its **live stat strip** is four pieces that live or
 die together: the section markup in `about.html`, its TOC entry, the `.stat-*`

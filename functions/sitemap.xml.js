@@ -63,7 +63,17 @@ const MAX_EPISODES = 20000;
 // reason to keep an empty page parked on the URL in the meantime.
 const STATIC_URLS = [
   { loc: "/", changefreq: "hourly", priority: "1.0" },
-  { loc: "/about", changefreq: "monthly", priority: "0.6" },
+  { loc: "/docs", changefreq: "monthly", priority: "0.6" },
+  { loc: "/docs/glossary", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/membership", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/the-index", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/nostr", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/charts", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/recommendations", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/stats", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/limits", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/faq", changefreq: "monthly", priority: "0.5" },
+  { loc: "/docs/developers", changefreq: "monthly", priority: "0.5" },
   // The chart pages (2026-10-21): the feeds the hash-routed /charts held,
   // one page per chart, and the weekly boards' three views.
   { loc: "/podcasts/shows", changefreq: "hourly", priority: "0.9" },

@@ -10,6 +10,16 @@ to and boost back from.
 
 Live at [onlyboosts.social](https://onlyboosts.social).
 
+## Documentation
+
+The documentation for readers is at
+[onlyboosts.social/docs](https://onlyboosts.social/docs): what the index holds,
+how it is built, how the charts and recommendations are made, and what the
+figures can and cannot tell you. An index for language models and agents is at
+[onlyboosts.social/llms.txt](https://onlyboosts.social/llms.txt). The design
+records behind each feature, including the rules for every payment path, are in
+[`docs/`](docs/) in this repository.
+
 ## The Feeds
 
 Five feeds on the homepage, picked by two dropdowns on two axes: what you are

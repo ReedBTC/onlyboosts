@@ -1,0 +1,49 @@
+# OnlyBoosts
+
+> OnlyBoosts (https://onlyboosts.social) is an index of podcast boosts that have been published to Nostr. A collector gathers kind 1 boost notes from relays across the network, cross-references them against the Podcast Index for show and episode metadata, and serves them as ranked, searchable feeds and charts. The site is also a Nostr client: a listener can boost a show from it, paying the show's own value split, and the boost is published as a note. The corpus starts 2024-07-01.
+
+The three figures are always given in one order: sats, boosts, boosters. A boost is a payment a person chose to send; streaming sats and auto boosts are collected but not yet counted. Every figure is bounded by the applications that publish boost notes to Nostr, so it is a lower bound on what a show received, never its revenue.
+
+## Docs
+
+- [Overview](https://onlyboosts.social/docs): what the index is, and how to support it
+- [Glossary](https://onlyboosts.social/docs/glossary): boost, boostagram, streaming sats and auto boost, and how each is counted
+- [Membership and Publishing Accounts](https://onlyboosts.social/docs/membership): how a Nostr key makes a member, and how boosts published by bots are credited
+- [How the Index Is Built](https://onlyboosts.social/docs/the-index): collection, how amounts are determined, and what is not indexed (keysend boosts with no note)
+- [Nostr and Podcasting](https://onlyboosts.social/docs/nostr): relays, keys, event kinds, tags, and NIP-73 content identifiers
+- [The OnlyBoosts Charts](https://onlyboosts.social/docs/charts): how shows, episodes, songs, albums and artists are ranked
+- [How the Homepage Rails Are Built](https://onlyboosts.social/docs/recommendations): every homepage rail, including Recommended For You
+- [Indexer Stats](https://onlyboosts.social/docs/stats): the size of the index, and the signed NIP-85 all-time stats
+- [Limitations and Disclaimers](https://onlyboosts.social/docs/limits): what the figures can and cannot tell you
+- [Frequently Asked Questions](https://onlyboosts.social/docs/faq): the questions listeners and podcasters ask most often
+- [For Developers](https://onlyboosts.social/docs/developers): the repository, the signed stats and the query layer
+
+## Data
+
+- [Signed stats](https://onlyboosts.social/docs/stats#signed-stats): one NIP-85 kind 30385 event per show, episode, song and artist on wss://relay.onlyboosts.social, signed by stats-alltime@onlyboosts.social; the supported way for another application to read the figures
+- [The /api/v1 query layer](https://github.com/ReedBTC/onlyboosts/blob/main/docs/api-tier2-d1-spec.md): the JSON endpoints the site itself reads; not yet a stable public API, and its paths may change
+- [The published record shapes](https://github.com/ReedBTC/onlyboosts/blob/main/bots/global-boost-scan/DATA-API.md): the fields of a boost record and which of them may be null
+- [relay.onlyboosts.social](https://github.com/ReedBTC/onlyboosts/blob/main/relay/README.md): the site's relay, what it accepts and why
+
+## Source
+
+- [github.com/ReedBTC/onlyboosts](https://github.com/ReedBTC/onlyboosts): the site, the collector and the relay policy, all public
+- [CLAUDE.md](https://github.com/ReedBTC/onlyboosts/blob/main/CLAUDE.md): the operating manual, the rules a change elsewhere would break, and where the reasoning for each lives
+- [Money paths](https://github.com/ReedBTC/onlyboosts/blob/main/docs/money-paths.md): the authority for every payment and publishing decision
+
+## Rules For Agents Changing The Code
+
+- A boost pays the show's own value block as the feed publishes it. No leg of a third party's value block is ever rewritten, renamed, merged or dropped.
+- Every split gets at least one sat; the minimum boost is one sat per split.
+- A payment whose outcome is uncertain is never paid again. Only a split that definitively failed may be retried.
+- Anything that signs or publishes a Nostr event, or that moves sats, needs the maintainer's explicit approval first. Published events cannot be unpublished.
+- Anonymous and private are different: an anonymous boost is still published, by the site's bot, with no npub; only a private boost publishes no note.
+- Music Index is a search, never a payment source.
+- Facts from the index are rendered on the server; anything that needs a signer, a gesture or the viewer's identity is attached in the browser.
+
+## Optional
+
+- [Site structure](https://github.com/ReedBTC/onlyboosts/blob/main/docs/site-structure.md): the pages, the nav, the medium split between music and podcasts
+- [Data pipeline](https://github.com/ReedBTC/onlyboosts/blob/main/docs/data-pipeline.md): the exclusion list, the duplicate filter, follows scoping
+- [Boost clients](https://github.com/ReedBTC/onlyboosts/blob/main/docs/boost-clients.md): how the app that sent a boost is attributed
+- [Favorites](https://github.com/ReedBTC/onlyboosts/blob/main/docs/favorites.md): PC 2.0 favorites lists (kind 10333)

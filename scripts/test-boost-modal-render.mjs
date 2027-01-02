@@ -464,12 +464,12 @@ console.log('\nThe themed classes emit real CSS:')
     'the boot script no longer wires the /about Donate button')
   assert.match(boot, /window\.LBLogin\.openSiteDonation\(\)/,
     'the /about Donate button must open the donation flow')
-  const about = readFileSync(new URL('../about.html', import.meta.url), 'utf8')
+  const about = readFileSync(new URL('../docs.html', import.meta.url), 'utf8')
   assert.match(about, /<section id="support">[\s\S]*?data-ob-donate[\s\S]*?<\/section>/,
-    '/about#support lost its Donate button')
+    '/docs#support lost its Donate button')
   const nav = readFileSync(new URL('../partials/nav.html', import.meta.url), 'utf8')
   assert.equal(/id="lb-boost-slot"/.test(nav), false, 'Donate is back in the nav bar')
-  assert.match(nav, /<a class="nav-about" href="\/about">About<\/a>/, 'the nav bar lost its About link')
+  assert.match(nav, /<a class="nav-about" href="\/docs">About<\/a>/, 'the nav bar lost its About link')
   ok('Donate lives on /about#support, and the nav bar carries About')
 }
 

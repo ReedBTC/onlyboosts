@@ -22,7 +22,7 @@ finds the paragraph that used to explain any name.
 | Show page design | `docs/show-pages-spec.md` |
 | Data shapes the collector publishes | `bots/global-boost-scan/DATA-API.md` |
 | The D1 consolidation (complete) | `docs/data-architecture.md` |
-| `/about` copy, factual source of record | `docs/about-and-faq-source.md` |
+| The docs pages' copy (`/docs`, once `/about`), factual source of record | `docs/about-and-faq-source.md` |
 | The `/api/v1` surface | `docs/api-tier2-d1-spec.md` |
 | The duplicate filter (rule, tiers, measurements) | `bots/global-boost-scan/dedupe.py` docstring |
 | Two-sided modules, the cards, the first-view budget | `docs/two-sided-modules.md` |
@@ -58,7 +58,8 @@ finds the paragraph that used to explain any name.
 | `/search?q=`, `/discover/<key>` | the results page (a list, never rails); the whole list behind a discovery rail |
 | `/playlist/<guid>` | one music playlist Boost Me Bitch lists, in the album page's shape (2026-12-18, rounds two and three 2026-12-19, `docs/playlists.md`); the list is `/music/playlists` and `/playlists` 301s there; a song's Boost pays the song and names the playlist in its tags, the playlist's Boost pays the playlist's block (`docs/money-paths.md`, Boosting A Playlist); with no block, the hero zaps the maker instead, never a boost (Zapping A Playlist's Maker) |
 | `/hpw/<YYYY-MM-DD>`, `/hpw/high-scores` | one #40HPW board as a page; `high-scores` is a path, the board is named Proof of #40HPW |
-| `/about`, `/stats` (placeholder), `/404.html` | |
+| `/docs`, `/docs/<page>` | the docs (2027-01-02, Reed): `docs.html` is the landing page (Overview, Supporting OnlyBoosts, Donate), the pages are `docs/<page>.html` beside the markdown records; `/about` 301s to `/docs` and `docs.html`'s head script forwards each old `/about#id` to its page (`test-docs.mjs`); `/llms.txt` indexes them for agents; Docs is in the footer only |
+| `/stats` (placeholder), `/404.html` | |
 
 What a change elsewhere would break (reasoning in `docs/site-structure.md`):
 
@@ -123,9 +124,9 @@ exactly one version of one file; that is what closed the `ob-v53` outage (one
 stale module took down all eight feeds). Adding a named export to a shared
 module is ordinary work since then.
 
-**Sixty-five test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
+**Sixty-six test scripts**, plain `node scripts/<name>.mjs`. `docs/tests.md`
 is the per-test reference; **bump the count here and that file together.** Run
-all sixty-five before a merge.
+all sixty-six before a merge.
 
 - **⚠️ `test-server-render.mjs` NEEDS A FRESH CAPTURE** and is the one that goes
   unrun: `curl -s 'https://onlyboosts.social/api/v1/podcasts?not_medium=music&sort=chart&range=all&limit=25' -o <file>`
@@ -410,9 +411,10 @@ Reasoning in `docs/feature-rules.md`, `docs/detail-pages.md`, `docs/favorites.md
   `/episode`: `#community` `#community-episodes` `#boosts`. `/booster`:
   `#favorites` `#latest` `#recommended` `#shows` `#episodes` `#boosts`.
   `/artist`: `#albums` `#community-artists`. `/playlist`: `#songs` `#community` `#boosts` `#value-block`;
-  `/booster` also `#playlists`. So are `/about#membership`,
-  `/about#bots`, `/about#charts`, `/about#recommendations`, and the rails' own
-  `/about#for-you` `#podcasts-for-you` `#songs-for-you` `#because` `#latest-from-follows`.
+  `/booster` also `#playlists`. So is every id `/about` carried
+  (`#membership` `#bots` `#charts` `#recommendations` `#for-you` `#podcasts-for-you`
+  `#songs-for-you` `#because` `#latest-from-follows` and the rest): they forward to
+  their `/docs` page, and `test-docs.mjs` holds the map to the pages.
 - **The hash spy uses `replaceState`, never `pushState`.**
 - **Every drawer opens on "Overall"**, except the `/show` drawer, which is the show's
   or album's whole catalogue from Podcast Index and opens on Latest (albums since 2026-12-12).

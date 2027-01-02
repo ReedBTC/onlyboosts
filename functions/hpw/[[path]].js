@@ -264,7 +264,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v550" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v553" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -302,8 +302,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v550" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v550" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v553" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -334,7 +334,7 @@ function shell({ title, eyebrow, h1, lead, body, canonical = null, og = null, sc
        lockstep; see CLAUDE.md. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'sha256-0N+ktSxMf5YL0mcjPDWNYAZM5Z66bJSQsmSfYEjcgVs=' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
+    script-src 'self' 'sha256-0N+ktSxMf5YL0mcjPDWNYAZM5Z66bJSQsmSfYEjcgVs=' 'sha256-29YR7Ci1Vl9DYcpuiU8/teUvvkrKWzsTeGHAGSWMPXc=' 'sha256-JK0vRd1SPXjCMxgasUq0gSIEWjDD4MdYOz3tJ88uCFQ=' 'sha256-Q+rIPr7va4/cNYOVM5sqH6uH+jY9upPS2Txgn35WLJA=' 'sha256-jLpPx4uxwRWERu5QpUY5T0y8S2xAs7oBZSugfu1PQjo=' 'sha256-xl5E3xMk154vWl/wNJ2Qg+j7NUv/7eRuEbq/3fiiV3U=' 'wasm-unsafe-eval' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: https:;
     font-src 'self' data:;
@@ -379,16 +379,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v550" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v550" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v553" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v550" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v550" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v550" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v550" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v550" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v553" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -550,7 +550,7 @@ ${og ? `
           </div>
           <div class="nav-explore-group">
             <h4>More</h4>
-            <a href="/about"><span aria-hidden="true">ℹ️</span> About</a>
+            <a href="/docs"><span aria-hidden="true">ℹ️</span> About</a>
             <a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener"><span aria-hidden="true">💻</span> Source</a>
             <a href="#" data-lb-bug-trigger><span aria-hidden="true">🐞</span> Report a bug</a>
           </div>
@@ -705,7 +705,7 @@ ${og ? `
          place). The overlay and the footer carry About as well. The theme
          toggle that sat between it and the account control moved into the
          account menu on 2026-12-23 (Theme: Device, Light, Dark). -->
-    <a class="nav-about" href="/about">About</a>
+    <a class="nav-about" href="/docs">About</a>
     <div id="lb-identity-slot" aria-label="Account">
       <!-- Static placeholder swapped out by IdentityWidget once the
            bundle loads. Picks shimmer vs sign-in based on whether a
@@ -769,7 +769,7 @@ ${body}
     <div class="footer-col">
       <h3>Connect</h3>
       <ul>
-        <li><a href="/about">ℹ️ About</a></li>
+        <li><a href="/docs">📖 Docs</a></li>
         <li><a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener">💻 Site Source</a></li>
         <li><a href="#" data-lb-bug-trigger>🐞 Report a bug</a></li>
       </ul>
@@ -800,10 +800,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v550" defer></script>
+<script src="/assets/js/nav.js?v=ob-v553" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v550"></script>
-<script src="/assets/js/sw-register.js?v=ob-v550" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v553"></script>
+<script src="/assets/js/sw-register.js?v=ob-v553" defer></script>
 </body>
 </html>`;
 }

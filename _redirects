@@ -6,3 +6,9 @@
 # /podcasts/shows (functions/podcasts/[[path]].js serves /podcasts itself), so
 # /shows lands there. The /api/v1/podcasts endpoints are a different path.
 /shows /podcasts/shows 301
+
+# /about became the docs on 2027-01-02 (Reed: "about should forward entirely to
+# docs"). A redirect keeps the fragment in the browser, so /about#charts lands on
+# /docs#charts, and docs.html's head script sends each id on to its page.
+/about /docs 301
+/about.html /docs 301

@@ -132,7 +132,7 @@ export function listHtml(key, data) {
       : `<p class="search-lead">Nothing here yet.</p>`;
   }
   return `<h1>${esc(page.title)}</h1>
-    <p class="search-lead">${esc(page.lead)} <a href="/about#recommendations">How every list on the homepage is built.</a></p>
+    <p class="search-lead">${esc(page.lead)} <a href="/docs/recommendations">How every list on the homepage is built.</a></p>
     <section class="rail search-group" id="list" aria-label="${esc(page.title)}">${body}</section>`;
 }
 

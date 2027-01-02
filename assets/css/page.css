@@ -231,6 +231,10 @@
 }
 .toc-list a:hover { color: var(--brand); text-decoration: underline; }
 .toc-list a:hover::before { color: var(--brand); }
+/* The docs pages (2027-01-02): the contents box lists the pages, and the one
+   being read is marked. */
+.toc-list a[aria-current="page"] { color: var(--text, #0f2733); }
+.toc-list a[aria-current="page"]::before { color: var(--brand); }
 
 /* Two columns once there's room. `columns` flows top-to-bottom before
    wrapping, so 1-4 sit above 5-8 in reading order; a grid would give

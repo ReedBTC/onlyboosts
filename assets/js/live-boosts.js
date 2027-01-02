@@ -44,7 +44,7 @@
  * subscription, closed while the page or its list is hidden (OB-back's ask: the
  * relay's VPS has one core).
  */
-import { verifyEvent, nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v550'
+import { verifyEvent, nip19 } from '/assets/widgets/nostr-tools.js?v=ob-v553'
 
 export const LIVE_RELAY = 'wss://relay.onlyboosts.social'
 

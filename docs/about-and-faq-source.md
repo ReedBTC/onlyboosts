@@ -1,5 +1,8 @@
 # OnlyBoosts — About the Data (source material for the About / FAQ page)
 
+> **Since 2027-01-02 the page is the docs** (`/docs` and `/docs/<page>`; `/about`
+> forwards there). This file is still their factual source of record.
+
 > **For the website agent:** this is raw source material, written to be accurate
 > and complete — not final page copy. Distill, re-order, and rewrite it into an
 > About / FAQ page in the site's voice. It's written to serve two audiences at

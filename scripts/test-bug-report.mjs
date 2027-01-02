@@ -179,7 +179,7 @@ check('the site toast is styled on every page: its rules are in theme.css, not f
   const css = read('assets/css/theme.css')
   assert.ok(/\.pcast-toast \{\n  position: fixed;/.test(css) && css.includes('.pcast-toast.is-visible { opacity: 1;'))
   assert.ok(!/\.pcast-toast \{/.test(read('assets/css/feed-cards.css')))
-  for (const page of ['index.html', 'charts.html', 'about.html']) assert.ok(read(page).includes('/assets/css/theme.css?v='), page)
+  for (const page of ['index.html', 'charts.html', 'docs.html', 'docs/faq.html']) assert.ok(read(page).includes('/assets/css/theme.css?v='), page)
 })
 check('a report goes to OnlyBoosts’ own relay first and relay.mynostr.app second, and nowhere else', () => {
   const src = read('login-widget/src/lib/bugReport.js')

@@ -254,7 +254,7 @@ ok('every limit check measures the message with the clip', () => {
 
 console.log('page wiring')
 const PAGES = [
-  'index.html', 'charts.html', 'charts-year.html', 'about.html', 'search.html', 'discover.html', 'stats.html', '404.html',
+  'index.html', 'charts.html', 'charts-year.html', 'docs.html', 'docs/faq.html', 'search.html', 'discover.html', 'stats.html', '404.html',
   'functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js', 'functions/artist/[guid].js', 'functions/hpw/[[path]].js',
 ]
 ok('every page’s CSP lets the review player play an object URL', () => {

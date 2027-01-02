@@ -427,7 +427,7 @@ await test("⚠️ Google's sign-in script is admitted only once Drive is on, an
   // was in every page's script-src for a feature that is off. Setting
   // GOOGLE_CLIENT_ID without adding https://accounts.google.com/gsi/ to all
   // thirteen policies fails here rather than failing silently in a browser.
-  const pages = ['404.html', 'about.html', 'charts.html', 'charts-year.html', 'discover.html', 'index.html', 'search.html', 'stats.html',
+  const pages = ['404.html', 'docs.html', 'docs/faq.html', 'charts.html', 'charts-year.html', 'discover.html', 'index.html', 'search.html', 'stats.html',
     'functions/show/[guid].js', 'functions/episode/[guid].js', 'functions/booster/[npub].js', 'functions/hpw/[[path]].js', 'functions/artist/[guid].js']
   const driveOn = !/export const GOOGLE_CLIENT_ID = ''/.test(read('login-widget/src/lib/googleDrive.js'))
   for (const p of pages) {

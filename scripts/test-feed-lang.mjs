@@ -189,7 +189,7 @@ eq('the music date sort says release',
 eq('and it composes with langNote as any base does',
   langNote(viewNote({ sort: 'sats', days: 0, follows: false }), 'de', 'German', 'show'),
   'Ranked by total sats boosted. German-language shows only.')
-eq('the chart info link is the frozen about anchor', CHART_INFO.href, '/about#charts')
+eq('the chart info link is the frozen about anchor', CHART_INFO.href, '/docs/charts')
 
 console.log('\nThe no-match line:')
 eq('a language miss', langNoMatchText('de', 'German', 'show'),

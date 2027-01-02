@@ -136,6 +136,8 @@ function walk(dir, out = []) {
 const targets = [
   path.join(ROOT, 'sw.js'),
   ...fs.readdirSync(ROOT).filter((f) => f.endsWith('.html')).map((f) => path.join(ROOT, f)),
+  // the docs pages (2027-01-02)
+  ...fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.html')).map((f) => path.join(ROOT, 'docs', f)),
   ...walk(path.join(ROOT, 'assets', 'js')),
   ...walk(path.join(ROOT, 'functions')),
 ];

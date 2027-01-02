@@ -694,7 +694,7 @@ async function call(handler, url, init) {
   })
   check('a shared place wears the T, and the label links to /about#charts', () => {
     assert.ok(html.includes('T#3'))
-    assert.ok(html.includes('href="/about#charts"'))
+    assert.ok(html.includes('href="/docs/charts"'))
   })
   const deepHtml = renderStatTiles(stats, { ...ranks, chartWindows: { ...ranks.chartWindows, '1m': win(101) } }, { rankFeed: 'Shows', backHref: '/podcasts/shows' })
   check('⚠️ a window past 100 is a dash <span>, not a link — outside wording', () => {

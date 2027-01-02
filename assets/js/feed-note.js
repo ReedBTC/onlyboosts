@@ -10,7 +10,7 @@
  * has a failure window measured in hours: a visitor holding a three-hour-old
  * feed-controls.js who fetches a fresh feeds-podcasts.js gets
  *
- *   SyntaxError: The requested module '/assets/js/feed-controls.js?v=ob-v550' does not
+ *   SyntaxError: The requested module '/assets/js/feed-controls.js?v=ob-v553' does not
  *   provide an export named 'mountFeedNote'
  *
  * and an unresolved named import is a LINK-TIME error: the module never
@@ -88,7 +88,7 @@ export function mountFeedNote(panel, text, opts = {}) {
  * section that states the whole formula; the title carries the one-line
  * version for a reader who only hovers. */
 export const CHART_INFO = {
-  href: '/about#charts',
+  href: '/docs/charts',
   title: 'How the OnlyBoosts Charts work',
   label: 'How the OnlyBoosts Charts work',
   // The ⓘ sits INSIDE the sentence, right after this prefix, so the window

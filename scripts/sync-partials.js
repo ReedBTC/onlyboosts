@@ -41,7 +41,11 @@ const PARTIALS = [
   },
 ];
 
-const pages = fs.readdirSync(ROOT).filter((f) => f.endsWith('.html'));
+// The top-level pages and the docs pages under docs/ (2027-01-02).
+const pages = [
+  ...fs.readdirSync(ROOT).filter((f) => f.endsWith('.html')),
+  ...fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.html')).map((f) => path.join('docs', f)),
+];
 
 let changed = 0;
 for (const file of pages) {

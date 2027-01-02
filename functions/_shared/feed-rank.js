@@ -692,7 +692,7 @@ export function renderStatTiles(stats, ranks, copy) {
     return `<button type="button" class="show-chart-cell show-chart-cell--none" data-window="${key}"${sel} title="${esc(`Outside the top 100 ${phrase}`)}">${winEl}<span class="show-chart-rank">—</span></button>`;
   });
   const chartStrip = `<nav class="show-chart" aria-label="OnlyBoosts Chart Positions by time window">
-      <a class="show-chart-label" href="/about#charts" title="${esc(labelTip)}">OnlyBoosts Chart Positions</a>
+      <a class="show-chart-label" href="/docs/charts" title="${esc(labelTip)}">OnlyBoosts Chart Positions</a>
       <div class="show-chart-strip" data-stat-window-picker>${cells.join("")}</div>
     </nav>`;
 

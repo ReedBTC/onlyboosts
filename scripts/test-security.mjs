@@ -42,7 +42,10 @@ function walk(dir, out = []) {
   return out
 }
 const FUNCS = walk(join(ROOT, 'functions'))
-const PAGES = readdirSync(ROOT).filter((n) => n.endsWith('.html'))
+const PAGES = [
+  ...readdirSync(ROOT).filter((n) => n.endsWith('.html')),
+  ...readdirSync(join(ROOT, 'docs')).filter((n) => n.endsWith('.html')).map((n) => join('docs', n)),
+]
 
 console.log('\nPage headers:')
 const { PAGE_HEADERS } = await import('../functions/_shared/page-headers.js')
