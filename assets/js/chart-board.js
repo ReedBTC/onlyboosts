@@ -37,14 +37,14 @@
 // rows are unchanged, and the #40HPW boards are hpw-board.js's and carry
 // none.
 
-import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v552';
-import { httpsUrl } from './cover-art.js?v=ob-v552';
-import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v552';
-import { boosterPageHref } from './booster-link.js?v=ob-v552';
-import { rankLabel, competitionRanks } from './rank.js?v=ob-v552';
-import { weekDateString } from './pacific-week.js?v=ob-v552';
-import { initials } from './hpw-board.js?v=ob-v552';
-import { FIGURE_ICONS } from './rail-tile.js?v=ob-v552';
+import { htmlEscape, isSafeUrl } from './nostr-text.js?v=ob-v555';
+import { httpsUrl } from './cover-art.js?v=ob-v555';
+import { showPageHref, episodePageHref, publisherPageHref } from './show-link.js?v=ob-v555';
+import { boosterPageHref } from './booster-link.js?v=ob-v555';
+import { rankLabel, competitionRanks } from './rank.js?v=ob-v555';
+import { weekDateString } from './pacific-week.js?v=ob-v555';
+import { initials } from './hpw-board.js?v=ob-v555';
+import { FIGURE_ICONS } from './rail-tile.js?v=ob-v555';
 
 const esc = htmlEscape;
 
@@ -286,7 +286,7 @@ export function boardHtml({ title, titleHtml, sub, rows, empty, board, colhead =
    * without it); the ⓘ is the feed note's own explainer link, same target,
    * same new-tab call — a reader mid-browse gets the formula beside the
    * board, not over it. */
-  const info = `<a class="cb-colhead-info" href="/about#charts" target="_blank" rel="noopener"` +
+  const info = `<a class="cb-colhead-info" href="/docs/charts" target="_blank" rel="noopener"` +
     ` title="How the OnlyBoosts Charts work" aria-label="How the OnlyBoosts Charts work">ⓘ</a>`;
   /* With the history columns the head is a row of its own: the triplet's
    * label ends over the triplet, and the two labels sit over their columns

@@ -209,7 +209,7 @@ test('the partial ships it hidden, as a labelled group, Device first', () => {
   assert.deepEqual([...m[1].matchAll(/<button type="button" data-theme-choice="(\w+)" aria-pressed="false">(\w+)<\/button>/g)].map((x) => [x[1], x[2]]),
     [['device', 'Device'], ['light', 'Light'], ['dark', 'Dark']])
   assert.match(FOOTER, /data-footer-theme[\s\S]*class="footer-made"/, 'above the maker line')
-  for (const page of ['index.html', 'charts.html', 'about.html']) assert.ok(read(page).includes(m[0]), `synced into ${page}`)
+  for (const page of ['index.html', 'charts.html', 'docs.html', 'docs/faq.html']) assert.ok(read(page).includes(m[0]), `synced into ${page}`)
 })
 test('nav.js reveals it and marks the current choice', () => {
   assert.equal(navTheme({ footer: true }).pressed(), 'device')

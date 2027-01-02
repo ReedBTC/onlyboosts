@@ -136,6 +136,7 @@ console.log('\nEvery preview card a page names exists:')
   const named = new Set()
   const scan = (src) => { for (const m of src.matchAll(/assets\/og\/([a-z0-9-]+)\.png/g)) named.add(m[1]) ; for (const m of src.matchAll(/card: "([a-z0-9-]+)"/g)) named.add(m[1]) }
   for (const f of readdirSync(ROOT).filter((n) => n.endsWith('.html'))) scan(readFileSync(join(ROOT, f), 'utf8'))
+  for (const f of readdirSync(join(ROOT, 'docs')).filter((n) => n.endsWith('.html'))) scan(readFileSync(join(ROOT, 'docs', f), 'utf8'))
   for (const f of walk(FUNCTIONS)) scan(readFileSync(f, 'utf8'))
   // The year cards are named by a template; YEAR_CARDS lists the years.
   const years = /const YEAR_CARDS = new Set\(\[([^\]]*)\]\)/.exec(readFileSync(join(FUNCTIONS, '_shared', 'year-page.js'), 'utf8'))

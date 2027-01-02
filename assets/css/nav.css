@@ -461,20 +461,7 @@ details.nav-ribbon { position: static; }
 .nav-explore-close:hover { background: rgba(255,255,255,0.18); }
 body.nav-explore-open { overflow: hidden; }
 
-/* ── About link + identity slot ── */
-.nav-about {
-  flex-shrink: 0;
-  font-family: var(--font-sans);
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.85);
-  text-decoration: none;
-  padding: 0.3rem 0.15rem;
-  border-bottom: 2px solid transparent;
-  transition: color 0.15s, border-color 0.15s;
-}
-.nav-about:hover { color: #ffffff; border-bottom-color: var(--orange); }
-.nav-about:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+/* ── Identity slot (the About link beside it went on 2027-01-02) ── */
 #lb-identity-slot {
   flex-shrink: 0;
   display: flex;
@@ -610,8 +597,9 @@ body.nav-explore-open { overflow: hidden; }
     height: 42px;
     margin: 0.15rem 0 0;
   }
-  /* The first of the right-hand controls takes the slack. */
-  .nav-about { margin-left: auto; }
+  /* The first of the right-hand controls takes the slack (the About link
+     until 2027-01-02, the account control since). */
+  #lb-identity-slot { margin-left: auto; }
 }
 @media (max-width: 420px) {
   .nav-logo { width: 34px; height: 34px; }

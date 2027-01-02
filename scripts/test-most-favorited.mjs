@@ -189,7 +189,7 @@ await check('the nav, the sitemap, /discover and /about name it', async () => {
   assert.equal((nav.match(/<a href="\/discover\/most-favorited">Most Favorited Songs<\/a>/g) || []).length, 2, 'the menu and the Music ribbon')
   assert.match(readFileSync(join(ROOT, 'functions/sitemap.xml.js'), 'utf8'), /loc: "\/discover\/most-favorited"/)
   assert.match(readFileSync(join(ROOT, 'discover.html'), 'utf8'), /<a href="\/discover\/most-favorited">Most Favorited Songs<\/a>/)
-  assert.match(readFileSync(join(ROOT, 'about.html'), 'utf8'), /<h3>Most Favorited Songs<\/h3>/)
+  assert.match(readFileSync(join(ROOT, 'docs', 'recommendations.html'), 'utf8'), /<h3>Most Favorited Songs<\/h3>/)
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

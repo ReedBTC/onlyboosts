@@ -413,7 +413,7 @@ console.log('\nThe /charts figure line (2026-11-29):')
 check('the column head says these are ranks, and links the formula', () => {
   assert.ok(showsCard.includes('rank in sats/boosts/boosters'))
   const head = showsCard.slice(showsCard.indexOf('cb-colhead'), showsCard.indexOf('<ol'))
-  assert.ok(head.includes('href="/about#charts"'))
+  assert.ok(head.includes('href="/docs/charts"'))
 })
 /* The history columns on the W1 card, brute-forced: every completed week up
  * to W1 ranked from scratch, a subject "on the chart" in a week it placed in

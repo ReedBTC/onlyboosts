@@ -955,8 +955,8 @@ console.log('\nThe recommendations and the data rails, over the real schema:')
     assert.ok(html.includes('Because you follow <a href="/show/s1">Seed</a>'), html)
     assert.ok(html.includes('the podcasts you boost or follow'), 'the viewer is addressed')
     // Each rail's How this works opens its own part of /about (2026-12-19).
-    assert.ok(html.includes('href="/about#for-you">How this works'), 'Recommended Podcasts links to #for-you')
-    assert.ok(html.includes('href="/about#because">How this works'), 'a Because rail links to #because')
+    assert.ok(html.includes('href="/docs/recommendations#for-you">How this works'), 'Recommended Podcasts links to #for-you')
+    assert.ok(html.includes('href="/docs/recommendations#because">How this works'), 'a Because rail links to #because')
     assert.ok(!html.includes('rail-recommended-music'), 'an empty list is no rail')
     assert.ok(!html.includes('rt-ranks') && !html.includes('sats'), 'bare tiles')
     assert.equal(recommendRailsHtml({ podcasts: [], music: [], because: [] }), '')
@@ -1134,7 +1134,7 @@ console.log('\nThe nav bar: four ribbons (Charts became one 2026-11-21), then Bo
     }
   })
   check('every Report a bug link is a real data-lb-bug-trigger attribute (the footer\'s carried a stray quote from the fork until 2026-11-29)', () => {
-    for (const f of ['partials/nav.html', 'partials/footer.html', 'index.html', 'charts.html', 'about.html']) assert.ok(!read(f).includes('data-lb-bug-trigger"'), f)
+    for (const f of ['partials/nav.html', 'partials/footer.html', 'index.html', 'charts.html', 'docs.html', 'docs/faq.html']) assert.ok(!read(f).includes('data-lb-bug-trigger"'), f)
     assert.ok(foot.includes('<a href="#" data-lb-bug-trigger>🐞 Report a bug</a>'))
   })
   check("every Discover link lands on a homepage rail id or a charts view, and the rail ids exist", () => {
