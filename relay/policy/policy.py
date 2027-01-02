@@ -93,9 +93,9 @@ BOT_PUBKEY = "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9" 
 #: 2026-12-25; npub1n8czrxtad397ljlxfn5ckc6ukl29aw5g3a5tpc2xddt2xnuee9psx8s7c8).
 STATS_PUBKEY = "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
 #: Reed's Lightning address hub on his Start9 (reed@ and onlyboosts@bitcoinreed.com):
-#: its NIP-57 zap signer, the `nostrPubkey` of /.well-known/lnurlp/reed. None
-#: until the hub makes its key; then no one's receipts but the bot's get in.
-HUB_PUBKEY = None
+#: its NIP-57 zap signer, the `nostrPubkey` of /.well-known/lnurlp/reed and
+#: /onlyboosts (made on the node 2027-01-02).
+HUB_PUBKEY = "922b20ab2391b93fe4e0328f63e97204107ae025b27e5c56c3c0a2daffb12b2f"
 
 # (events, seconds) per pubkey for each class, plus one ceiling per IP.
 LIMITS = {
