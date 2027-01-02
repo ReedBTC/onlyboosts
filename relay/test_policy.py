@@ -146,6 +146,22 @@ check(action(ev(kind=30402, tags=[("client", "westernmassbitcoin"), ("d", "x")])
 check(action(ev(kind=30402, tags=[("d", "x")])) == "reject", "another site's listing is refused")
 check(action(ev(kind=9735, pubkey=policy.BOT_PUBKEY)) == "accept", "a zap receipt the OnlyBoosts bot signed")
 check(action(ev(kind=9735)) == "reject", "anyone else's zap receipt is refused")
+check(action(ev(kind=9735, pubkey="6" * 64)) == "reject", "no hub key yet: the hub's zap receipt is refused")
+_hub, policy.HUB_PUBKEY = policy.HUB_PUBKEY, "6" * 64
+ZAP = [("p", "a" * 64), ("bolt11", "lnbc210n1x"), ("description", '{"kind":9734,"content":"' + "x" * 3000 + '"}'),
+       ("i", "podcast:guid:show-1"), ("k", "podcast:guid")]
+check(action(ev(kind=9735, pubkey="6" * 64, tags=ZAP)) == "accept", "a zap receipt Reed's address hub signed")
+check(action(ev(kind=9735, tags=ZAP)) == "reject", "another key's receipt is still refused")
+check(action(ev(kind=9735, pubkey="6" * 64, tags=[("i", "podcast:guid:show-x")] + ZAP[:3])) == "reject",
+      "a hub receipt naming a listed show is refused")
+check(action(ev(kind=9735, pubkey="6" * 64, tags=ZAP), state=fresh(None)) == "reject",
+      "no exclusion list loaded: hub receipts are refused")
+shub = fresh()
+got = [policy.decide(req(ev(kind=9735, pubkey="6" * 64, tags=ZAP)), shub)[0] for _ in range(121)]
+check(got.count("accept") == 120 and got[-1] == "reject", "hub receipts: 120 an hour, in their own bucket")
+check(policy.decide(req(ev(kind=9735, pubkey=policy.BOT_PUBKEY)), shub)[0] == "accept",
+      "the hub's full bucket leaves the bot's receipts alone")
+policy.HUB_PUBKEY = _hub
 _stats, policy.STATS_PUBKEY = policy.STATS_PUBKEY, "5" * 64
 check(action(ev(kind=30385, pubkey="5" * 64, tags=[("d", "podcast:guid:x")])) == "accept",
       "a trusted assertion the stats key signed")

@@ -22,7 +22,10 @@ own data. Reed's rules, 2026-12-13:
   9735        zap receipts signed by the OnlyBoosts bot (BOT_PUBKEY) and no one
               else: the summary receipts its boost notes quote (/api/sign-receipt
               on the site). Reed, 2026-12-14: everything of ours that publishes
-              a boost publishes it here.
+              a boost publishes it here. Also the NIP-57 receipts of Reed's
+              Lightning address hub (HUB_PUBKEY, reed@ and onlyboosts@
+              bitcoinreed.com), one per paid zap; their `description` is the
+              whole zap request, so strfry.conf's maxTagValSize is 8192.
   30385       NIP-85 Trusted Assertions signed by the OnlyBoosts stats key
               (STATS_PUBKEY) and no one else: each show's, item's and artist's
               Nostr figures (bots/trusted-assertions/). Reed, 2026-12-25: this
@@ -41,7 +44,8 @@ own data. Reed's rules, 2026-12-13:
               Reed, 2027-01-01: host everything in the spec.
 
   excludes.json (the OnlyBoosts exclusion list, beside this file) gates every
-  kind 1 boost and every playback receipt: the relay is a published surface.
+  kind 1 boost, every playback receipt and every hub zap receipt (which can
+  carry a boost's podcast `i` tags): the relay is a published surface.
 
 The collector does not come through here. It feeds the relay with `strfry
 import` over a forced-command SSH key, and import never runs this plugin, so
@@ -88,6 +92,10 @@ BOT_PUBKEY = "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9" 
 #: The all-time stats key (credentials.env NSEC_ONLYBOOSTS_STATS_ALLTIME, made
 #: 2026-12-25; npub1n8czrxtad397ljlxfn5ckc6ukl29aw5g3a5tpc2xddt2xnuee9psx8s7c8).
 STATS_PUBKEY = "99f021997d6c4befcbe64ce98b635cb7d45eba888f68b0e1466b56a34f99c943"
+#: Reed's Lightning address hub on his Start9 (reed@ and onlyboosts@bitcoinreed.com):
+#: its NIP-57 zap signer, the `nostrPubkey` of /.well-known/lnurlp/reed. None
+#: until the hub makes its key; then no one's receipts but the bot's get in.
+HUB_PUBKEY = None
 
 # (events, seconds) per pubkey for each class, plus one ceiling per IP.
 LIMITS = {
@@ -99,6 +107,7 @@ LIMITS = {
     "appdata": (60, 3600),
     "wmb": (20, 3600),
     "receipt": (120, 3600),  # the bot signs one per bot-route boost
+    "hub_receipt": (120, 3600),  # one per zap paid to Reed's address hub
     "assertion": (500, 3600),  # ~85 a day; a bigger batch goes in by strfry import
     "playback": (120, 3600),  # about one per song, or per stream interval, per listener
     "ticker": (720, 3600),    # 23369, live: one every five seconds
@@ -269,7 +278,9 @@ def classify(ev):
     if kind == 9735:
         if ev.get("pubkey") == BOT_PUBKEY:
             return "receipt", None
-        return None, "blocked: zap receipts here are the OnlyBoosts bot's own"
+        if HUB_PUBKEY and ev.get("pubkey") == HUB_PUBKEY:
+            return "hub_receipt", None
+        return None, "blocked: zap receipts here are the OnlyBoosts bot's and Reed's address hub's own"
     if kind == 30385:
         if STATS_PUBKEY and ev.get("pubkey") == STATS_PUBKEY:
             return "assertion", None
@@ -306,7 +317,7 @@ def decide(req, state):
     if cls is None:
         return "reject", reason
 
-    if cls in ("boost", "playback", "ticker", "summary"):
+    if cls in ("boost", "playback", "ticker", "summary", "hub_receipt"):
         if state.excludes is None:
             return "reject", "error: relay policy not ready, try again shortly"
         if state.excludes.match(ev):
