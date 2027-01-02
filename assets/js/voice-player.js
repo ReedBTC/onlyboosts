@@ -35,8 +35,8 @@
  *     Found on the first preview: a pasted jingle at http://media.phoneboy.com,
  *     which answers on https.
  */
-import { VOICE_ICON_PATHS, WAVE_FLOOR, isAudioUrl } from './voice-clip.js?v=ob-v550'
-import { linkLabel } from './nostr-text.js?v=ob-v550'
+import { VOICE_ICON_PATHS, WAVE_FLOOR, isAudioUrl } from './voice-clip.js?v=ob-v552'
+import { linkLabel } from './nostr-text.js?v=ob-v552'
 
 const NS = 'http://www.w3.org/2000/svg'
 
