@@ -54,7 +54,7 @@
  * calls `tidyBoostMessage`, which is both strips in order.
  */
 
-import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v553";
+import { isAudioUrl, voiceClipHtml } from "./voice-clip.js?v=ob-v552";
 export { isAudioUrl };
 
 export function htmlEscape(s) {
@@ -481,10 +481,39 @@ export function splitsPaidOf(text) {
   return total > 0 && paid < total ? { paid, total } : null;
 }
 
-export function tidyBoostMessage(text) {
+export function tidyBoostMessage(text, signer) {
   // Note references go before the app templates are read, so a template's
   // trailing lines are found under a receipt reference (the relay bot's).
-  return stripBoilerplate(stripAppTemplate(stripNoteRefs(stripOwnTemplate(text))));
+  return stripBoilerplate(stripAppTemplate(stripNoteRefs(stripOwnTemplate(text)), BOT_SIGNERS.has(signer)));
+}
+
+/* ⚠️ A BOT-SIGNED NOTE KEEPS THE NAME OF THE PERSON IT CAME FROM (Reed,
+ * 2027-01-01: the strip of 2026-12-23 took "⚡ 333 sats from Salty Crayon via
+ * PodcastGuru" off the libre relay bot's card, and the card's booster is the
+ * bot). When the signer is one of these keys and the template's stripped line
+ * named a sender, the message opens "👤 From <name>", the line this site's own
+ * bot-signed note carries. A person's own note never gets one: its card
+ * already names them. THIS IS `PUBLISHERS` IN functions/api/v1/_common.js,
+ * restated because a two-sided module imports siblings only;
+ * test-boost-row.mjs fails until the two agree. */
+export const BOT_SIGNERS = new Set([
+  "d35ae076512c29b01a5b33aa764ed4db44a9d0bbd96009705f48101f6cfe76a2",
+  "c330881e28768381dd8bdfd274341dca0c5882c29b8642ea4bc82f7563264592",
+  "3a87a19c801d57111b0905569225d2b20b39d154fc93bef5a8f2860c409b84d9",
+  "3820f4ff8587747530c7feafe47c1e592e3ce0fd2929b4f907e40714bd26f408",
+  "adab4ccd313996520304a5b1ec6c4076bc271bc6a3236702321c5811009d0649",
+  "ffff6a7af32ea2239cb71548f476eec0dd9ae56673abda536bef5c241276fc3e",
+  "978bbd44d918cc998c21f63150171046ae1173bbea1b7d1c6500d82b1063ed36",
+  "48b9a2a96255f6b253f2fedffbeeaac1bdce5051daa546b198f800cb5535e80e",
+  "f051ceb67c01d65e6d6168f9bb4d76222c4450e85757c93931ad2bc316cbc1cb",
+  "0f49681278b9476945ab7860f2c700974f878ce9b8155ad893463336811739e8",
+]);
+
+/* The name a template's summary line gives, or null. A placeholder for
+ * someone signed out ("boostmebitch.com user") is kept too (Reed, 2027-01-01). */
+function senderOf(name) {
+  const n = String(name || "").trim();
+  return n || null;
 }
 
 /* ⚠️ THIS SITE'S OWN BOOST NOTE IS READ DOWN TO THE BOOSTER'S WORDS, SINCE
@@ -638,7 +667,9 @@ const KRAFT_HEAD_RE = /^⚡ [\d,]+ sats • .+$/;
 const BOT_HEAD_RE = /^⚡ New boost on .+!$/;
 const BOT_DROP_RE = /^(?:💰|🎙️|🔗)\s/u;
 const BULLISH_HEAD_RE = /^⚡ Boosted [\d,]+ sats to .+$/;
-const HELIPAD_LINE_RE = /^⚡ \[[^\]]*\] \[[^\]]*\] .+ boosted [\d,]+ sats(?: saying "([\s\S]*)")? via [^"]+$/;
+const HELIPAD_LINE_RE = /^⚡ \[[^\]]*\] (?:\[[^\]]*\] )?(.+?) boosted [\d,]+ sats(?: saying "([\s\S]*)")? via [^"]+$/;
+const SENDER_RE = /^(.*\S) boosted [\d,]+ sats /i;
+const RELAY_SENDER_RE = /^⚡ [\d,]+ sats from (.+) via .+$/;
 
 function dropTail(lines, drop) {
   const out = lines.slice();
@@ -646,7 +677,7 @@ function dropTail(lines, drop) {
   return out;
 }
 
-export function stripAppTemplate(text) {
+export function stripAppTemplate(text, keepSender = false) {
   const src = String(text == null ? "" : text);
   if (!src.includes("⚡")) return src;
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
@@ -658,11 +689,13 @@ export function stripAppTemplate(text) {
   const before = lines.slice(0, h);
   const rest = lines.slice(h + 1);
   let body = null;
+  let sender = null;
   if (BOOST_CARD_RE.test(head)) {
     let sum = -1;
     for (let i = rest.length - 1; i >= 0; i--) if (SUMMARY_RE.test(rest[i].trim())) { sum = i; break; }
     if (sum < 0) body = rest;
     else {
+      sender = senderOf((SENDER_RE.exec(rest[sum].trim()) || [])[1]);
       const tail = rest.slice(sum + 1).filter((l) => {
         const t = l.trim();
         return t && !CARD_TAIL_RE.test(t) && !MENTIONS_ONLY_RE.test(t) && !ALONE_LINK_RE.test(t);
@@ -682,6 +715,7 @@ export function stripAppTemplate(text) {
     r = r.slice(i);
     body = dropTail(r, (l) => SITE_ORIGIN_RE.test(l));
   } else if (RELAY_HEAD_RE.test(head)) {
+    sender = senderOf((RELAY_SENDER_RE.exec(head) || [])[1]);
     let i = 0;
     while (i < rest.length && (!rest[i].trim() || RELAY_TAIL_RE.test(rest[i].trim()))) i++;
     body = dropTail(rest.slice(i), (l) => SITE_ORIGIN_RE.test(l) || l === "#V4V")
@@ -696,8 +730,16 @@ export function stripAppTemplate(text) {
   } else {
     const m = HELIPAD_LINE_RE.exec(lines.slice(h).join("\n").trim());
     if (!m) return src;
-    body = m[1] ? [m[1]] : [];
+    body = m[2] ? [m[2]] : [];
+    sender = senderOf(m[1]);
+    if (keepSender && sender) body.unshift("👤 From " + sender);
     return [...before, ...body].join("\n").trim();
+  }
+  // Even when the message already says who (Music Side Project's "Auto boost
+  // from Bob 🤖 for …"): Reed, 2027-01-01, every card the same.
+  if (keepSender && sender) {
+    while (body.length && !body[0].trim()) body.shift();
+    body.unshift("👤 From " + sender);
   }
   return [...before, ...body].join("\n").replace(/\n[ \t]*(?:\n[ \t]*){2,}/g, "\n\n").trim();
 }
@@ -720,8 +762,8 @@ export function linkLabel(url, n = 48) {
  * identities the collector embeds in every boost record — so the same message
  * renders the same way in both places.
  */
-export function renderMessage(text, names) {
-  const src = capMessage(tidyBoostMessage(text), MESSAGE_MAX);
+export function renderMessage(text, names, signer) {
+  const src = capMessage(tidyBoostMessage(text, signer), MESSAGE_MAX);
   const spans = scanSpans(src);
 
   let out = "", cursor = 0;

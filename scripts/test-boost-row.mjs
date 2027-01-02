@@ -18,12 +18,12 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { renderMessage, stripNoteRefs, tidyBoostMessage } from '../assets/js/nostr-text.js'
+import { renderMessage, stripNoteRefs, tidyBoostMessage, BOT_SIGNERS } from '../assets/js/nostr-text.js'
 import {
   renderBoosts, boostRows, rowsFromRecords, sortBoostRows, filterBoostRows,
   searchBoostRows, filterBoostShow, BOOST_SORTERS, CONTROLS_MIN,
 } from '../assets/js/boost-list.js'
-import { boostRecord } from '../functions/api/v1/_common.js'
+import { boostRecord, PUBLISHERS } from '../functions/api/v1/_common.js'
 
 let passed = 0
 function check(name, fn) {
@@ -529,6 +529,37 @@ check('our own note template reads down to the message, the GIF and the From lin
   ]) assert.equal(tidyBoostMessage(other), other)
 })
 
+check('a bot-signed note keeps who it came from (Reed, 2027-01-01)', () => {
+  // the two lists are one list
+  assert.deepEqual([...BOT_SIGNERS].sort(), [...PUBLISHERS].sort())
+  const RELAY_BOT = 'f051ceb67c01d65e6d6168f9bb4d76222c4450e85757c93931ad2bc316cbc1cb'
+  const BOOSTR = 'adab4ccd313996520304a5b1ec6c4076bc271bc6a3236702321c5811009d0649'
+  const BMB_SITE = '3820f4ff8587747530c7feafe47c1e592e3ce0fd2929b4f907e40714bd26f408'
+  const CANDR = '978bbd44d918cc998c21f63150171046ae1173bbea1b7d1c6500d82b1063ed36'
+  const PERSON = 'f7922a0adb3fa4dda5eecaa62f6f7ee6159f7f55e08036686c68e08382c34788'
+  // the libre relay bot's note, 4683915a… (2026-12-31)
+  const relay = '⚡ 333 sats from Salty Crayon via PodcastGuru\n\n🎵 Hitched Carriages\n\n🎧 The Shapeshifter\n\n🎶 The Shapeshifter\n\n💬 good one!\n\n#V4V\nhttps://v4vmusic.com'
+  assert.equal(tidyBoostMessage(relay, RELAY_BOT), '👤 From Salty Crayon\ngood one!')
+  assert.equal(tidyBoostMessage(relay), 'good one!')
+  assert.equal(tidyBoostMessage(relay.replace('\n\n💬 good one!', ''), RELAY_BOT), '👤 From Salty Crayon')
+  // Boostr_Bot's card
+  const card = '⚡ Boost ⚡\n\nproof of value\n\ndaomah boosted 1000 sats → Chad and Reeds Podcast\n📻 020. enjoy the ride'
+  assert.equal(tidyBoostMessage(card, BOOSTR), '👤 From daomah\nproof of value')
+  // a person's own note names them on the card already
+  assert.equal(tidyBoostMessage(card, PERSON), 'proof of value')
+  // a signed-out placeholder is kept as written (Reed, 2027-01-01)
+  const anon = '⚡ Boost ⚡\n\nSent\n\nboostmebitch.com user boosted 100 sats to Chad and Reeds Podcast via BoostMeBitch'
+  assert.equal(tidyBoostMessage(anon, BMB_SITE), '👤 From boostmebitch.com user\nSent')
+  // candr's Helipad line, with and without the episode
+  assert.equal(tidyBoostMessage('⚡ [Chad and Reeds Podcast] [020. enjoy the ride] daomah boosted 2100 sats saying "lets go" via Hopp', CANDR), '👤 From daomah\nlets go')
+  assert.equal(tidyBoostMessage('⚡ [Chad and Reeds Podcast] daomah boosted 2100 sats saying "lets go" via Hopp', CANDR), '👤 From daomah\nlets go')
+  // a message that already names them still gets the line (Reed, 2027-01-01)
+  const msp = '⚡ Boost ⚡\n\nAuto boost from Bob 🤖 for "Song" by Artist sent from OnlyBoosts Radio\n\nBob 🤖 boosted 33 sats → EP\n📻 Song'
+  assert.equal(tidyBoostMessage(msp, 'ffff6a7af32ea2239cb71548f476eec0dd9ae56673abda536bef5c241276fc3e'), '👤 From Bob 🤖\nAuto boost from Bob 🤖 for "Song" by Artist sent from OnlyBoosts Radio')
+  // and it reaches the card
+  assert.match(renderMessage(relay, new Map(), RELAY_BOT), /👤 From Salty Crayon/)
+})
+
 check('other apps\' templates read down to the message (2026-12-23, real notes)', () => {
   const NPUB = 'nostr:npub177fz5zkm87jdmf0we2nz7mm7uc2e7l64uzqrv6rvdrsg8qkrg7yqx0aaq7'
   const NEV = 'nostr:nevent1qvzqqqpxqupzpuz3e6m8cqwktekkz68ehdxhvg3vg3gws46heyunrtftcvtvhswtqythwumn8ghj7un9d3shjtnxda6kuarpd9hzuendqyxhwumn8ghj7mn0wvhxcmmvqy8hwumn8ghj7mn0wd68ytnddaksqgr93knn0nu8ylp2manyy2xvm2gna8nrqzwlcp4g0q9rzn20fwnxjqp2wx0z'
@@ -593,7 +624,7 @@ check('a repost looks up its note on the relays that hold boost notes', () => {
 check('the Boosts page and the episode drawer apply the same strip', () => {
   const feed = readFileSync(new URL('../assets/js/boosts-feed.js', import.meta.url), 'utf8')
   assert.match(feed, /import \{ tidyBoostMessage, splitsPaidOf \} from '\/assets\/js\/nostr-text\.js\?v=/)
-  assert.match(feed, /const msgText = tidyBoostMessage\(b\.msg\)\s*\n\s*if \(msgText\) \{/)
+  assert.match(feed, /const msgText = tidyBoostMessage\(b\.msg, b\.booster\?\.pk\)\s*\n\s*if \(msgText\) \{/)
   // and the Boosts page's tokenizer gives a URL the edge's two treatments
   const thread = readFileSync(new URL('../assets/js/boosts-thread.js', import.meta.url), 'utf8')
   assert.match(thread, /import \{ isImageUrl, linkLabel \} from '\/assets\/js\/nostr-text\.js\?v=/)
@@ -602,7 +633,7 @@ check('the Boosts page and the episode drawer apply the same strip', () => {
   assert.match(feed, /parseSegments\(msgText\)/)
   assert.doesNotMatch(feed, /parseSegments\(b\.msg\)/)
   const card = readFileSync(new URL('../assets/js/episode-card.js', import.meta.url), 'utf8')
-  assert.match(card, /const msgHtml = renderMessage\(\(b\.message \|\| ''\)\.trim\(\), names\)\s*\n\s*const msgEl = msgHtml \?/)
+  assert.match(card, /const msgHtml = renderMessage\(\(b\.message \|\| ''\)\.trim\(\), names, b\.booster_pubkey\)\s*\n\s*const msgEl = msgHtml \?/)
 })
 
 console.log(`\n${passed} assertions passed.`)
