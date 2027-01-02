@@ -469,8 +469,8 @@ console.log('\nThe themed classes emit real CSS:')
     '/docs#support lost its Donate button')
   const nav = readFileSync(new URL('../partials/nav.html', import.meta.url), 'utf8')
   assert.equal(/id="lb-boost-slot"/.test(nav), false, 'Donate is back in the nav bar')
-  assert.match(nav, /<a class="nav-about" href="\/docs">About<\/a>/, 'the nav bar lost its About link')
-  ok('Donate lives on /about#support, and the nav bar carries About')
+  assert.equal(/nav-about|>About</.test(nav), false, 'an About link is back in the nav (Reed, 2027-01-02: docs in the footer only)')
+  ok('Donate lives on /docs#support, and the nav carries no About link')
 }
 
 // ─── One split, another wallet: the guards that keep it to one payment ──────

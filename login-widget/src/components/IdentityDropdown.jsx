@@ -439,6 +439,18 @@ export default function IdentityDropdown({
           flip a list's half. */}
       <SettingsRows signedOut={signedOut} />
 
+      {/* The docs, beside the settings (Reed, 2027-01-02: "put a link to
+          the docs there as well as the footer"); the nav bar carries none. */}
+      <a
+        href="/docs"
+        role="menuitem"
+        onClick={() => onClose()}
+        className="w-full flex items-center gap-2 px-4 py-2.5 border-b border-[var(--modal-line,#b9d4e6)] no-underline text-xs font-medium text-[var(--ink,#0f2733)] hover:bg-[var(--modal-inset,#e6f1f9)] transition-colors"
+      >
+        <span aria-hidden="true">📖</span>
+        Docs
+      </a>
+
       {/* Sign in / sign out. Signed out, this is the way back to an
           identity — the pill that normally offers it was replaced by the
           wallet pill, so the offer moves in here rather than vanishing. */}

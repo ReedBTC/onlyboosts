@@ -264,7 +264,7 @@ export function renderPage(view) {
     body,
     canonical: pageUrl,
     og: { title: d.ogTitle, description: d.lead, image, url: pageUrl },
-    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v553" type="module"></script>`,
+    scripts: `<script src="/assets/js/hpw-page.js?v=ob-v554" type="module"></script>`,
     extraCss: `
     /* The tab supplies the accent family off body[data-active-feed]; this page
        has no active feed and supplies the brand, as .show-main does. */
@@ -302,8 +302,8 @@ export function renderCard(view) {
     kickerSub: COPY.intro,
     board,
     footer: "onlyboosts.social/charts#hpw",
-    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v553" />`,
+    links: `  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v554" />`,
     css: `
     .card .hpw-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.7rem 1.1rem 0.6rem; }
     .card .hpw-title { margin-bottom: 0.4rem; flex: none; font-size: 1.1rem; }
@@ -379,16 +379,16 @@ ${og ? `
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/source-serif-4.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/playfair-display.woff2" crossorigin />
 
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v554" />
   <!-- feed-cards.css for the share pill and its menu; boost-actions.css for
        the composer behind Post to Nostr. Both are the same chrome the tab
        already has. -->
-  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/feed-cards.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/boost-actions.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/page.css?v=ob-v554" />
   ${extraCss ? `<style>${extraCss}\n  </style>` : ""}
 </head>
 <body>
@@ -403,7 +403,8 @@ ${og ? `
 
      THE BAR, SINCE 2026-10-17 (Reed's pick, direction A of the discovery
      homepage mockups): logo and wordmark, the sections, the site search in
-     the middle, then an About link and the account control (Donate moved to
+     the middle, then the account control (an About link sat before it until
+     2027-01-02) (Donate moved to
      /about#support on 2026-11-26, Reed's call; the theme toggle moved into
      the account menu on 2026-12-23). On a
      phone the links fold into the hamburger's overlay (the Explore menu,
@@ -550,7 +551,6 @@ ${og ? `
           </div>
           <div class="nav-explore-group">
             <h4>More</h4>
-            <a href="/docs"><span aria-hidden="true">ℹ️</span> About</a>
             <a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener"><span aria-hidden="true">💻</span> Source</a>
             <a href="#" data-lb-bug-trigger><span aria-hidden="true">🐞</span> Report a bug</a>
           </div>
@@ -700,12 +700,11 @@ ${og ? `
       <input id="nav-search-q" type="search" name="q" placeholder="Search shows, episodes, artists, members" autocomplete="off" spellcheck="false" />
       <div class="nav-search-menu" role="listbox" aria-label="Search results" hidden></div>
     </form>
-    <!-- About, where Donate sat until 2026-11-26 (Reed's call: the button
-         moved to /about#support and a small link to that page took its
-         place). The overlay and the footer carry About as well. The theme
-         toggle that sat between it and the account control moved into the
-         account menu on 2026-12-23 (Theme: Device, Light, Dark). -->
-    <a class="nav-about" href="/docs">About</a>
+    <!-- No About link here since 2027-01-02 (Reed: "Have docs live in the
+         footer only"); it sat here from 2026-11-26, where Donate had been, and
+         Donate is on /docs#support. The footer carries Docs, and the account
+         menu a Docs row. The theme toggle moved into the account menu on
+         2026-12-23 (Theme: Device, Light, Dark). -->
     <div id="lb-identity-slot" aria-label="Account">
       <!-- Static placeholder swapped out by IdentityWidget once the
            bundle loads. Picks shimmer vs sign-in based on whether a
@@ -800,10 +799,10 @@ ${body}
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav.js?v=ob-v553" defer></script>
+<script src="/assets/js/nav.js?v=ob-v554" defer></script>
 ${scripts}
-<script src="/assets/js/nav-widget-boot.js?v=ob-v553"></script>
-<script src="/assets/js/sw-register.js?v=ob-v553" defer></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v554"></script>
+<script src="/assets/js/sw-register.js?v=ob-v554" defer></script>
 </body>
 </html>`;
 }

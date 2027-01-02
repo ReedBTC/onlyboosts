@@ -134,7 +134,9 @@ await check('the static HTML that is not a page is sandboxed, scripts off (revie
   }
   // every HTML file outside the root that ships is under one of the two
   const nested = execSync('git ls-files "*.html"', { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f.includes('/') && !f.startsWith('login-widget/') && !f.startsWith('scripts/'))
-  assert.deepEqual(nested.filter((f) => !/^(assets\/brand|partials)\//.test(f)), [])
+  // less the docs pages (2027-01-02), which are pages: each carries the CSP
+  // meta and is in PAGES above
+  assert.deepEqual(nested.filter((f) => !/^(assets\/brand|partials)\//.test(f) && !PAGES.includes(f)), [])
 })
 await check("the wallet's logs go through scrubSecrets, as nwc.js's do (review L4)", () => {
   for (const f of ['login-widget/src/lib/wallet.js', 'login-widget/src/lib/nwc.js']) {

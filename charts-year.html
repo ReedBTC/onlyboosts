@@ -44,12 +44,12 @@
   <meta name="twitter:card" content="summary_large_image" />
 
   <link rel="preload" href="/assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v553" />
-  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/nav.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/footer.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/show-page.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/discover.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/hpw-board.css?v=ob-v554" />
+  <link rel="stylesheet" href="/assets/css/chart-board.css?v=ob-v554" />
   <style>
     /* The year page (functions/_shared/year-page.js): the boards two across
        on a wide screen, one on a phone, and the numbers line above them. */
@@ -124,7 +124,7 @@
     .yh-head { margin: 0 0 0.6rem; font-size: 0.95rem; color: var(--ink); }
     @media (max-width: 560px) { .ya-rows li { grid-template-columns: 7rem minmax(0, 1fr) 3rem; } }
   </style>
-  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v553" />
+  <link rel="stylesheet" href="/assets/css/theme.css?v=ob-v554" />
 </head>
 <body>
 
@@ -138,7 +138,8 @@
 
      THE BAR, SINCE 2026-10-17 (Reed's pick, direction A of the discovery
      homepage mockups): logo and wordmark, the sections, the site search in
-     the middle, then an About link and the account control (Donate moved to
+     the middle, then the account control (an About link sat before it until
+     2027-01-02) (Donate moved to
      /about#support on 2026-11-26, Reed's call; the theme toggle moved into
      the account menu on 2026-12-23). On a
      phone the links fold into the hamburger's overlay (the Explore menu,
@@ -285,7 +286,6 @@
           </div>
           <div class="nav-explore-group">
             <h4>More</h4>
-            <a href="/docs"><span aria-hidden="true">ℹ️</span> About</a>
             <a href="https://github.com/ReedBTC/onlyboosts" target="_blank" rel="noopener"><span aria-hidden="true">💻</span> Source</a>
             <a href="#" data-lb-bug-trigger><span aria-hidden="true">🐞</span> Report a bug</a>
           </div>
@@ -435,12 +435,11 @@
       <input id="nav-search-q" type="search" name="q" placeholder="Search shows, episodes, artists, members" autocomplete="off" spellcheck="false" />
       <div class="nav-search-menu" role="listbox" aria-label="Search results" hidden></div>
     </form>
-    <!-- About, where Donate sat until 2026-11-26 (Reed's call: the button
-         moved to /about#support and a small link to that page took its
-         place). The overlay and the footer carry About as well. The theme
-         toggle that sat between it and the account control moved into the
-         account menu on 2026-12-23 (Theme: Device, Light, Dark). -->
-    <a class="nav-about" href="/docs">About</a>
+    <!-- No About link here since 2027-01-02 (Reed: "Have docs live in the
+         footer only"); it sat here from 2026-11-26, where Donate had been, and
+         Donate is on /docs#support. The footer carries Docs, and the account
+         menu a Docs row. The theme toggle moved into the account menu on
+         2026-12-23 (Theme: Device, Light, Dark). -->
     <div id="lb-identity-slot" aria-label="Account">
       <!-- Static placeholder swapped out by IdentityWidget once the
            bundle loads. Picks shimmer vs sign-in based on whether a
@@ -540,10 +539,10 @@
 </footer>
 <!-- FOOTER:END -->
 
-<script src="/assets/js/nav-widget-boot.js?v=ob-v553"></script>
-<script src="/assets/js/sw-register.js?v=ob-v553" defer></script>
-<script src="/assets/widgets/pwa-install.js?v=ob-v553" defer></script>
-<script src="/assets/js/nav.js?v=ob-v553" defer></script>
-<script type="module" src="/assets/js/search-page.js?v=ob-v553"></script>
+<script src="/assets/js/nav-widget-boot.js?v=ob-v554"></script>
+<script src="/assets/js/sw-register.js?v=ob-v554" defer></script>
+<script src="/assets/widgets/pwa-install.js?v=ob-v554" defer></script>
+<script src="/assets/js/nav.js?v=ob-v554" defer></script>
+<script type="module" src="/assets/js/search-page.js?v=ob-v554"></script>
 </body>
 </html>

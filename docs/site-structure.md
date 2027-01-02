@@ -283,10 +283,10 @@ was picked from is in the session memory; direction A won, with the sans.
 - **The nav bar is direction A on every page** (`partials/nav.html`): logo and
   wordmark, the sections, the site search in the middle
   (`assets/js/nav-search.js`, loaded by `nav.js`, asking
-  `/api/v1/search?type=all` and `/api/v1/members?q=`), an About link, the
+  `/api/v1/search?type=all` and `/api/v1/members?q=`), the
   account control (the theme toggle left the bar on 2026-12-23 for the
   account menu's Theme row; the page follows the device until a choice). **Donate moved to `/about#support` on
-  2026-11-26** (Reed's call) and the About link took its place in the bar. **A pasted npub, `nostr:npub…` or 64-hex
+  2026-11-26** (Reed's call) and an About link took its place in the bar until 2027-01-02, when the docs went to the footer and the account menu only. **A pasted npub, `nostr:npub…` or 64-hex
   pubkey is a MEMBER LOOKUP, not a search** (Reed's ask, 2026-10-22):
   `pubkeyQuery` in `nav-search.js` and again in `functions/search.js`
   (the two must agree) sends it to the member endpoint alone, the
@@ -1355,8 +1355,8 @@ each id that moved on to its page with the fragment. `test-docs.mjs` runs that
 script for each id and checks the page it lands on carries it, and fails on any
 quoted link to `/about` left in the code. A link names the page directly:
 `/docs/charts`, `/docs/recommendations#for-you`, `/docs#support`. Docs is in the
-footer only (Reed's call); the nav bar's and the overlay's About links point at
-`/docs`. `/llms.txt` indexes the pages for agents.
+footer and the account menu's Docs row (Reed's calls); the nav bar and the
+overlay carry no About link since the same day. `/llms.txt` indexes the pages for agents.
 
 The copy below was `/about`'s and is now the docs pages'. Its copy is distilled from `docs/about-and-faq-source.md` —
 **that file is the factual source of record**, so correct it there first if the
